@@ -202,13 +202,14 @@
     expect(
       "séquence 1 joueur",
       Noms.setupSequence(1).join(","),
-      "ask-count,confirm-count,ask-name,confirm-type,done"
+      "ask-count,ask-name,done"
     );
     expect(
       "séquence 2 joueurs",
       Noms.setupSequence(2).join(","),
-      "ask-count,confirm-count,ask-name,ask-name,confirm-type,done"
+      "ask-count,ask-name,ask-name,done"
     );
+    expect("séquence sans confirmation", Noms.setupSequence(2).join(",").indexOf("confirm") === -1, true);
     var deuxTypes = Noms.partyTypes().concat([{
       id: "autre",
       label: "Autre jeu",
@@ -219,7 +220,7 @@
     expect(
       "séquence deux types",
       Noms.setupSequence(1, deuxTypes).join(","),
-      "ask-count,confirm-count,ask-name,ask-type,confirm-type,done"
+      "ask-count,ask-name,ask-type,done"
     );
 
     function marcher(noms, suite, types) {
@@ -230,7 +231,6 @@
         phases.push(state.phase);
       }
       pas(String(noms.length));
-      pas("oui");
       for (var i = 0; i < noms.length; i++) pas(noms[i]);
       if (suite) {
         for (var j = 0; j < suite.length; j++) pas(suite[j]);
@@ -238,60 +238,63 @@
       return { state: state, phases: phases };
     }
 
-    var partie = marcher(["Zoé", "Anne"], ["oui"]);
+    var partie = marcher(["Zoé", "Anne"]);
     expect("phases deux joueurs", partie.phases.join(","), Noms.setupSequence(2).join(","));
     expect("ordre des tours", Noms.playerTurnOrder(partie.state.names).join("|"), "Zoé|Anne");
     expect("premier tour", partie.state.names[0], "Zoé");
     expect("type retenu", partie.state.typeId, "chaine");
     expect("assistant terminé", partie.state.phase, "done");
-    expect(
-      "annonce du seul type",
-      Noms.applySetup(
-        Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "oui"),
-        "Alex"
-      ).prompt.indexOf("la chaîne des noms célèbres") !== -1,
-      true
-    );
+    var seul = Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Alex");
+    expect("seul type terminé", seul.phase, "done");
+    expect("seul type retenu", seul.typeId, "chaine");
+    expect("seul type sans confirmation", seul.prompt.indexOf("C'est bon") === -1, true);
 
     var refuse = Noms.applySetup(Noms.blankSetup(), "neuf");
     expect("neuf reste à la question", refuse.phase, "ask-count");
     var chiffre = Noms.applySetup(Noms.blankSetup(), "3");
-    expect("chiffre 3", chiffre.phase, "confirm-count");
+    expect("chiffre 3", chiffre.phase, "ask-name");
     expect("chiffre compte", chiffre.count, 3);
-    var retour = Noms.applySetup(chiffre, "non");
-    expect("non recommence le compte", retour.phase, "ask-count");
+    expect("chiffre sans confirmation", chiffre.prompt.indexOf("C'est bon") === -1, true);
+    expect("chiffre demande le nom", chiffre.prompt, "Joueur 1, quel est ton nom?");
+    var dit = Noms.applySetup(Noms.blankSetup(), "deux");
+    expect("deux dit sans confirmation", dit.phase, "ask-name");
+    expect("deux compte", dit.count, 2);
+    var pasNombre = Noms.applySetup(Noms.blankSetup(), "non");
+    expect("non n'est pas un nombre", pasNombre.phase, "ask-count");
 
-    var autre = marcher(["Sam"], ["un autre jeu", "oui"], deuxTypes);
+    var autre = marcher(["Sam"], ["un autre jeu"], deuxTypes);
     expect("phases deux types", autre.phases.join(","), Noms.setupSequence(1, deuxTypes).join(","));
     expect("second type choisi", autre.state.typeId, "autre");
+    expect("type choisi sans confirmation", autre.state.prompt.indexOf("C'est bon") === -1, true);
     expect(
       "question du type",
       Noms.applySetup(
-        Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "oui"),
+        Noms.applySetup(Noms.blankSetup(), "1"),
         "Sam",
         deuxTypes
       ).prompt.indexOf("Quel type de partie?") === 0,
       true
     );
 
-    var note = Noms.applySetup(
-      Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "2"), "oui"),
-      "Roger Moquin"
-    );
+    var note = Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "2"), "Roger Moquin");
     expect("nom dit sans confirmation", note.phase, "ask-name");
     expect("nom noté", note.names.join("|"), "Roger Moquin");
     expect("pas de confirmation du nom", note.prompt.indexOf("C'est bon") === -1, true);
     expect("suite au joueur suivant", note.prompt, "Joueur 2, quel est ton nom?");
     var clavier = Noms.applySetup(note, "Anne");
-    expect("clavier sans confirmation", clavier.phase, "confirm-type");
+    expect("clavier sans confirmation", clavier.phase, "done");
     expect("clavier noté", clavier.names.join("|"), "Roger Moquin|Anne");
-    var parle = Noms.applySetup(
-      Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "oui"),
-      "je m'appelle Zoé"
-    );
+    expect("clavier type retenu", clavier.typeId, "chaine");
+    var parle = Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "je m'appelle Zoé");
     expect("nom parlé noté", parle.names.join("|"), "Zoé");
-    expect("nom parlé passe au type", parle.phase, "confirm-type");
+    expect("nom parlé termine", parle.phase, "done");
     expect("nom parlé sans bienvenue", parle.prompt.indexOf("Bienvenue") === -1, true);
+    expect("commande nouvelle partie", Noms.isNewGamePhrase("Nouvelle partie"), true);
+    expect("commande avec euh", Noms.isNewGamePhrase("euh, une nouvelle partie"), true);
+    expect("commande dans une phrase", Noms.isNewGamePhrase("je veux une nouvelle partie"), true);
+    expect("pas une commande", Noms.isNewGamePhrase("Céline Dion"), false);
+    expect("nombre pas une commande", Noms.isNewGamePhrase("2"), false);
+    expect("commande vide", Noms.isNewGamePhrase(""), false);
     var encore = Noms.applySetup(note, "roger moquin");
     expect("doublon reste à la question", encore.phase, "ask-name");
     expect("doublon non ajouté", encore.names.length, 1);
