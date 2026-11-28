@@ -142,13 +142,23 @@
             <button type="submit" class="btn block">Valider le nom</button>
           </form>
           <p id="game-msg" class="msg" role="status"></p>
+          <figure id="person-card" class="person-card" hidden>
+            <a id="person-link" href="https://commons.wikimedia.org/" target="_blank" rel="noopener">
+              <img id="person-photo" alt="" width="132" height="132">
+            </a>
+            <figcaption>
+              <span id="person-name"></span>
+              <span id="person-desc"></span>
+              <span id="person-credit">Image : Wikimedia Commons</span>
+            </figcaption>
+          </figure>
           <button type="button" class="btn secondary block" id="btn-reset">Terminer et classer</button>
           <button type="button" class="btn block" id="btn-replay-same" hidden>Rejouer</button>
           <button type="button" class="btn secondary block" id="btn-other" hidden>Autre partie</button>
         </section>
         <section class="card stack">
           <h2>Pointage</h2>
-          <p class="hint">Un nom connu vaut 2 points, les autres 1. Un nom déjà dit est refusé.</p>
+          <p class="hint">Une personne ou un personnage connu est accepté. Un nom de la liste vaut 2 points, une autre personnalité 1. Un nom inconnu ou déjà dit est refusé.</p>
           <ul id="score-list" class="scores"></ul>
           <section id="ranking" class="stack" hidden>
             <h2>Classement</h2>
@@ -167,6 +177,7 @@
     </footer>
   </div>
   <script src="js/noms.js" defer></script>
+  <script src="js/personnes.js" defer></script>
   <script src="js/app.js" defer></script>
 </body>
 </html>

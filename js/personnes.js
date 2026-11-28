@@ -1,0 +1,429 @@
+/* Vérifie qu'un nom est une personne ou un personnage connu.
+   Wikidata (recherche, puis type) et photo Wikimedia Commons.
+   Aucun DOM. Le fetch est remplaçable pour les essais. */
+(function (factory) {
+  var api = factory();
+  if (typeof module === "object" && module && module.exports) {
+    module.exports = api;
+  }
+  if (typeof window !== "undefined") {
+    window.Personnes = api;
+  }
+})(function () {
+  "use strict";
+
+  var POSITIVE_MS = 30 * 24 * 60 * 60 * 1000;
+  var NEGATIVE_MS = 6 * 60 * 60 * 1000;
+  var DEFAULT_TIMEOUT = 2800;
+  /* Types Wikidata : humain, ou personnage (film, série, BD, jeu, mythe). */
+  var PERSON_TYPES = {
+    Q5: 1,
+    Q15632617: 1,
+    Q95074: 1,
+    Q1114461: 1,
+    Q15773347: 1,
+    Q3658341: 1,
+    Q15773317: 1,
+    Q15711870: 1,
+    Q87576284: 1,
+    Q80447738: 1,
+    Q3375722: 1,
+    Q1569167: 1,
+    Q4271324: 1,
+    Q22988604: 1
+  };
+
+  function foldKey(value) {
+    var text = String(value || "")
+      .replace(/\u0153/g, "oe")
+      .replace(/\u0152/g, "OE")
+      .replace(/\u00e6/g, "ae")
+      .replace(/\u00c6/g, "AE");
+    if (typeof text.normalize === "function") {
+      text = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    }
+    return text.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  function keyOf(value, normalize) {
+    if (typeof normalize === "function") {
+      var key = normalize(value);
+      return key ? String(key) : "";
+    }
+    return foldKey(value);
+  }
+
+  function editDistance(a, b, max) {
+    var la = a.length;
+    var lb = b.length;
+    if (la < lb) {
+      var swap = a;
+      a = b;
+      b = swap;
+      la = a.length;
+      lb = b.length;
+    }
+    if (la - lb > max) return max + 1;
+    var prev = [];
+    var j;
+    for (j = 0; j <= lb; j++) prev.push(j);
+    var i;
+    for (i = 1; i <= la; i++) {
+      var cur = [i];
+      var rowMin = i;
+      for (j = 1; j <= lb; j++) {
+        var cost = a.charAt(i - 1) === b.charAt(j - 1) ? 0 : 1;
+        var val = prev[j] + 1;
+        if (cur[j - 1] + 1 < val) val = cur[j - 1] + 1;
+        if (prev[j - 1] + cost < val) val = prev[j - 1] + cost;
+        cur.push(val);
+        if (val < rowMin) rowMin = val;
+      }
+      if (rowMin > max) return max + 1;
+      prev = cur;
+    }
+    return prev[lb];
+  }
+
+  function limitFor(length) {
+    if (length >= 10) return 2;
+    if (length >= 6) return 1;
+    return 0;
+  }
+
+  function tokenClose(a, b) {
+    if (a === b) return true;
+    var max = a.length >= 6 ? 1 : 0;
+    if (!max) return false;
+    return editDistance(a, b, max) <= max;
+  }
+
+  function namesMatch(query, label, normalize) {
+    var q = keyOf(query, normalize);
+    var l = keyOf(label, normalize);
+    if (!q || !l) return false;
+    if (q === l) return true;
+    var max = limitFor(q.length);
+    if (max && editDistance(q, l, max) <= max) return true;
+    var qt = q.split(" ");
+    var lt = l.split(" ");
+    if (qt.length < 2 || lt.length < qt.length) return false;
+    if (!tokenClose(qt[0], lt[0]) || !tokenClose(qt[qt.length - 1], lt[lt.length - 1])) return false;
+    var i, j, found;
+    for (i = 0; i < qt.length; i++) {
+      found = false;
+      for (j = 0; j < lt.length; j++) {
+        if (tokenClose(qt[i], lt[j])) {
+          found = true;
+          break;
+        }
+      }
+      if (!found) return false;
+    }
+    return true;
+  }
+
+  function nameDistance(query, label, normalize) {
+    var q = keyOf(query, normalize);
+    var l = keyOf(label, normalize);
+    if (!q || !l) return 99;
+    if (q === l) return 0;
+    return editDistance(q, l, 8);
+  }
+
+  function claimValues(entity, prop) {
+    var list = entity && entity.claims && entity.claims[prop];
+    var out = [];
+    var i, value;
+    if (!list) return out;
+    for (i = 0; i < list.length; i++) {
+      value = list[i] && list[i].mainsnak && list[i].mainsnak.datavalue
+        ? list[i].mainsnak.datavalue.value
+        : null;
+      if (value && value.id) out.push(value.id);
+      else if (typeof value === "string" && value) out.push(value);
+    }
+    return out;
+  }
+
+  function isPerson(entity) {
+    var ids = claimValues(entity, "P31");
+    var i;
+    for (i = 0; i < ids.length; i++) {
+      if (PERSON_TYPES[ids[i]]) return true;
+    }
+    return false;
+  }
+
+  function sitelinkCount(entity) {
+    var links = entity && entity.sitelinks;
+    var n = 0;
+    var key;
+    if (!links) return 0;
+    for (key in links) {
+      if (Object.prototype.hasOwnProperty.call(links, key)) n++;
+    }
+    return n;
+  }
+
+  function entityLabel(entity, fallback) {
+    var labels = entity && entity.labels;
+    if (labels && labels.fr && labels.fr.value) return labels.fr.value;
+    if (labels && labels.en && labels.en.value) return labels.en.value;
+    return fallback || "";
+  }
+
+  function commonsThumb(filename, width) {
+    return "https://commons.wikimedia.org/wiki/Special:FilePath/" +
+      encodeURIComponent(filename) + "?width=" + (width || 320);
+  }
+
+  function commonsPage(filename) {
+    return "https://commons.wikimedia.org/wiki/File:" +
+      encodeURIComponent(String(filename).replace(/ /g, "_"));
+  }
+
+  function searchUrl(name, lang) {
+    return "https://www.wikidata.org/w/api.php?action=wbsearchentities&search=" +
+      encodeURIComponent(name) +
+      "&language=" + (lang || "fr") +
+      "&uselang=fr&type=item&limit=8&format=json&origin=*";
+  }
+
+  function entitiesUrl(ids) {
+    return "https://www.wikidata.org/w/api.php?action=wbgetentities&ids=" +
+      encodeURIComponent(ids.join("|")) +
+      "&props=claims%7Csitelinks%7Clabels&languages=fr%7Cen&format=json&origin=*";
+  }
+
+  function choosePerson(query, hits, entities, normalize) {
+    var best = null;
+    var i, hit, ent, label, alt, distance, file, cand;
+    hits = hits || [];
+    entities = entities || {};
+    for (i = 0; i < hits.length; i++) {
+      hit = hits[i];
+      if (!hit || !hit.id) continue;
+      ent = entities[hit.id];
+      if (!ent || ent.missing || !isPerson(ent)) continue;
+      label = entityLabel(ent, hit.label || "");
+      alt = hit.label || "";
+      if (!namesMatch(query, label, normalize) && !namesMatch(query, alt, normalize)) continue;
+      distance = nameDistance(query, label, normalize);
+      if (alt) {
+        var altDistance = nameDistance(query, alt, normalize);
+        if (altDistance < distance) distance = altDistance;
+      }
+      file = "";
+      var files = claimValues(ent, "P18");
+      if (files.length && files[0].indexOf("Q") !== 0) file = files[0];
+      cand = {
+        ok: true,
+        source: "wikidata",
+        qid: hit.id,
+        name: label || alt || query,
+        description: hit.description || "",
+        image: file ? commonsThumb(file, 320) : "",
+        page: file ? commonsPage(file) : "",
+        sitelinks: sitelinkCount(ent),
+        distance: distance,
+        query: query
+      };
+      if (!best || cand.distance < best.distance ||
+          (cand.distance === best.distance && cand.sitelinks > best.sitelinks)) {
+        best = cand;
+      }
+    }
+    return best;
+  }
+
+  function blank(ok, source, name) {
+    return {
+      ok: ok,
+      source: source,
+      qid: "",
+      name: name || "",
+      description: "",
+      image: "",
+      page: "",
+      sitelinks: 0,
+      query: name || ""
+    };
+  }
+
+  function nowOf(options) {
+    if (options && typeof options.now === "function") return options.now();
+    return Date.now();
+  }
+
+  function cacheGet(options, key) {
+    if (!options || !options.cache || typeof options.cache.get !== "function") return null;
+    var hit = options.cache.get(key);
+    if (!hit || typeof hit !== "object") return null;
+    if (typeof hit.until === "number" && hit.until < nowOf(options)) return null;
+    return hit;
+  }
+
+  function cacheSet(options, key, record, ttl) {
+    if (!options || !options.cache || typeof options.cache.set !== "function") return;
+    record.until = nowOf(options) + ttl;
+    options.cache.set(key, record);
+  }
+
+  function localResult(name, options) {
+    var label = options && typeof options.localLabel === "function" ? options.localLabel(name) : "";
+    var result = blank(true, "local", label || name);
+    result.query = name;
+    return result;
+  }
+
+  function isLocal(name, options) {
+    return !!(options && typeof options.localKnown === "function" && options.localKnown(name));
+  }
+
+  function defaultFetch(url) {
+    if (typeof fetch !== "function") return Promise.reject(new Error("fetch"));
+    return fetch(url, { headers: { Accept: "application/json" } }).then(function (res) {
+      if (!res.ok) throw new Error("http");
+      return res.json();
+    });
+  }
+
+  function withTimeout(promise, ms) {
+    return new Promise(function (resolve, reject) {
+      var settled = false;
+      var timer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        reject(new Error("timeout"));
+      }, ms);
+      promise.then(function (value) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      }, function (error) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(error);
+      });
+    });
+  }
+
+  function matchedHits(name, hits, normalize) {
+    var out = [];
+    var i;
+    hits = hits || [];
+    for (i = 0; i < hits.length; i++) {
+      if (!hits[i] || !hits[i].id) continue;
+      if (namesMatch(name, hits[i].label || "", normalize)) out.push(hits[i]);
+    }
+    return out;
+  }
+
+  function searchLang(name, lang, fetchFn, normalize) {
+    return fetchFn(searchUrl(name, lang)).then(function (data) {
+      return matchedHits(name, data && data.search, normalize);
+    });
+  }
+
+  function finishMatched(name, hits, fetchFn, normalize) {
+    var ids = [];
+    var i;
+    for (i = 0; i < hits.length && ids.length < 8; i++) ids.push(hits[i].id);
+    if (!ids.length) return Promise.resolve(null);
+    return fetchFn(entitiesUrl(ids)).then(function (data) {
+      return choosePerson(name, hits, data && data.entities, normalize);
+    });
+  }
+
+  function network(name, options) {
+    var fetchFn = options && options.fetch ? options.fetch : defaultFetch;
+    var normalize = options && options.normalize;
+    return searchLang(name, "fr", fetchFn, normalize).then(function (hits) {
+      if (hits.length) return finishMatched(name, hits, fetchFn, normalize);
+      return searchLang(name, "en", fetchFn, normalize).then(function (hitsEn) {
+        if (!hitsEn.length) return null;
+        return finishMatched(name, hitsEn, fetchFn, normalize);
+      });
+    });
+  }
+
+  function peek(name, options) {
+    var key = keyOf(name, options && options.normalize);
+    if (!key) return blank(false, "miss", "");
+    var hit = cacheGet(options, key);
+    if (hit && hit.ok) return hit;
+    if (isLocal(name, options)) return localResult(name, options);
+    if (hit && hit.ok === false) return hit;
+    return null;
+  }
+
+  function lookup(name, options) {
+    options = options || {};
+    var key = keyOf(name, options.normalize);
+    if (!key) return Promise.resolve(blank(false, "miss", ""));
+    var seen = peek(name, options);
+    if (seen) return Promise.resolve(seen);
+    var timeout = typeof options.timeout === "number" ? options.timeout : DEFAULT_TIMEOUT;
+    return withTimeout(network(name, options), timeout).then(function (found) {
+      if (found && found.ok) {
+        found.query = name;
+        cacheSet(options, key, found, options.positiveMs || POSITIVE_MS);
+        return found;
+      }
+      var miss = blank(false, "miss", name);
+      miss.query = name;
+      cacheSet(options, key, miss, options.negativeMs || NEGATIVE_MS);
+      return miss;
+    }, function () {
+      if (isLocal(name, options)) return localResult(name, options);
+      var offline = blank(false, "offline", name);
+      offline.query = name;
+      return offline;
+    });
+  }
+
+  function illustrate(name, options) {
+    options = options || {};
+    var key = keyOf(name, options.normalize);
+    var hit = key ? cacheGet(options, key) : null;
+    if (hit && hit.ok && hit.image) {
+      if (typeof options.onPhoto === "function") options.onPhoto(hit);
+      return Promise.resolve(hit);
+    }
+    var timeout = typeof options.timeout === "number" ? options.timeout : DEFAULT_TIMEOUT;
+    return withTimeout(network(name, options), timeout).then(function (found) {
+      if (found && found.ok) {
+        found.query = name;
+        cacheSet(options, key, found, options.positiveMs || POSITIVE_MS);
+        if (found.image && typeof options.onPhoto === "function") options.onPhoto(found);
+        return found;
+      }
+      return null;
+    }, function () {
+      return null;
+    });
+  }
+
+  function memoryCache() {
+    var box = {};
+    return {
+      get: function (key) { return box[key] || null; },
+      set: function (key, value) { box[key] = value; }
+    };
+  }
+
+  return {
+    namesMatch: namesMatch,
+    isPerson: isPerson,
+    choosePerson: choosePerson,
+    commonsThumb: commonsThumb,
+    searchUrl: searchUrl,
+    peek: peek,
+    lookup: lookup,
+    illustrate: illustrate,
+    memoryCache: memoryCache
+  };
+});

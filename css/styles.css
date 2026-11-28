@@ -540,7 +540,58 @@ input[type="text"] {
   overscroll-behavior: contain;
 }
 
-.history li { padding: 10px 0; border-top: 1px solid var(--line); }
+.history li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.history-text { flex: 1; min-width: 0; }
+
+.history-photo {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 8px;
+  flex: none;
+  background: var(--sunken);
+}
+
+.person-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+}
+
+.person-card[hidden] { display: none; }
+
+.person-card a { flex: none; line-height: 0; }
+
+.person-card img {
+  width: 132px;
+  height: 132px;
+  object-fit: cover;
+  border-radius: 12px;
+  background: #171b22;
+}
+
+.person-card figcaption {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+#person-name { font-size: 1.35rem; font-weight: 800; line-height: 1.15; }
+#person-desc { color: var(--muted); font-size: 1rem; }
+#person-credit { color: var(--faint); font-size: 0.82rem; }
 
 .history .who { margin: 0; color: var(--faint); font-size: 0.9rem; }
 .history .what { margin: 2px 0; font-size: 1.2rem; font-weight: 800; }
