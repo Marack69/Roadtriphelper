@@ -593,6 +593,56 @@ input[type="text"] {
 #person-desc { color: var(--muted); font-size: 1rem; }
 #person-credit { color: var(--faint); font-size: 0.82rem; }
 
+.person-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 18px 16px 22px;
+  background: rgba(5, 7, 10, 0.94);
+}
+
+.person-stage[hidden] { display: none; }
+
+.person-stage-frame {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 0;
+}
+
+.person-stage img {
+  max-width: min(96vw, 1200px);
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 18px;
+  background: #11141a;
+}
+
+#person-stage-name {
+  margin: 0;
+  font-size: clamp(2rem, 6vw, 4.4rem);
+  font-weight: 800;
+  line-height: 1.05;
+  text-align: center;
+}
+
+#person-stage-credit,
+.person-stage-hint {
+  margin: 0;
+  color: var(--faint);
+  font-size: 0.95rem;
+  text-align: center;
+}
+
 .history .who { margin: 0; color: var(--faint); font-size: 0.9rem; }
 .history .what { margin: 2px 0; font-size: 1.2rem; font-weight: 800; }
 .history .detail { margin: 0; color: var(--muted); }
