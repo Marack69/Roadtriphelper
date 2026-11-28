@@ -171,8 +171,8 @@
 
   var PLAYER_MIN = 1;
   var PLAYER_MAX = 8;
-  /* Ajouter un type ici. Un seul type est annoncé puis confirmé.
-     Plusieurs types sont proposés, puis confirmés. */
+  /* Ajouter un type ici. Un seul type est retenu tout de suite.
+     Plusieurs types sont proposés, puis le choix est retenu tout de suite. */
   var PARTY_TYPES = [
     {
       id: "chaine",
@@ -344,12 +344,6 @@
     };
   }
 
-  function countPhrase(count) {
-    var said = numberWord(count);
-    said = said.charAt(0).toUpperCase() + said.slice(1);
-    return said + (count > 1 ? " joueurs" : " joueur");
-  }
-
   function namePrompt(index) {
     return "Joueur " + (index + 1) + ", quel est ton nom?";
   }
@@ -361,12 +355,6 @@
     for (i = 0; i < list.length; i++) bits.push(list[i].spoken);
     if (bits.length === 1) return "Quel type de partie? " + bits[0] + ".";
     return "Quel type de partie? " + bits.join(", ou ") + ".";
-  }
-
-  function typeAnnounce(type, types) {
-    var list = useTypes(types);
-    if (list.length === 1) return "Le type de partie est " + type.spoken + ". C'est bon?";
-    return type.label + ". C'est bon?";
   }
 
   function matchPartyType(phrase, types) {
@@ -398,14 +386,17 @@
     return state;
   }
 
+  function acceptType(state, type) {
+    state.typeId = type.id;
+    state.pendingTypeId = type.id;
+    state.phase = "done";
+    state.prompt = "";
+    return state;
+  }
+
   function enterType(state, types) {
     var list = useTypes(types);
-    if (list.length === 1) {
-      state.phase = "confirm-type";
-      state.pendingTypeId = list[0].id;
-      state.prompt = typeAnnounce(list[0], list);
-      return state;
-    }
+    if (list.length === 1) return acceptType(state, list[0]);
     state.phase = "ask-type";
     state.pendingTypeId = "";
     state.prompt = typeQuestion(list);
@@ -439,7 +430,7 @@
     var next = copySetup(state);
     var text = raw === null || raw === undefined ? "" : String(raw);
     var phase = next.phase;
-    var polarity, corrected, name, matched, again, list;
+    var corrected, name, matched;
 
     if (phase === "ask-count") {
       corrected = parseSpokenCount(text);
@@ -448,33 +439,7 @@
         return next;
       }
       next.count = corrected;
-      next.phase = "confirm-count";
-      next.prompt = countPhrase(corrected) + ". C'est bon?";
-      return next;
-    }
-
-    if (phase === "confirm-count") {
-      polarity = spokenPolarity(text);
-      corrected = parseSpokenCount(text);
-      if (polarity === "non") {
-        if (corrected && tokenize(text).length > 1) {
-          next.count = corrected;
-          next.prompt = countPhrase(corrected) + ". C'est bon?";
-          return next;
-        }
-        next.phase = "ask-count";
-        next.count = 0;
-        next.prompt = "Combien de joueurs?";
-        return next;
-      }
-      if (polarity === "oui") return enterNames(next);
-      if (corrected) {
-        next.count = corrected;
-        next.prompt = countPhrase(corrected) + ". C'est bon?";
-        return next;
-      }
-      next.prompt = "Dis oui, ou non pour recommencer. " + countPhrase(next.count) + ". C'est bon?";
-      return next;
+      return enterNames(next);
     }
 
     if (phase === "ask-name") {
@@ -493,40 +458,7 @@
         next.prompt = "Je n'ai pas reconnu le type. " + typeQuestion(types);
         return next;
       }
-      next.pendingTypeId = matched.id;
-      next.phase = "confirm-type";
-      next.prompt = typeAnnounce(matched, types);
-      return next;
-    }
-
-    if (phase === "confirm-type") {
-      polarity = spokenPolarity(text);
-      list = useTypes(types);
-      if (polarity === "oui") {
-        next.typeId = next.pendingTypeId;
-        next.phase = "done";
-        next.prompt = "";
-        return next;
-      }
-      if (polarity === "non") {
-        if (list.length === 1) {
-          next.pendingTypeId = list[0].id;
-          next.prompt = "C'est le seul type pour l'instant. " + typeAnnounce(list[0], list);
-          return next;
-        }
-        next.phase = "ask-type";
-        next.pendingTypeId = "";
-        next.prompt = typeQuestion(list);
-        return next;
-      }
-      again = matchPartyType(text, types);
-      if (again) {
-        next.pendingTypeId = again.id;
-        next.prompt = typeAnnounce(again, types);
-        return next;
-      }
-      next.prompt = "Dis oui pour commencer, ou non pour recommencer.";
-      return next;
+      return acceptType(next, matched);
     }
 
     return next;
@@ -534,11 +466,10 @@
 
   function setupSequence(count, types) {
     if (typeof count !== "number" || count < PLAYER_MIN || count > PLAYER_MAX) return null;
-    var steps = ["ask-count", "confirm-count"];
+    var steps = ["ask-count"];
     var i;
     for (i = 0; i < count; i++) steps.push("ask-name");
-    if (useTypes(types).length === 1) steps.push("confirm-type");
-    else steps.push("ask-type", "confirm-type");
+    if (useTypes(types).length !== 1) steps.push("ask-type");
     steps.push("done");
     return steps;
   }
@@ -549,6 +480,12 @@
     if (!names || !names.length) return out;
     for (i = 0; i < names.length; i++) out.push(names[i]);
     return out;
+  }
+
+  function isNewGamePhrase(phrase) {
+    if (phrase === null || phrase === undefined) return false;
+    var folded = fold(String(phrase)).toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+    return folded.indexOf("nouvelle partie") !== -1;
   }
 
   function spokenPolarity(phrase) {
@@ -678,6 +615,7 @@
     parseSpokenCount: parseSpokenCount,
     numberWord: numberWord,
     extractSpokenName: extractSpokenName,
+    isNewGamePhrase: isNewGamePhrase,
     spokenPolarity: spokenPolarity,
     playerMax: function () { return PLAYER_MAX; },
     partyTypes: partyTypes,
