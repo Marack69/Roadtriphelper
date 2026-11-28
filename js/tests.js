@@ -5,6 +5,7 @@
   var Noms = typeof window !== "undefined" ? window.Noms : require("./noms.js");
   var Personnes = typeof window !== "undefined" ? window.Personnes : require("./personnes.js");
   var Ecoute = typeof window !== "undefined" ? window.Ecoute : require("./ecoute.js");
+  var Locuteur = typeof window !== "undefined" ? window.Locuteur : require("./locuteur.js");
   var results = [];
   var pending = Promise.resolve();
 
@@ -386,6 +387,29 @@
       else filet = pas.attempt;
     }
     expect("micro pas une boucle infinie", arret && tours <= 5, true);
+
+    var joueurs = [{ name: "Anne" }, { name: "Zoé" }, { name: "Samuel" }];
+    expect("prénom exact", Locuteur.matchPlayer("Anne", joueurs), 0);
+    expect("prénom accent", Locuteur.matchPlayer("Zoe", joueurs), 1);
+    expect("prénom proche", Locuteur.matchPlayer("Samuel", joueurs) === Locuteur.matchPlayer("Sammuel", joueurs), true);
+    expect("prénom trop court différent", Locuteur.matchPlayer("Ann", joueurs), -1);
+    expect("prénom inconnu", Locuteur.matchPlayer("Marc", joueurs), -1);
+    var cest = Locuteur.parseSpeakerCue("c'est Anne", joueurs);
+    expect("c'est Anne", cest && cest.index, 0);
+    expect("c'est Anne sans reste", cest && cest.remainder, "");
+    expect("c'est Anne change", cest && cest.kind, "switch");
+    var dit = Locuteur.parseSpeakerCue("Zoé dit Céline Dion", joueurs);
+    expect("prénom dit", dit && dit.index, 1);
+    expect("prénom dit le nom", dit && dit.remainder, "Céline Dion");
+    expect("prénom dit une réponse", dit && dit.kind, "answer");
+    var ici = Locuteur.parseSpeakerCue("ici Samuel", joueurs);
+    expect("ici prénom", ici && ici.index, 2);
+    expect("ici change", ici && ici.kind, "switch");
+    var avec = Locuteur.parseSpeakerCue("c'est Anne Céline Dion", joueurs);
+    expect("c'est et le nom", avec && avec.index, 0);
+    expect("c'est et le reste", avec && avec.remainder, "Céline Dion");
+    expect("un nom n'est pas une commande", Locuteur.parseSpeakerCue("Céline Dion", joueurs), null);
+    expect("c'est sans prénom inscrit", Locuteur.parseSpeakerCue("c'est Marc", joueurs), null);
     var chosen = Personnes.choosePerson("Celine Dion", [
       { id: "Q859346", label: "Celine Dion", description: "album" },
       { id: "Q5105", label: "Céline Dion", description: "chanteuse canadienne" }
