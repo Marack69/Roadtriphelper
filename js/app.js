@@ -100,7 +100,6 @@
   var hearToken = 0;
   var speakPump = 0;
   var setup = null;
-  var pendingCelebrity = "";
   var audioUnlocked = false;
   var audioCtxUnlock = null;
   var debugLines = [];
@@ -1237,7 +1236,6 @@
     if ($("btn-reset")) $("btn-reset").hidden = !started;
     if ($("btn-replay-same")) $("btn-replay-same").hidden = !finished;
     if ($("btn-other")) $("btn-other").hidden = !finished;
-    if ($("play-confirm")) $("play-confirm").hidden = !started || !pendingCelebrity;
     if ($("game-form")) $("game-form").hidden = finished;
     if ($("btn-listen")) $("btn-listen").hidden = finished;
     if ($("btn-replay")) $("btn-replay").hidden = finished;
@@ -1313,7 +1311,6 @@
   function startGame() {
     if (game.players.length < 1) return;
     if (!game.mode) game.mode = "strict";
-    pendingCelebrity = "";
     game.finished = false;
     game.started = true;
     game.turn = 0;
@@ -1353,7 +1350,6 @@
 
   function commitCelebrity(raw, fromKeyboard) {
     if (!game.started || !game.players.length) return;
-    pendingCelebrity = "";
     if (!raw) {
       setGameMsg("Écris un nom complet. Par exemple : Céline Dion.", "bad");
       retryTurn("Écris ou dis un nom complet.");
@@ -1420,7 +1416,6 @@
   function endGame() {
     if (!game.started || !game.players.length) return;
     hush();
-    pendingCelebrity = "";
     game.started = false;
     game.finished = true;
     var rows = [];
@@ -1445,7 +1440,6 @@
 
   function backToSetup() {
     hush();
-    pendingCelebrity = "";
     game.started = false;
     game.finished = false;
     setGameMsg("", "");
@@ -1848,62 +1842,6 @@
     listen("tour", onTurnHeard);
   }
 
-  function offerCelebrity(name) {
-    if (!game.started) return;
-    pendingCelebrity = name;
-    $("celebrity").value = name;
-    showTranscript(name, false);
-    setGameMsg("J'ai entendu « " + name + " ». Confirme, corrige, ou refais.", "");
-    renderGame();
-    speak("J'ai entendu " + name + ". C'est bon?", function () {
-      if (!game.started || pendingCelebrity !== name) return;
-      listen("confirmer", onCelebrityConfirm);
-    });
-  }
-
-  function onCelebrityConfirm(heard) {
-    if (!game.started || !pendingCelebrity) return;
-    var polarity = window.Noms.spokenPolarity(heard);
-    if (polarity === "oui") {
-      var accepted = pendingCelebrity;
-      pendingCelebrity = "";
-      commitCelebrity(accepted, false);
-      return;
-    }
-    if (polarity === "non") {
-      pendingCelebrity = "";
-      $("celebrity").value = "";
-      renderGame();
-      retryTurn("D'accord. Redis le nom.");
-      return;
-    }
-    var renamed = window.Noms.extractSpokenName(heard);
-    if (renamed && window.Noms.normalizeName(renamed)) {
-      offerCelebrity(renamed.slice(0, 80));
-      return;
-    }
-    speak("Dis oui, ou non pour répéter.", function () {
-      if (game.started && pendingCelebrity) listen("confirmer", onCelebrityConfirm);
-    });
-  }
-
-  function acceptPending() {
-    if (!game.started || !pendingCelebrity) return;
-    var name = pendingCelebrity;
-    pendingCelebrity = "";
-    hush();
-    commitCelebrity(name, false);
-  }
-
-  function rejectPending() {
-    if (!game.started) return;
-    pendingCelebrity = "";
-    $("celebrity").value = "";
-    hush();
-    renderGame();
-    retryTurn("Redis le nom.");
-  }
-
   function onTurnHeard(heard) {
     if (!game.started) return;
     var name = window.Noms.extractSpokenName(heard);
@@ -1912,7 +1850,7 @@
       retryTurn("Je n'ai pas saisi de nom.");
       return;
     }
-    offerCelebrity(name.slice(0, 80));
+    commitCelebrity(name.slice(0, 80), false);
   }
 
   function announceTurn(withRules) {
@@ -1930,7 +1868,6 @@
 
   function replayQuestion() {
     if (!game.started) return;
-    pendingCelebrity = "";
     hush();
     renderGame();
     speak(turnPrompt(), function () {
@@ -1977,7 +1914,6 @@
     panel.hidden = !active;
     var confirming = active && (
       setup.phase === "confirm-count" ||
-      setup.phase === "confirm-name" ||
       setup.phase === "confirm-type"
     );
     $("btn-enroll-yes").hidden = !confirming;
@@ -1989,8 +1925,6 @@
     var heard = "";
     if (setup.phase === "confirm-count") {
       heard = setup.count + (setup.count > 1 ? " joueurs" : " joueur");
-    } else if (setup.phase === "confirm-name") {
-      heard = setup.pendingName || "";
     } else if (setup.phase === "confirm-type") {
       var type = window.Noms.partyType(setup.pendingTypeId);
       heard = type ? type.label : "";
@@ -2168,8 +2102,6 @@
     $("btn-reset").addEventListener("click", endGame);
     $("btn-replay-same").addEventListener("click", replaySame);
     $("btn-other").addEventListener("click", backToSetup);
-    $("btn-play-yes").addEventListener("click", acceptPending);
-    $("btn-play-no").addEventListener("click", rejectPending);
     $("btn-new-game").addEventListener("click", beginNewGame);
     $("enroll-form").addEventListener("submit", submitSetupAnswer);
     $("btn-enroll-yes").addEventListener("click", function () { answerSetup("oui"); });
@@ -2225,7 +2157,7 @@
       "letter-caption", "letter", "letter-why",
       "voice-state", "open-chrome", "debug-log",
       "game-form", "celebrity", "game-msg", "score-list", "history", "btn-reset",
-      "btn-replay-same", "btn-other", "play-confirm", "btn-play-yes", "btn-play-no",
+      "btn-replay-same", "btn-other",
       "ranking", "ranking-list",
       "enroll-panel", "enroll-title", "enroll-heard", "enroll-transcript", "enroll-numpad",
       "enroll-choices", "enroll-form", "enroll-label", "enroll-input", "btn-enroll-send",
