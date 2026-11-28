@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="fr-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b0d11">
+  <meta name="referrer" content="no-referrer">
+  <title>Banc Tesla — micro et noms</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%23f0b429' width='16' height='16' rx='3'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Banc Tesla</h1>
+        <p class="safety">Écran réservé au passager dès que la voiture n'est plus stationnée.</p>
+      </div>
+      <p class="lede">Le vumètre reste dans l'appareil. Dans Chrome et Edge, la reconnaissance des noms peut envoyer la parole à un service du navigateur.</p>
+    </header>
+
+    <p id="boot-error" class="banner" hidden></p>
+
+    <div class="tabs" role="tablist" aria-label="Sections">
+      <button type="button" class="tab" id="tab-micro" role="tab" data-tab="micro" aria-selected="true" aria-controls="panel-micro">Test micro</button>
+      <button type="button" class="tab" id="tab-jeu" role="tab" data-tab="jeu" aria-selected="false" aria-controls="panel-jeu" tabindex="-1">Mini jeu des noms</button>
+    </div>
+
+    <div id="panel-micro" role="tabpanel" aria-labelledby="tab-micro">
+      <div class="grid-2">
+        <section class="card stack">
+          <h2>Micro</h2>
+          <p id="insecure-banner" class="banner" hidden>Cette page n'est pas en HTTPS. Le navigateur va refuser le micro. Il faut une adresse https:// — sur un ordinateur, localhost compte aussi.</p>
+          <dl class="status-list">
+            <div><dt>Contexte sécurisé</dt><dd id="secure-value">…</dd></div>
+            <div><dt>getUserMedia</dt><dd id="api-value">…</dd></div>
+            <div><dt>Permission demandée</dt><dd id="perm-value">attente</dd></div>
+            <div><dt>Permission du navigateur</dt><dd id="perm-query-value">…</dd></div>
+            <div><dt>Erreur</dt><dd id="error-value">—</dd></div>
+            <div><dt>Micros vus</dt><dd id="device-value">…</dd></div>
+            <div><dt>AudioContext</dt><dd id="ctx-value">—</dd></div>
+          </dl>
+          <div class="meter" aria-hidden="true"><span id="meter-bar"></span></div>
+          <p id="meter-label" class="meter-label">—</p>
+          <p id="piste-badge" class="badge">EN ATTENTE</p>
+          <p class="hint">Un niveau bas, c'est le silence. NO-GO, mute ou ended, c'est la piste qui s'est coupée. Une ligne est écrite chaque seconde.</p>
+          <p id="last-line" class="last-line">En attente d'un événement.</p>
+          <div class="btn-row">
+            <button type="button" class="btn block" id="btn-start-mic">Activer le micro</button>
+            <button type="button" class="btn stop block" id="btn-stop-mic" disabled>Arrêter le micro</button>
+          </div>
+          <p class="hint">Le flux reste ouvert. Changer d'onglet ne coupe pas le micro.</p>
+          <div>
+            <h2>Marquer : stationné / en Drive / en mouvement</h2>
+            <p class="hint">Le passager tape au moment du changement.</p>
+          </div>
+          <div class="marks" role="group" aria-label="Marquer le moment">
+            <button type="button" class="btn mark" id="mark-park" data-mark="stationné" aria-pressed="false">Stationné</button>
+            <button type="button" class="btn mark" id="mark-drive" data-mark="en Drive" aria-pressed="false">En Drive</button>
+            <button type="button" class="btn mark" id="mark-move" data-mark="en mouvement" aria-pressed="false">En mouvement</button>
+          </div>
+          <p id="last-mark">Aucune marque pour l'instant.</p>
+        </section>
+
+        <div class="stack">
+          <section class="card stack">
+            <h2>Code du rapport</h2>
+            <p id="short-code" class="code">…</p>
+            <p class="legend">SEC contexte sécurisé · MED getUserMedia · PERM permission · PISTE état · NIV niveau 0–100 · GPU WebGPU · SIMD · THR threads WASM · SAB SharedArrayBuffer · ISO crossOriginIsolated · AW AudioWorklet · CPU cœurs · MEM Go · JS et WASM indices · TTS synthèse · ASR reconnaissance (std, webkit ou non).</p>
+            <button type="button" class="btn block" id="btn-copy">Copier le rapport</button>
+            <p id="copy-status" class="hint" role="status"></p>
+            <details id="report-details">
+              <summary>Voir le rapport complet</summary>
+              <textarea id="report-full" class="report" readonly aria-label="Rapport complet"></textarea>
+            </details>
+          </section>
+          <section class="card stack">
+            <div class="log-head">
+              <h2>Journal</h2>
+              <span id="log-count" class="hint">0</span>
+            </div>
+            <button type="button" class="btn secondary" id="btn-clear-log">Effacer le journal</button>
+            <pre id="log" class="log"></pre>
+          </section>
+          <section class="card stack">
+            <h2>Capacités</h2>
+            <div id="caps" class="caps"></div>
+            <p id="bench-note" class="hint"></p>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <div id="panel-jeu" role="tabpanel" aria-labelledby="tab-jeu" hidden>
+      <section id="setup" class="card stack" style="margin-top: 16px">
+        <h2>Joueurs</h2>
+        <form id="player-form" class="inline" autocomplete="off">
+          <div class="field">
+            <label for="player-name">Nom du joueur</label>
+            <input id="player-name" type="text" maxlength="40" placeholder="Alex" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next">
+          </div>
+          <button type="submit" class="btn" id="btn-add-player">Ajouter</button>
+        </form>
+        <div id="player-list" class="chips"></div>
+        <p id="solo-hint" class="hint" hidden>Un seul joueur : la même personne enchaîne.</p>
+        <h2>Mode de répétition</h2>
+        <div class="modes">
+          <label class="mode">
+            <input type="radio" name="mode" id="mode-strict" value="strict">
+            <span><strong>Strict</strong><small>Une répétition vaut 0 point.</small></span>
+          </label>
+          <label class="mode">
+            <input type="radio" name="mode" id="mode-degressif" value="degressif">
+            <span><strong>Dégressif</strong><small>Chaque répétition vaut la moitié de la précédente.</small></span>
+          </label>
+          <label class="mode">
+            <input type="radio" name="mode" id="mode-libre" value="libre">
+            <span><strong>Libre</strong><small>Les répétitions valent aussi 1 point.</small></span>
+          </label>
+        </div>
+        <p class="rule">Le prénom suivant commence par la première lettre du nom de famille. Céline Dion → D. Charles de Gaulle → G (on ignore de, du, des, la, le, van, von, di, da). Robert Downey Jr. → D. Marie Lévesque-Côté → L, la première partie du trait d'union. Madonna → A, la dernière lettre. Les accents ne comptent pas : É vaut E.</p>
+        <p class="hint">Pour l'instant, un nom nouveau vaut 1 point. Le pointage de notoriété viendra plus tard.</p>
+        <p id="speech-status" class="hint"></p>
+        <button type="button" class="btn block" id="btn-enroll">Inscrire les joueurs à voix haute</button>
+        <div id="enroll-panel" class="voice-box" hidden>
+          <p id="enroll-title" class="turn">Combien de joueurs?</p>
+          <p id="enroll-heard" class="enroll-heard" aria-live="polite">…</p>
+          <p id="enroll-transcript" class="transcript" aria-live="polite"></p>
+          <div class="btn-row">
+            <button type="button" class="btn block" id="btn-enroll-yes" hidden>C'est bon</button>
+            <button type="button" class="btn secondary block" id="btn-enroll-no" hidden>Non, refaire</button>
+            <button type="button" class="btn secondary block" id="btn-enroll-retry">Réécouter</button>
+            <button type="button" class="btn secondary block" id="btn-enroll-cancel">Annuler l'inscription</button>
+          </div>
+          <p class="hint">Dis « non » pour recommencer l'étape, ou appuie sur le bouton. L'ordre des noms est l'ordre des tours.</p>
+        </div>
+        <p id="setup-msg" class="msg" role="status"></p>
+        <button type="button" class="btn block" id="btn-start-game" disabled>Commencer la partie</button>
+      </section>
+
+      <div id="play" class="grid-2" hidden>
+        <section class="card stack">
+          <p id="mode-label" class="eyebrow">Mode</p>
+          <p class="eyebrow">Au tour de</p>
+          <p id="turn-name" class="turn">—</p>
+          <p id="next-name" class="hint"></p>
+          <div class="hero">
+            <p id="letter-caption" class="eyebrow">Lettre demandée</p>
+            <p id="letter" class="letter">—</p>
+            <p id="letter-why" class="hint"></p>
+          </div>
+          <p id="live-transcript" class="transcript" aria-live="polite"></p>
+          <div class="btn-row">
+            <button type="button" class="btn block" id="btn-listen">Écouter le nom</button>
+            <button type="button" class="btn secondary block" id="btn-replay">Réécouter la question</button>
+          </div>
+          <form id="game-form" class="stack" autocomplete="off">
+            <div class="field">
+              <label for="celebrity">Corriger ou taper le nom complet</label>
+              <input id="celebrity" type="text" maxlength="80" placeholder="ex. Céline Dion" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+            </div>
+            <button type="submit" class="btn block">Valider le nom</button>
+          </form>
+          <p id="game-msg" class="msg" role="status"></p>
+          <button type="button" class="btn secondary" id="btn-reset">Recommencer la partie</button>
+        </section>
+        <section class="card stack">
+          <h2>Pointage</h2>
+          <p class="hint">1 point par nom nouveau. La notoriété n'est pas encore comptée.</p>
+          <ul id="score-list" class="scores"></ul>
+          <h2>Historique</h2>
+          <ul id="history" class="history"></ul>
+        </section>
+      </div>
+    </div>
+
+    <footer>
+      <p>Passager seulement. Le vumètre ne quitte pas l'appareil.</p>
+      <p><a href="tests.html">Essais de la règle des noms</a></p>
+    </footer>
+  </div>
+  <script src="js/noms.js" defer></script>
+  <script src="js/app.js" defer></script>
+</body>
+</html>

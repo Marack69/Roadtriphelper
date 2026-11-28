@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="fr-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Essais — chaîne des noms</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0;
+      padding: 28px 20px 48px;
+      background: #0b0d11;
+      color: #f3f5f7;
+      font: 18px/1.45 "Segoe UI", system-ui, sans-serif;
+    }
+    main { max-width: 860px; margin: 0 auto; }
+    h1 { font-size: 1.6rem; margin: 0 0 8px; }
+    p { color: #c5ced8; }
+    a { color: #ffd78a; }
+    #summary { font-size: 2rem; font-weight: 800; margin: 18px 0; }
+    #summary.pass { color: #8ef0b8; }
+    #summary.fail { color: #ff9b9b; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li { padding: 6px 0; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+    li.pass { color: #c5ced8; }
+    li.fail { color: #ff9b9b; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Essais — chaîne des noms</h1>
+    <p>La règle des lettres, sans micro et sans réseau. <a href="index.html">Retour au banc</a></p>
+    <p id="summary">Essais en cours…</p>
+    <ul id="list"></ul>
+  </main>
+  <script src="js/noms.js"></script>
+  <script src="js/tests.js"></script>
+</body>
+</html>

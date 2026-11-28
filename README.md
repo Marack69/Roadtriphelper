@@ -1,1 +1,128 @@
-# roadtriphelper
+# Banc Tesla — micro et jeu des noms
+
+Petite application statique pour le navigateur Chromium de la voiture.
+Deux onglets :
+
+- **Test micro** — sonde go / no-go. Le passager voit si le micro reste vivant quand on passe en Drive ou quand la voiture roule.
+- **Mini jeu des noms** — à la voix quand le navigateur sait reconnaître le français, sinon au clavier.
+
+Aucun outil de construction, aucune dépendance. La page elle-même n'appelle aucun serveur.
+Le vumètre reste dans l'appareil. La reconnaissance vocale de Chrome et d'Edge, elle, envoie en général la parole à un service du navigateur : c'est écrit à l'écran et dans le rapport.
+
+## Lancer sur un ordinateur
+
+`http://localhost` est un contexte sécurisé : Chrome y autorise le micro.
+Une adresse IP (`http://192.168.x.x`) ne l'est pas, et le micro sera refusé.
+
+```bash
+python3 -m http.server 8741
+```
+
+Ouvrir <http://localhost:8741/>.
+
+Les essais de la règle : <http://localhost:8741/tests.html>.
+L'en-tête doit afficher PASS. En ligne de commande, si Node est installé :
+
+```bash
+node js/tests.js
+```
+
+## Héberger en HTTPS
+
+Le micro de la Tesla exige HTTPS. Un fichier ouvert en `file://`, ou un site en HTTP, ne peut pas appeler `getUserMedia`.
+
+Déposer le dossier tel quel chez un hébergeur de fichiers statiques. Il n'y a pas de commande de build.
+
+### GitHub Pages
+
+1. Pousser ce dossier sur la branche publiée (`main` ou `gh-pages`).
+2. Réglages du dépôt → Pages → déployer depuis cette branche. Dossier : `/` (racine).
+3. L'adresse ressemble à `https://<utilisateur>.github.io/<dépôt>/`. Le sous-dossier est prévu : les liens (`css/`, `js/`, `tests.html`) sont relatifs, sans barre au début.
+4. Le fichier `.nojekyll` est là pour que Pages serve les fichiers tels quels.
+
+GitHub Pages n'envoie pas d'en-têtes personnalisés. Le rapport affichera alors SharedArrayBuffer et l'isolation à « non » ou « bloqué ». Le micro, lui, fonctionne quand même.
+
+### Netlify
+
+1. Glisser le dossier dans l'interface Netlify, ou relier le dépôt Git.
+2. Réglage de build : commande vide, dossier publié = la racine.
+3. Le fichier `_headers` active l'isolation (`Cross-Origin-Opener-Policy` et `Cross-Origin-Embedder-Policy`), ce qui débloque `SharedArrayBuffer`.
+
+### Cloudflare Pages
+
+1. Créer un projet Pages. Commande de build vide, dossier de sortie = la racine.
+2. Le même fichier `_headers` est reconnu.
+
+### Vercel
+
+1. Importer le dépôt. Framework : Other. Commande de build vide.
+2. `vercel.json` envoie les mêmes en-têtes.
+
+Si un hébergeur réagit mal à l'isolation, retirer les deux lignes COOP / COEP. Le reste de l'application continue de fonctionner ; seul le test SharedArrayBuffer restera bloqué.
+
+## Tester dans la Tesla
+
+1. Ouvrir le navigateur de la voiture et aller sur l'adresse HTTPS.
+2. Rester sur l'onglet **Test micro**. Le passager mène l'essai. La personne au volant ne touche pas à l'écran.
+3. Appuyer sur **Activer le micro** et accepter la permission si elle s'affiche. Parler : la barre de niveau doit bouger.
+4. Appuyer sur **Stationné**.
+5. Passer en Drive. Le passager appuie sur **En Drive**.
+6. Rouler un peu. Le passager appuie sur **En mouvement**.
+7. Lire le journal, une ligne par seconde :
+   - `LIVE` : la piste est encore active. Un niveau près de zéro veut seulement dire que personne ne parle.
+   - `mute`, `ended` ou `PAS LIVE` : la voiture a coupé le micro.
+   - un trou dans les `+… s` : le navigateur a ralenti la page.
+   - `VISIBILITÉ hidden`, `PAGE freeze` ou `pagehide` : la page a été mise en veille.
+8. Lire le code court à l'écran. **Copier le rapport** met le journal complet dans le presse-papiers quand le navigateur le permet. Sinon, ouvrir « Voir le rapport complet » et sélectionner le texte à la main.
+
+Le journal de l'onglet est gardé dans `sessionStorage` : un rechargement de la même page ne l'efface pas. Fermer l'onglet l'efface. **Effacer le journal** demande une confirmation, pour ne pas perdre l'essai par un faux toucher.
+
+## Sur un téléphone
+
+1. Publier en HTTPS, puis ouvrir l'adresse dans Chrome ou Edge. Safari iOS reconnaît parfois la parole sur l'appareil. Chrome et Edge passent souvent par un serveur : le rapport le dit.
+2. Autoriser le micro. Choisir le mode, puis **Inscrire les joueurs à voix haute**. La page demande le nombre, puis chaque nom, et confirme (« Bienvenue … »). « Non » ou le bouton recommence l'étape.
+3. À chaque tour, elle annonce « À toi, …, un prénom qui commence par … » et écoute. Le texte reconnu s'affiche. **Écouter le nom** réessaie. Le champ en dessous corrige au clavier.
+4. Si le navigateur n'a pas `SpeechRecognition` (possible dans la Tesla), un message le dit et on tape les noms. La synthèse vocale annonce quand même les tours si une voix française est installée.
+5. La même adresse HTTPS sert ensuite dans la voiture. Garder la barre oblique finale du sous-dossier (`…/dépôt/`).
+
+La voix préférée est une voix `fr-CA` (Amélie, Denise, Caroline, Claude, ou Google français du Canada), sinon une autre voix `fr-*`.
+
+## Règle du jeu des noms
+
+On entre le nom complet d'une célébrité. La première lettre du **nom de famille** devient la lettre obligatoire du **prénom** suivant.
+
+- `Céline Dion` → D
+- `Marc Messier` → M
+- `Madonna` → A (un seul mot : on prend la **dernière** lettre)
+- `Charles de Gaulle` → G (`de`, `du`, `des`, `la`, `le`, `van`, `von`, `di`, `da` sont ignorés)
+- `Robert Downey Jr.` → D (`Jr`, `Sr`, `II`, `III` sont ignorés)
+- `Ludwig van Beethoven` → B
+- `Marie Lévesque-Côté` → L (trait d'union : première partie seulement)
+
+La comparaison ignore les accents et les majuscules : É vaut E. Un prénom qui ne commence pas par la lettre demandée est refusé, avec un message, et le tour ne change pas.
+
+Modes, choisis avant de commencer :
+
+- **Strict** — un nom déjà dit vaut 0 point.
+- **Dégressif** — chaque répétition vaut la moitié de la précédente (1, puis 0,5, puis 0,25…).
+- **Libre** — les répétitions comptent 1 point.
+
+Le pointage est un placeholder : 1 point par nom nouveau. La notoriété viendra plus tard.
+
+## Fichiers
+
+- `index.html` — l'application
+- `css/styles.css`
+- `js/noms.js` — règle des lettres, sans interface
+- `js/app.js` — micro, capacités, jeu et voix
+- `tests.html` et `js/tests.js` — essais de la règle
+- `_headers`, `vercel.json` — en-têtes HTTPS pour l'isolation
+- `.nojekyll` — pour GitHub Pages
+
+## Activer GitHub Pages
+
+Ouvrir **Settings** > **Pages**, choisir **Deploy from a branch**, branche `main`, dossier `/` (root).
+
+L'adresse attendue est https://marack69.github.io/roadtriphelper/.
+
+© 2026 Eric Massicotte. Tous droits réservés. Aucune licence n'est accordée pour copier, modifier ou redistribuer ce code.
