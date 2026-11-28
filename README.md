@@ -103,6 +103,8 @@ La comparaison ignore les accents et les majuscules : É vaut E. Un prénom qui 
 
 Un nom n'est accepté que s'il désigne une personne ou un personnage connu. La page interroge Wikidata (recherche, puis type humain ou personnage). Si Wikidata ne le trouve pas, elle demande « C'est qui, ça? » et cherche l'article Wikipédia avec le nom et la description, en français puis en anglais. Le titre trouvé doit rester proche du nom dit. La photo, quand elle existe, vient de Wikimedia Commons : elle s'affiche en grand quelques secondes (un toucher la ferme) et une vignette reste dans l'historique. Sans réseau, ou si la réponse tarde, seuls les noms déjà dans la liste locale passent, sans question.
 
+Par défaut, les points vont au joueur dont c'est le tour. « C'est Anne », « ici Anne » ou « Anne dit … » donne la main à un prénom inscrit. De grosses pastilles font la même chose au doigt.
+
 Modes, choisis avant de commencer :
 
 - **Strict** — un nom déjà dit vaut 0 point.
@@ -118,6 +120,7 @@ Le pointage est un placeholder : 1 point par nom nouveau. La notoriété viendra
 - `js/noms.js` — règle des lettres, sans interface
 - `js/personnes.js` — vérification Wikidata, repli Wikipédia et photo Commons
 - `js/ecoute.js` — reprise de l'écoute après une coupure
+- `js/locuteur.js` — qui parle, à partir du tour ou d'un prénom inscrit
 - `js/app.js` — micro, capacités, jeu et voix
 - `tests.html` et `js/tests.js` — essais de la règle
 - `_headers`, `vercel.json` — en-têtes HTTPS pour l'isolation

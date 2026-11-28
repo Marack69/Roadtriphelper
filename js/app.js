@@ -99,6 +99,7 @@
   var speechRec = null;
   var speechListening = false;
   var currentTab = "micro";
+  var speakerIndex = null;
   var personToken = 0;
   var pendingWho = null;
   var stageTimer = 0;
@@ -1314,6 +1315,7 @@
     renderHistory();
     renderRanking();
     renderTurn();
+    renderSpeaker();
     renderEnroll();
     renderVoiceBanner();
   }
@@ -1400,6 +1402,7 @@
     $("celebrity").value = "";
     showTranscript("", false);
     personToken += 1;
+    speakerIndex = null;
     clearWho();
     hidePerson();
     announceTurn(true);
@@ -1420,7 +1423,7 @@
       return;
     }
     hush();
-    commitCelebrity(raw, true);
+    takeTurnUtterance(raw);
   }
 
   function retryTurn(sentence) {
@@ -1464,7 +1467,7 @@
     }
     personToken += 1;
     var token = personToken;
-    var player = game.players[game.turn];
+    var player = scoringPlayer();
     var opts = personOptions(token);
     function finishPerson(person) {
       if (token !== personToken || !game.started) return;
@@ -1714,6 +1717,7 @@
     game.required = info.letter;
     game.last = { letter: info.letter, kind: info.kind, source: info.source };
     game.turn = (game.turn + 1) % game.players.length;
+    speakerIndex = null;
     var bridge = info.kind === "mononyme"
       ? "Dernière lettre de « " + info.source + " », donc " + info.letter + "."
       : "« " + info.source + " » donne " + info.letter + " pour le prochain prénom.";
@@ -2243,13 +2247,69 @@
 
   function onTurnHeard(heard) {
     if (!game.started) return;
-    var name = window.Noms.extractSpokenName(heard);
-    if (!name || !window.Noms.normalizeName(name)) {
-      setGameMsg("Je n'ai pas saisi de nom. Réessaie, ou corrige au clavier.", "bad");
-      retryTurn("Je n'ai pas saisi de nom.");
+    takeTurnUtterance(heard);
+  }
+
+  function scoringPlayer() {
+    if (speakerIndex !== null && game.players[speakerIndex]) return game.players[speakerIndex];
+    return game.players[game.turn];
+  }
+
+  function chooseSpeaker(index) {
+    if (!game.started || !game.players[index]) return;
+    speakerIndex = index;
+    renderSpeaker();
+    var name = game.players[index].name;
+    setGameMsg(name + " a la main.", "ok");
+  }
+
+  function takeTurnUtterance(raw) {
+    if (!game.started) return;
+    var cue = window.Locuteur && window.Locuteur.parseSpeakerCue
+      ? window.Locuteur.parseSpeakerCue(raw, game.players)
+      : null;
+    if (cue && cue.index >= 0) {
+      speakerIndex = cue.index;
+      renderSpeaker();
+      if (!cue.remainder) {
+        var who = game.players[cue.index].name;
+        setGameMsg(who + " a la main.", "ok");
+        showTranscript(who, false);
+        speak(who + " a la main.", function () {
+          if (game.started) listenTurn();
+        });
+        return;
+      }
+      commitCelebrity(cue.remainder, false);
       return;
     }
-    commitCelebrity(name.slice(0, 80), false);
+    commitCelebrity(raw, false);
+  }
+
+  function renderSpeaker() {
+    var box = $("speaker-pills");
+    if (!box) return;
+    clearNode(box);
+    if (!game.started || !game.players.length) return;
+    var active = speakerIndex !== null && game.players[speakerIndex] ? speakerIndex : game.turn;
+    var i;
+    for (i = 0; i < game.players.length; i++) {
+      (function (index) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn speaker-pill" + (index === active ? " active" : "");
+        btn.setAttribute("aria-pressed", index === active ? "true" : "false");
+        btn.textContent = game.players[index].name;
+        if (index === game.turn) {
+          var tag = document.createElement("span");
+          tag.className = "pill-tag";
+          tag.textContent = "au tour";
+          btn.appendChild(tag);
+        }
+        btn.addEventListener("click", function () { chooseSpeaker(index); });
+        box.appendChild(btn);
+      })(i);
+    }
   }
 
   function announceTurn(withRules) {
@@ -2558,7 +2618,8 @@
   function boot() {
     if (!window.Noms || typeof window.Noms.chainLetter !== "function" ||
         !window.Personnes || typeof window.Personnes.lookup !== "function" ||
-        !window.Ecoute || typeof window.Ecoute.planListenResume !== "function") {
+        !window.Ecoute || typeof window.Ecoute.planListenResume !== "function" ||
+        !window.Locuteur || typeof window.Locuteur.parseSpeakerCue !== "function") {
       var bootError = $("boot-error");
       bootError.hidden = false;
       bootError.textContent = "Un fichier du jeu n'a pas chargé. Vérifie que les fichiers sont au complet.";
@@ -2570,7 +2631,7 @@
       "meter-bar", "meter-label", "piste-badge", "last-line", "mark-park", "mark-drive", "mark-move",
       "last-mark", "btn-start-mic", "btn-stop-mic", "short-code", "btn-copy", "copy-status",
       "report-details", "report-full", "log", "log-count", "btn-clear-log", "caps", "bench-note",
-      "setup", "setup-msg", "btn-new-game", "play", "mode-label", "turn-name", "next-name",
+      "setup", "setup-msg", "btn-new-game", "play", "mode-label", "speaker-pills", "turn-name", "next-name",
       "letter-caption", "letter", "letter-why",
       "voice-state", "open-chrome", "debug-log",
       "game-form", "celebrity", "game-msg", "person-card", "person-link", "person-photo",

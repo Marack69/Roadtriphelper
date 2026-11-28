@@ -532,7 +532,37 @@ input[type="text"] {
 .msg.ok { color: var(--ok); }
 .msg.bad { color: var(--bad); }
 
-.scores, .history { list-style: none; padding: 0; }
+.speaker-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.speaker-pill {
+  min-height: 76px;
+  min-width: 132px;
+  padding: 12px 22px;
+  border-radius: 999px;
+  font-size: 1.45rem;
+  font-weight: 800;
+}
+
+.speaker-pill.active {
+  background: var(--amber);
+  color: var(--ink);
+  border-color: transparent;
+}
+
+.speaker-pill .pill-tag {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+
 
 .history {
   max-height: 46vh;
