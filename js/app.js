@@ -1,11 +1,13 @@
 /* Banc Tesla : sonde micro et jeu des noms.
-   Tout reste dans l'appareil. Aucun fetch, aucun traceur. */
+   Le micro reste dans l'appareil. Wikidata sert seulement à vérifier
+   qu'un nom est une personne ou un personnage connu. Aucun traceur. */
 (function () {
   "use strict";
 
   var JOURNAL_KEY = "banc-tesla-journal-v1";
   var GAME_KEY = "banc-tesla-jeu-v1";
   var TAB_KEY = "banc-tesla-onglet";
+  var PERSON_KEY = "banc-tesla-personnes-v1";
   var LOG_CAP = 4000;
   var BENCH_N = 4000000;
 
@@ -97,6 +99,8 @@
   var speechRec = null;
   var speechListening = false;
   var currentTab = "micro";
+  var personToken = 0;
+  var personMemory = {};
   var homeNeedsGesture = false;
   var homeKeepListening = false;
   var homeTimer = 0;
@@ -154,6 +158,51 @@
       return null;
     }
   }
+
+  function personCacheStore() {
+    var cap = 160;
+    function read() {
+      try {
+        var raw = localStorage.getItem(PERSON_KEY);
+        if (!raw) return personMemory;
+        var data = JSON.parse(raw);
+        if (!data || typeof data !== "object") return personMemory;
+        return data;
+      } catch (error) {
+        return personMemory;
+      }
+    }
+    function write(data) {
+      personMemory = data;
+      try {
+        localStorage.setItem(PERSON_KEY, JSON.stringify(data));
+      } catch (error) {}
+    }
+    return {
+      get: function (key) {
+        var data = read();
+        return data[key] || null;
+      },
+      set: function (key, value) {
+        var data = read();
+        data[key] = value;
+        var keys = [];
+        var name;
+        for (name in data) {
+          if (Object.prototype.hasOwnProperty.call(data, name)) keys.push(name);
+        }
+        if (keys.length > cap) {
+          keys.sort(function (a, b) { return (data[a].until || 0) - (data[b].until || 0); });
+          var drop = keys.length - cap;
+          var i;
+          for (i = 0; i < drop; i++) delete data[keys[i]];
+        }
+        write(data);
+      }
+    };
+  }
+
+  var personCache = personCacheStore();
 
   function writeStore(key, value) {
     try {
@@ -1159,13 +1208,26 @@
     for (var i = 0; i < game.history.length; i++) {
       var item = game.history[i];
       var li = document.createElement("li");
-      addText(li, "p", "who", item.playerName || "");
-      addText(li, "p", "what", item.name || "");
+      if (item.image) {
+        var photo = document.createElement("img");
+        photo.className = "history-photo";
+        photo.alt = "";
+        photo.src = item.image;
+        photo.addEventListener("error", function () {
+          if (this.parentNode) this.parentNode.removeChild(this);
+        });
+        li.appendChild(photo);
+      }
+      var text = document.createElement("div");
+      text.className = "history-text";
+      addText(text, "p", "who", item.playerName || "");
+      addText(text, "p", "what", item.name || "");
       var detail = window.Noms.formatPoints(item.points || 0);
       if (item.occurrence > 1) detail += " · " + item.occurrence + "e fois";
       if (item.kind === "mononyme") detail += " · dernière lettre de " + (item.source || "") + " → " + (item.letter || "");
       else detail += " · " + (item.source || "") + " → " + (item.letter || "");
-      addText(li, "p", "detail", detail);
+      addText(text, "p", "detail", detail);
+      li.appendChild(text);
       list.appendChild(li);
     }
     list.scrollTop = list.scrollHeight;
@@ -1265,7 +1327,9 @@
         kind: item.kind === "mononyme" ? "mononyme" : "famille",
         source: typeof item.source === "string" ? item.source : "",
         points: typeof item.points === "number" ? item.points : 0,
-        occurrence: typeof item.occurrence === "number" ? item.occurrence : 1
+        occurrence: typeof item.occurrence === "number" ? item.occurrence : 1,
+        image: typeof item.image === "string" ? item.image : "",
+        sitelinks: typeof item.sitelinks === "number" ? item.sitelinks : 0
       });
     }
     return out;
@@ -1330,6 +1394,8 @@
     renderGame();
     $("celebrity").value = "";
     showTranscript("", false);
+    personToken += 1;
+    hidePerson();
     announceTurn(true);
   }
 
@@ -1385,19 +1451,138 @@
       retryTurn("Déjà dit. Un autre nom.");
       return;
     }
-    var points = window.Noms.notorietyPoints(cleaned);
+    personToken += 1;
+    var token = personToken;
     var player = game.players[game.turn];
-    game.counts[key] = 1;
+    var opts = personOptions(token);
+    function finishPerson(person) {
+      if (token !== personToken || !game.started) return;
+      if (!person || !person.ok) {
+        hidePerson();
+        var sentence = person && person.source === "offline"
+          ? "Pas de réseau. « " + cleaned + " » n'est pas dans ma liste."
+          : "Je ne connais pas « " + cleaned + " ». Il faut une personne ou un personnage connu.";
+        setGameMsg(sentence, "bad");
+        $("celebrity").value = "";
+        showTranscript(cleaned, false);
+        retryTurn(sentence);
+        return;
+      }
+      var played = cleaned;
+      var playedInfo = info;
+      if (person.name && window.Noms.normalizeName(person.name) === key) {
+        var renamed = window.Noms.chainInfo(person.name);
+        if (renamed) {
+          played = person.name;
+          playedInfo = renamed;
+        }
+      }
+      if (acceptPlayed(played, playedInfo, person, player) && !person.image && window.Personnes) {
+        window.Personnes.illustrate(cleaned, opts);
+      }
+    }
+    if (!window.Personnes) {
+      finishPerson(window.Noms.notorietyPoints(cleaned) === 2
+        ? { ok: true, source: "local", name: window.Noms.knownLabel(cleaned) || cleaned, image: "" }
+        : { ok: false, source: "offline" });
+      return;
+    }
+    var peeked = window.Personnes.peek(cleaned, opts);
+    if (peeked) {
+      finishPerson(peeked);
+      return;
+    }
+    hush();
+    hidePerson();
+    setGameMsg("Je vérifie « " + cleaned + " »…", "");
+    showTranscript(cleaned, false);
+    window.Personnes.lookup(cleaned, opts).then(finishPerson, function () {
+      finishPerson({ ok: false, source: "offline" });
+    });
+  }
+
+  function personOptions(token) {
+    return {
+      normalize: function (n) { return window.Noms.normalizeName(n); },
+      localKnown: function (n) { return window.Noms.notorietyPoints(n) === 2; },
+      localLabel: function (n) { return window.Noms.knownLabel(n); },
+      cache: personCache,
+      timeout: 2800,
+      onPhoto: function (person) {
+        if (token !== personToken || !game.started || !person || !person.image) return;
+        if (!game.history.length) return;
+        var last = game.history[game.history.length - 1];
+        var shown = window.Noms.normalizeName(last.name);
+        var asked = window.Noms.normalizeName(person.query || "");
+        var official = window.Noms.normalizeName(person.name || "");
+        if (shown !== asked && shown !== official) return;
+        last.image = person.image;
+        if (typeof person.sitelinks === "number") last.sitelinks = person.sitelinks;
+        showPerson(person);
+        renderHistory();
+        saveGame();
+      }
+    };
+  }
+
+  function hidePerson() {
+    var card = $("person-card");
+    if (!card) return;
+    card.hidden = true;
+    if ($("person-photo")) $("person-photo").removeAttribute("src");
+  }
+
+  function showPerson(person) {
+    var card = $("person-card");
+    var img = $("person-photo");
+    if (!card || !img) return;
+    if (!person || !person.image) {
+      hidePerson();
+      return;
+    }
+    img.alt = person.name || "";
+    img.onload = function () { card.hidden = false; };
+    img.onerror = function () { card.hidden = true; };
+    img.src = person.image;
+    $("person-name").textContent = person.name || "";
+    $("person-desc").textContent = person.description || "";
+    var link = $("person-link");
+    if (link) {
+      if (person.page) link.href = person.page;
+      else link.href = "https://commons.wikimedia.org/";
+    }
+    card.hidden = false;
+  }
+
+  function acceptPlayed(played, info, person, player) {
+    var playedKey = window.Noms.normalizeName(played);
+    if (!playedKey || window.Noms.alreadySaid(game.counts, played)) {
+      setGameMsg("« " + played + " » a déjà été dit.", "bad");
+      retryTurn("Déjà dit. Un autre nom.");
+      return false;
+    }
+    if (game.required && !window.Noms.firstNameMatches(played, game.required)) {
+      var initial = window.Noms.firstNameLetter(played);
+      var mismatch = "Pas cette fois. Le prénom doit commencer par " + game.required +
+        ". « " + firstToken(played) + " » commence par " + initial + ".";
+      setGameMsg(mismatch, "bad");
+      retryTurn(mismatch);
+      return false;
+    }
+    var points = window.Noms.notorietyPoints(played);
+    game.counts[playedKey] = 1;
     game.scores[player.id] = (game.scores[player.id] || 0) + points;
     game.history.push({
       playerId: player.id,
       playerName: player.name,
-      name: cleaned,
+      name: played,
       letter: info.letter,
       kind: info.kind,
       source: info.source,
       points: points,
-      occurrence: 1
+      occurrence: 1,
+      image: person && person.image ? person.image : "",
+      sitelinks: person && typeof person.sitelinks === "number" ? person.sitelinks : 0
     });
     game.required = info.letter;
     game.last = { letter: info.letter, kind: info.kind, source: info.source };
@@ -1408,13 +1593,16 @@
     var message = player.name + " marque " + window.Noms.formatPoints(points) + ". " + bridge;
     setGameMsg(message, "ok");
     $("celebrity").value = "";
-    showTranscript(cleaned, false);
+    showTranscript(played, false);
+    if (person && person.image) showPerson(person);
+    else hidePerson();
     saveGame();
     renderGame();
     speak(message, function () {
       if (!game.started) return;
       announceTurn();
     });
+    return true;
   }
 
   function endGame() {
@@ -1430,6 +1618,8 @@
     var speech = window.Noms.rankingSpeech(rows);
     setGameMsg("Fin de la partie. " + speech, "ok");
     showTranscript("", false);
+    personToken += 1;
+    hidePerson();
     saveGame();
     renderGame();
     speak("Fin de la partie. " + speech);
@@ -1448,6 +1638,8 @@
     game.finished = false;
     setGameMsg("", "");
     showTranscript("", false);
+    personToken += 1;
+    hidePerson();
     saveGame();
     renderGame();
     armHomeListen();
@@ -2211,10 +2403,11 @@
   }
 
   function boot() {
-    if (!window.Noms || typeof window.Noms.chainLetter !== "function") {
+    if (!window.Noms || typeof window.Noms.chainLetter !== "function" ||
+        !window.Personnes || typeof window.Personnes.lookup !== "function") {
       var bootError = $("boot-error");
       bootError.hidden = false;
-      bootError.textContent = "js/noms.js n'a pas chargé. Vérifie que les fichiers sont au complet.";
+      bootError.textContent = "js/noms.js ou js/personnes.js n'a pas chargé. Vérifie que les fichiers sont au complet.";
       return;
     }
     var ids = [
@@ -2226,7 +2419,8 @@
       "setup", "setup-msg", "btn-new-game", "play", "mode-label", "turn-name", "next-name",
       "letter-caption", "letter", "letter-why",
       "voice-state", "open-chrome", "debug-log",
-      "game-form", "celebrity", "game-msg", "score-list", "history", "btn-reset",
+      "game-form", "celebrity", "game-msg", "person-card", "person-link", "person-photo",
+      "person-name", "person-desc", "person-credit", "score-list", "history", "btn-reset",
       "btn-replay-same", "btn-other",
       "ranking", "ranking-list",
       "enroll-panel", "enroll-title", "enroll-heard", "enroll-transcript", "enroll-numpad",

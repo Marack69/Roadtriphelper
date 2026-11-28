@@ -179,7 +179,7 @@
       label: "Chaîne des noms célèbres",
       spoken: "la chaîne des noms célèbres",
       scoreMode: "strict",
-      rules: "Le prénom suivant commence par la lettre du nom. Madonna, dernière lettre. Les accents ne comptent pas. Un nom connu vaut deux points, les autres un. Pas de doublon."
+      rules: "Le prénom suivant commence par la lettre du nom. Madonna, dernière lettre. Les accents ne comptent pas. Un nom qui n'est pas une personne ou un personnage connu est refusé. Un nom de la liste vaut deux points, une autre personnalité un. Pas de doublon."
     }
   ];
   var SPOKEN_NUMBERS = {
@@ -534,9 +534,16 @@
     var i, key;
     for (i = 0; i < KNOWN_NAMES.length; i++) {
       key = normalizeName(KNOWN_NAMES[i]);
-      if (key) KNOWN[key] = 1;
+      if (key && !KNOWN[key]) KNOWN[key] = KNOWN_NAMES[i];
     }
   })();
+
+  function knownLabel(fullName) {
+    var key = normalizeName(fullName);
+    if (!key) return "";
+    var label = KNOWN[key];
+    return typeof label === "string" ? label : "";
+  }
 
   function notorietyPoints(fullName) {
     var key = normalizeName(fullName);
@@ -624,6 +631,7 @@
     applySetup: applySetup,
     setupSequence: setupSequence,
     playerTurnOrder: playerTurnOrder,
+    knownLabel: knownLabel,
     notorietyPoints: notorietyPoints,
     alreadySaid: alreadySaid,
     rankPlayers: rankPlayers,

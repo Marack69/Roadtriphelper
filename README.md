@@ -101,6 +101,8 @@ On entre le nom complet d'une célébrité. La première lettre du **nom de fami
 
 La comparaison ignore les accents et les majuscules : É vaut E. Un prénom qui ne commence pas par la lettre demandée est refusé, avec un message, et le tour ne change pas.
 
+Un nom n'est accepté que s'il désigne une personne ou un personnage connu. La page interroge Wikidata (recherche, puis type humain ou personnage). La photo, quand elle existe, vient de Wikimedia Commons, avec le crédit affiché. Sans réseau, ou si la réponse tarde, seuls les noms déjà dans la liste locale passent.
+
 Modes, choisis avant de commencer :
 
 - **Strict** — un nom déjà dit vaut 0 point.
@@ -114,6 +116,7 @@ Le pointage est un placeholder : 1 point par nom nouveau. La notoriété viendra
 - `index.html` — l'application
 - `css/styles.css`
 - `js/noms.js` — règle des lettres, sans interface
+- `js/personnes.js` — vérification Wikidata et photo Commons
 - `js/app.js` — micro, capacités, jeu et voix
 - `tests.html` et `js/tests.js` — essais de la règle
 - `_headers`, `vercel.json` — en-têtes HTTPS pour l'isolation

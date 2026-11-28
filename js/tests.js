@@ -3,7 +3,9 @@
   "use strict";
 
   var Noms = typeof window !== "undefined" ? window.Noms : require("./noms.js");
+  var Personnes = typeof window !== "undefined" ? window.Personnes : require("./personnes.js");
   var results = [];
+  var pending = Promise.resolve();
 
   function show(value) {
     if (typeof value === "string") return '"' + value + '"';
@@ -172,6 +174,8 @@
     expect("polarité je pense que oui", Noms.spokenPolarity("je pense que oui"), "oui");
     expect("polarité pas", Noms.spokenPolarity("pas"), "non");
     expect("polarité no", Noms.spokenPolarity("no"), "non");
+    expect("étiquette connue", Noms.knownLabel("celine dion"), "Céline Dion");
+    expect("étiquette inconnue", Noms.knownLabel("Zzqq Plop"), "");
     expect("notoriété Céline", Noms.notorietyPoints("Céline Dion"), 2);
     expect("notoriété Madonna", Noms.notorietyPoints("Madonna"), 2);
     expect("notoriété inconnue", Noms.notorietyPoints("Zzqq Plop"), 1);
@@ -302,6 +306,151 @@
     var rien = Noms.applySetup(note, "euh");
     expect("nom vide reste à la question", rien.phase, "ask-name");
     expect("nom vide non ajouté", rien.names.length, 1);
+
+    var norm = function (n) { return Noms.normalizeName(n); };
+    expect("accents égaux", Personnes.namesMatch("Celine Dion", "Céline Dion", norm), true);
+    expect("erreur courte Selin", Personnes.namesMatch("Selin Dion", "Céline Dion", norm), true);
+    expect("nom trop différent", Personnes.namesMatch("Paris", "Céline Dion", norm), false);
+    expect("prénom seul ne couvre pas", Personnes.namesMatch("Dion", "Céline Dion", norm), false);
+    expect("nom au milieu du nom long", Personnes.namesMatch("Céline Dion", "Céline Marie Claudette Dion", norm), true);
+
+    function claim(id) {
+      return { mainsnak: { datavalue: { value: { id: id } } } };
+    }
+    function fileClaim(name) {
+      return { mainsnak: { datavalue: { value: name } } };
+    }
+    var singer = {
+      labels: { fr: { value: "Céline Dion" } },
+      claims: { P31: [claim("Q5")], P18: [fileClaim("Céline Dion 2012.jpg")] },
+      sitelinks: { frwiki: {}, enwiki: {}, dewiki: {} }
+    };
+    var album = {
+      labels: { fr: { value: "Celine Dion" } },
+      claims: { P31: [claim("Q482994")] },
+      sitelinks: { frwiki: {} }
+    };
+    var city = {
+      labels: { fr: { value: "Montréal" } },
+      claims: { P31: [claim("Q515")] },
+      sitelinks: { frwiki: {}, enwiki: {} }
+    };
+    var hero = {
+      labels: { en: { value: "Harry Potter" }, fr: { value: "Harry Potter" } },
+      claims: { P31: [claim("Q3658341"), claim("Q15773347")], P18: [fileClaim("Harry Potter.jpg")] },
+      sitelinks: { frwiki: {}, enwiki: {} }
+    };
+    expect("humain reconnu", Personnes.isPerson(singer), true);
+    expect("album ignoré", Personnes.isPerson(album), false);
+    expect("ville ignorée", Personnes.isPerson(city), false);
+    expect("personnage reconnu", Personnes.isPerson(hero), true);
+    var chosen = Personnes.choosePerson("Celine Dion", [
+      { id: "Q859346", label: "Celine Dion", description: "album" },
+      { id: "Q5105", label: "Céline Dion", description: "chanteuse canadienne" }
+    ], { Q859346: album, Q5105: singer }, norm);
+    expect("préfère la personne à l'album", chosen && chosen.qid, "Q5105");
+    expect("photo commons", chosen.image.indexOf("C%C3%A9line%20Dion%202012.jpg") !== -1, true);
+    expect("sitelinks gardés", chosen.sitelinks, 3);
+    expect("description gardée", chosen.description, "chanteuse canadienne");
+    var noCity = Personnes.choosePerson("Montréal", [
+      { id: "Q340", label: "Montréal", description: "ville" }
+    ], { Q340: city }, norm);
+    expect("ville non choisie", noCity, null);
+
+    var calls = [];
+    function fakeFetch(url) {
+      calls.push(url);
+      if (url.indexOf("wbsearchentities") !== -1 && url.indexOf("language=fr") !== -1) {
+        if (url.indexOf("Celine%20Dion") !== -1) {
+          return Promise.resolve({ search: [
+            { id: "Q5105", label: "Céline Dion", description: "chanteuse canadienne" },
+            { id: "Q859346", label: "Celine Dion", description: "album" }
+          ] });
+        }
+        if (url.indexOf("Montreal") !== -1 || url.indexOf("Montr%C3%A9al") !== -1) {
+          return Promise.resolve({ search: [{ id: "Q340", label: "Montréal", description: "ville" }] });
+        }
+        return Promise.resolve({ search: [] });
+      }
+      if (url.indexOf("wbsearchentities") !== -1) return Promise.resolve({ search: [] });
+      if (url.indexOf("wbgetentities") !== -1 && url.indexOf("Q5105") !== -1) {
+        return Promise.resolve({ entities: { Q5105: singer, Q859346: album } });
+      }
+      if (url.indexOf("wbgetentities") !== -1 && url.indexOf("Q340") !== -1) {
+        return Promise.resolve({ entities: { Q340: city } });
+      }
+      return Promise.resolve({ entities: {} });
+    }
+    var cache = Personnes.memoryCache();
+    var base = { fetch: fakeFetch, normalize: norm, cache: cache, now: function () { return 1000; }, timeout: 50 };
+    pending = Personnes.lookup("Celine Dion", base).then(function (found) {
+      expect("lookup Céline", found.ok, true);
+      expect("lookup source", found.source, "wikidata");
+      expect("lookup nom accentué", found.name, "Céline Dion");
+      expect("lookup photo", found.image.indexOf("commons.wikimedia.org") !== -1, true);
+      var after = calls.length;
+      return Personnes.lookup("Céline Dion", base).then(function (again) {
+        expect("cache sans second appel", calls.length, after);
+        expect("cache encore bon", again.ok, true);
+        return Personnes.lookup("Montréal", base);
+      });
+    }).then(function (cityResult) {
+      expect("Montréal refusé", cityResult.ok, false);
+      expect("Montréal manqué", cityResult.source, "miss");
+      calls = [];
+      return Personnes.lookup("Zzqq Plop", {
+        fetch: function () { return new Promise(function () {}); },
+        normalize: norm,
+        cache: Personnes.memoryCache(),
+        timeout: 30,
+        localKnown: function (n) { return Noms.notorietyPoints(n) === 2; }
+      });
+    }).then(function (offline) {
+      expect("hors ligne inconnu", offline.ok, false);
+      expect("hors ligne source", offline.source, "offline");
+      return Personnes.lookup("Celine Dion", {
+        fetch: function () { return new Promise(function () {}); },
+        normalize: norm,
+        cache: Personnes.memoryCache(),
+        timeout: 30,
+        localKnown: function (n) { return Noms.notorietyPoints(n) === 2; },
+        localLabel: function (n) { return Noms.knownLabel(n); }
+      });
+    }).then(function (local) {
+      expect("hors ligne liste locale", local.ok, true);
+      expect("hors ligne nom de la liste", local.name, "Céline Dion");
+      expect("aperçu local sans réseau", Personnes.peek("Celine Dion", {
+        normalize: norm,
+        localKnown: function (n) { return Noms.notorietyPoints(n) === 2; },
+        localLabel: function (n) { return Noms.knownLabel(n); }
+      }).source, "local");
+      var photos = [];
+      return Personnes.illustrate("Harry Potter", {
+        fetch: function (url) {
+          if (url.indexOf("language=fr") !== -1) {
+            return Promise.resolve({ search: [{ id: "Q3244512", label: "Harry Potter", description: "personnage" }] });
+          }
+          if (url.indexOf("wbgetentities") !== -1) {
+            return Promise.resolve({ entities: { Q3244512: hero } });
+          }
+          return Promise.resolve({ search: [] });
+        },
+        normalize: norm,
+        cache: Personnes.memoryCache(),
+        timeout: 50,
+        onPhoto: function (person) { photos.push(person.image); }
+      }).then(function () {
+        expect("photo Harry", photos.length === 1 && photos[0].indexOf("Harry%20Potter.jpg") !== -1, true);
+      });
+    }).then(function () {
+      results.push({ name: "personnalités terminées", ok: true, detail: "" });
+    }, function (error) {
+      results.push({
+        name: "personnalités promesse",
+        ok: false,
+        detail: error && error.stack ? error.stack : String(error)
+      });
+    });
   }
 
   try {
@@ -314,46 +463,58 @@
     });
   }
 
-  var failed = [];
-  for (var r = 0; r < results.length; r++) {
-    if (!results[r].ok) failed.push(results[r]);
-  }
-  var summary = {
-    total: results.length,
-    failed: failed.length,
-    pass: failed.length === 0
-  };
-
-  if (typeof window === "undefined") {
-    if (failed.length) {
-      for (var f = 0; f < failed.length; f++) {
-        console.error("FAIL " + failed[f].name + " — " + failed[f].detail);
-      }
-      console.error(failed.length + " échec(s) / " + results.length);
-      process.exit(1);
+  function finishTests() {
+    var failed = [];
+    for (var r = 0; r < results.length; r++) {
+      if (!results[r].ok) failed.push(results[r]);
     }
-    console.log("PASS " + results.length);
-    return;
+    var summary = {
+      total: results.length,
+      failed: failed.length,
+      pass: failed.length === 0
+    };
+
+    if (typeof window === "undefined") {
+      if (failed.length) {
+        for (var f = 0; f < failed.length; f++) {
+          console.error("FAIL " + failed[f].name + " — " + failed[f].detail);
+        }
+        console.error(failed.length + " échec(s) / " + results.length);
+        process.exit(1);
+      }
+      console.log("PASS " + results.length);
+      return;
+    }
+
+    window.__testSummary = summary;
+    var title = (summary.pass ? "PASS " : "FAIL ") + summary.total;
+    document.title = title;
+    document.documentElement.setAttribute("data-result", summary.pass ? "pass" : "fail");
+
+    var box = document.getElementById("summary");
+    box.className = summary.pass ? "pass" : "fail";
+    box.textContent = summary.pass
+      ? "PASS — " + summary.total + " essais réussis"
+      : "FAIL — " + summary.failed + " échec(s) sur " + summary.total;
+
+    var list = document.getElementById("list");
+    while (list.firstChild) list.removeChild(list.firstChild);
+    var ordered = failed.concat(results.filter(function (item) { return item.ok; }));
+    for (var i = 0; i < ordered.length; i++) {
+      var item = ordered[i];
+      var li = document.createElement("li");
+      li.className = item.ok ? "pass" : "fail";
+      li.textContent = (item.ok ? "OK  " : "ÉCHEC  ") + item.name + (item.detail ? " — " + item.detail : "");
+      list.appendChild(li);
+    }
   }
 
-  window.__testSummary = summary;
-  var title = (summary.pass ? "PASS " : "FAIL ") + summary.total;
-  document.title = title;
-  document.documentElement.setAttribute("data-result", summary.pass ? "pass" : "fail");
-
-  var box = document.getElementById("summary");
-  box.className = summary.pass ? "pass" : "fail";
-  box.textContent = summary.pass
-    ? "PASS — " + summary.total + " essais réussis"
-    : "FAIL — " + summary.failed + " échec(s) sur " + summary.total;
-
-  var list = document.getElementById("list");
-  var ordered = failed.concat(results.filter(function (item) { return item.ok; }));
-  for (var i = 0; i < ordered.length; i++) {
-    var item = ordered[i];
-    var li = document.createElement("li");
-    li.className = item.ok ? "pass" : "fail";
-    li.textContent = (item.ok ? "OK  " : "ÉCHEC  ") + item.name + (item.detail ? " — " + item.detail : "");
-    list.appendChild(li);
-  }
+  pending.then(finishTests, function (error) {
+    results.push({
+      name: "promesse",
+      ok: false,
+      detail: error && error.stack ? error.stack : String(error)
+    });
+    finishTests();
+  });
 })();
