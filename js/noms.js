@@ -439,7 +439,7 @@
     var next = copySetup(state);
     var text = raw === null || raw === undefined ? "" : String(raw);
     var phase = next.phase;
-    var polarity, corrected, name, renamed, renamedFirst, matched, again, list;
+    var polarity, corrected, name, matched, again, list;
 
     if (phase === "ask-count") {
       corrected = parseSpokenCount(text);
@@ -484,34 +484,7 @@
         return next;
       }
       next.pendingName = name.slice(0, 40);
-      next.phase = "confirm-name";
-      next.prompt = "Bienvenue " + next.pendingName + ". C'est bon?";
-      return next;
-    }
-
-    if (phase === "confirm-name") {
-      polarity = spokenPolarity(text);
-      renamed = extractSpokenName(text);
-      if (polarity === "non") {
-        renamedFirst = renamed ? normalizeName(tokenize(renamed)[0] || "") : "";
-        if (renamed && renamedFirst && renamedFirst !== "non" && tokenize(text).length > 1) {
-          next.pendingName = renamed.slice(0, 40);
-          next.prompt = "Bienvenue " + next.pendingName + ". C'est bon?";
-          return next;
-        }
-        next.phase = "ask-name";
-        next.pendingName = "";
-        next.prompt = namePrompt(next.index);
-        return next;
-      }
-      if (polarity === "oui") return acceptName(next, types);
-      if (renamed && normalizeName(renamed)) {
-        next.pendingName = renamed.slice(0, 40);
-        next.prompt = "Bienvenue " + next.pendingName + ". C'est bon?";
-        return next;
-      }
-      next.prompt = "Dis oui, ou non pour recommencer.";
-      return next;
+      return acceptName(next, types);
     }
 
     if (phase === "ask-type") {
@@ -563,7 +536,7 @@
     if (typeof count !== "number" || count < PLAYER_MIN || count > PLAYER_MAX) return null;
     var steps = ["ask-count", "confirm-count"];
     var i;
-    for (i = 0; i < count; i++) steps.push("ask-name", "confirm-name");
+    for (i = 0; i < count; i++) steps.push("ask-name");
     if (useTypes(types).length === 1) steps.push("confirm-type");
     else steps.push("ask-type", "confirm-type");
     steps.push("done");

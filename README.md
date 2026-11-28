@@ -80,8 +80,8 @@ Le journal de l'onglet est gardé dans `sessionStorage` : un rechargement de la 
 ## Sur un téléphone
 
 1. Publier en HTTPS, puis ouvrir l'adresse dans Chrome ou Edge. Safari iOS reconnaît parfois la parole sur l'appareil. Chrome et Edge passent souvent par un serveur : le rapport le dit.
-2. Autoriser le micro. Choisir le mode, puis **Inscrire les joueurs à voix haute**. La page demande le nombre, puis chaque nom, et confirme (« Bienvenue … »). « Non » ou le bouton recommence l'étape.
-3. À chaque tour, elle annonce « À toi, …, un prénom qui commence par … » et écoute. Le texte reconnu s'affiche. **Écouter le nom** réessaie. Le champ en dessous corrige au clavier.
+2. Autoriser le micro. Choisir le mode, puis **Inscrire les joueurs à voix haute**. La page demande le nombre et le confirme. Chaque nom est noté tout de suite, sans « Bienvenue … c'est bon? ». Le type de partie est encore confirmé. « Non » ou le bouton recommence le nombre ou le type, pas le nom.
+3. À chaque tour, elle annonce « À toi, …, un prénom qui commence par … » et écoute. Le nom reconnu est noté directement. **Écouter le nom** réessaie le tour. Le champ en dessous sert à taper un nom, qui est noté directement.
 4. Si le navigateur n'a pas `SpeechRecognition` (possible dans la Tesla), un message le dit et on tape les noms. La synthèse vocale annonce quand même les tours si une voix française est installée.
 5. La même adresse HTTPS sert ensuite dans la voiture. Garder la barre oblique finale du sous-dossier (`…/dépôt/`).
 
