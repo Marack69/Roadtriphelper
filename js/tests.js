@@ -120,6 +120,10 @@
     expect("2 points", Noms.formatPoints(2), "2 points");
 
     expect("nombre trois", Noms.parseSpokenCount("trois"), 3);
+    expect("nombre deux", Noms.parseSpokenCount("deux"), 2);
+    expect("nombre 2", Noms.parseSpokenCount("2"), 2);
+    expect("nombre de", Noms.parseSpokenCount("de"), 2);
+    expect("nombre deu", Noms.parseSpokenCount("deu"), 2);
     expect("nombre 3", Noms.parseSpokenCount("3"), 3);
     expect("nombre trois joueurs", Noms.parseSpokenCount("trois joueurs"), 3);
     expect("nombre euh trois", Noms.parseSpokenCount("euh, trois"), 3);
@@ -162,6 +166,33 @@
     expect("polarité c'est bon", Noms.spokenPolarity("c'est bon"), "oui");
     expect("polarité c'est pas bon", Noms.spokenPolarity("c'est pas bon"), "non");
     expect("polarité nom", Noms.spokenPolarity("Céline Dion"), "");
+    expect("polarité ouais", Noms.spokenPolarity("ouais"), "oui");
+    expect("polarité ui", Noms.spokenPolarity("ui"), "oui");
+    expect("polarité exactement", Noms.spokenPolarity("exactement"), "oui");
+    expect("polarité je pense que oui", Noms.spokenPolarity("je pense que oui"), "oui");
+    expect("polarité pas", Noms.spokenPolarity("pas"), "non");
+    expect("polarité no", Noms.spokenPolarity("no"), "non");
+    expect("notoriété Céline", Noms.notorietyPoints("Céline Dion"), 2);
+    expect("notoriété Madonna", Noms.notorietyPoints("Madonna"), 2);
+    expect("notoriété inconnue", Noms.notorietyPoints("Zzqq Plop"), 1);
+    expect("notoriété vide", Noms.notorietyPoints(""), 0);
+    expect("déjà dit", Noms.alreadySaid({ "celine dion": 1 }, "Céline Dion"), true);
+    expect("pas encore dit", Noms.alreadySaid({}, "Céline Dion"), false);
+    expect(
+      "classement",
+      Noms.rankingSpeech([{ name: "Sam", points: 1 }, { name: "Alex", points: 2 }]).indexOf("Premier, Alex, 2 points.") === 0,
+      true
+    );
+    expect(
+      "indice Messenger",
+      Noms.voiceHint("Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit Chrome/120.0 Mobile [FBAN/Messenger]", false).indexOf("Chrome") !== -1,
+      true
+    );
+    expect(
+      "indice Chrome",
+      Noms.voiceHint("Mozilla/5.0 (Linux; Android 14) AppleWebKit Chrome/120.0 Mobile", true),
+      ""
+    );
 
     expect("maximum joueurs", Noms.playerMax(), 8);
     expect("un seul type", Noms.partyTypes().length, 1);

@@ -89,14 +89,21 @@
     counts: {},
     scores: {},
     history: [],
-    typeId: ""
+    typeId: "",
+    finished: false
   };
 
   var speechVoice = null;
   var speechRec = null;
   var speechListening = false;
   var speakToken = 0;
+  var hearToken = 0;
+  var speakPump = 0;
   var setup = null;
+  var pendingCelebrity = "";
+  var audioUnlocked = false;
+  var audioCtxUnlock = null;
+  var debugLines = [];
 
   function $(id) {
     return document.getElementById(id);
@@ -1161,9 +1168,40 @@
     list.scrollTop = list.scrollHeight;
   }
 
+  function renderRanking() {
+    var box = $("ranking");
+    var list = $("ranking-list");
+    if (!box || !list) return;
+    var show = !!game.finished && !game.started;
+    box.hidden = !show;
+    clearNode(list);
+    if (!show) return;
+    var rows = [];
+    var i;
+    for (i = 0; i < game.players.length; i++) {
+      rows.push({ name: game.players[i].name, points: game.scores[game.players[i].id] || 0 });
+    }
+    rows = window.Noms.rankPlayers(rows);
+    for (i = 0; i < rows.length; i++) {
+      var li = document.createElement("li");
+      addText(li, "span", "", rows[i].name);
+      addText(li, "strong", "", window.Noms.formatPoints(rows[i].points));
+      list.appendChild(li);
+    }
+  }
+
   function renderTurn() {
     var party = window.Noms.partyType(game.typeId);
     $("mode-label").textContent = party ? party.label : "Mode " + modeTitle(game.mode);
+    if (game.finished && !game.started) {
+      $("turn-name").textContent = "Partie terminée";
+      $("next-name").textContent = "";
+      $("letter").textContent = "—";
+      $("letter-caption").textContent = "Classement";
+      $("letter-why").textContent = "";
+      updateTitle();
+      return;
+    }
     if (!game.started || !game.players.length) {
       updateTitle();
       return;
@@ -1193,12 +1231,22 @@
 
   function renderGame() {
     var started = !!game.started;
-    $("setup").hidden = started;
-    $("play").hidden = !started;
+    var finished = !!game.finished && !started;
+    $("setup").hidden = started || finished;
+    $("play").hidden = !(started || finished);
+    if ($("btn-reset")) $("btn-reset").hidden = !started;
+    if ($("btn-replay-same")) $("btn-replay-same").hidden = !finished;
+    if ($("btn-other")) $("btn-other").hidden = !finished;
+    if ($("play-confirm")) $("play-confirm").hidden = !started || !pendingCelebrity;
+    if ($("game-form")) $("game-form").hidden = finished;
+    if ($("btn-listen")) $("btn-listen").hidden = finished;
+    if ($("btn-replay")) $("btn-replay").hidden = finished;
     renderScores();
     renderHistory();
+    renderRanking();
     renderTurn();
     renderEnroll();
+    renderVoiceBanner();
   }
 
   function sanitizeHistory(list) {
@@ -1251,7 +1299,8 @@
     game.scores = data.scores && typeof data.scores === "object" ? data.scores : {};
     game.history = sanitizeHistory(data.history);
     game.typeId = typeof data.typeId === "string" ? data.typeId : "";
-    if (!game.started) {
+    game.finished = data.finished === true && game.started !== true;
+    if (!game.started && !game.finished) {
       game.history = [];
       game.counts = {};
       game.scores = {};
@@ -1264,6 +1313,8 @@
   function startGame() {
     if (game.players.length < 1) return;
     if (!game.mode) game.mode = "strict";
+    pendingCelebrity = "";
+    game.finished = false;
     game.started = true;
     game.turn = 0;
     game.required = null;
@@ -1294,13 +1345,18 @@
     commitCelebrity(raw, true);
   }
 
+  function retryTurn(sentence) {
+    speak(sentence, function () {
+      if (game.started) listenTurn();
+    });
+  }
+
   function commitCelebrity(raw, fromKeyboard) {
     if (!game.started || !game.players.length) return;
+    pendingCelebrity = "";
     if (!raw) {
       setGameMsg("Écris un nom complet. Par exemple : Céline Dion.", "bad");
-      speak("Écris ou dis un nom complet.", function () {
-        if (!fromKeyboard) listenTurn();
-      });
+      retryTurn("Écris ou dis un nom complet.");
       return;
     }
     var cleaned = window.Noms.extractSpokenName(raw) || raw;
@@ -1309,9 +1365,7 @@
     if (!info || !initial) {
       setGameMsg("Je ne trouve pas de lettre dans ce nom. Essaie Marc Messier.", "bad");
       $("celebrity").value = raw;
-      speak("Je ne trouve pas de lettre dans ce nom.", function () {
-        if (!fromKeyboard) listenTurn();
-      });
+      retryTurn("Je ne trouve pas de lettre dans ce nom.");
       return;
     }
     if (game.required && !window.Noms.firstNameMatches(cleaned, game.required)) {
@@ -1320,20 +1374,20 @@
       setGameMsg(mismatch, "bad");
       $("celebrity").value = cleaned;
       showTranscript(cleaned, false);
-      speak(mismatch, function () {
-        if (!fromKeyboard) listenTurn();
-      });
+      retryTurn(mismatch);
       return;
     }
     var key = window.Noms.normalizeName(cleaned);
-    var occurrence = (game.counts[key] || 0) + 1;
-    var points = window.Noms.pointsForOccurrence(game.mode, occurrence);
-    if (points === null) {
-      setGameMsg("Mode de jeu inconnu. Recommence la partie.", "bad");
+    if (window.Noms.alreadySaid(game.counts, cleaned)) {
+      setGameMsg("« " + cleaned + " » a déjà été dit.", "bad");
+      $("celebrity").value = "";
+      showTranscript(cleaned, false);
+      retryTurn("Déjà dit. Un autre nom.");
       return;
     }
+    var points = window.Noms.notorietyPoints(cleaned);
     var player = game.players[game.turn];
-    game.counts[key] = occurrence;
+    game.counts[key] = 1;
     game.scores[player.id] = (game.scores[player.id] || 0) + points;
     game.history.push({
       playerId: player.id,
@@ -1343,22 +1397,16 @@
       kind: info.kind,
       source: info.source,
       points: points,
-      occurrence: occurrence
+      occurrence: 1
     });
     game.required = info.letter;
     game.last = { letter: info.letter, kind: info.kind, source: info.source };
     game.turn = (game.turn + 1) % game.players.length;
     var bridge = info.kind === "mononyme"
-      ? "Nom d'un seul mot : dernière lettre de « " + info.source + " », donc " + info.letter + "."
+      ? "Dernière lettre de « " + info.source + " », donc " + info.letter + "."
       : "« " + info.source + " » donne " + info.letter + " pour le prochain prénom.";
-    var extra = "";
-    if (occurrence > 1) {
-      if (game.mode === "strict") extra = " Déjà joué : 0 point en mode strict.";
-      else if (game.mode === "degressif") extra = " Répétition : " + window.Noms.formatPoints(points) + ".";
-      else extra = " Répétition comptée, mode libre.";
-    }
-    var message = player.name + " marque " + window.Noms.formatPoints(points) + ". " + bridge + extra;
-    setGameMsg(message, points > 0 ? "ok" : "bad");
+    var message = player.name + " marque " + window.Noms.formatPoints(points) + ". " + bridge;
+    setGameMsg(message, "ok");
     $("celebrity").value = "";
     showTranscript(cleaned, false);
     saveGame();
@@ -1369,32 +1417,41 @@
     });
   }
 
-  function onReset() {
-    var btn = $("btn-reset");
-    if (!resetArmed) {
-      resetArmed = true;
-      btn.textContent = "Confirmer la remise à zéro";
-      resetTimer = setTimeout(function () {
-        resetArmed = false;
-        btn.textContent = "Recommencer la partie";
-      }, 3500);
-      return;
-    }
-    clearTimeout(resetTimer);
-    resetArmed = false;
-    btn.textContent = "Recommencer la partie";
+  function endGame() {
+    if (!game.started || !game.players.length) return;
+    hush();
+    pendingCelebrity = "";
     game.started = false;
-    game.turn = 0;
-    game.required = null;
-    game.last = null;
-    game.counts = {};
-    game.history = [];
-    game.scores = {};
+    game.finished = true;
+    var rows = [];
+    var i;
+    for (i = 0; i < game.players.length; i++) {
+      rows.push({ name: game.players[i].name, points: game.scores[game.players[i].id] || 0 });
+    }
+    var speech = window.Noms.rankingSpeech(rows);
+    setGameMsg("Fin de la partie. " + speech, "ok");
+    showTranscript("", false);
+    saveGame();
+    renderGame();
+    speak("Fin de la partie. " + speech);
+  }
+
+  function replaySame() {
+    if (!game.players.length) return;
+    hush();
+    game.finished = false;
+    startGame();
+  }
+
+  function backToSetup() {
+    hush();
+    pendingCelebrity = "";
+    game.started = false;
+    game.finished = false;
     setGameMsg("", "");
     showTranscript("", false);
     saveGame();
     renderGame();
-    hush();
   }
 
   function RecognitionCtor() {
@@ -1441,6 +1498,7 @@
     var score = 0;
     if (lang === "fr-ca") score += 100;
     else if (lang.indexOf("fr-ca") === 0) score += 90;
+    else if (lang === "fr-fr" || lang.indexOf("fr-fr") === 0) score += 70;
     else if (lang === "fr" || lang.indexOf("fr-") === 0) score += 40;
     else return -1;
     var nice = ["amelie", "denise", "caroline", "claude", "thomas", "nicolas", "google francais du canada"];
@@ -1479,10 +1537,66 @@
   }
 
   function renderSpeechStatus() {
-    var hasRec = caps.speechRecognitionKind && caps.speechRecognitionKind !== "absent" && caps.speechRecognitionKind !== "attente";
-    var hasTts = !!caps.speechSynthesis;
-    if ($("btn-listen")) $("btn-listen").hidden = !hasRec;
-    if ($("btn-replay")) $("btn-replay").hidden = !hasTts;
+    renderVoiceBanner();
+  }
+
+  function renderVoiceBanner() {
+    var node = $("open-chrome");
+    if (!node || !window.Noms || typeof window.Noms.voiceHint !== "function") return;
+    var hint = window.Noms.voiceHint(navigator.userAgent || "", !!RecognitionCtor());
+    node.textContent = hint;
+    node.hidden = !hint;
+  }
+
+  function debug(msg) {
+    debugLines.push(stamp() + " " + msg);
+    if (debugLines.length > 80) debugLines.shift();
+    var box = $("debug-log");
+    if (!box) return;
+    box.textContent = debugLines.join("\n");
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function setVoiceState(kind) {
+    var node = $("voice-state");
+    if (!node) return;
+    if (kind === "parle") {
+      node.hidden = false;
+      node.className = "voice-state speak";
+      node.textContent = "Je parle…";
+    } else if (kind === "ecoute") {
+      node.hidden = false;
+      node.className = "voice-state listen";
+      node.textContent = "J'écoute…";
+    } else {
+      node.hidden = true;
+      node.textContent = "";
+      node.className = "voice-state";
+    }
+  }
+
+  function unlockAudio() {
+    if (audioUnlocked) return;
+    audioUnlocked = true;
+    debug("audio débloqué");
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        if (!audioCtxUnlock) audioCtxUnlock = new AC();
+        if (audioCtxUnlock.state === "suspended" && audioCtxUnlock.resume) audioCtxUnlock.resume();
+        var osc = audioCtxUnlock.createOscillator();
+        var gain = audioCtxUnlock.createGain();
+        gain.gain.value = 0;
+        osc.connect(gain);
+        gain.connect(audioCtxUnlock.destination);
+        osc.start(0);
+        osc.stop(audioCtxUnlock.currentTime + 0.02);
+      }
+    } catch (error) {}
+    try {
+      if (window.speechSynthesis && window.speechSynthesis.paused) window.speechSynthesis.resume();
+    } catch (error) {}
+    pickVoice();
   }
 
   function speechErrorText(code) {
@@ -1534,7 +1648,10 @@
 
   function hush() {
     speakToken += 1;
+    hearToken += 1;
+    clearInterval(speakPump);
     stopListening();
+    setVoiceState("");
     if (window.speechSynthesis) {
       try { window.speechSynthesis.cancel(); } catch (error) {}
     }
@@ -1548,15 +1665,25 @@
 
   function speak(text, done) {
     var token = ++speakToken;
+    clearInterval(speakPump);
     function finish() {
       if (token !== speakToken || finish.done) return;
       finish.done = true;
-      if (done) done();
+      clearInterval(speakPump);
+      setTimeout(function () {
+        if (token !== speakToken) return;
+        debug("parole finie");
+        if (done) done();
+        else setVoiceState("");
+      }, 420);
     }
     if (!text || !window.speechSynthesis || typeof SpeechSynthesisUtterance !== "function") {
+      debug("parole absente · " + (text || ""));
       finish();
       return;
     }
+    setVoiceState("parle");
+    debug("parle · " + text);
     try { window.speechSynthesis.cancel(); } catch (error) {}
     var utter;
     try {
@@ -1565,40 +1692,88 @@
       finish();
       return;
     }
-    utter.lang = "fr-CA";
+    utter.lang = speechVoice && speechVoice.lang ? speechVoice.lang : "fr-CA";
     utter.rate = 0.96;
     if (speechVoice) utter.voice = speechVoice;
     utter.onend = finish;
-    utter.onerror = finish;
-    var budget = Math.min(14000, 1600 + String(text).length * 90);
-    setTimeout(finish, budget);
+    utter.onerror = function () {
+      debug("parole erreur");
+      finish();
+    };
+    var budget = Math.min(24000, 4000 + String(text).length * 70);
+    setTimeout(function () {
+      if (token !== speakToken || finish.done) return;
+      debug("parole délai de sécurité");
+      try { window.speechSynthesis.cancel(); } catch (error) {}
+      finish();
+    }, budget);
+    speakPump = setInterval(function () {
+      if (token !== speakToken) {
+        clearInterval(speakPump);
+        return;
+      }
+      try {
+        if (window.speechSynthesis && window.speechSynthesis.paused) window.speechSynthesis.resume();
+      } catch (error) {}
+    }, 4000);
     setTimeout(function () {
       if (token !== speakToken) return;
-      try { window.speechSynthesis.speak(utter); } catch (error) { finish(); }
-    }, 50);
+      try {
+        if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+        window.speechSynthesis.speak(utter);
+      } catch (error) { finish(); }
+    }, 60);
   }
 
-  function listen(purpose, onFinal) {
+  function listen(purpose, onFinal, attempt, lang) {
+    var token = hearToken;
+    attempt = attempt || 0;
+    lang = lang || "fr-CA";
     stopListening();
+    function alive() { return token === hearToken; }
+    function retry(nextLang, reason) {
+      if (!alive()) return;
+      if (attempt >= 2) {
+        setVoiceState("");
+        setHearStatus(reason);
+        debug("écoute abandon · " + reason);
+        return;
+      }
+      debug("écoute relance " + (attempt + 1) + " · " + reason);
+      setTimeout(function () {
+        if (!alive()) return;
+        listen(purpose, onFinal, attempt + 1, nextLang || lang);
+      }, 350);
+    }
     var Ctor = RecognitionCtor();
-    if (!Ctor) return false;
+    if (!Ctor) {
+      setVoiceState("");
+      return false;
+    }
     pauseProbeForSpeech();
     var rec;
     try {
       rec = new Ctor();
     } catch (error) {
       log("RECONNAISSANCE constructeur " + (error.message || error));
-      setHearStatus("La reconnaissance n'a pas démarré.");
+      debug("écoute constructeur " + (error.message || error));
+      setVoiceState("");
+      setHearStatus("La reconnaissance n'a pas démarré. Tape ta réponse.");
       return false;
     }
-    rec.lang = "fr-CA";
+    rec.lang = lang;
     rec.interimResults = true;
     rec.continuous = false;
     rec.maxAlternatives = 1;
+    rec._gotFinal = false;
+    rec._settled = false;
     speechRec = rec;
     speechListening = true;
+    setVoiceState("ecoute");
     showTranscript("J'écoute…", true);
+    debug("écoute " + purpose + " · " + lang);
     rec.onresult = function (event) {
+      if (!alive()) return;
       var interim = "";
       var finalText = "";
       var i, bit;
@@ -1608,27 +1783,44 @@
         else interim += bit;
       }
       if (finalText) {
+        rec._gotFinal = true;
+        rec._settled = true;
         logHeard(purpose, finalText);
+        debug("entendu · " + finalText);
         showTranscript(finalText, false);
+        setVoiceState("");
         onFinal(String(finalText).trim());
       } else {
-        showTranscript(interim, true);
+        showTranscript(interim || "J'écoute…", true);
       }
     };
     rec.onerror = function (event) {
+      if (!alive() || rec._settled) return;
       var code = event && event.error ? event.error : "inconnu";
-      if (code === "aborted") return;
-      if (code === "no-speech") {
-        setHearStatus("Je n'ai rien entendu. Réessaie, ou tape.");
+      debug("écoute erreur " + code);
+      rec._settled = true;
+      if (code === "aborted" && speechRec !== rec) return;
+      if (code === "language-not-supported" && lang !== "fr-FR") {
+        retry("fr-FR", "Le français canadien n'est pas offert. J'essaie le français.");
+        return;
+      }
+      if (code === "no-speech" || code === "aborted" || code === "network") {
+        retry(lang, code === "network"
+          ? "La reconnaissance a besoin du réseau. Réessaie, ou tape."
+          : "Je n'ai rien entendu. Réessaie, ou tape.");
         return;
       }
       log("RECONNAISSANCE erreur " + code);
+      setVoiceState("");
       setHearStatus(speechErrorText(code));
     };
     rec.onend = function () {
       if (speechRec !== rec) return;
       speechListening = false;
       speechRec = null;
+      if (!alive() || rec._settled || rec._gotFinal) return;
+      rec._settled = true;
+      retry(lang, "L'écoute s'est arrêtée. Réessaie, ou tape.");
     };
     try {
       rec.start();
@@ -1637,7 +1829,9 @@
       speechRec = null;
       speechListening = false;
       log("RECONNAISSANCE start " + (error.message || error));
-      setHearStatus("La reconnaissance n'a pas démarré. Tape le nom.");
+      debug("écoute start " + (error.message || error));
+      setVoiceState("");
+      setHearStatus("La reconnaissance n'a pas démarré. Tape ta réponse.");
       return false;
     }
   }
@@ -1654,17 +1848,71 @@
     listen("tour", onTurnHeard);
   }
 
+  function offerCelebrity(name) {
+    if (!game.started) return;
+    pendingCelebrity = name;
+    $("celebrity").value = name;
+    showTranscript(name, false);
+    setGameMsg("J'ai entendu « " + name + " ». Confirme, corrige, ou refais.", "");
+    renderGame();
+    speak("J'ai entendu " + name + ". C'est bon?", function () {
+      if (!game.started || pendingCelebrity !== name) return;
+      listen("confirmer", onCelebrityConfirm);
+    });
+  }
+
+  function onCelebrityConfirm(heard) {
+    if (!game.started || !pendingCelebrity) return;
+    var polarity = window.Noms.spokenPolarity(heard);
+    if (polarity === "oui") {
+      var accepted = pendingCelebrity;
+      pendingCelebrity = "";
+      commitCelebrity(accepted, false);
+      return;
+    }
+    if (polarity === "non") {
+      pendingCelebrity = "";
+      $("celebrity").value = "";
+      renderGame();
+      retryTurn("D'accord. Redis le nom.");
+      return;
+    }
+    var renamed = window.Noms.extractSpokenName(heard);
+    if (renamed && window.Noms.normalizeName(renamed)) {
+      offerCelebrity(renamed.slice(0, 80));
+      return;
+    }
+    speak("Dis oui, ou non pour répéter.", function () {
+      if (game.started && pendingCelebrity) listen("confirmer", onCelebrityConfirm);
+    });
+  }
+
+  function acceptPending() {
+    if (!game.started || !pendingCelebrity) return;
+    var name = pendingCelebrity;
+    pendingCelebrity = "";
+    hush();
+    commitCelebrity(name, false);
+  }
+
+  function rejectPending() {
+    if (!game.started) return;
+    pendingCelebrity = "";
+    $("celebrity").value = "";
+    hush();
+    renderGame();
+    retryTurn("Redis le nom.");
+  }
+
   function onTurnHeard(heard) {
     if (!game.started) return;
     var name = window.Noms.extractSpokenName(heard);
-    if (!name) {
+    if (!name || !window.Noms.normalizeName(name)) {
       setGameMsg("Je n'ai pas saisi de nom. Réessaie, ou corrige au clavier.", "bad");
-      speak("Je n'ai pas saisi de nom.", function () { listenTurn(); });
+      retryTurn("Je n'ai pas saisi de nom.");
       return;
     }
-    $("celebrity").value = name;
-    showTranscript(name, false);
-    commitCelebrity(name, false);
+    offerCelebrity(name.slice(0, 80));
   }
 
   function announceTurn(withRules) {
@@ -1682,8 +1930,12 @@
 
   function replayQuestion() {
     if (!game.started) return;
-    stopListening();
-    speak(turnPrompt());
+    pendingCelebrity = "";
+    hush();
+    renderGame();
+    speak(turnPrompt(), function () {
+      if (game.started) listenTurn();
+    });
   }
 
   function listenPurpose(phase) {
@@ -1796,6 +2048,7 @@
 
   function beginNewGame() {
     if (game.started) return;
+    unlockAudio();
     hush();
     setup = window.Noms.blankSetup();
     setSetupMsg("");
@@ -1912,7 +2165,11 @@
       if ($("report-details").open) $("report-full").value = buildReport();
     });
     $("game-form").addEventListener("submit", submitCelebrity);
-    $("btn-reset").addEventListener("click", onReset);
+    $("btn-reset").addEventListener("click", endGame);
+    $("btn-replay-same").addEventListener("click", replaySame);
+    $("btn-other").addEventListener("click", backToSetup);
+    $("btn-play-yes").addEventListener("click", acceptPending);
+    $("btn-play-no").addEventListener("click", rejectPending);
     $("btn-new-game").addEventListener("click", beginNewGame);
     $("enroll-form").addEventListener("submit", submitSetupAnswer);
     $("btn-enroll-yes").addEventListener("click", function () { answerSetup("oui"); });
@@ -1927,6 +2184,28 @@
     $("enroll-input").addEventListener("focus", function () {
       if (speechListening) stopListening();
     });
+    document.addEventListener("pointerdown", unlockAudio, true);
+    var title = document.querySelector("h1");
+    var titleTaps = [];
+    if (title) {
+      title.addEventListener("click", function () {
+        var now = Date.now();
+        titleTaps.push(now);
+        var recent = [];
+        var i;
+        for (i = 0; i < titleTaps.length; i++) {
+          if (now - titleTaps[i] < 2500) recent.push(titleTaps[i]);
+        }
+        titleTaps = recent;
+        if (titleTaps.length >= 5) {
+          titleTaps = [];
+          var box = $("debug-log");
+          if (!box) return;
+          box.hidden = !box.hidden;
+          debug("journal " + (box.hidden ? "fermé" : "ouvert"));
+        }
+      });
+    }
   }
 
   function boot() {
@@ -1944,7 +2223,10 @@
       "report-details", "report-full", "log", "log-count", "btn-clear-log", "caps", "bench-note",
       "setup", "setup-msg", "btn-new-game", "play", "mode-label", "turn-name", "next-name",
       "letter-caption", "letter", "letter-why",
+      "voice-state", "open-chrome", "debug-log",
       "game-form", "celebrity", "game-msg", "score-list", "history", "btn-reset",
+      "btn-replay-same", "btn-other", "play-confirm", "btn-play-yes", "btn-play-no",
+      "ranking", "ranking-list",
       "enroll-panel", "enroll-title", "enroll-heard", "enroll-transcript", "enroll-numpad",
       "enroll-choices", "enroll-form", "enroll-label", "enroll-input", "btn-enroll-send",
       "btn-enroll-yes", "btn-enroll-no", "btn-enroll-retry", "btn-enroll-cancel",
@@ -1984,7 +2266,10 @@
       window.speechSynthesis.addEventListener("voiceschanged", pickVoice);
     }
     pickVoice();
+    setTimeout(pickVoice, 500);
+    setTimeout(pickVoice, 1500);
     renderSpeechStatus();
+    debug("page · reco=" + (RecognitionCtor() ? "oui" : "non") + " · " + (navigator.userAgent || ""));
   }
 
   if (document.readyState === "loading") {

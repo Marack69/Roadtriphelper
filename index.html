@@ -93,6 +93,8 @@
     </div>
 
     <div id="panel-jeu" role="tabpanel" aria-labelledby="tab-jeu" hidden>
+      <p id="voice-state" class="voice-state" hidden aria-live="polite"></p>
+      <p id="open-chrome" class="banner" hidden></p>
       <section id="setup" class="card stack setup-home">
         <button type="button" class="btn block btn-hero" id="btn-new-game">Nouvelle partie</button>
         <div id="enroll-panel" class="voice-box" hidden>
@@ -130,6 +132,10 @@
             <p id="letter-why" class="hint"></p>
           </div>
           <p id="live-transcript" class="transcript" aria-live="polite"></p>
+          <div id="play-confirm" class="btn-row" hidden>
+            <button type="button" class="btn block" id="btn-play-yes">C'est bon</button>
+            <button type="button" class="btn secondary block" id="btn-play-no">Refaire</button>
+          </div>
           <div class="btn-row">
             <button type="button" class="btn block" id="btn-listen">Écouter le nom</button>
             <button type="button" class="btn secondary block" id="btn-replay">Réécouter la question</button>
@@ -142,16 +148,23 @@
             <button type="submit" class="btn block">Valider le nom</button>
           </form>
           <p id="game-msg" class="msg" role="status"></p>
-          <button type="button" class="btn secondary" id="btn-reset">Recommencer la partie</button>
+          <button type="button" class="btn secondary block" id="btn-reset">Terminer et classer</button>
+          <button type="button" class="btn block" id="btn-replay-same" hidden>Rejouer</button>
+          <button type="button" class="btn secondary block" id="btn-other" hidden>Autre partie</button>
         </section>
         <section class="card stack">
           <h2>Pointage</h2>
-          <p class="hint">1 point par nom nouveau. La notoriété n'est pas encore comptée.</p>
+          <p class="hint">Un nom connu vaut 2 points, les autres 1. Un nom déjà dit est refusé.</p>
           <ul id="score-list" class="scores"></ul>
+          <section id="ranking" class="stack" hidden>
+            <h2>Classement</h2>
+            <ol id="ranking-list" class="scores"></ol>
+          </section>
           <h2>Historique</h2>
           <ul id="history" class="history"></ul>
         </section>
       </div>
+      <pre id="debug-log" class="debug-log" hidden></pre>
     </div>
 
     <footer>

@@ -275,6 +275,34 @@ textarea.report {
   line-height: 1.2;
 }
 
+.voice-state {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  text-align: center;
+  font-weight: 800;
+  font-size: 1.15rem;
+  background: var(--sunken);
+  border: 1px solid var(--line);
+}
+
+.voice-state.listen { color: var(--ok); border-color: #3dce8e; }
+.voice-state.speak { color: var(--warn); border-color: var(--amber); }
+
+.debug-log {
+  margin-top: 14px;
+  max-height: 40vh;
+  overflow: auto;
+  padding: 12px;
+  background: var(--sunken);
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  font-size: 0.75rem;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
 .btn.secondary {
   background: transparent;
   color: var(--text);

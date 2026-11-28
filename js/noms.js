@@ -179,11 +179,12 @@
       label: "Chaîne des noms célèbres",
       spoken: "la chaîne des noms célèbres",
       scoreMode: "strict",
-      rules: "Le prénom suivant commence par la lettre du nom de famille. Madonna, c'est la dernière lettre. Les accents ne comptent pas. Un nom nouveau vaut un point."
+      rules: "Le prénom suivant commence par la lettre du nom. Madonna, dernière lettre. Les accents ne comptent pas. Un nom connu vaut deux points, les autres un. Pas de doublon."
     }
   ];
   var SPOKEN_NUMBERS = {
-    un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6,
+    un: 1, une: 1, deux: 2, deu: 2, deuz: 2, de: 2,
+    trois: 3, quatre: 4, cinq: 5, six: 6,
     sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, zero: 0
   };
   var NUMBER_WORDS = [
@@ -211,12 +212,18 @@
     ["fait", "que"]
   ];
   var ANSWER_NO = {
-    non: 1, nope: 1, nan: 1, mauvais: 1, faux: 1,
-    recommence: 1, refais: 1, corrige: 1
+    non: 1, nope: 1, nan: 1, no: 1, pas: 1, mauvais: 1, faux: 1,
+    recommence: 1, refais: 1, corrige: 1, negatif: 1, incorrect: 1, jamais: 1
   };
   var ANSWER_YES = {
-    oui: 1, ouais: 1, ouai: 1, yes: 1, correct: 1, exact: 1,
-    ok: 1, okay: 1, daccord: 1, affirmatif: 1, ouais: 1
+    oui: 1, ouais: 1, ouai: 1, ouaip: 1, ouep: 1, oue: 1, ui: 1, wi: 1,
+    yes: 1, yep: 1, yup: 1, correct: 1, exact: 1, exactement: 1,
+    ok: 1, okay: 1, daccord: 1, dac: 1, affirmatif: 1,
+    parfait: 1, absolument: 1, certainement: 1
+  };
+  var POLARITY_WEAK = {
+    je: 1, pense: 1, que: 1, crois: 1, tu: 1, dis: 1, vraiment: 1,
+    alors: 1, ben: 1, bah: 1, euh: 1, heu: 1
   };
 
   function tokenKey(token) {
@@ -578,15 +585,110 @@
     var i;
     for (i = 0; i < tokens.length; i++) keys.push(tokenKey(tokens[i]));
     i = 0;
-    while (i < keys.length && FILLERS[keys[i]] && keys[i] !== "ok" && keys[i] !== "okay") i++;
+    while (i < keys.length && (FILLERS[keys[i]] || POLARITY_WEAK[keys[i]]) && keys[i] !== "ok" && keys[i] !== "okay") i++;
     if (i >= keys.length) return "";
     if (ANSWER_NO[keys[i]]) return "non";
     if (ANSWER_YES[keys[i]]) return "oui";
     var joined = keys.slice(i).join(" ");
-    if (joined === "cest bon" || joined === "cest ca" || joined === "cest correct" || joined === "c est bon") {
+    if (joined === "cest bon" || joined === "cest ca" || joined === "cest correct" || joined === "c est bon" || joined === "tout a fait") {
       return "oui";
     }
-    if (joined.indexOf("cest pas") === 0 || joined.indexOf("c est pas") === 0) return "non";
+    if (joined.indexOf("cest pas") === 0 || joined.indexOf("c est pas") === 0 || joined.indexOf("pas bon") === 0) return "non";
+    for (i = 0; i < keys.length; i++) {
+      if (ANSWER_NO[keys[i]]) return "non";
+      if (ANSWER_YES[keys[i]]) return "oui";
+    }
+    return "";
+  }
+
+  var KNOWN_NAMES = [
+    "Céline Dion", "Ginette Reno", "Robert Charlebois", "Jean Leloup", "Pierre Lapointe",
+    "Cœur de pirate", "Marie-Mai", "Garou", "Roch Voisine", "Isabelle Boulay", "Lara Fabian",
+    "Diane Dufresne", "Gilles Vigneault", "Félix Leclerc", "Michel Pagliaro", "Jean-Pierre Ferland",
+    "Luc Plamondon", "Kevin Parent", "Daniel Bélanger", "Ariane Moffatt", "Charlotte Cardin",
+    "Louis-José Houde", "Martin Matte", "Mariana Mazza", "Yvon Deschamps", "Leonard Cohen",
+    "Xavier Dolan", "Denis Villeneuve", "Patrick Huard", "Guy Lafleur", "Maurice Richard",
+    "Carey Price", "Sidney Crosby", "Wayne Gretzky", "Jean Béliveau", "Patrick Roy", "Mario Lemieux",
+    "Madonna", "Michael Jackson", "Elvis Presley", "Beyoncé", "Rihanna", "Taylor Swift", "Adele",
+    "Drake", "The Weeknd", "Barack Obama", "Justin Trudeau", "Emmanuel Macron", "Charles de Gaulle",
+    "Napoléon Bonaparte", "Albert Einstein", "Marie Curie", "William Shakespeare", "Wolfgang Amadeus Mozart",
+    "Ludwig van Beethoven", "Pablo Picasso", "Leonardo da Vinci", "Frida Kahlo", "Oprah Winfrey",
+    "Tom Hanks", "Leonardo DiCaprio", "Brad Pitt", "Angelina Jolie", "Meryl Streep",
+    "Robert Downey", "Robert Downey Jr.", "Scarlett Johansson", "Lionel Messi", "Cristiano Ronaldo",
+    "Serena Williams", "Usain Bolt", "Simone Biles", "Pelé", "Nelson Mandela", "Marie Antoinette",
+    "Claude Monet", "Victor Hugo", "Molière", "Edith Piaf", "Jacques Brel", "Céline", "Stromae",
+    "René Lévesque", "Pierre Elliott Trudeau", "Wilfrid Laurier", "Louis Riel"
+  ];
+  var KNOWN = {};
+  (function () {
+    var i, key;
+    for (i = 0; i < KNOWN_NAMES.length; i++) {
+      key = normalizeName(KNOWN_NAMES[i]);
+      if (key) KNOWN[key] = 1;
+    }
+  })();
+
+  function notorietyPoints(fullName) {
+    var key = normalizeName(fullName);
+    if (!key) return 0;
+    return KNOWN[key] ? 2 : 1;
+  }
+
+  function alreadySaid(counts, fullName) {
+    var key = normalizeName(fullName);
+    if (!key || !counts) return false;
+    return !!counts[key];
+  }
+
+  function rankPlayers(rows) {
+    var copy = [];
+    var i;
+    if (!rows) return copy;
+    for (i = 0; i < rows.length; i++) {
+      if (!rows[i]) continue;
+      copy.push({
+        name: String(rows[i].name || ""),
+        points: typeof rows[i].points === "number" ? rows[i].points : 0
+      });
+    }
+    copy.sort(function (a, b) {
+      if (b.points !== a.points) return b.points - a.points;
+      if (a.name < b.name) return -1;
+      if (a.name > b.name) return 1;
+      return 0;
+    });
+    return copy;
+  }
+
+  function rankingSpeech(rows) {
+    var ranked = rankPlayers(rows);
+    if (!ranked.length) return "Aucun joueur.";
+    var places = ["Premier", "Deuxième", "Troisième", "Quatrième", "Cinquième", "Sixième", "Septième", "Huitième"];
+    var bits = [];
+    var i, place;
+    for (i = 0; i < ranked.length; i++) {
+      place = i < places.length ? places[i] : String(i + 1);
+      bits.push(place + ", " + ranked[i].name + ", " + formatPoints(ranked[i].points) + ".");
+    }
+    return bits.join(" ");
+  }
+
+  function voiceHint(ua, hasRecognition) {
+    var text = String(ua || "");
+    var messenger = /Messenger|FBAN|FBAV|FB_IAB|FB4A/i.test(text);
+    var webview = /;\s*wv\)|WebView/i.test(text);
+    if (!hasRecognition && messenger) {
+      return "La voix ne fonctionne pas dans Messenger. Ouvre cette page dans Chrome. Les boutons et le clavier marchent ici.";
+    }
+    if (!hasRecognition && webview) {
+      return "La voix ne fonctionne pas dans ce navigateur intégré. Ouvre cette page dans Chrome. Les boutons et le clavier marchent ici.";
+    }
+    if (!hasRecognition) {
+      return "Ce navigateur n'a pas la reconnaissance vocale. Ouvre la page dans Chrome, ou joue avec les boutons et le clavier.";
+    }
+    if (messenger || webview) {
+      return "Si la voix ne t'entend pas, ouvre la page dans Chrome. Les boutons et le clavier marchent ici.";
+    }
     return "";
   }
 
@@ -610,6 +712,11 @@
     blankSetup: blankSetup,
     applySetup: applySetup,
     setupSequence: setupSequence,
-    playerTurnOrder: playerTurnOrder
+    playerTurnOrder: playerTurnOrder,
+    notorietyPoints: notorietyPoints,
+    alreadySaid: alreadySaid,
+    rankPlayers: rankPlayers,
+    rankingSpeech: rankingSpeech,
+    voiceHint: voiceHint
   };
 });
