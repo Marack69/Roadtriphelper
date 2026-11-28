@@ -100,12 +100,17 @@
   var speechListening = false;
   var currentTab = "micro";
   var personToken = 0;
+  var pendingWho = null;
+  var stageTimer = 0;
   var personMemory = {};
   var homeNeedsGesture = false;
   var homeKeepListening = false;
   var homeTimer = 0;
   var speakToken = 0;
   var hearToken = 0;
+  var resumeToken = 0;
+  var speakingNow = false;
+  var listenPaused = null;
   var speakPump = 0;
   var setup = null;
   var audioUnlocked = false;
@@ -1395,6 +1400,7 @@
     $("celebrity").value = "";
     showTranscript("", false);
     personToken += 1;
+    clearWho();
     hidePerson();
     announceTurn(true);
   }
@@ -1408,6 +1414,11 @@
     event.preventDefault();
     if (!game.started || !game.players.length) return;
     var raw = $("celebrity").value.replace(/\s+/g, " ").trim();
+    if (pendingWho) {
+      $("celebrity").value = "";
+      submitWho(raw);
+      return;
+    }
     hush();
     commitCelebrity(raw, true);
   }
@@ -1459,6 +1470,10 @@
       if (token !== personToken || !game.started) return;
       if (!person || !person.ok) {
         hidePerson();
+        if (window.Personnes && window.Personnes.shouldAskWho(person)) {
+          askWho(cleaned, info, key, player, token);
+          return;
+        }
         var sentence = person && person.source === "offline"
           ? "Pas de réseau. « " + cleaned + " » n'est pas dans ma liste."
           : "Je ne connais pas « " + cleaned + " ». Il faut une personne ou un personnage connu.";
@@ -1501,6 +1516,94 @@
     });
   }
 
+  function nameFieldLabel() {
+    return document.querySelector('label[for="celebrity"]');
+  }
+
+  function nameSubmitButton() {
+    return document.querySelector("#game-form button[type=submit]");
+  }
+
+  function setNameEntry() {
+    var label = nameFieldLabel();
+    var button = nameSubmitButton();
+    if (label) label.textContent = "Ou tape le nom complet";
+    if (button) button.textContent = "Valider le nom";
+    if ($("celebrity")) $("celebrity").placeholder = "ex. Céline Dion";
+  }
+
+  function clearWho() {
+    pendingWho = null;
+    setNameEntry();
+  }
+
+  function askWho(cleaned, info, key, player, token) {
+    pendingWho = { cleaned: cleaned, info: info, key: key, player: player, token: token };
+    var label = nameFieldLabel();
+    var button = nameSubmitButton();
+    if (label) label.textContent = "Ou décris qui c'est";
+    if (button) button.textContent = "Chercher";
+    if ($("celebrity")) {
+      $("celebrity").value = "";
+      $("celebrity").placeholder = "ex. l'inventeur de Donjons et Dragons";
+    }
+    setGameMsg("C'est qui, « " + cleaned + " » ?", "");
+    showTranscript(cleaned, false);
+    speak("C'est qui, ça?", function () {
+      if (!pendingWho || pendingWho.token !== personToken || !game.started) return;
+      listen("qui", onWhoHeard);
+    });
+  }
+
+  function onWhoHeard(heard) {
+    if (!pendingWho || pendingWho.token !== personToken) return;
+    submitWho(heard);
+  }
+
+  function submitWho(text) {
+    var pending = pendingWho;
+    if (!pending || pending.token !== personToken || !game.started) return;
+    var context = String(text || "").replace(/\s+/g, " ").trim();
+    if (!window.Noms.normalizeName(context) || window.Noms.normalizeName(context).length < 3) {
+      setGameMsg("Dis qui c'est, en quelques mots.", "");
+      speak("Dis qui c'est, en quelques mots.", function () {
+        if (pendingWho && pendingWho.token === personToken && game.started) listen("qui", onWhoHeard);
+      });
+      return;
+    }
+    pendingWho = null;
+    setNameEntry();
+    hush();
+    hidePerson();
+    setGameMsg("Je cherche « " + pending.cleaned + " »…", "");
+    var opts = personOptions(pending.token);
+    window.Personnes.lookupWithContext(pending.cleaned, context, opts).then(function (person) {
+      if (pending.token !== personToken || !game.started) return;
+      if (!person || !person.ok) {
+        var sentence = person && person.source === "offline"
+          ? "Pas de réseau pour chercher « " + pending.cleaned + " »."
+          : "Même avec ça, je ne reconnais pas « " + pending.cleaned + " ».";
+        setGameMsg(sentence, "bad");
+        retryTurn(sentence);
+        return;
+      }
+      var played = pending.cleaned;
+      var playedInfo = pending.info;
+      if (person.name && window.Noms.normalizeName(person.name) === pending.key) {
+        var renamed = window.Noms.chainInfo(person.name);
+        if (renamed) {
+          played = person.name;
+          playedInfo = renamed;
+        }
+      }
+      acceptPlayed(played, playedInfo, person, pending.player);
+    }, function () {
+      if (pending.token !== personToken || !game.started) return;
+      setGameMsg("Pas de réseau pour chercher « " + pending.cleaned + " ».", "bad");
+      retryTurn("Pas de réseau pour chercher plus loin.");
+    });
+  }
+
   function personOptions(token) {
     return {
       normalize: function (n) { return window.Noms.normalizeName(n); },
@@ -1525,8 +1628,31 @@
     };
   }
 
+  function hideStage() {
+    clearTimeout(stageTimer);
+    stageTimer = 0;
+    var stage = $("person-stage");
+    if (!stage) return;
+    stage.hidden = true;
+    if ($("person-stage-photo")) $("person-stage-photo").removeAttribute("src");
+  }
+
+  function showStage(person) {
+    var stage = $("person-stage");
+    var img = $("person-stage-photo");
+    if (!stage || !img || !person || !person.image) return;
+    img.alt = person.name || "";
+    img.onerror = function () { hideStage(); };
+    img.src = person.image;
+    $("person-stage-name").textContent = person.name || "";
+    stage.hidden = false;
+    clearTimeout(stageTimer);
+    stageTimer = setTimeout(hideStage, 4500);
+  }
+
   function hidePerson() {
     var card = $("person-card");
+    hideStage();
     if (!card) return;
     card.hidden = true;
     if ($("person-photo")) $("person-photo").removeAttribute("src");
@@ -1552,6 +1678,7 @@
       else link.href = "https://commons.wikimedia.org/";
     }
     card.hidden = false;
+    showStage(person);
   }
 
   function acceptPlayed(played, info, person, player) {
@@ -1619,6 +1746,7 @@
     setGameMsg("Fin de la partie. " + speech, "ok");
     showTranscript("", false);
     personToken += 1;
+    clearWho();
     hidePerson();
     saveGame();
     renderGame();
@@ -1639,6 +1767,7 @@
     setGameMsg("", "");
     showTranscript("", false);
     personToken += 1;
+    clearWho();
     hidePerson();
     saveGame();
     renderGame();
@@ -1848,6 +1977,8 @@
     clearTimeout(homeTimer);
     homeTimer = 0;
     homeKeepListening = false;
+    resumeToken += 1;
+    speakingNow = false;
     stopListening();
     setVoiceState("");
     if (window.speechSynthesis) {
@@ -1863,6 +1994,9 @@
 
   function speak(text, done) {
     var token = ++speakToken;
+    resumeToken += 1;
+    speakingNow = true;
+    stopListening();
     clearInterval(speakPump);
     function finish() {
       if (token !== speakToken || finish.done) return;
@@ -1870,6 +2004,7 @@
       clearInterval(speakPump);
       setTimeout(function () {
         if (token !== speakToken) return;
+        speakingNow = false;
         debug("parole finie");
         if (done) done();
         else setVoiceState("");
@@ -1928,20 +2063,34 @@
     attempt = attempt || 0;
     lang = lang || "fr-CA";
     stopListening();
+    listenPaused = null;
     function alive() { return token === hearToken; }
-    function retry(nextLang, reason) {
-      if (!alive()) return;
-      if (attempt >= 2) {
-        setVoiceState("");
-        setHearStatus(reason);
-        debug("écoute abandon · " + reason);
+    function follow(plan, nextLang) {
+      if (!alive() || !plan) return;
+      if (plan.action === "hold" || plan.action === "done") return;
+      if (plan.action === "again") {
+        var stamp = resumeToken;
+        debug("écoute relance " + plan.attempt + " · " + plan.delay + " ms");
+        setTimeout(function () {
+          if (!alive() || stamp !== resumeToken || speakingNow) return;
+          listen(purpose, onFinal, plan.attempt, nextLang || lang);
+        }, plan.delay);
         return;
       }
-      debug("écoute relance " + (attempt + 1) + " · " + reason);
-      setTimeout(function () {
-        if (!alive()) return;
-        listen(purpose, onFinal, attempt + 1, nextLang || lang);
-      }, 350);
+      listenPaused = { purpose: purpose, onFinal: onFinal, lang: nextLang || lang };
+      if (plan.action === "gesture") {
+        if (purpose === "accueil") {
+          homeNeedsGesture = true;
+          setVoiceState("geste");
+        } else {
+          setVoiceState("");
+          setHearStatus(plan.message);
+        }
+        return;
+      }
+      homeNeedsGesture = false;
+      setVoiceState("");
+      setHearStatus(plan.message || "L'écoute s'est arrêtée. Touche l'écran pour réessayer, ou tape.");
     }
     var Ctor = RecognitionCtor();
     if (!Ctor) {
@@ -2003,45 +2152,30 @@
       rec._settled = true;
       if (code === "aborted" && speechRec !== rec) return;
       if (code === "language-not-supported" && lang !== "fr-FR") {
-        retry("fr-FR", "Le français canadien n'est pas offert. J'essaie le français.");
+        follow({ action: "again", delay: 200, attempt: 0, message: "" }, "fr-FR");
         return;
       }
-      if (purpose === "accueil") {
-        if (code === "not-allowed" || code === "service-not-allowed") {
-          homeNeedsGesture = true;
-          setVoiceState("geste");
-          debug("accueil en attente d'un geste");
-          return;
-        }
-        homeKeepListening = true;
-        scheduleHomeListen();
-        return;
-      }
-      if (code === "no-speech" || code === "aborted" || code === "network") {
-        retry(lang, code === "network"
-          ? "La reconnaissance a besoin du réseau. Réessaie, ou tape."
-          : "Je n'ai rien entendu. Réessaie, ou tape.");
-        return;
-      }
-      log("RECONNAISSANCE erreur " + code);
-      setVoiceState("");
-      setHearStatus(speechErrorText(code));
+      var plan = window.Ecoute.planListenResume({
+        code: code,
+        attempt: attempt,
+        speaking: speakingNow,
+        gotFinal: false
+      });
+      if (plan.action !== "again") log("RECONNAISSANCE erreur " + code);
+      follow(plan, lang);
     };
     rec.onend = function () {
       if (speechRec !== rec) return;
       speechListening = false;
       speechRec = null;
-      if (!alive()) return;
-      if (purpose === "accueil") {
-        if (homeNeedsGesture) return;
-        if (rec._gotFinal && !homeKeepListening) return;
-        homeKeepListening = false;
-        scheduleHomeListen();
-        return;
-      }
-      if (rec._settled || rec._gotFinal) return;
+      if (!alive() || rec._settled || rec._gotFinal) return;
       rec._settled = true;
-      retry(lang, "L'écoute s'est arrêtée. Réessaie, ou tape.");
+      follow(window.Ecoute.planListenResume({
+        code: "",
+        attempt: attempt,
+        speaking: speakingNow,
+        gotFinal: false
+      }), lang);
     };
     try {
       rec.start();
@@ -2051,13 +2185,12 @@
       speechListening = false;
       log("RECONNAISSANCE start " + (error.message || error));
       debug("écoute start " + (error.message || error));
-      if (purpose === "accueil") {
-        homeNeedsGesture = true;
-        setVoiceState("geste");
-        return false;
-      }
-      setVoiceState("");
-      setHearStatus("La reconnaissance n'a pas démarré. Tape ta réponse.");
+      follow(window.Ecoute.planListenResume({
+        code: "audio-capture",
+        attempt: attempt,
+        speaking: speakingNow,
+        gotFinal: false
+      }), lang);
       return false;
     }
   }
@@ -2096,7 +2229,11 @@
       beginNewGame();
       return;
     }
-    homeKeepListening = true;
+    var stamp = resumeToken;
+    setTimeout(function () {
+      if (stamp !== resumeToken || speakingNow || !atHome() || speechListening) return;
+      armHomeListen();
+    }, 200);
   }
 
   function listenTurn() {
@@ -2117,6 +2254,7 @@
 
   function announceTurn(withRules) {
     if (!game.started) return;
+    clearWho();
     var prompt = turnPrompt();
     if (withRules === true) {
       var party = window.Noms.partyType(game.typeId);
@@ -2130,6 +2268,7 @@
 
   function replayQuestion() {
     if (!game.started) return;
+    clearWho();
     hush();
     renderGame();
     speak(turnPrompt(), function () {
@@ -2366,6 +2505,10 @@
     $("btn-enroll-retry").addEventListener("click", replaySetup);
     $("btn-enroll-cancel").addEventListener("click", cancelSetup);
     $("btn-listen").addEventListener("click", function () { announceTurn(false); });
+    $("person-stage").addEventListener("pointerdown", function (event) {
+      event.preventDefault();
+      hideStage();
+    });
     $("btn-replay").addEventListener("click", replayQuestion);
     $("celebrity").addEventListener("focus", function () {
       if (speechListening) stopListening();
@@ -2376,7 +2519,17 @@
     document.addEventListener("pointerdown", function () {
       unlockAudio();
       var blocked = homeNeedsGesture;
+      var paused = listenPaused;
       homeNeedsGesture = false;
+      listenPaused = null;
+      if (paused && !speakingNow) {
+        if (paused.purpose === "accueil") {
+          if (atHome()) listen("accueil", onHomeHeard, 0, paused.lang);
+        } else if (game.started || setup) {
+          listen(paused.purpose, paused.onFinal, 0, paused.lang);
+        }
+        return;
+      }
       if (blocked || (atHome() && !speechListening)) armHomeListen();
     }, true);
     var title = document.querySelector("h1");
@@ -2404,10 +2557,11 @@
 
   function boot() {
     if (!window.Noms || typeof window.Noms.chainLetter !== "function" ||
-        !window.Personnes || typeof window.Personnes.lookup !== "function") {
+        !window.Personnes || typeof window.Personnes.lookup !== "function" ||
+        !window.Ecoute || typeof window.Ecoute.planListenResume !== "function") {
       var bootError = $("boot-error");
       bootError.hidden = false;
-      bootError.textContent = "js/noms.js ou js/personnes.js n'a pas chargé. Vérifie que les fichiers sont au complet.";
+      bootError.textContent = "Un fichier du jeu n'a pas chargé. Vérifie que les fichiers sont au complet.";
       return;
     }
     var ids = [
@@ -2420,7 +2574,9 @@
       "letter-caption", "letter", "letter-why",
       "voice-state", "open-chrome", "debug-log",
       "game-form", "celebrity", "game-msg", "person-card", "person-link", "person-photo",
-      "person-name", "person-desc", "person-credit", "score-list", "history", "btn-reset",
+      "person-name", "person-desc", "person-credit",
+      "person-stage", "person-stage-photo", "person-stage-name", "person-stage-credit",
+      "score-list", "history", "btn-reset",
       "btn-replay-same", "btn-other",
       "ranking", "ranking-list",
       "enroll-panel", "enroll-title", "enroll-heard", "enroll-transcript", "enroll-numpad",

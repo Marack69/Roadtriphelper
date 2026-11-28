@@ -4,6 +4,7 @@
 
   var Noms = typeof window !== "undefined" ? window.Noms : require("./noms.js");
   var Personnes = typeof window !== "undefined" ? window.Personnes : require("./personnes.js");
+  var Ecoute = typeof window !== "undefined" ? window.Ecoute : require("./ecoute.js");
   var results = [];
   var pending = Promise.resolve();
 
@@ -344,6 +345,47 @@
     expect("album ignoré", Personnes.isPerson(album), false);
     expect("ville ignorée", Personnes.isPerson(city), false);
     expect("personnage reconnu", Personnes.isPerson(hero), true);
+    expect("question si inconnu", Personnes.shouldAskWho({ ok: false, source: "miss" }), true);
+    expect("pas de question hors ligne", Personnes.shouldAskWho({ ok: false, source: "offline" }), false);
+    expect("pas de question si trouvé", Personnes.shouldAskWho({ ok: true, source: "wikidata" }), false);
+
+    expect("silence relance", Ecoute.planListenResume({ code: "no-speech", attempt: 5, speaking: false }).action, "again");
+    expect("silence ne s'épuise pas", Ecoute.planListenResume({ code: "no-speech", attempt: 5 }).attempt, 0);
+    expect("fin de session relance", Ecoute.planListenResume({ code: "", gotFinal: false, speaking: false }).action, "again");
+    expect("résultat acquis", Ecoute.planListenResume({ code: "no-speech", gotFinal: true }).action, "done");
+    expect("pas d'écoute pendant la voix", Ecoute.planListenResume({ code: "no-speech", speaking: true }).action, "hold");
+    expect("permission sans boucle", Ecoute.planListenResume({ code: "not-allowed", attempt: 3 }).action, "gesture");
+    expect("service refusé", Ecoute.planListenResume({ code: "service-not-allowed" }).action, "gesture");
+    var net0 = Ecoute.planListenResume({ code: "network", attempt: 0 });
+    var net1 = Ecoute.planListenResume({ code: "network", attempt: 1 });
+    var mic0 = Ecoute.planListenResume({ code: "audio-capture", attempt: 0 });
+    var mic2 = Ecoute.planListenResume({ code: "audio-capture", attempt: 2 });
+    expect("réseau relance", net0.action, "again");
+    expect("micro relance", mic0.action, "again");
+    expect("recul plus long", mic2.delay > mic0.delay && net1.delay > net0.delay, true);
+    expect("réseau épuisé", Ecoute.planListenResume({ code: "network", attempt: 4 }).action, "stop");
+    expect("micro épuisé", Ecoute.planListenResume({ code: "audio-capture", attempt: 4 }).action, "stop");
+    expect("abandon a un message", Ecoute.planListenResume({ code: "aborted", attempt: 4 }).message.length > 0, true);
+    var suite = [];
+    var essai = 0;
+    var coupures = ["no-speech", "ended", "no-speech"];
+    var c;
+    for (c = 0; c < coupures.length; c++) {
+      var plan = Ecoute.planListenResume({ code: coupures[c], attempt: essai, speaking: false, gotFinal: false });
+      suite.push(plan.action);
+      essai = plan.attempt;
+    }
+    expect("trois silences de suite", suite.join(","), "again,again,again");
+    var filet = 0;
+    var tours = 0;
+    var arret = false;
+    while (tours < 8 && !arret) {
+      var pas = Ecoute.planListenResume({ code: "audio-capture", attempt: filet, speaking: false });
+      tours++;
+      if (pas.action === "stop") arret = true;
+      else filet = pas.attempt;
+    }
+    expect("micro pas une boucle infinie", arret && tours <= 5, true);
     var chosen = Personnes.choosePerson("Celine Dion", [
       { id: "Q859346", label: "Celine Dion", description: "album" },
       { id: "Q5105", label: "Céline Dion", description: "chanteuse canadienne" }
@@ -441,6 +483,84 @@
         onPhoto: function (person) { photos.push(person.image); }
       }).then(function () {
         expect("photo Harry", photos.length === 1 && photos[0].indexOf("Harry%20Potter.jpg") !== -1, true);
+        var gygax = {
+          labels: { fr: { value: "Gary Gygax" } },
+          claims: { P31: [claim("Q5")], P18: [fileClaim("Gary Gygax.jpg")] },
+          sitelinks: { frwiki: {}, enwiki: {} }
+        };
+        var gameBook = {
+          labels: { fr: { value: "Gary Gygax" } },
+          claims: { P31: [claim("Q7889")] },
+          sitelinks: { frwiki: {} }
+        };
+        function wikiPage(title, qid, index) {
+          var page = { index: index, title: title, pageprops: { wikibase_item: qid } };
+          if (qid === "Q1379") page.thumbnail = { source: "https://upload.wikimedia.org/wikipedia/commons/thumb/gary.jpg" };
+          return page;
+        }
+        function contextFetch(url) {
+          if (url.indexOf("wikipedia.org") !== -1 && url.indexOf("intitle") !== -1 &&
+              (url.indexOf("Gary%20Gygax") !== -1 || url.indexOf("Gary%20Gigax") !== -1)) {
+            return Promise.resolve({ query: { pages: {
+              "10": wikiPage("Gary Gygax", "Q1379", 1),
+              "11": wikiPage("Donjons et Dragons", "Q241", 2)
+            } } });
+          }
+          if (url.indexOf("wikipedia.org") !== -1 && url.indexOf("Zorglub") !== -1) {
+            return Promise.resolve({ query: { pages: { "12": wikiPage("Donjons et Dragons", "Q241", 1) } } });
+          }
+          if (url.indexOf("wikipedia.org") !== -1 && url.indexOf("Livre") !== -1) {
+            return Promise.resolve({ query: { pages: { "13": wikiPage("Gary Gygax", "Q999", 1) } } });
+          }
+          if (url.indexOf("wbgetentities") !== -1 && url.indexOf("Q1379") !== -1) {
+            return Promise.resolve({ entities: { Q1379: gygax, Q241: gameBook } });
+          }
+          if (url.indexOf("wbgetentities") !== -1 && url.indexOf("Q999") !== -1) {
+            return Promise.resolve({ entities: { Q999: gameBook } });
+          }
+          if (url.indexOf("wikipedia.org") !== -1) return Promise.resolve({ query: { pages: {} } });
+          return Promise.resolve({ search: [] });
+        }
+        var ctx = { fetch: contextFetch, normalize: norm, cache: Personnes.memoryCache(), timeout: 80 };
+        return Personnes.lookupWithContext("Gary Gygax", "l'inventeur de Donjons et Dragons", ctx).then(function (found) {
+          expect("repli Gygax", found.ok, true);
+          expect("repli source", found.source, "wikipedia");
+          expect("repli nom", found.name, "Gary Gygax");
+          expect("repli photo", found.image.indexOf("upload.wikimedia.org") !== -1, true);
+          return Personnes.lookupWithContext("Gary Gigax", "inventeur de Donjons et Dragons", ctx);
+        }).then(function (close) {
+          expect("repli orthographe proche", close.ok, true);
+          expect("repli nom proche", close.name, "Gary Gygax");
+          return Personnes.lookupWithContext("Zorglub", "un jeu", ctx);
+        }).then(function (unrelated) {
+          expect("repli titre différent", unrelated.ok, false);
+          expect("repli titre source", unrelated.source, "miss");
+          return Personnes.lookupWithContext("Gary Gygax", "un livre", {
+            fetch: function (url) {
+              if (url.indexOf("wikipedia.org") !== -1 && url.indexOf("intitle") !== -1) {
+                return Promise.resolve({ query: { pages: { "13": wikiPage("Gary Gygax", "Q999", 1) } } });
+              }
+              if (url.indexOf("wbgetentities") !== -1) {
+                return Promise.resolve({ entities: { Q999: gameBook } });
+              }
+              return Promise.resolve({ query: { pages: {} } });
+            },
+            normalize: norm,
+            cache: Personnes.memoryCache(),
+            timeout: 80
+          });
+        }).then(function (book) {
+          expect("repli pas une personne", book.ok, false);
+          return Personnes.lookupWithContext("Gary Gygax", "inventeur", {
+            fetch: function () { return new Promise(function () {}); },
+            normalize: norm,
+            cache: Personnes.memoryCache(),
+            timeout: 30
+          });
+        }).then(function (down) {
+          expect("repli hors ligne", down.ok, false);
+          expect("repli hors ligne source", down.source, "offline");
+        });
       });
     }).then(function () {
       results.push({ name: "personnalités terminées", ok: true, detail: "" });

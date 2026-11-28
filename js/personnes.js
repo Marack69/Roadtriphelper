@@ -223,7 +223,7 @@
         qid: hit.id,
         name: label || alt || query,
         description: hit.description || "",
-        image: file ? commonsThumb(file, 320) : "",
+        image: file ? commonsThumb(file, 800) : "",
         page: file ? commonsPage(file) : "",
         sitelinks: sitelinkCount(ent),
         distance: distance,
@@ -385,6 +385,118 @@
     });
   }
 
+  function shouldAskWho(person) {
+    return !!(person && person.ok === false && person.source === "miss");
+  }
+
+  function wikiSearchUrl(lang, query) {
+    return "https://" + lang + ".wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=" +
+      encodeURIComponent(query) +
+      "&gsrlimit=6&gsrnamespace=0&prop=pageprops%7Cpageimages&ppprop=wikibase_item&pithumbsize=800&format=json&origin=*";
+  }
+
+  function contextQueries(name, context) {
+    var base = String(name || "").replace(/["<>]/g, "").replace(/\s+/g, " ").trim();
+    var extra = String(context || "").replace(/['’]/g, " ").replace(/\s+/g, " ").trim().slice(0, 140);
+    var list = [];
+    if (base && extra) list.push(base + " " + extra);
+    if (base && extra) list.push('intitle:"' + base + '" ' + extra);
+    if (base) list.push('intitle:"' + base + '"');
+    return list;
+  }
+
+  function pagesFromWiki(data) {
+    var pages = data && data.query && data.query.pages;
+    var out = [];
+    var id, page;
+    if (!pages) return out;
+    for (id in pages) {
+      if (!Object.prototype.hasOwnProperty.call(pages, id)) continue;
+      page = pages[id];
+      if (!page || page.missing || !page.title) continue;
+      out.push({
+        title: page.title,
+        index: typeof page.index === "number" ? page.index : 99,
+        qid: page.pageprops && page.pageprops.wikibase_item ? page.pageprops.wikibase_item : "",
+        thumb: page.thumbnail && page.thumbnail.source ? page.thumbnail.source : ""
+      });
+    }
+    out.sort(function (a, b) { return a.index - b.index; });
+    return out;
+  }
+
+  function matchingPages(name, pages, normalize) {
+    var out = [];
+    var i;
+    for (i = 0; i < pages.length; i++) {
+      if (namesMatch(name, pages[i].title, normalize)) out.push(pages[i]);
+    }
+    return out;
+  }
+
+  function finishWikiPages(name, pages, fetchFn, normalize) {
+    var ids = [];
+    var hits = [];
+    var thumbs = {};
+    var i;
+    for (i = 0; i < pages.length && ids.length < 6; i++) {
+      if (!pages[i].qid) continue;
+      ids.push(pages[i].qid);
+      hits.push({ id: pages[i].qid, label: pages[i].title, description: "" });
+      if (pages[i].thumb) thumbs[pages[i].qid] = pages[i].thumb;
+    }
+    if (!ids.length) return Promise.resolve(null);
+    return fetchFn(entitiesUrl(ids)).then(function (data) {
+      var chosen = choosePerson(name, hits, data && data.entities, normalize);
+      if (chosen && thumbs[chosen.qid]) chosen.image = thumbs[chosen.qid];
+      return chosen;
+    });
+  }
+
+  function contextNetwork(name, context, options) {
+    var fetchFn = options && options.fetch ? options.fetch : defaultFetch;
+    var normalize = options && options.normalize;
+    var langs = ["fr", "en"];
+    var queries = contextQueries(name, context);
+    function step(langIndex, queryIndex) {
+      if (!queries.length || langIndex >= langs.length) return Promise.resolve(null);
+      if (queryIndex >= queries.length) return step(langIndex + 1, 0);
+      return fetchFn(wikiSearchUrl(langs[langIndex], queries[queryIndex])).then(function (data) {
+        var matched = matchingPages(name, pagesFromWiki(data), normalize);
+        if (!matched.length) return step(langIndex, queryIndex + 1);
+        return finishWikiPages(name, matched, fetchFn, normalize).then(function (found) {
+          if (found && found.ok) return found;
+          return step(langIndex, queryIndex + 1);
+        });
+      });
+    }
+    return step(0, 0);
+  }
+
+  function lookupWithContext(name, context, options) {
+    options = options || {};
+    var key = keyOf(name, options.normalize);
+    if (!key) return Promise.resolve(blank(false, "miss", ""));
+    var cached = cacheGet(options, key);
+    if (cached && cached.ok) return Promise.resolve(cached);
+    var timeout = typeof options.timeout === "number" ? options.timeout : 4000;
+    return withTimeout(contextNetwork(name, context, options), timeout).then(function (found) {
+      if (found && found.ok) {
+        found.query = name;
+        found.source = "wikipedia";
+        cacheSet(options, key, found, options.positiveMs || POSITIVE_MS);
+        return found;
+      }
+      var miss = blank(false, "miss", name);
+      miss.query = name;
+      return miss;
+    }, function () {
+      var offline = blank(false, "offline", name);
+      offline.query = name;
+      return offline;
+    });
+  }
+
   function illustrate(name, options) {
     options = options || {};
     var key = keyOf(name, options.normalize);
@@ -423,6 +535,8 @@
     searchUrl: searchUrl,
     peek: peek,
     lookup: lookup,
+    shouldAskWho: shouldAskWho,
+    lookupWithContext: lookupWithContext,
     illustrate: illustrate,
     memoryCache: memoryCache
   };
