@@ -126,7 +126,12 @@
     expect("nombre on est quatre", Noms.parseSpokenCount("on est quatre"), 4);
     expect("nombre nous sommes 2", Noms.parseSpokenCount("nous sommes 2"), 2);
     expect("nombre une", Noms.parseSpokenCount("une"), 1);
-    expect("nombre douze", Noms.parseSpokenCount("douze"), 12);
+    expect("nombre huit", Noms.parseSpokenCount("huit"), 8);
+    expect("nombre 8", Noms.parseSpokenCount("8"), 8);
+    expect("nombre huit joueurs", Noms.parseSpokenCount("huit joueurs"), 8);
+    expect("nombre neuf", Noms.parseSpokenCount("neuf"), null);
+    expect("nombre 9", Noms.parseSpokenCount("9"), null);
+    expect("nombre douze", Noms.parseSpokenCount("douze"), null);
     expect("nombre zéro", Noms.parseSpokenCount("zéro"), null);
     expect("nombre zero", Noms.parseSpokenCount("zero"), null);
     expect("nombre treize", Noms.parseSpokenCount("treize"), null);
@@ -157,6 +162,95 @@
     expect("polarité c'est bon", Noms.spokenPolarity("c'est bon"), "oui");
     expect("polarité c'est pas bon", Noms.spokenPolarity("c'est pas bon"), "non");
     expect("polarité nom", Noms.spokenPolarity("Céline Dion"), "");
+
+    expect("maximum joueurs", Noms.playerMax(), 8);
+    expect("un seul type", Noms.partyTypes().length, 1);
+    expect("type chaîne", Noms.partyTypes()[0].id, "chaine");
+    expect("séquence 0", Noms.setupSequence(0), null);
+    expect("séquence 9", Noms.setupSequence(9), null);
+    expect(
+      "séquence 1 joueur",
+      Noms.setupSequence(1).join(","),
+      "ask-count,confirm-count,ask-name,confirm-name,confirm-type,done"
+    );
+    expect(
+      "séquence 2 joueurs",
+      Noms.setupSequence(2).join(","),
+      "ask-count,confirm-count,ask-name,confirm-name,ask-name,confirm-name,confirm-type,done"
+    );
+    var deuxTypes = Noms.partyTypes().concat([{
+      id: "autre",
+      label: "Autre jeu",
+      spoken: "un autre jeu",
+      scoreMode: "libre",
+      rules: ""
+    }]);
+    expect(
+      "séquence deux types",
+      Noms.setupSequence(1, deuxTypes).join(","),
+      "ask-count,confirm-count,ask-name,confirm-name,ask-type,confirm-type,done"
+    );
+
+    function marcher(noms, suite, types) {
+      var state = Noms.blankSetup();
+      var phases = [state.phase];
+      function pas(reponse) {
+        state = Noms.applySetup(state, reponse, types);
+        phases.push(state.phase);
+      }
+      pas(String(noms.length));
+      pas("oui");
+      for (var i = 0; i < noms.length; i++) {
+        pas(noms[i]);
+        pas("oui");
+      }
+      if (suite) {
+        for (var j = 0; j < suite.length; j++) pas(suite[j]);
+      }
+      return { state: state, phases: phases };
+    }
+
+    var partie = marcher(["Zoé", "Anne"], ["oui"]);
+    expect("phases deux joueurs", partie.phases.join(","), Noms.setupSequence(2).join(","));
+    expect("ordre des tours", Noms.playerTurnOrder(partie.state.names).join("|"), "Zoé|Anne");
+    expect("premier tour", partie.state.names[0], "Zoé");
+    expect("type retenu", partie.state.typeId, "chaine");
+    expect("assistant terminé", partie.state.phase, "done");
+    expect(
+      "annonce du seul type",
+      Noms.applySetup(
+        Noms.applySetup(
+          Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "oui"),
+          "Alex"
+        ),
+        "oui"
+      ).prompt.indexOf("la chaîne des noms célèbres") !== -1,
+      true
+    );
+
+    var refuse = Noms.applySetup(Noms.blankSetup(), "neuf");
+    expect("neuf reste à la question", refuse.phase, "ask-count");
+    var chiffre = Noms.applySetup(Noms.blankSetup(), "3");
+    expect("chiffre 3", chiffre.phase, "confirm-count");
+    expect("chiffre compte", chiffre.count, 3);
+    var retour = Noms.applySetup(chiffre, "non");
+    expect("non recommence le compte", retour.phase, "ask-count");
+
+    var autre = marcher(["Sam"], ["un autre jeu", "oui"], deuxTypes);
+    expect("phases deux types", autre.phases.join(","), Noms.setupSequence(1, deuxTypes).join(","));
+    expect("second type choisi", autre.state.typeId, "autre");
+    expect(
+      "question du type",
+      Noms.applySetup(
+        Noms.applySetup(
+          Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "oui"),
+          "Sam"
+        ),
+        "oui",
+        deuxTypes
+      ).prompt.indexOf("Quel type de partie?") === 0,
+      true
+    );
   }
 
   try {

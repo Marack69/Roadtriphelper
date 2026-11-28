@@ -93,50 +93,29 @@
     </div>
 
     <div id="panel-jeu" role="tabpanel" aria-labelledby="tab-jeu" hidden>
-      <section id="setup" class="card stack" style="margin-top: 16px">
-        <h2>Joueurs</h2>
-        <form id="player-form" class="inline" autocomplete="off">
-          <div class="field">
-            <label for="player-name">Nom du joueur</label>
-            <input id="player-name" type="text" maxlength="40" placeholder="Alex" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next">
-          </div>
-          <button type="submit" class="btn" id="btn-add-player">Ajouter</button>
-        </form>
-        <div id="player-list" class="chips"></div>
-        <p id="solo-hint" class="hint" hidden>Un seul joueur : la même personne enchaîne.</p>
-        <h2>Mode de répétition</h2>
-        <div class="modes">
-          <label class="mode">
-            <input type="radio" name="mode" id="mode-strict" value="strict">
-            <span><strong>Strict</strong><small>Une répétition vaut 0 point.</small></span>
-          </label>
-          <label class="mode">
-            <input type="radio" name="mode" id="mode-degressif" value="degressif">
-            <span><strong>Dégressif</strong><small>Chaque répétition vaut la moitié de la précédente.</small></span>
-          </label>
-          <label class="mode">
-            <input type="radio" name="mode" id="mode-libre" value="libre">
-            <span><strong>Libre</strong><small>Les répétitions valent aussi 1 point.</small></span>
-          </label>
-        </div>
-        <p class="rule">Le prénom suivant commence par la première lettre du nom de famille. Céline Dion → D. Charles de Gaulle → G (on ignore de, du, des, la, le, van, von, di, da). Robert Downey Jr. → D. Marie Lévesque-Côté → L, la première partie du trait d'union. Madonna → A, la dernière lettre. Les accents ne comptent pas : É vaut E.</p>
-        <p class="hint">Pour l'instant, un nom nouveau vaut 1 point. Le pointage de notoriété viendra plus tard.</p>
-        <p id="speech-status" class="hint"></p>
-        <button type="button" class="btn block" id="btn-enroll">Inscrire les joueurs à voix haute</button>
+      <section id="setup" class="card stack setup-home">
+        <button type="button" class="btn block btn-hero" id="btn-new-game">Nouvelle partie</button>
         <div id="enroll-panel" class="voice-box" hidden>
           <p id="enroll-title" class="turn">Combien de joueurs?</p>
-          <p id="enroll-heard" class="enroll-heard" aria-live="polite">…</p>
-          <p id="enroll-transcript" class="transcript" aria-live="polite"></p>
+          <p id="enroll-heard" class="enroll-heard" aria-live="polite" hidden>…</p>
+          <p id="enroll-transcript" class="transcript" aria-live="polite" hidden></p>
+          <div id="enroll-numpad" class="numpad"></div>
+          <div id="enroll-choices" class="btn-row" hidden></div>
+          <form id="enroll-form" class="stack" autocomplete="off">
+            <div class="field">
+              <label id="enroll-label" for="enroll-input">Ou tape le nombre</label>
+              <input id="enroll-input" type="text" maxlength="80" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+            </div>
+            <button type="submit" class="btn block" id="btn-enroll-send">Valider</button>
+          </form>
           <div class="btn-row">
             <button type="button" class="btn block" id="btn-enroll-yes" hidden>C'est bon</button>
             <button type="button" class="btn secondary block" id="btn-enroll-no" hidden>Non, refaire</button>
             <button type="button" class="btn secondary block" id="btn-enroll-retry">Réécouter</button>
-            <button type="button" class="btn secondary block" id="btn-enroll-cancel">Annuler l'inscription</button>
+            <button type="button" class="btn secondary block" id="btn-enroll-cancel">Annuler</button>
           </div>
-          <p class="hint">Dis « non » pour recommencer l'étape, ou appuie sur le bouton. L'ordre des noms est l'ordre des tours.</p>
         </div>
-        <p id="setup-msg" class="msg" role="status"></p>
-        <button type="button" class="btn block" id="btn-start-game" disabled>Commencer la partie</button>
+        <p id="setup-msg" class="msg" role="status" hidden></p>
       </section>
 
       <div id="play" class="grid-2" hidden>

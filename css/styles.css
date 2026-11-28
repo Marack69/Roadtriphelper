@@ -250,6 +250,31 @@ textarea.report {
 
 .btn.block { width: 100%; }
 
+.setup-home { margin-top: 16px; }
+
+.btn-hero {
+  min-height: 128px;
+  font-size: 1.85rem;
+  border-radius: 22px;
+}
+
+.numpad {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.numpad .btn {
+  min-height: 64px;
+  padding: 8px 4px;
+  font-size: 1.4rem;
+}
+
+#enroll-title {
+  font-size: clamp(1.45rem, 4.2vw, 2rem);
+  line-height: 1.2;
+}
+
 .btn.secondary {
   background: transparent;
   color: var(--text);
@@ -519,6 +544,7 @@ footer a { color: var(--warn); }
   .inline .btn { width: 100%; }
   .modes { grid-template-columns: 1fr; }
   .status-list div, .cap-row, .scores li { grid-template-columns: 1fr; }
+  .btn-hero { min-height: 112px; font-size: 1.6rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

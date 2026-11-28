@@ -88,21 +88,15 @@
     last: null,
     counts: {},
     scores: {},
-    history: []
+    history: [],
+    typeId: ""
   };
 
   var speechVoice = null;
   var speechRec = null;
   var speechListening = false;
   var speakToken = 0;
-  var enroll = {
-    active: false,
-    phase: "",
-    count: 0,
-    index: 0,
-    names: [],
-    pendingName: ""
-  };
+  var setup = null;
 
   function $(id) {
     return document.getElementById(id);
@@ -919,7 +913,7 @@
 
   function startMic() {
     if (mic.pending || mic.running) return;
-    if (enroll.active) cancelEnroll();
+    if (setup) cancelSetup();
     else hush();
     mic.supported = !!(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function");
     if (!mic.supported) {
@@ -1074,14 +1068,6 @@
     log("Journal effacé");
   }
 
-  function selectedMode() {
-    var inputs = document.querySelectorAll('input[name="mode"]');
-    for (var i = 0; i < inputs.length; i++) {
-      if (inputs[i].checked) return inputs[i].value;
-    }
-    return null;
-  }
-
   function applyMode(mode) {
     game.mode = mode;
     var inputs = document.querySelectorAll('input[name="mode"]');
@@ -1090,15 +1076,12 @@
     }
   }
 
-  function setModesDisabled(disabled) {
-    var inputs = document.querySelectorAll('input[name="mode"]');
-    for (var i = 0; i < inputs.length; i++) inputs[i].disabled = disabled;
-  }
-
   function setSetupMsg(text) {
     var node = $("setup-msg");
+    if (!node) return;
     node.textContent = text || "";
     node.className = "msg" + (text ? " bad" : "");
+    node.hidden = !text;
   }
 
   function setGameMsg(text, kind) {
@@ -1124,32 +1107,6 @@
     if (game.started && game.required) document.title = "Lettre " + game.required + " — jeu des noms";
     else if (game.started) document.title = "Première manche — jeu des noms";
     else document.title = "Banc Tesla — jeu des noms";
-  }
-
-  function renderPlayers() {
-    var list = $("player-list");
-    clearNode(list);
-    if (!game.players.length) {
-      addText(list, "p", "empty", "Personne pour l'instant. Ajoute au moins un nom.");
-      return;
-    }
-    for (var i = 0; i < game.players.length; i++) {
-      (function (player) {
-        var chip = document.createElement("div");
-        chip.className = "chip";
-        addText(chip, "span", "", player.name);
-        if (!game.started) {
-          var btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "icon-btn";
-          btn.setAttribute("aria-label", "Retirer " + player.name);
-          btn.textContent = "×";
-          btn.addEventListener("click", function () { removePlayer(player.id); });
-          chip.appendChild(btn);
-        }
-        list.appendChild(chip);
-      })(game.players[i]);
-    }
   }
 
   function renderScores() {
@@ -1205,7 +1162,8 @@
   }
 
   function renderTurn() {
-    $("mode-label").textContent = "Mode " + modeTitle(game.mode);
+    var party = window.Noms.partyType(game.typeId);
+    $("mode-label").textContent = party ? party.label : "Mode " + modeTitle(game.mode);
     if (!game.started || !game.players.length) {
       updateTitle();
       return;
@@ -1237,14 +1195,6 @@
     var started = !!game.started;
     $("setup").hidden = started;
     $("play").hidden = !started;
-    setModesDisabled(started);
-    $("player-name").disabled = started || enroll.active;
-    $("btn-add-player").disabled = started || enroll.active;
-    $("btn-enroll").disabled = enroll.active;
-    $("btn-enroll").textContent = enroll.active ? "Inscription en cours" : "Inscrire les joueurs à voix haute";
-    $("solo-hint").hidden = game.players.length !== 1;
-    $("btn-start-game").disabled = game.players.length < 1 || !selectedMode();
-    renderPlayers();
     renderScores();
     renderHistory();
     renderTurn();
@@ -1277,7 +1227,8 @@
     var players = [];
     var seen = {};
     var maxId = 0;
-    for (var i = 0; i < data.players.length && players.length < 12; i++) {
+    var maxPlayers = window.Noms.playerMax();
+    for (var i = 0; i < data.players.length && players.length < maxPlayers; i++) {
       var item = data.players[i];
       if (!item || typeof item.name !== "string") continue;
       var name = item.name.replace(/\s+/g, " ").trim().slice(0, 40);
@@ -1299,6 +1250,7 @@
     game.counts = data.counts && typeof data.counts === "object" ? data.counts : {};
     game.scores = data.scores && typeof data.scores === "object" ? data.scores : {};
     game.history = sanitizeHistory(data.history);
+    game.typeId = typeof data.typeId === "string" ? data.typeId : "";
     if (!game.started) {
       game.history = [];
       game.counts = {};
@@ -1309,61 +1261,9 @@
     }
   }
 
-  function addPlayer(event) {
-    event.preventDefault();
-    if (game.started) return;
-    var input = $("player-name");
-    var name = input.value.replace(/\s+/g, " ").trim();
-    if (!name) {
-      setSetupMsg("Écris un nom de joueur.");
-      return;
-    }
-    if (!window.Noms.normalizeName(name)) {
-      setSetupMsg("Utilise des lettres pour le nom du joueur.");
-      return;
-    }
-    if (game.players.length >= 12) {
-      setSetupMsg("Douze joueurs, c'est le maximum.");
-      return;
-    }
-    var key = window.Noms.normalizeName(name);
-    for (var i = 0; i < game.players.length; i++) {
-      if (window.Noms.normalizeName(game.players[i].name) === key) {
-        setSetupMsg("Ce joueur est déjà dans la liste.");
-        return;
-      }
-    }
-    game.players.push({ id: game.nextId++, name: name.slice(0, 40) });
-    input.value = "";
-    setSetupMsg("");
-    saveGame();
-    renderGame();
-    input.focus();
-  }
-
-  function removePlayer(id) {
-    if (game.started) return;
-    var next = [];
-    for (var i = 0; i < game.players.length; i++) {
-      if (game.players[i].id !== id) next.push(game.players[i]);
-    }
-    game.players = next;
-    setSetupMsg("");
-    saveGame();
-    renderGame();
-  }
-
   function startGame() {
-    var mode = selectedMode();
-    if (game.players.length < 1) {
-      setSetupMsg("Ajoute au moins un joueur.");
-      return;
-    }
-    if (!mode) {
-      setSetupMsg("Choisis un mode de répétition avant de commencer.");
-      return;
-    }
-    game.mode = mode;
+    if (game.players.length < 1) return;
+    if (!game.mode) game.mode = "strict";
     game.started = true;
     game.turn = 0;
     game.required = null;
@@ -1378,7 +1278,7 @@
     renderGame();
     $("celebrity").value = "";
     showTranscript("", false);
-    announceTurn();
+    announceTurn(true);
   }
 
   function firstToken(name) {
@@ -1579,21 +1479,10 @@
   }
 
   function renderSpeechStatus() {
-    var node = $("speech-status");
-    if (!node) return;
     var hasRec = caps.speechRecognitionKind && caps.speechRecognitionKind !== "absent" && caps.speechRecognitionKind !== "attente";
     var hasTts = !!caps.speechSynthesis;
-    if ($("btn-enroll")) $("btn-enroll").hidden = !hasRec;
     if ($("btn-listen")) $("btn-listen").hidden = !hasRec;
     if ($("btn-replay")) $("btn-replay").hidden = !hasTts;
-    if (!hasRec && !hasTts) {
-      node.textContent = "Ce navigateur n'a ni synthèse ni reconnaissance vocale. On joue au clavier.";
-    } else if (!hasRec) {
-      node.textContent = "La reconnaissance vocale n'est pas disponible dans ce navigateur. Les noms se tapent. La synthèse annonce quand même les tours.";
-    } else {
-      var voiceBit = caps.voiceName ? " Voix : " + caps.voiceName + " (" + caps.voiceLang + ")." : "";
-      node.textContent = speechEngineNote() + voiceBit;
-    }
   }
 
   function speechErrorText(code) {
@@ -1613,10 +1502,11 @@
   }
 
   function showTranscript(text, interim) {
-    var node = enroll.active ? $("enroll-transcript") : $("live-transcript");
+    var node = setup ? $("enroll-transcript") : $("live-transcript");
     if (!node) return;
     node.textContent = text || "";
     node.className = "transcript" + (interim ? " interim" : "");
+    if (node.id === "enroll-transcript") node.hidden = !text;
   }
 
   function setHearStatus(text) {
@@ -1777,9 +1667,13 @@
     commitCelebrity(name, false);
   }
 
-  function announceTurn() {
+  function announceTurn(withRules) {
     if (!game.started) return;
     var prompt = turnPrompt();
+    if (withRules === true) {
+      var party = window.Noms.partyType(game.typeId);
+      if (party && party.rules) prompt = party.rules + " " + prompt;
+    }
     speak(prompt, function () {
       if (!game.started) return;
       if (RecognitionCtor()) listenTurn();
@@ -1792,236 +1686,163 @@
     speak(turnPrompt());
   }
 
+  function listenPurpose(phase) {
+    if (phase.indexOf("confirm") !== -1) return "confirm";
+    if (phase.indexOf("name") !== -1) return "joueur";
+    if (phase.indexOf("type") !== -1) return "type";
+    return "nombre";
+  }
+
+  function renderTypeChoices() {
+    var box = $("enroll-choices");
+    if (!box) return;
+    clearNode(box);
+    if (!setup || setup.phase !== "ask-type") {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    var types = window.Noms.partyTypes();
+    var i;
+    for (i = 0; i < types.length; i++) {
+      (function (type) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn block";
+        btn.textContent = type.label;
+        btn.addEventListener("click", function () { answerSetup(type.label); });
+        box.appendChild(btn);
+      })(types[i]);
+    }
+  }
+
   function renderEnroll() {
     var panel = $("enroll-panel");
-    if (!panel) return;
-    panel.hidden = !enroll.active;
-    var confirm = enroll.phase === "confirm-count" || enroll.phase === "confirm-name";
-    $("btn-enroll-yes").hidden = !enroll.active || !confirm;
-    $("btn-enroll-no").hidden = !enroll.active || !confirm;
-    if (!enroll.active) return;
-    if (typeof panel.scrollIntoView === "function") panel.scrollIntoView({ block: "center" });
-    if (enroll.phase === "ask-count") {
-      $("enroll-title").textContent = "Combien de joueurs?";
-      $("enroll-heard").textContent = "…";
-    } else if (enroll.phase === "confirm-count") {
-      $("enroll-title").textContent = "C'est bon?";
-      $("enroll-heard").textContent = enroll.count + " joueurs";
-    } else if (enroll.phase === "ask-name") {
-      $("enroll-title").textContent = "Joueur " + (enroll.index + 1) + ", quel est ton nom?";
-      $("enroll-heard").textContent = "…";
-    } else if (enroll.phase === "confirm-name") {
-      $("enroll-title").textContent = "Bienvenue";
-      $("enroll-heard").textContent = enroll.pendingName || "…";
+    var button = $("btn-new-game");
+    if (!panel || !button) return;
+    var active = !!setup && !game.started;
+    button.hidden = active;
+    panel.hidden = !active;
+    var confirming = active && (
+      setup.phase === "confirm-count" ||
+      setup.phase === "confirm-name" ||
+      setup.phase === "confirm-type"
+    );
+    $("btn-enroll-yes").hidden = !confirming;
+    $("btn-enroll-no").hidden = !confirming;
+    $("enroll-numpad").hidden = !active || setup.phase !== "ask-count";
+    if (!active) return;
+    if (typeof panel.scrollIntoView === "function") panel.scrollIntoView({ block: "nearest" });
+    $("enroll-title").textContent = setup.prompt || "Nouvelle partie";
+    var heard = "";
+    if (setup.phase === "confirm-count") {
+      heard = setup.count + (setup.count > 1 ? " joueurs" : " joueur");
+    } else if (setup.phase === "confirm-name") {
+      heard = setup.pendingName || "";
+    } else if (setup.phase === "confirm-type") {
+      var type = window.Noms.partyType(setup.pendingTypeId);
+      heard = type ? type.label : "";
     }
+    var heardNode = $("enroll-heard");
+    heardNode.textContent = heard || "…";
+    heardNode.hidden = !heard;
+    var label = $("enroll-label");
+    if (setup.phase === "ask-count") label.textContent = "Ou tape le nombre";
+    else if (setup.phase === "ask-name") label.textContent = "Ou tape le nom";
+    else if (setup.phase === "ask-type") label.textContent = "Ou tape le type";
+    else label.textContent = "Ou tape oui ou non";
+    renderTypeChoices();
   }
 
-  function askCount() {
-    enroll.phase = "ask-count";
-    renderEnroll();
-    speak("Combien de joueurs?", function () {
-      if (enroll.active && enroll.phase === "ask-count") listen("nombre", onCountHeard);
+  function speakStep() {
+    if (!setup || setup.phase === "done") return;
+    var phase = setup.phase;
+    renderGame();
+    speak(setup.prompt, function () {
+      if (!setup || setup.phase !== phase) return;
+      listen(listenPurpose(phase), onSetupHeard);
     });
   }
 
-  function onCountHeard(heard) {
-    if (!enroll.active) return;
-    var n = window.Noms.parseSpokenCount(heard);
-    if (!n) {
-      setHearStatus("Je n'ai pas compris le nombre. Dis par exemple : trois.");
-      speak("Je n'ai pas compris. Combien de joueurs?", function () {
-        if (enroll.active && enroll.phase === "ask-count") listen("nombre", onCountHeard);
-      });
-      return;
-    }
-    enroll.count = n;
-    confirmCount();
+  function onSetupHeard(heard) {
+    if (!setup) return;
+    answerSetup(heard);
   }
 
-  function confirmCount() {
-    enroll.phase = "confirm-count";
-    renderEnroll();
-    var said = window.Noms.numberWord(enroll.count);
-    said = said.charAt(0).toUpperCase() + said.slice(1);
-    speak(said + " joueurs. C'est bon?", function () {
-      if (enroll.active && enroll.phase === "confirm-count") listen("confirm", onCountConfirm);
-    });
+  function answerSetup(raw) {
+    if (!setup) return;
+    hush();
+    setup = window.Noms.applySetup(setup, raw);
+    if (setup.phase === "done") finishSetup();
+    else speakStep();
   }
 
-  function onCountConfirm(heard) {
-    if (!enroll.active) return;
-    var polarity = window.Noms.spokenPolarity(heard);
-    var corrected = window.Noms.parseSpokenCount(heard);
-    if (polarity === "non") {
-      if (corrected && window.Noms.tokenize(heard).length > 1) {
-        enroll.count = corrected;
-        confirmCount();
-        return;
-      }
-      askCount();
-      return;
-    }
-    if (polarity === "oui") {
-      enroll.names = [];
-      enroll.index = 0;
-      askPlayerName();
-      return;
-    }
-    if (corrected) {
-      enroll.count = corrected;
-      confirmCount();
-      return;
-    }
-    speak("Dis oui, ou non pour recommencer.", function () {
-      if (enroll.active && enroll.phase === "confirm-count") listen("confirm", onCountConfirm);
-    });
-  }
-
-  function askPlayerName() {
-    enroll.phase = "ask-name";
-    enroll.pendingName = "";
-    renderEnroll();
-    var prompt = "Joueur " + window.Noms.numberWord(enroll.index + 1) + ", quel est ton nom?";
-    speak(prompt, function () {
-      if (enroll.active && enroll.phase === "ask-name") listen("joueur", onPlayerHeard);
-    });
-  }
-
-  function onPlayerHeard(heard) {
-    if (!enroll.active) return;
-    var name = window.Noms.extractSpokenName(heard);
-    if (!name || !window.Noms.normalizeName(name)) {
-      setHearStatus("Je n'ai pas saisi le nom.");
-      speak("Je n'ai pas saisi le nom. Joueur " + window.Noms.numberWord(enroll.index + 1) + ", quel est ton nom?", function () {
-        if (enroll.active && enroll.phase === "ask-name") listen("joueur", onPlayerHeard);
-      });
-      return;
-    }
-    enroll.pendingName = name.slice(0, 40);
-    confirmPlayer();
-  }
-
-  function confirmPlayer() {
-    enroll.phase = "confirm-name";
-    renderEnroll();
-    speak("Bienvenue " + enroll.pendingName + ". C'est bon?", function () {
-      if (enroll.active && enroll.phase === "confirm-name") listen("confirm", onPlayerConfirm);
-    });
-  }
-
-  function onPlayerConfirm(heard) {
-    if (!enroll.active) return;
-    var polarity = window.Noms.spokenPolarity(heard);
-    var renamed = window.Noms.extractSpokenName(heard);
-    if (polarity === "non") {
-      var renamedFirst = renamed ? window.Noms.normalizeName(window.Noms.tokenize(renamed)[0] || "") : "";
-      if (renamed && renamedFirst && renamedFirst !== "non" && window.Noms.tokenize(heard).length > 1) {
-        enroll.pendingName = renamed.slice(0, 40);
-        confirmPlayer();
-        return;
-      }
-      askPlayerName();
-      return;
-    }
-    if (polarity === "oui") {
-      acceptPlayer();
-      return;
-    }
-    if (renamed && window.Noms.normalizeName(renamed)) {
-      enroll.pendingName = renamed.slice(0, 40);
-      confirmPlayer();
-      return;
-    }
-    speak("Dis oui, ou non pour recommencer.", function () {
-      if (enroll.active && enroll.phase === "confirm-name") listen("confirm", onPlayerConfirm);
-    });
-  }
-
-  function acceptPlayer() {
-    var key = window.Noms.normalizeName(enroll.pendingName);
+  function finishSetup() {
+    var done = setup;
+    var type = done ? window.Noms.partyType(done.typeId) : null;
     var i;
-    for (i = 0; i < enroll.names.length; i++) {
-      if (window.Noms.normalizeName(enroll.names[i]) === key) {
-        speak("Ce nom est déjà pris. Joueur " + window.Noms.numberWord(enroll.index + 1) + ", quel est ton nom?", function () {
-          enroll.phase = "ask-name";
-          renderEnroll();
-          if (enroll.active) listen("joueur", onPlayerHeard);
-        });
-        return;
-      }
-    }
-    enroll.names.push(enroll.pendingName);
-    enroll.index += 1;
-    if (enroll.index < enroll.count) askPlayerName();
-    else finishEnroll();
-  }
-
-  function finishEnroll() {
-    stopListening();
-    enroll.active = false;
+    setup = null;
     game.players = [];
-    var i;
-    for (i = 0; i < enroll.names.length; i++) {
-      game.players.push({ id: game.nextId++, name: enroll.names[i] });
+    game.typeId = done && done.typeId ? done.typeId : "";
+    game.mode = type && type.scoreMode ? type.scoreMode : "strict";
+    if (done) {
+      for (i = 0; i < done.names.length; i++) {
+        game.players.push({ id: game.nextId++, name: done.names[i] });
+      }
     }
-    renderEnroll();
+    showTranscript("", false);
     startGame();
   }
 
-  function beginEnroll() {
-    if (!RecognitionCtor()) {
-      setSetupMsg("Ce navigateur n'a pas la reconnaissance vocale. Ajoute les joueurs au clavier.");
-      renderSpeechStatus();
-      return;
-    }
-    if (!selectedMode()) {
-      setSetupMsg("Choisis un mode de répétition avant l'inscription vocale.");
-      return;
-    }
-    enroll.active = true;
-    enroll.phase = "ask-count";
-    enroll.count = 0;
-    enroll.index = 0;
-    enroll.names = [];
-    enroll.pendingName = "";
+  function beginNewGame() {
+    if (game.started) return;
+    hush();
+    setup = window.Noms.blankSetup();
     setSetupMsg("");
-    renderGame();
-    askCount();
+    if ($("enroll-input")) $("enroll-input").value = "";
+    speakStep();
   }
 
-  function enrollYes() {
-    if (!enroll.active) return;
+  function submitSetupAnswer(event) {
+    event.preventDefault();
+    if (!setup) return;
+    var input = $("enroll-input");
+    var value = input.value.replace(/\s+/g, " ").trim();
+    if (!value) return;
+    input.value = "";
+    answerSetup(value);
+  }
+
+  function replaySetup() {
+    if (!setup) return;
     hush();
-    if (enroll.phase === "confirm-count") {
-      enroll.names = [];
-      enroll.index = 0;
-      askPlayerName();
-      return;
-    }
-    if (enroll.phase === "confirm-name") acceptPlayer();
+    speakStep();
   }
 
-  function enrollNo() {
-    if (!enroll.active) return;
-    hush();
-    if (enroll.phase === "confirm-count") askCount();
-    else if (enroll.phase === "confirm-name") askPlayerName();
-  }
-
-  function replayEnroll() {
-    if (!enroll.active) return;
-    hush();
-    if (enroll.phase === "confirm-count") confirmCount();
-    else if (enroll.phase === "ask-name") askPlayerName();
-    else if (enroll.phase === "confirm-name") confirmPlayer();
-    else askCount();
-  }
-
-  function cancelEnroll() {
-    enroll.active = false;
+  function cancelSetup() {
+    setup = null;
     hush();
     showTranscript("", false);
+    if ($("enroll-input")) $("enroll-input").value = "";
     renderGame();
+  }
+
+  function buildNumpad() {
+    var pad = $("enroll-numpad");
+    if (!pad || pad.childNodes.length) return;
+    var max = window.Noms.playerMax();
+    var n;
+    for (n = 1; n <= max; n++) {
+      (function (value) {
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn";
+        btn.textContent = String(value);
+        btn.setAttribute("aria-label", value + (value > 1 ? " joueurs" : " joueur"));
+        btn.addEventListener("click", function () { answerSetup(String(value)); });
+        pad.appendChild(btn);
+      })(n);
+    }
   }
 
   function selectTab(name) {
@@ -2034,6 +1855,8 @@
     }
     $("panel-micro").hidden = name !== "micro";
     $("panel-jeu").hidden = name !== "jeu";
+    var lede = document.querySelector(".lede");
+    if (lede) lede.hidden = name === "jeu";
     writeStore(TAB_KEY, name);
     if (name === "micro") document.title = "Banc Tesla — test micro";
     else updateTitle();
@@ -2088,30 +1911,22 @@
     $("report-details").addEventListener("toggle", function () {
       if ($("report-details").open) $("report-full").value = buildReport();
     });
-    $("player-form").addEventListener("submit", addPlayer);
-    $("btn-start-game").addEventListener("click", startGame);
     $("game-form").addEventListener("submit", submitCelebrity);
     $("btn-reset").addEventListener("click", onReset);
-    $("btn-enroll").addEventListener("click", beginEnroll);
-    $("btn-enroll-yes").addEventListener("click", enrollYes);
-    $("btn-enroll-no").addEventListener("click", enrollNo);
-    $("btn-enroll-retry").addEventListener("click", replayEnroll);
-    $("btn-enroll-cancel").addEventListener("click", cancelEnroll);
-    $("btn-listen").addEventListener("click", announceTurn);
+    $("btn-new-game").addEventListener("click", beginNewGame);
+    $("enroll-form").addEventListener("submit", submitSetupAnswer);
+    $("btn-enroll-yes").addEventListener("click", function () { answerSetup("oui"); });
+    $("btn-enroll-no").addEventListener("click", function () { answerSetup("non"); });
+    $("btn-enroll-retry").addEventListener("click", replaySetup);
+    $("btn-enroll-cancel").addEventListener("click", cancelSetup);
+    $("btn-listen").addEventListener("click", function () { announceTurn(false); });
     $("btn-replay").addEventListener("click", replayQuestion);
     $("celebrity").addEventListener("focus", function () {
       if (speechListening) stopListening();
     });
-    var modes = document.querySelectorAll('input[name="mode"]');
-    for (var m = 0; m < modes.length; m++) {
-      modes[m].addEventListener("change", function () {
-        if (game.started) return;
-        game.mode = selectedMode();
-        setSetupMsg("");
-        saveGame();
-        renderGame();
-      });
-    }
+    $("enroll-input").addEventListener("focus", function () {
+      if (speechListening) stopListening();
+    });
   }
 
   function boot() {
@@ -2127,12 +1942,13 @@
       "meter-bar", "meter-label", "piste-badge", "last-line", "mark-park", "mark-drive", "mark-move",
       "last-mark", "btn-start-mic", "btn-stop-mic", "short-code", "btn-copy", "copy-status",
       "report-details", "report-full", "log", "log-count", "btn-clear-log", "caps", "bench-note",
-      "player-form", "player-name", "player-list", "setup-msg", "btn-start-game", "btn-add-player",
-      "setup", "play", "mode-label", "turn-name", "next-name", "letter-caption", "letter", "letter-why",
-      "game-form", "celebrity", "game-msg", "score-list", "history", "btn-reset", "solo-hint",
-      "speech-status", "btn-enroll", "enroll-panel", "enroll-title", "enroll-heard",
-      "enroll-transcript", "btn-enroll-yes", "btn-enroll-no", "btn-enroll-retry",
-      "btn-enroll-cancel", "live-transcript", "btn-listen", "btn-replay"
+      "setup", "setup-msg", "btn-new-game", "play", "mode-label", "turn-name", "next-name",
+      "letter-caption", "letter", "letter-why",
+      "game-form", "celebrity", "game-msg", "score-list", "history", "btn-reset",
+      "enroll-panel", "enroll-title", "enroll-heard", "enroll-transcript", "enroll-numpad",
+      "enroll-choices", "enroll-form", "enroll-label", "enroll-input", "btn-enroll-send",
+      "btn-enroll-yes", "btn-enroll-no", "btn-enroll-retry", "btn-enroll-cancel",
+      "live-transcript", "btn-listen", "btn-replay"
     ];
     var missing = [];
     for (var i = 0; i < ids.length; i++) {
@@ -2147,6 +1963,7 @@
     mic.supported = !!(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function");
     var restored = restoreJournal();
     restoreGame();
+    buildNumpad();
     bindEvents();
     bindPageLife();
     renderLog();

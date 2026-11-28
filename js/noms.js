@@ -169,6 +169,19 @@
     return text + (value >= 2 ? " points" : " point");
   }
 
+  var PLAYER_MIN = 1;
+  var PLAYER_MAX = 8;
+  /* Ajouter un type ici. Un seul type est annoncé puis confirmé.
+     Plusieurs types sont proposés, puis confirmés. */
+  var PARTY_TYPES = [
+    {
+      id: "chaine",
+      label: "Chaîne des noms célèbres",
+      spoken: "la chaîne des noms célèbres",
+      scoreMode: "strict",
+      rules: "Le prénom suivant commence par la lettre du nom de famille. Madonna, c'est la dernière lettre. Les accents ne comptent pas. Un nom nouveau vaut un point."
+    }
+  ];
   var SPOKEN_NUMBERS = {
     un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6,
     sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, zero: 0
@@ -245,7 +258,7 @@
     }
     if (!found.length) return null;
     n = found[found.length - 1];
-    if (n < 1 || n > 12) return null;
+    if (n < PLAYER_MIN || n > PLAYER_MAX) return null;
     return n;
   }
 
@@ -281,6 +294,283 @@
     return tokens.slice(i, end).join(" ");
   }
 
+  function partyTypes() {
+    return PARTY_TYPES.slice();
+  }
+
+  function partyType(id) {
+    var i;
+    for (i = 0; i < PARTY_TYPES.length; i++) {
+      if (PARTY_TYPES[i].id === id) return PARTY_TYPES[i];
+    }
+    return null;
+  }
+
+  function useTypes(types) {
+    return types && types.length ? types : PARTY_TYPES;
+  }
+
+  function blankSetup() {
+    return {
+      phase: "ask-count",
+      count: 0,
+      index: 0,
+      names: [],
+      pendingName: "",
+      typeId: "",
+      pendingTypeId: "",
+      prompt: "Combien de joueurs?"
+    };
+  }
+
+  function copySetup(state) {
+    var base = state || blankSetup();
+    return {
+      phase: base.phase,
+      count: base.count,
+      index: base.index,
+      names: base.names.slice(),
+      pendingName: base.pendingName,
+      typeId: base.typeId,
+      pendingTypeId: base.pendingTypeId,
+      prompt: base.prompt
+    };
+  }
+
+  function countPhrase(count) {
+    var said = numberWord(count);
+    said = said.charAt(0).toUpperCase() + said.slice(1);
+    return said + (count > 1 ? " joueurs" : " joueur");
+  }
+
+  function namePrompt(index) {
+    return "Joueur " + (index + 1) + ", quel est ton nom?";
+  }
+
+  function typeQuestion(types) {
+    var list = useTypes(types);
+    var bits = [];
+    var i;
+    for (i = 0; i < list.length; i++) bits.push(list[i].spoken);
+    if (bits.length === 1) return "Quel type de partie? " + bits[0] + ".";
+    return "Quel type de partie? " + bits.join(", ou ") + ".";
+  }
+
+  function typeAnnounce(type, types) {
+    var list = useTypes(types);
+    if (list.length === 1) return "Le type de partie est " + type.spoken + ". C'est bon?";
+    return type.label + ". C'est bon?";
+  }
+
+  function matchPartyType(phrase, types) {
+    var list = useTypes(types);
+    if (phrase === null || phrase === undefined) return null;
+    var folded = fold(String(phrase)).toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+    if (!folded) return null;
+    var i, t, hay, spoken, label, id;
+    var hits = [];
+    for (i = 0; i < list.length; i++) {
+      t = list[i];
+      spoken = fold(t.spoken || "").toLowerCase().trim();
+      label = fold(t.label || "").toLowerCase().trim();
+      id = fold(t.id || "").toLowerCase().trim();
+      if (folded === spoken || folded === label || folded === id) return t;
+      hay = spoken + " " + label + " " + id;
+      if (folded.length >= 5 && hay.indexOf(folded) !== -1) hits.push(t);
+    }
+    if (hits.length === 1) return hits[0];
+    return null;
+  }
+
+  function enterNames(state) {
+    state.phase = "ask-name";
+    state.index = 0;
+    state.names = [];
+    state.pendingName = "";
+    state.prompt = namePrompt(0);
+    return state;
+  }
+
+  function enterType(state, types) {
+    var list = useTypes(types);
+    if (list.length === 1) {
+      state.phase = "confirm-type";
+      state.pendingTypeId = list[0].id;
+      state.prompt = typeAnnounce(list[0], list);
+      return state;
+    }
+    state.phase = "ask-type";
+    state.pendingTypeId = "";
+    state.prompt = typeQuestion(list);
+    return state;
+  }
+
+  function acceptName(state, types) {
+    var key = normalizeName(state.pendingName);
+    var i;
+    for (i = 0; i < state.names.length; i++) {
+      if (normalizeName(state.names[i]) === key) {
+        state.phase = "ask-name";
+        state.pendingName = "";
+        state.prompt = "Ce nom est déjà pris. " + namePrompt(state.index);
+        return state;
+      }
+    }
+    state.names.push(state.pendingName);
+    state.pendingName = "";
+    state.index += 1;
+    if (state.index < state.count) {
+      state.phase = "ask-name";
+      state.prompt = namePrompt(state.index);
+    } else {
+      enterType(state, types);
+    }
+    return state;
+  }
+
+  function applySetup(state, raw, types) {
+    var next = copySetup(state);
+    var text = raw === null || raw === undefined ? "" : String(raw);
+    var phase = next.phase;
+    var polarity, corrected, name, renamed, renamedFirst, matched, again, list;
+
+    if (phase === "ask-count") {
+      corrected = parseSpokenCount(text);
+      if (!corrected) {
+        next.prompt = "Je n'ai pas compris. Combien de joueurs?";
+        return next;
+      }
+      next.count = corrected;
+      next.phase = "confirm-count";
+      next.prompt = countPhrase(corrected) + ". C'est bon?";
+      return next;
+    }
+
+    if (phase === "confirm-count") {
+      polarity = spokenPolarity(text);
+      corrected = parseSpokenCount(text);
+      if (polarity === "non") {
+        if (corrected && tokenize(text).length > 1) {
+          next.count = corrected;
+          next.prompt = countPhrase(corrected) + ". C'est bon?";
+          return next;
+        }
+        next.phase = "ask-count";
+        next.count = 0;
+        next.prompt = "Combien de joueurs?";
+        return next;
+      }
+      if (polarity === "oui") return enterNames(next);
+      if (corrected) {
+        next.count = corrected;
+        next.prompt = countPhrase(corrected) + ". C'est bon?";
+        return next;
+      }
+      next.prompt = "Dis oui, ou non pour recommencer. " + countPhrase(next.count) + ". C'est bon?";
+      return next;
+    }
+
+    if (phase === "ask-name") {
+      name = extractSpokenName(text);
+      if (!name || !normalizeName(name)) {
+        next.prompt = "Je n'ai pas saisi le nom. " + namePrompt(next.index);
+        return next;
+      }
+      next.pendingName = name.slice(0, 40);
+      next.phase = "confirm-name";
+      next.prompt = "Bienvenue " + next.pendingName + ". C'est bon?";
+      return next;
+    }
+
+    if (phase === "confirm-name") {
+      polarity = spokenPolarity(text);
+      renamed = extractSpokenName(text);
+      if (polarity === "non") {
+        renamedFirst = renamed ? normalizeName(tokenize(renamed)[0] || "") : "";
+        if (renamed && renamedFirst && renamedFirst !== "non" && tokenize(text).length > 1) {
+          next.pendingName = renamed.slice(0, 40);
+          next.prompt = "Bienvenue " + next.pendingName + ". C'est bon?";
+          return next;
+        }
+        next.phase = "ask-name";
+        next.pendingName = "";
+        next.prompt = namePrompt(next.index);
+        return next;
+      }
+      if (polarity === "oui") return acceptName(next, types);
+      if (renamed && normalizeName(renamed)) {
+        next.pendingName = renamed.slice(0, 40);
+        next.prompt = "Bienvenue " + next.pendingName + ". C'est bon?";
+        return next;
+      }
+      next.prompt = "Dis oui, ou non pour recommencer.";
+      return next;
+    }
+
+    if (phase === "ask-type") {
+      matched = matchPartyType(text, types);
+      if (!matched) {
+        next.prompt = "Je n'ai pas reconnu le type. " + typeQuestion(types);
+        return next;
+      }
+      next.pendingTypeId = matched.id;
+      next.phase = "confirm-type";
+      next.prompt = typeAnnounce(matched, types);
+      return next;
+    }
+
+    if (phase === "confirm-type") {
+      polarity = spokenPolarity(text);
+      list = useTypes(types);
+      if (polarity === "oui") {
+        next.typeId = next.pendingTypeId;
+        next.phase = "done";
+        next.prompt = "";
+        return next;
+      }
+      if (polarity === "non") {
+        if (list.length === 1) {
+          next.pendingTypeId = list[0].id;
+          next.prompt = "C'est le seul type pour l'instant. " + typeAnnounce(list[0], list);
+          return next;
+        }
+        next.phase = "ask-type";
+        next.pendingTypeId = "";
+        next.prompt = typeQuestion(list);
+        return next;
+      }
+      again = matchPartyType(text, types);
+      if (again) {
+        next.pendingTypeId = again.id;
+        next.prompt = typeAnnounce(again, types);
+        return next;
+      }
+      next.prompt = "Dis oui pour commencer, ou non pour recommencer.";
+      return next;
+    }
+
+    return next;
+  }
+
+  function setupSequence(count, types) {
+    if (typeof count !== "number" || count < PLAYER_MIN || count > PLAYER_MAX) return null;
+    var steps = ["ask-count", "confirm-count"];
+    var i;
+    for (i = 0; i < count; i++) steps.push("ask-name", "confirm-name");
+    if (useTypes(types).length === 1) steps.push("confirm-type");
+    else steps.push("ask-type", "confirm-type");
+    steps.push("done");
+    return steps;
+  }
+
+  function playerTurnOrder(names) {
+    var out = [];
+    var i;
+    if (!names || !names.length) return out;
+    for (i = 0; i < names.length; i++) out.push(names[i]);
+    return out;
+  }
+
   function spokenPolarity(phrase) {
     var tokens = tokenize(phrase);
     if (!tokens.length) return "";
@@ -313,6 +603,13 @@
     parseSpokenCount: parseSpokenCount,
     numberWord: numberWord,
     extractSpokenName: extractSpokenName,
-    spokenPolarity: spokenPolarity
+    spokenPolarity: spokenPolarity,
+    playerMax: function () { return PLAYER_MAX; },
+    partyTypes: partyTypes,
+    partyType: partyType,
+    blankSetup: blankSetup,
+    applySetup: applySetup,
+    setupSequence: setupSequence,
+    playerTurnOrder: playerTurnOrder
   };
 });
