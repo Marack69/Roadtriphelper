@@ -100,6 +100,12 @@
   var speechListening = false;
   var currentTab = "micro";
   var speakerIndex = null;
+  var roomRole = "solo";
+  var roomCode = "";
+  var guestId = "";
+  var roomLink = null;
+  var guestPulse = 0;
+  var guestSpokenTurn = -1;
   var personToken = 0;
   var pendingWho = null;
   var stageTimer = 0;
@@ -1316,8 +1322,13 @@
     renderRanking();
     renderTurn();
     renderSpeaker();
+    renderRoom();
     renderEnroll();
     renderVoiceBanner();
+    if (roomRole === "guest") {
+      if ($("setup")) $("setup").hidden = true;
+      if ($("btn-invite")) $("btn-invite").hidden = true;
+    }
   }
 
   function sanitizeHistory(list) {
@@ -1417,6 +1428,16 @@
     event.preventDefault();
     if (!game.started || !game.players.length) return;
     var raw = $("celebrity").value.replace(/\s+/g, " ").trim();
+    if (roomRole === "guest") {
+      if (!guestOwnsTurn() || !roomLink) return;
+      $("celebrity").value = "";
+      roomLink.publish({
+        type: pendingWho || game.remoteAsk ? "context" : "play",
+        from: guestId,
+        text: raw
+      });
+      return;
+    }
     if (pendingWho) {
       $("celebrity").value = "";
       submitWho(raw);
@@ -1556,6 +1577,7 @@
       if (!pendingWho || pendingWho.token !== personToken || !game.started) return;
       listen("qui", onWhoHeard);
     });
+    publishRoom();
   }
 
   function onWhoHeard(heard) {
@@ -1733,6 +1755,7 @@
       if (!game.started) return;
       announceTurn();
     });
+    publishRoom();
     return true;
   }
 
@@ -1754,6 +1777,7 @@
     hidePerson();
     saveGame();
     renderGame();
+    publishRoom();
     speak("Fin de la partie. " + speech);
   }
 
@@ -2242,11 +2266,27 @@
 
   function listenTurn() {
     if (!game.started || !RecognitionCtor()) return;
+    var current = game.players[game.turn];
+    if (roomRole === "guest") {
+      if (!guestOwnsTurn()) return;
+      listen("tour", onTurnHeard);
+      return;
+    }
+    if (roomRole === "host" && current && current.seat === "phone" && current.connected) return;
     listen("tour", onTurnHeard);
   }
 
   function onTurnHeard(heard) {
     if (!game.started) return;
+    if (roomRole === "guest") {
+      if (!guestOwnsTurn() || !roomLink) return;
+      roomLink.publish({
+        type: pendingWho || game.remoteAsk ? "context" : "play",
+        from: guestId,
+        text: heard
+      });
+      return;
+    }
     takeTurnUtterance(heard);
   }
 
@@ -2314,6 +2354,14 @@
 
   function announceTurn(withRules) {
     if (!game.started) return;
+    if (window.Salon && roomRole !== "guest") {
+      var next = window.Salon.advancePastDisconnected(game.players, game.turn);
+      if (next !== game.turn) {
+        game.turn = next;
+        renderGame();
+        publishRoom();
+      }
+    }
     clearWho();
     var prompt = turnPrompt();
     if (withRules === true) {
@@ -2414,18 +2462,29 @@
   function finishSetup() {
     var done = setup;
     var type = done ? window.Noms.partyType(done.typeId) : null;
+    var kept = [];
     var i;
+    for (i = 0; i < game.players.length; i++) {
+      if (game.players[i].seat === "phone") kept.push(game.players[i]);
+    }
     setup = null;
     game.players = [];
     game.typeId = done && done.typeId ? done.typeId : "";
     game.mode = type && type.scoreMode ? type.scoreMode : "strict";
     if (done) {
       for (i = 0; i < done.names.length; i++) {
-        game.players.push({ id: game.nextId++, name: done.names[i] });
+        game.players.push({
+          id: game.nextId++,
+          name: done.names[i],
+          seat: "car",
+          connected: true
+        });
       }
     }
+    for (i = 0; i < kept.length; i++) game.players.push(kept[i]);
     showTranscript("", false);
     startGame();
+    publishRoom();
   }
 
   function beginNewGame() {
@@ -2561,6 +2620,8 @@
     $("btn-replay-same").addEventListener("click", replaySame);
     $("btn-other").addEventListener("click", backToSetup);
     $("btn-new-game").addEventListener("click", beginNewGame);
+    if ($("btn-invite")) $("btn-invite").addEventListener("click", invitePhones);
+    if ($("guest-form")) $("guest-form").addEventListener("submit", submitGuestJoin);
     $("enroll-form").addEventListener("submit", submitSetupAnswer);
     $("btn-enroll-retry").addEventListener("click", replaySetup);
     $("btn-enroll-cancel").addEventListener("click", cancelSetup);
@@ -2619,7 +2680,9 @@
     if (!window.Noms || typeof window.Noms.chainLetter !== "function" ||
         !window.Personnes || typeof window.Personnes.lookup !== "function" ||
         !window.Ecoute || typeof window.Ecoute.planListenResume !== "function" ||
-        !window.Locuteur || typeof window.Locuteur.parseSpeakerCue !== "function") {
+        !window.Locuteur || typeof window.Locuteur.parseSpeakerCue !== "function" ||
+        !window.Salon || typeof window.Salon.makeCode !== "function" ||
+        !window.Transport || typeof window.Transport.createMemoryPair !== "function") {
       var bootError = $("boot-error");
       bootError.hidden = false;
       bootError.textContent = "Un fichier du jeu n'a pas chargé. Vérifie que les fichiers sont au complet.";
@@ -2631,7 +2694,10 @@
       "meter-bar", "meter-label", "piste-badge", "last-line", "mark-park", "mark-drive", "mark-move",
       "last-mark", "btn-start-mic", "btn-stop-mic", "short-code", "btn-copy", "copy-status",
       "report-details", "report-full", "log", "log-count", "btn-clear-log", "caps", "bench-note",
-      "setup", "setup-msg", "btn-new-game", "play", "mode-label", "speaker-pills", "turn-name", "next-name",
+      "setup", "setup-msg", "btn-new-game", "btn-invite", "room-card", "room-code", "room-link",
+      "room-people", "room-hint", "guest-join", "guest-code", "guest-form", "guest-name",
+      "guest-send", "guest-error", "guest-wait", "room-status",
+      "play", "mode-label", "speaker-pills", "turn-name", "next-name",
       "letter-caption", "letter", "letter-why",
       "voice-state", "open-chrome", "debug-log",
       "game-form", "celebrity", "game-msg", "person-card", "person-link", "person-photo",
@@ -2683,6 +2749,260 @@
     setTimeout(pickVoice, 1500);
     renderSpeechStatus();
     debug("page · reco=" + (RecognitionCtor() ? "oui" : "non") + " · " + (navigator.userAgent || ""));
+    bootRoom();
+  }
+
+  function publishRoom() {
+    if (roomRole !== "host" || !roomLink || !window.Salon) return;
+    var people = [];
+    var i;
+    for (i = 0; i < game.players.length; i++) {
+      var player = game.players[i];
+      people.push({
+        id: player.id,
+        name: player.name,
+        seat: player.seat || "car",
+        clientId: player.clientId || "",
+        connected: player.connected !== false,
+        score: game.scores[player.id] || 0
+      });
+    }
+    var recent = game.history.slice(-12);
+    roomLink.publish({
+      type: "state",
+      from: "host",
+      code: roomCode,
+      players: people,
+      turn: game.turn,
+      required: game.required,
+      scores: game.scores,
+      history: recent,
+      started: game.started,
+      finished: game.finished,
+      ask: pendingWho ? pendingWho.name : "",
+      notice: $("game-msg") ? $("game-msg").textContent : ""
+    });
+    renderRoom();
+  }
+
+  function renderRoom() {
+    var code = $("room-code");
+    var link = $("room-link");
+    var people = $("room-people");
+    var status = $("room-status");
+    var card = $("room-card");
+    if (card) card.hidden = roomRole !== "host" || !roomCode;
+    if (code && roomRole === "host") code.textContent = roomCode;
+    if (link && roomRole === "host") {
+      link.textContent = window.Salon.roomUrl(location.href, roomCode);
+      link.href = link.textContent;
+    }
+    if (people && roomRole === "host") {
+      var names = [];
+      var i;
+      for (i = 0; i < game.players.length; i++) {
+        var player = game.players[i];
+        if (player.seat === "phone") {
+          names.push(player.name + (player.connected === false ? " (parti)" : ""));
+        }
+      }
+      people.textContent = names.length ? "Cellulaires : " + names.join(", ") : "En attente d'un cellulaire.";
+    }
+    if (status) {
+      status.hidden = roomRole === "solo";
+      if (roomRole === "host") status.textContent = "Partie " + roomCode + " · l'écran de l'auto est l'arbitre.";
+      if (roomRole === "guest") status.textContent = guestOwnsTurn() ? "À toi." : "Tu suis la partie " + roomCode + ".";
+    }
+  }
+
+  function hostReceive(message) {
+    if (!message || message.from === "host" || roomRole !== "host") return;
+    if (message.type === "join") {
+      var before = game.players.length;
+      var added = window.Salon.upsertPhone(game.players, game.nextId, message.from, message.name);
+      game.nextId = added.nextId;
+      if (added.joined && game.scores) game.scores[game.players[game.players.length - 1].id] = 0;
+      if (added.joined || game.players.length !== before) {
+        saveGame();
+        renderGame();
+      }
+      publishRoom();
+      return;
+    }
+    if (message.type === "hi") {
+      var known = false;
+      var i;
+      for (i = 0; i < game.players.length; i++) {
+        if (game.players[i].clientId === message.from && game.players[i].connected) known = true;
+      }
+      window.Salon.markHi(game.players, message.from);
+      if (!known) publishRoom();
+      renderRoom();
+      return;
+    }
+    if (message.type === "bye") {
+      window.Salon.markBye(game.players, message.from);
+      var skipped = window.Salon.advancePastDisconnected(game.players, game.turn);
+      if (skipped !== game.turn) game.turn = skipped;
+      renderGame();
+      publishRoom();
+      if (game.started && !game.finished) announceTurn();
+      return;
+    }
+    if (message.type === "play" || message.type === "context") {
+      if (!window.Salon.acceptRemotePlay(game, message.from)) return;
+      if (pendingWho || message.type === "context") submitWho(message.text || "");
+      else takeTurnUtterance(message.text || "");
+    }
+  }
+
+  function invitePhones() {
+    if (roomRole === "guest") return;
+    openHost(roomCode || window.Salon.makeCode());
+  }
+
+  function openHost(code) {
+    roomRole = "host";
+    roomCode = code;
+    try { sessionStorage.setItem("rth-host", JSON.stringify({ code: code })); } catch (error) { /* privé */ }
+    var card = $("room-card");
+    if (card) card.hidden = false;
+    renderRoom();
+    if (roomLink) {
+      try { roomLink.close(); } catch (error) { /* déjà fermé */ }
+      roomLink = null;
+    }
+    window.Transport.connectMqtt(window.Transport.MQTT_URL, window.Salon.topicFor(code)).then(function (link) {
+      if (roomRole !== "host" || roomCode !== code) {
+        link.close();
+        return;
+      }
+      roomLink = link;
+      link.subscribe(hostReceive);
+      if ($("room-hint")) $("room-hint").textContent = "Le cellulaire ouvre ce lien et entre un prénom.";
+      publishRoom();
+    }).catch(function () {
+      roomRole = "solo";
+      roomLink = null;
+      if ($("room-card")) $("room-card").hidden = true;
+      if ($("room-hint")) $("room-hint").textContent = "";
+      setSetupMsg("Le relais public ne répond pas. La partie reste sur cet écran.");
+      renderRoom();
+    });
+  }
+
+  function guestOwnsTurn() {
+    var current = game.players[game.turn];
+    return !!(current && current.clientId === guestId && current.connected !== false);
+  }
+
+  function applyGuestSnapshot(message) {
+    if (!message || message.type !== "state") return;
+    var people = [];
+    var scores = {};
+    var i;
+    for (i = 0; i < message.players.length; i++) {
+      var player = message.players[i];
+      people.push({
+        id: player.id,
+        name: player.name,
+        seat: player.seat,
+        clientId: player.clientId,
+        connected: player.connected
+      });
+      scores[player.id] = player.score || 0;
+    }
+    game.players = people;
+    game.scores = message.scores || scores;
+    game.turn = message.turn || 0;
+    game.required = message.required || null;
+    game.history = message.history || [];
+    game.started = !!message.started;
+    game.finished = !!message.finished;
+    game.remoteAsk = message.ask || "";
+    if (message.notice) setGameMsg(message.notice, "ok");
+    if (game.started) {
+      $("play").hidden = false;
+      selectTab("jeu");
+    }
+    renderGame();
+    if (guestOwnsTurn() && guestSpokenTurn !== game.turn && !game.finished) {
+      guestSpokenTurn = game.turn;
+      speak("À toi.", function () { listenTurn(); });
+    }
+  }
+
+  function submitGuestJoin(event) {
+    event.preventDefault();
+    var name = $("guest-name").value.replace(/\s+/g, " ").trim();
+    if (!name) {
+      $("guest-error").hidden = false;
+      $("guest-error").textContent = "Écris ton prénom.";
+      return;
+    }
+    $("guest-error").hidden = true;
+    joinGuest(roomCode, name);
+  }
+
+  function joinGuest(code, name) {
+    roomRole = "guest";
+    roomCode = code;
+    if (!guestId) guestId = "p" + Math.random().toString(36).slice(2, 10);
+    try {
+      sessionStorage.setItem("rth-guest", JSON.stringify({ code: code, id: guestId, name: name }));
+    } catch (error) { /* privé */ }
+    $("guest-join").hidden = false;
+    $("guest-wait").hidden = false;
+    $("guest-wait").textContent = "Connexion à la partie " + code + "…";
+    window.Transport.connectMqtt(window.Transport.MQTT_URL, window.Salon.topicFor(code)).then(function (link) {
+      roomLink = link;
+      link.subscribe(function (message) {
+        if (!message || message.from === guestId) return;
+        if (message.type === "state") applyGuestSnapshot(message);
+      });
+      function hello(type) {
+        link.publish({ type: type, from: guestId, name: name, code: code });
+      }
+      hello("join");
+      guestPulse = setInterval(function () { hello("hi"); }, 8000);
+      $("guest-wait").textContent = "Tu es dans la partie. L'auto mène le jeu.";
+      window.addEventListener("pagehide", function () {
+        try { link.publish({ type: "bye", from: guestId }); } catch (error) { /* parti */ }
+      });
+    }).catch(function () {
+      $("guest-wait").textContent = "Le relais public ne répond pas. Réessaie dans un moment.";
+    });
+  }
+
+  function showGuestJoin(code) {
+    roomCode = code;
+    $("guest-join").hidden = false;
+    $("guest-code").textContent = code;
+    $("setup").hidden = true;
+    selectTab("jeu");
+  }
+
+  function bootRoom() {
+    var code = window.Salon.readCode(location.search);
+    var hostRaw = "";
+    var guestRaw = "";
+    try { hostRaw = sessionStorage.getItem("rth-host") || ""; } catch (error) { hostRaw = ""; }
+    try { guestRaw = sessionStorage.getItem("rth-guest") || ""; } catch (error) { guestRaw = ""; }
+    var hostSaved = null;
+    var guestSaved = null;
+    try { hostSaved = hostRaw ? JSON.parse(hostRaw) : null; } catch (error) { hostSaved = null; }
+    try { guestSaved = guestRaw ? JSON.parse(guestRaw) : null; } catch (error) { guestSaved = null; }
+    if (hostSaved && hostSaved.code && (!code || code === hostSaved.code)) {
+      openHost(hostSaved.code);
+      return;
+    }
+    if (code) {
+      showGuestJoin(code);
+      if (guestSaved && guestSaved.code === code && guestSaved.name) {
+        guestId = guestSaved.id || "";
+        joinGuest(code, guestSaved.name);
+      }
+    }
   }
 
   if (document.readyState === "loading") {

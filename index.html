@@ -97,6 +97,14 @@
       <p id="open-chrome" class="banner" hidden></p>
       <section id="setup" class="card stack setup-home">
         <button type="button" class="btn block btn-hero" id="btn-new-game">Nouvelle partie</button>
+        <button type="button" class="btn secondary block" id="btn-invite">Inviter un cellulaire</button>
+        <div id="room-card" class="room-card" hidden>
+          <p class="eyebrow">Code de la partie</p>
+          <p id="room-code" class="room-code"></p>
+          <a id="room-link" class="room-link" href=""></a>
+          <p id="room-people"></p>
+          <p id="room-hint">Le cellulaire ouvre ce lien et entre un prénom.</p>
+        </div>
         <div id="enroll-panel" class="voice-box" hidden>
           <p id="enroll-title" class="turn">Combien de joueurs?</p>
           <p id="enroll-heard" class="enroll-heard" aria-live="polite" hidden>…</p>
@@ -117,6 +125,21 @@
         </div>
         <p id="setup-msg" class="msg" role="status" hidden></p>
       </section>
+
+      <section id="guest-join" class="card stack" hidden>
+        <p class="eyebrow">Rejoindre la partie</p>
+        <p id="guest-code" class="room-code"></p>
+        <form id="guest-form" class="stack" autocomplete="off">
+          <div class="field">
+            <label for="guest-name">Ton prénom</label>
+            <input id="guest-name" type="text" maxlength="40" autocomplete="given-name" autocapitalize="words" enterkeyhint="done">
+          </div>
+          <button type="submit" class="btn block" id="guest-send">Entrer</button>
+        </form>
+        <p id="guest-error" class="msg bad" hidden></p>
+        <p id="guest-wait" hidden></p>
+      </section>
+      <p id="room-status" class="room-status" hidden></p>
 
       <div id="play" class="grid-2" hidden>
         <section class="card stack">
@@ -190,6 +213,8 @@
   <script src="js/personnes.js" defer></script>
   <script src="js/ecoute.js" defer></script>
   <script src="js/locuteur.js" defer></script>
+  <script src="js/salon.js" defer></script>
+  <script src="js/transport.js" defer></script>
   <script src="js/app.js" defer></script>
 </body>
 </html>

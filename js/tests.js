@@ -6,6 +6,8 @@
   var Personnes = typeof window !== "undefined" ? window.Personnes : require("./personnes.js");
   var Ecoute = typeof window !== "undefined" ? window.Ecoute : require("./ecoute.js");
   var Locuteur = typeof window !== "undefined" ? window.Locuteur : require("./locuteur.js");
+  var Salon = typeof window !== "undefined" ? window.Salon : require("./salon.js");
+  var Transport = typeof window !== "undefined" ? window.Transport : require("./transport.js");
   var results = [];
   var pending = Promise.resolve();
 
@@ -606,6 +608,35 @@
       detail: error && error.stack ? error.stack : String(error)
     });
   }
+
+  expect("code fixe", Salon.makeCode(function () { return 0; }), "AAAAA");
+  expect("code dans l'adresse", Salon.readCode("?partie=ab3k7"), "AB3K7");
+  expect("lien de la partie", Salon.roomUrl("https://marack69.github.io/Roadtriphelper/", "AB3K7"), "https://marack69.github.io/Roadtriphelper/?partie=AB3K7");
+  expect("sujet du relais", Salon.topicFor("ab3k7"), "roadtriphelper/p/AB3K7");
+
+  var phones = [{ id: 1, name: "Sam", seat: "car", connected: true }];
+  var joined = Salon.upsertPhone(phones, 2, "lea", "Léa");
+  expect("cellulaire ajouté", joined.joined && phones.length === 2 && phones[1].seat === "phone", true);
+  Salon.upsertPhone(phones, joined.nextId, "lea", "Léa");
+  expect("reconnexion sans doublon", phones.length, 2);
+  Salon.markBye(phones, "lea");
+  expect("cellulaire parti", phones[1].connected, false);
+  expect("tour saute le cellulaire parti", Salon.advancePastDisconnected(phones, 1), 0);
+  expect("jeu refusé hors tour", Salon.acceptRemotePlay({
+    started: true, finished: false, turn: 0, players: phones
+  }, "lea"), false);
+  phones[1].connected = true;
+  expect("jeu accepté au tour du cellulaire", Salon.acceptRemotePlay({
+    started: true, finished: false, turn: 1, players: phones
+  }, "lea"), true);
+
+  var pair = Transport.createMemoryPair();
+  var seen = null;
+  pair.guest.subscribe(function (message) { seen = message; });
+  pair.host.publish({ type: "state", score: 2 });
+  expect("relais mémoire", seen && seen.type === "state" && seen.score === 2, true);
+  var packet = Transport.encodePublish("roadtriphelper/p/AB3K7", "{\"type\":\"hi\"}");
+  expect("paquet MQTT", packet[0] === 48 && Transport.encodeRemaining(128).join(",") === "128,1", true);
 
   function finishTests() {
     var failed = [];
