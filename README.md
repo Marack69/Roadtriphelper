@@ -111,7 +111,7 @@ Modes, choisis avant de commencer :
 - **Dégressif** — chaque répétition vaut la moitié de la précédente (1, puis 0,5, puis 0,25…).
 - **Libre** — les répétitions comptent 1 point.
 
-Le pointage est un placeholder : 1 point par nom nouveau. La notoriété viendra plus tard.
+Le pointage est la somme Scrabble francophone des lettres du nom, sans accents : A E I L N O R S T U valent 1, D G M valent 2, B C P valent 3, F H V valent 4, J Q valent 8, K W X Y Z valent 10. Les espaces et les traits d'union ne comptent pas. Un nom déjà dit dans la partie est refusé, sans point et sans changer la lettre. La liste repart à zéro à chaque nouvelle partie.
 
 ## Fichiers
 

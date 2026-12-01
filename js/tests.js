@@ -201,12 +201,17 @@
     expect("polarité no", Noms.spokenPolarity("no"), "non");
     expect("étiquette connue", Noms.knownLabel("celine dion"), "Céline Dion");
     expect("étiquette inconnue", Noms.knownLabel("Zzqq Plop"), "");
-    expect("notoriété Céline", Noms.notorietyPoints("Céline Dion"), 2);
-    expect("notoriété Madonna", Noms.notorietyPoints("Madonna"), 2);
-    expect("notoriété inconnue", Noms.notorietyPoints("Zzqq Plop"), 1);
-    expect("initiales Linda Lemey", Noms.sameInitials("Linda Lemey"), true);
-    expect("initiales Céline Dion", Noms.sameInitials("Céline Dion"), false);
-    expect("points lettre double", Noms.notorietyPoints("Linda Lemey"), 2);
+    expect("scrabble Céline Dion", Noms.scrabbleScore("Céline Dion").total, 13);
+    expect("scrabble Madonna", Noms.scrabbleScore("Madonna").total, 9);
+    expect("scrabble ignore accents et traits", Noms.scrabbleScore("Céline-Dion").total, 13);
+    expect("notoriété vide", Noms.scrabbleScore("").total, 0);
+    var lettres = "AEILNORSTUDGMBCPFHVJQKWXYZ";
+    var valeurs = [1,1,1,1,1,1,1,1,1,1,2,2,2,3,3,3,4,4,4,8,8,10,10,10,10,10];
+    var li;
+    for (li = 0; li < lettres.length; li++) {
+      expect("lettre " + lettres.charAt(li), Noms.scrabbleValue(lettres.charAt(li)), valeurs[li]);
+    }
+    expect("détail Cindy", Noms.scrabbleScore("Cindy").detail, "C3 + I1 + N1 + D2 + Y10");
     expect("nom complet gardé", Noms.preserveSpoken("Henry Calvil", "Henry"), "Henry Calvil");
     expect("nom officiel complet gardé", Noms.preserveSpoken("Henry Calvil", "Henry Cavill"), "Henry Cavill");
     expect("commande passe", Noms.commandOf("passe").id, "passe");
@@ -328,7 +333,21 @@
         expect("400 ne se réessaie pas", Relais.retryable({ status: 400, erreur: "mauvais" }), false);
       });
     });
-    expect("notoriété vide", Noms.notorietyPoints(""), 0);
+    expect("doublon accent", (function () {
+      var counts = {};
+      counts[Noms.identityKey("Céline Dion")] = 1;
+      return Noms.alreadySaid(counts, "celine dion") && Noms.alreadySaid(counts, "Dion-Céline");
+    })(), true);
+    expect("nouvelle partie sans noms dits", Noms.alreadySaid({}, "Céline Dion"), false);
+    var slides = Noms.billboardSlides([
+      { playerName: "Mario", name: "Cindy Crawford", points: 17 },
+      { playerName: "Mario", name: "Lucy Liu", points: 13 }
+    ]);
+    expect("billboard dernier d'abord", Noms.billboardLine(slides[0]), "Mario a trouvé Lucy Liu");
+    expect("billboard nom suivant", Noms.billboardLine(slides[1]), "Mario a trouvé Cindy Crawford");
+    expect("billboard sans photo", Noms.billboardLine({ playerName: "Mario", name: "Adele" }), "Mario a trouvé Adele");
+    expect("commande explique toujours là", Noms.commandOf("explique-moi le jeu").id, "explique");
+    expect("commande répète toujours là", Noms.commandOf("répète").id, "repete");
     expect("déjà dit", Noms.alreadySaid({ "celine dion": 1 }, "Céline Dion"), true);
     expect("pas encore dit", Noms.alreadySaid({}, "Céline Dion"), false);
     expect(
@@ -657,7 +676,7 @@
         normalize: norm,
         cache: Personnes.memoryCache(),
         timeout: 30,
-        localKnown: function (n) { return Noms.notorietyPoints(n) === 2; }
+        localKnown: function (n) { return !!Noms.knownLabel(n); }
       });
     }).then(function (offline) {
       expect("hors ligne inconnu", offline.ok, false);
@@ -667,7 +686,7 @@
         normalize: norm,
         cache: Personnes.memoryCache(),
         timeout: 30,
-        localKnown: function (n) { return Noms.notorietyPoints(n) === 2; },
+        localKnown: function (n) { return !!Noms.knownLabel(n); },
         localLabel: function (n) { return Noms.knownLabel(n); }
       });
     }).then(function (local) {
@@ -675,7 +694,7 @@
       expect("hors ligne nom de la liste", local.name, "Céline Dion");
       expect("aperçu local sans réseau", Personnes.peek("Celine Dion", {
         normalize: norm,
-        localKnown: function (n) { return Noms.notorietyPoints(n) === 2; },
+        localKnown: function (n) { return !!Noms.knownLabel(n); },
         localLabel: function (n) { return Noms.knownLabel(n); }
       }).source, "local");
       var photos = [];
