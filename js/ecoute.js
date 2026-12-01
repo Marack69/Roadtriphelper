@@ -12,6 +12,30 @@
   "use strict";
 
   var TRANSIENT_MAX = 4;
+  var PERMISSION_GAP = 30000;
+
+  function embeddedBrowser(ua) {
+    return /FB_IAB|FBAN|FBAV|Messenger|Instagram|\bLine\b|;\s*wv\)|WebView/i.test(String(ua || ""));
+  }
+
+  function isAndroid(ua) {
+    return /Android/i.test(String(ua || ""));
+  }
+
+  function chromeIntent(href) {
+    var bare = String(href || "").replace(/^https?:\/\//i, "");
+    return "intent://" + bare + "#Intent;scheme=https;package=com.android.chrome;end";
+  }
+
+  function mayStartListen(state) {
+    state = state || {};
+    if (state.denied) return { ok: false, reason: "denied" };
+    if (state.embedded && !state.gesture) return { ok: false, reason: "gesture" };
+    if (state.embedded && state.lastAsk && typeof state.now === "number" && state.now - state.lastAsk < PERMISSION_GAP) {
+      return { ok: false, reason: "debounce" };
+    }
+    return { ok: true, reason: "" };
+  }
 
   function planListenResume(state) {
     state = state || {};
@@ -22,6 +46,15 @@
     }
     if (state.gotFinal) {
       return { action: "done", delay: 0, attempt: 0, message: "" };
+    }
+    if (state.denied || state.embedded) {
+      return {
+        action: "gesture",
+        delay: 0,
+        attempt: 0,
+        deny: !!state.denied,
+        message: "Ouvre dans Chrome pour utiliser la voix."
+      };
     }
     if (code === "not-allowed" || code === "service-not-allowed") {
       return {
@@ -158,6 +191,11 @@
 
   return {
     planListenResume: planListenResume,
+    embeddedBrowser: embeddedBrowser,
+    isAndroid: isAndroid,
+    chromeIntent: chromeIntent,
+    mayStartListen: mayStartListen,
+    PERMISSION_GAP: PERMISSION_GAP,
     readTranscript: readTranscript,
     takeInterim: takeInterim,
     INTERIM_STABLE_MS: INTERIM_STABLE_MS,

@@ -52,18 +52,75 @@
     return { players: players, nextId: nextId + 1, joined: true };
   }
 
-  function markBye(players, clientId) {
+  function markBye(players, clientId, now) {
     var i;
     for (i = 0; i < players.length; i++) {
-      if (players[i].clientId === clientId) players[i].connected = false;
+      if (players[i].clientId === clientId) {
+        players[i].connected = false;
+        if (typeof now === "number") players[i].seen = now;
+      }
     }
   }
 
-  function markHi(players, clientId) {
+  function markHi(players, clientId, now) {
     var i;
     for (i = 0; i < players.length; i++) {
-      if (players[i].clientId === clientId) players[i].connected = true;
+      if (players[i].clientId === clientId) {
+        players[i].connected = true;
+        if (typeof now === "number") players[i].seen = now;
+      }
     }
+  }
+
+  function dropIdle(players, turn, now, limit) {
+    var limitMs = typeof limit === "number" ? limit : 30000;
+    var kept = [];
+    var current = players && players[turn] ? players[turn] : null;
+    var i;
+    var newTurn = 0;
+    var found = false;
+    players = players || [];
+    for (i = 0; i < players.length; i++) {
+      var player = players[i];
+      var stale = player && player.seat === "phone" && player.connected === false &&
+        typeof player.seen === "number" && (now - player.seen) >= limitMs;
+      if (stale) continue;
+      if (player === current) {
+        newTurn = kept.length;
+        found = true;
+      }
+      kept.push(player);
+    }
+    if (!found && kept.length) {
+      for (i = 0; i < players.length; i++) {
+        var idx = (turn + i) % players.length;
+        var at = kept.indexOf(players[idx]);
+        if (at !== -1) {
+          newTurn = at;
+          break;
+        }
+      }
+    }
+    if (!kept.length) newTurn = 0;
+    return { players: kept, turn: newTurn, removed: players.length - kept.length };
+  }
+
+  function welcomeLine(name) {
+    var clean = String(name || "").replace(/\s+/g, " ").trim();
+    if (!clean) return "";
+    return "Bienvenue, " + clean + ".";
+  }
+
+  function readGuestName(storage) {
+    if (!storage || typeof storage.getItem !== "function") return "";
+    try { return String(storage.getItem("rth-prenom") || ""); } catch (error) { return ""; }
+  }
+
+  function writeGuestName(storage, name) {
+    var clean = String(name || "").replace(/\s+/g, " ").trim().slice(0, 40);
+    if (!clean || !storage || typeof storage.setItem !== "function") return "";
+    try { storage.setItem("rth-prenom", clean); } catch (error) { /* privé */ }
+    return clean;
   }
 
   function acceptRemotePlay(game, clientId) {
@@ -93,6 +150,10 @@
     upsertPhone: upsertPhone,
     markBye: markBye,
     markHi: markHi,
+    dropIdle: dropIdle,
+    welcomeLine: welcomeLine,
+    readGuestName: readGuestName,
+    writeGuestName: writeGuestName,
     acceptRemotePlay: acceptRemotePlay,
     advancePastDisconnected: advancePastDisconnected
   };
