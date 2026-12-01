@@ -138,6 +138,23 @@
     expect("nombre trois joueurs", Noms.parseSpokenCount("trois joueurs"), 3);
     expect("nombre euh trois", Noms.parseSpokenCount("euh, trois"), 3);
     expect("nombre on est quatre", Noms.parseSpokenCount("on est quatre"), 4);
+    expect("nombre on est trois", Noms.parseSpokenCount("on est trois"), 3);
+    expect("nombre deux joueurs", Noms.parseSpokenCount("deux joueurs"), 2);
+    var court = {
+      count: function (t) { return Noms.parseSpokenCount(t); },
+      yesNo: function (t) {
+        var pole = Noms.spokenPolarity(t);
+        return pole === "oui" || pole === "non";
+      },
+      name: function (t) { return Noms.extractSpokenName(t).length >= 2; }
+    };
+    expect("2 compris tout de suite", Ecoute.answerComplete("nombre", "2", court), true);
+    expect("deux compris tout de suite", Ecoute.answerComplete("nombre", "deux", court), true);
+    expect("on est trois compris", Ecoute.answerComplete("nombre", "on est trois", court), true);
+    expect("interim 2 à la fermeture", Ecoute.answerComplete("nombre", "2", court), true);
+    expect("nom de joueur tout de suite", Ecoute.answerComplete("joueur", "Sam", court), true);
+    expect("oui tout de suite", Ecoute.answerComplete("ajout", "oui", court), true);
+    expect("un prénom de célébrité attend", Ecoute.answerComplete("tour", "Céline", court), false);
     expect("nombre nous sommes 2", Noms.parseSpokenCount("nous sommes 2"), 2);
     expect("nombre une", Noms.parseSpokenCount("une"), 1);
     expect("nombre huit", Noms.parseSpokenCount("huit"), 8);

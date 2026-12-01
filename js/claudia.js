@@ -12,6 +12,8 @@
     reflechit: "etat-reflechit",
     content: "etat-content",
     decu: "etat-decu",
+    taquin: "etat-taquin",
+    surprise: "etat-surprise",
     parle: "etat-parle"
   };
 

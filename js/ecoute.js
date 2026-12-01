@@ -140,6 +140,16 @@
     return { text: merged, at: changed ? now : at };
   }
 
+  function answerComplete(purpose, text, ask) {
+    ask = ask || {};
+    text = takeInterim(text);
+    if (!text) return false;
+    if (purpose === "nombre") return !!(ask.count && ask.count(text));
+    if (purpose === "ajout" || purpose === "confirm") return !!(ask.yesNo && ask.yesNo(text));
+    if (purpose === "joueur") return !!(ask.name && ask.name(text));
+    return false;
+  }
+
   function fragmentReady(state, now) {
     if (!state || !takeInterim(state.text)) return false;
     if (typeof now !== "number" || typeof state.at !== "number") return false;
@@ -155,6 +165,7 @@
     graceFor: graceFor,
     mergeUtterance: mergeUtterance,
     noteFragment: noteFragment,
-    fragmentReady: fragmentReady
+    fragmentReady: fragmentReady,
+    answerComplete: answerComplete
   };
 });
