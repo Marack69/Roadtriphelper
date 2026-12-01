@@ -364,6 +364,18 @@
     expect("interim stable", Ecoute.interimReady("Éric", "Éric", 420), true);
     expect("interim trop tôt", Ecoute.interimReady("Éric", "Éric", 100), false);
     expect("interim encore en train", Ecoute.interimReady("Ér", "Éric", 500), false);
+    expect("grâce plus longue pour un seul mot", Ecoute.graceFor("Céline") > Ecoute.graceFor("Céline Dion"), true);
+    expect("grâce d'un mot", Ecoute.graceFor("Céline"), 700);
+    expect("grâce de deux mots", Ecoute.graceFor("Céline Dion"), 280);
+    var bout = Ecoute.noteFragment(null, "Céline", 1000);
+    expect("prénom gardé pendant la pause", Ecoute.fragmentReady(bout, 1000 + 400), false);
+    bout = Ecoute.noteFragment(bout, "Dion", 1500);
+    expect("prénom et nom recollés", bout.text, "Céline Dion");
+    expect("pas encore prêt juste après le nom", Ecoute.fragmentReady(bout, 1500 + 100), false);
+    expect("prêt après la grâce du nom complet", Ecoute.fragmentReady(bout, 1500 + 280), true);
+    var allonge = Ecoute.noteFragment(Ecoute.noteFragment(null, "Céline", 0), "Céline Dion", 200);
+    expect("la suite remplace le morceau", allonge.text, "Céline Dion");
+    expect("un morceau plus court ne l'efface pas", Ecoute.mergeUtterance("Céline Dion", "Dion"), "Céline Dion");
     var partiel = Ecoute.readTranscript({
       length: 1,
       item: function () {

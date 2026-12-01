@@ -121,6 +121,9 @@
   var speechEndedAt = 0;
   var echoUntil = 0;
   var lastSpoken = "";
+  var answerState = null;
+  var answerTimer = 0;
+  var listenSink = null;
   var listenPaused = null;
   var speakPump = 0;
   var setup = null;
@@ -2009,6 +2012,10 @@
     homeKeepListening = false;
     resumeToken += 1;
     speakingNow = false;
+    answerState = null;
+    if (answerTimer) clearTimeout(answerTimer);
+    answerTimer = 0;
+    listenSink = null;
     stopListening();
     setVoiceState("");
     if (window.speechSynthesis) {
@@ -2136,6 +2143,47 @@
     return !!(synth && (synth.speaking || synth.pending));
   }
 
+  function sinkAlive() {
+    return !!(listenSink && listenSink.token === hearToken);
+  }
+
+  function armAnswer() {
+    if (answerTimer) clearTimeout(answerTimer);
+    if (!answerState || !answerState.text) return;
+    var wait = answerState.at + window.Ecoute.graceFor(answerState.text) - Date.now();
+    if (wait < 0) wait = 0;
+    answerTimer = setTimeout(commitAnswer, wait);
+  }
+
+  function hearFragment(text) {
+    if (!text || !sinkAlive()) return;
+    if (echoOfPrompt(text)) {
+      debug("écho ignoré · " + text);
+      return;
+    }
+    var now = Date.now();
+    answerState = window.Ecoute.noteFragment(answerState, text, now);
+    debug("fragment · " + answerState.text + " · grâce " + window.Ecoute.graceFor(answerState.text) + " ms");
+    showTranscript(answerState.text, true);
+    armAnswer();
+  }
+
+  function commitAnswer() {
+    answerTimer = 0;
+    if (!sinkAlive() || !answerState || !window.Ecoute.fragmentReady(answerState, Date.now())) return;
+    var text = answerState.text;
+    var delay = Date.now() - answerState.at;
+    var sink = listenSink;
+    answerState = null;
+    listenSink = null;
+    debug("accepté · " + text + " · " + delay + " ms");
+    stopListening();
+    showTranscript(text, false);
+    setVoiceState("");
+    logHeard(sink.purpose, text);
+    sink.onFinal(String(text).trim());
+  }
+
   function listen(purpose, onFinal, attempt, lang, waited, settled) {
     var token = hearToken;
     attempt = attempt || 0;
@@ -2241,51 +2289,19 @@
       var homeNode = $("voice-state");
       if (homeNode) homeNode.textContent = "Dis « Nouvelle partie ».";
     }
-    showTranscript("J'écoute…", true);
+    listenSink = { token: token, onFinal: onFinal, purpose: purpose };
+    if (answerState && answerState.text) showTranscript(answerState.text, true);
+    else showTranscript("J'écoute…", true);
     debug("écoute " + purpose + " · " + lang);
-    function acceptHeard(text) {
-      if (rec._settled) return false;
-      if (echoOfPrompt(text)) {
-        debug("écho ignoré · " + text);
-        rec._interim = "";
-        return false;
-      }
-      if (rec._stableTimer) clearTimeout(rec._stableTimer);
-      rec._gotFinal = true;
-      rec._settled = true;
-      logHeard(purpose, text);
-      debug("entendu · " + text + " · " + (Date.now() - rec._startedAt) + " ms");
-      showTranscript(text, false);
-      setVoiceState("");
-      onFinal(String(text).trim());
-      return true;
-    }
     rec.onresult = function (event) {
       if (!alive() || rec._settled) return;
       var heard = window.Ecoute.readTranscript(event.results);
       var finalText = heard.finalText.replace(/\s+/g, " ").trim();
       var interim = heard.interim.replace(/\s+/g, " ").trim();
-      if (finalText) {
-        acceptHeard(finalText);
-        return;
-      }
-      if (!interim) return;
-      if (interim !== rec._interim) {
-        rec._interim = interim;
-        rec._interimAt = Date.now();
-        debug("écoute interim · " + purpose + " · " + interim);
-      }
-      showTranscript(interim, true);
-      if (rec._stableTimer) clearTimeout(rec._stableTimer);
-      rec._stableTimer = setTimeout(function () {
-        if (!alive() || rec._settled) return;
-        var waitedMs = Date.now() - rec._interimAt;
-        if (!window.Ecoute.interimReady(rec._interim, interim, waitedMs)) return;
-        debug("interim stable · " + waitedMs + " ms · " + interim);
-        if (acceptHeard(interim)) {
-          try { rec.stop(); } catch (error) {}
-        }
-      }, window.Ecoute.INTERIM_STABLE_MS);
+      var bit = finalText || interim;
+      if (!bit) return;
+      rec._interim = bit;
+      hearFragment(bit);
     };
     rec.onerror = function (event) {
       if (!alive() || rec._settled) return;
@@ -2312,12 +2328,17 @@
       speechListening = false;
       speechRec = null;
       if (!alive() || rec._settled || rec._gotFinal) return;
-      var kept = window.Ecoute.takeInterim(rec._interim);
-      if (kept) {
-        debug("écoute fin sans résultat final · " + purpose + " · " + kept);
-        if (acceptHeard(kept)) return;
-      }
       rec._settled = true;
+      var kept = window.Ecoute.takeInterim(rec._interim);
+      if (kept) hearFragment(kept);
+      if (answerState && answerState.text) {
+        debug("session coupée · gardé " + answerState.text);
+        setTimeout(function () {
+          if (!sinkAlive()) return;
+          listen(purpose, onFinal, 0, lang);
+        }, 40);
+        return;
+      }
       debug("écoute fin vide · " + purpose);
       follow(window.Ecoute.planListenResume({
         code: "",
