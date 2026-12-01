@@ -355,8 +355,15 @@
     expect("silence relance", Ecoute.planListenResume({ code: "no-speech", attempt: 5, speaking: false }).action, "again");
     expect("silence ne s'épuise pas", Ecoute.planListenResume({ code: "no-speech", attempt: 5 }).attempt, 0);
     expect("fin de session relance", Ecoute.planListenResume({ code: "", gotFinal: false, speaking: false }).action, "again");
-    expect("fin trop courte attend plus", Ecoute.planListenResume({ code: "", elapsed: 80, speaking: false }).delay, 700);
-    expect("silence réel relance vite", Ecoute.planListenResume({ code: "no-speech", elapsed: 2000 }).delay, 280);
+    expect("fin trop courte attend plus", Ecoute.planListenResume({ code: "", elapsed: 80, speaking: false }).delay, 280);
+    expect("silence réel relance vite", Ecoute.planListenResume({ code: "no-speech", elapsed: 2000 }).delay, 140);
+    expect("relance du nom", Noms.turnCue("Zoé Tremblay", "M"), "Zoé, la lettre M");
+    expect("premier tour sans lettre", Noms.turnCue("Zoé Tremblay", null), "Zoé");
+    expect("consigne sur demande", Noms.isExplainPhrase("Explique-moi le jeu"), true);
+    expect("un nom n'est pas une consigne", Noms.isExplainPhrase("Céline Dion"), false);
+    expect("interim stable", Ecoute.interimReady("Éric", "Éric", 420), true);
+    expect("interim trop tôt", Ecoute.interimReady("Éric", "Éric", 100), false);
+    expect("interim encore en train", Ecoute.interimReady("Ér", "Éric", 500), false);
     var partiel = Ecoute.readTranscript({
       length: 1,
       item: function () {

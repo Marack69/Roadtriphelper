@@ -33,9 +33,9 @@
     }
     if (code === "no-speech" || code === "ended" || code === "") {
       if (typeof state.elapsed === "number" && state.elapsed >= 0 && state.elapsed < 500) {
-        return { action: "again", delay: 700, attempt: attempt, message: "" };
+        return { action: "again", delay: 280, attempt: attempt, message: "" };
       }
-      return { action: "again", delay: 280, attempt: 0, message: "" };
+      return { action: "again", delay: 140, attempt: 0, message: "" };
     }
     if (code === "network" || code === "aborted" || code === "audio-capture") {
       var next = attempt + 1;
@@ -88,9 +88,21 @@
     return String(interim || "").replace(/\s+/g, " ").trim();
   }
 
+  var INTERIM_STABLE_MS = 420;
+
+  function interimReady(previous, next, elapsedMs) {
+    var before = takeInterim(previous);
+    var text = takeInterim(next);
+    if (!text || text.length < 2) return false;
+    if (text !== before) return false;
+    return typeof elapsedMs === "number" && elapsedMs >= INTERIM_STABLE_MS;
+  }
+
   return {
     planListenResume: planListenResume,
     readTranscript: readTranscript,
-    takeInterim: takeInterim
+    takeInterim: takeInterim,
+    INTERIM_STABLE_MS: INTERIM_STABLE_MS,
+    interimReady: interimReady
   };
 });

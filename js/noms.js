@@ -488,6 +488,24 @@
     return folded.indexOf("nouvelle partie") !== -1;
   }
 
+  function isExplainPhrase(phrase) {
+    if (phrase === null || phrase === undefined) return false;
+    var folded = fold(String(phrase)).toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+    return folded.indexOf("explique") !== -1 && folded.indexOf("jeu") !== -1;
+  }
+
+  function givenName(fullName) {
+    var tokens = tokenize(fullName);
+    return tokens.length ? tokens[0] : "";
+  }
+
+  function turnCue(playerName, letter) {
+    var first = givenName(playerName);
+    if (!first) return "";
+    if (!letter) return first;
+    return first + ", la lettre " + letter;
+  }
+
   function spokenPolarity(phrase) {
     var tokens = tokenize(phrase);
     if (!tokens.length) return "";
@@ -623,6 +641,9 @@
     numberWord: numberWord,
     extractSpokenName: extractSpokenName,
     isNewGamePhrase: isNewGamePhrase,
+    isExplainPhrase: isExplainPhrase,
+    givenName: givenName,
+    turnCue: turnCue,
     spokenPolarity: spokenPolarity,
     playerMax: function () { return PLAYER_MAX; },
     partyTypes: partyTypes,

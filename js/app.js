@@ -117,6 +117,10 @@
   var hearToken = 0;
   var resumeToken = 0;
   var speakingNow = false;
+  var speechTail = false;
+  var speechEndedAt = 0;
+  var echoUntil = 0;
+  var lastSpoken = "";
   var listenPaused = null;
   var speakPump = 0;
   var setup = null;
@@ -1416,7 +1420,7 @@
     speakerIndex = null;
     clearWho();
     hidePerson();
-    announceTurn(true);
+    announceTurn();
   }
 
   function firstToken(name) {
@@ -1457,7 +1461,7 @@
     if (!game.started || !game.players.length) return;
     if (!raw) {
       setGameMsg("Écris un nom complet. Par exemple : Céline Dion.", "bad");
-      retryTurn("Écris ou dis un nom complet.");
+      retryTurn("Un nom complet.");
       return;
     }
     var cleaned = window.Noms.extractSpokenName(raw) || raw;
@@ -1466,7 +1470,7 @@
     if (!info || !initial) {
       setGameMsg("Je ne trouve pas de lettre dans ce nom. Essaie Marc Messier.", "bad");
       $("celebrity").value = raw;
-      retryTurn("Je ne trouve pas de lettre dans ce nom.");
+      retryTurn("Pas de lettre.");
       return;
     }
     if (game.required && !window.Noms.firstNameMatches(cleaned, game.required)) {
@@ -1475,7 +1479,7 @@
       setGameMsg(mismatch, "bad");
       $("celebrity").value = cleaned;
       showTranscript(cleaned, false);
-      retryTurn(mismatch);
+      retryTurn("Lettre " + game.required + ".");
       return;
     }
     var key = window.Noms.normalizeName(cleaned);
@@ -1483,7 +1487,7 @@
       setGameMsg("« " + cleaned + " » a déjà été dit.", "bad");
       $("celebrity").value = "";
       showTranscript(cleaned, false);
-      retryTurn("Déjà dit. Un autre nom.");
+      retryTurn("Déjà dit.");
       return;
     }
     personToken += 1;
@@ -1504,7 +1508,7 @@
         setGameMsg(sentence, "bad");
         $("celebrity").value = "";
         showTranscript(cleaned, false);
-        retryTurn(sentence);
+        retryTurn(person && person.source === "offline" ? "Pas de réseau." : "Pas connu.");
         return;
       }
       var played = cleaned;
@@ -1609,7 +1613,7 @@
           ? "Pas de réseau pour chercher « " + pending.cleaned + " »."
           : "Même avec ça, je ne reconnais pas « " + pending.cleaned + " ».";
         setGameMsg(sentence, "bad");
-        retryTurn(sentence);
+        retryTurn(person && person.source === "offline" ? "Pas de réseau." : "Pas connu.");
         return;
       }
       var played = pending.cleaned;
@@ -1625,7 +1629,7 @@
     }, function () {
       if (pending.token !== personToken || !game.started) return;
       setGameMsg("Pas de réseau pour chercher « " + pending.cleaned + " ».", "bad");
-      retryTurn("Pas de réseau pour chercher plus loin.");
+      retryTurn("Pas de réseau.");
     });
   }
 
@@ -1710,7 +1714,7 @@
     var playedKey = window.Noms.normalizeName(played);
     if (!playedKey || window.Noms.alreadySaid(game.counts, played)) {
       setGameMsg("« " + played + " » a déjà été dit.", "bad");
-      retryTurn("Déjà dit. Un autre nom.");
+      retryTurn("Déjà dit.");
       return false;
     }
     if (game.required && !window.Noms.firstNameMatches(played, game.required)) {
@@ -1718,7 +1722,7 @@
       var mismatch = "Pas cette fois. Le prénom doit commencer par " + game.required +
         ". « " + firstToken(played) + " » commence par " + initial + ".";
       setGameMsg(mismatch, "bad");
-      retryTurn(mismatch);
+      retryTurn("Lettre " + game.required + ".");
       return false;
     }
     var points = window.Noms.notorietyPoints(played);
@@ -1751,11 +1755,8 @@
     else hidePerson();
     saveGame();
     renderGame();
-    speak(message, function () {
-      if (!game.started) return;
-      announceTurn();
-    });
     publishRoom();
+    announceTurn();
     return true;
   }
 
@@ -1985,11 +1986,12 @@
     log("ENTENDU " + purpose + " · " + bit);
   }
 
-  function stopListening() {
+    function stopListening() {
     var rec = speechRec;
     speechRec = null;
     speechListening = false;
     if (!rec) return;
+    if (rec._stableTimer) clearTimeout(rec._stableTimer);
     try {
       rec.onresult = null;
       rec.onerror = null;
@@ -2020,27 +2022,45 @@
     mic.stopRequested = true;
   }
 
+  function plainSpoken(text) {
+    return String(text || "").toLowerCase()
+      .replace(/[àâä]/g, "a").replace(/[éèêë]/g, "e").replace(/[ïî]/g, "i")
+      .replace(/[ôö]/g, "o").replace(/[ùûü]/g, "u").replace(/ç/g, "c")
+      .replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  function echoOfPrompt(text) {
+    if (!lastSpoken || Date.now() > echoUntil) return false;
+    var heard = plainSpoken(text);
+    var said = plainSpoken(lastSpoken);
+    if (!heard || !said || heard.length < 2) return false;
+    return heard === said || said.indexOf(heard) !== -1;
+  }
+
   function speak(text, done) {
     var token = ++speakToken;
+    var started = Date.now();
+    var called = false;
     resumeToken += 1;
     speakingNow = true;
+    speechTail = false;
+    echoUntil = 0;
+    lastSpoken = String(text || "");
     stopListening();
     clearInterval(speakPump);
-    function finish() {
-      if (token !== speakToken || finish.done) return;
-      finish.done = true;
+    function goListen(why) {
+      if (token !== speakToken || called) return;
+      called = true;
       clearInterval(speakPump);
-      setTimeout(function () {
-        if (token !== speakToken) return;
-        speakingNow = false;
-        debug("parole finie");
-        if (done) done();
-        else setVoiceState("");
-      }, 80);
+      speakingNow = false;
+      speechEndedAt = Date.now();
+      debug("parole finie · " + (speechEndedAt - started) + " ms · " + why);
+      if (done) done();
+      else setVoiceState("");
     }
     if (!text || !window.speechSynthesis || typeof SpeechSynthesisUtterance !== "function") {
       debug("parole absente · " + (text || ""));
-      finish();
+      goListen("absente");
       return;
     }
     setVoiceState("parle");
@@ -2050,23 +2070,46 @@
     try {
       utter = new SpeechSynthesisUtterance(text);
     } catch (error) {
-      finish();
+      goListen("erreur");
       return;
     }
     utter.lang = speechVoice && speechVoice.lang ? speechVoice.lang : "fr-CA";
-    utter.rate = 0.96;
+    utter.rate = 1.05;
     if (speechVoice) utter.voice = speechVoice;
-    utter.onend = finish;
+    utter.onboundary = function (event) {
+      if (token !== speakToken || called) return;
+      if (!event || event.name !== "word") return;
+      var at = typeof event.charIndex === "number" ? event.charIndex : 0;
+      if (at < String(text).length - 6) return;
+      speechTail = true;
+      echoUntil = Date.now() + 900;
+      debug("parole fin proche · " + (String(text).length - at) + " car");
+      goListen("queue");
+    };
+    utter.onend = function () {
+      if (token !== speakToken) return;
+      speechTail = false;
+      if (called) {
+        echoUntil = Date.now() + 280;
+        debug("parole close · " + (Date.now() - started) + " ms");
+        return;
+      }
+      echoUntil = Date.now() + 280;
+      goListen("fin");
+    };
     utter.onerror = function () {
       debug("parole erreur");
-      finish();
+      speechTail = false;
+      goListen("erreur");
     };
-    var budget = Math.min(20000, Math.max(900, 500 + String(text).length * 65));
+    var budget = Math.min(20000, Math.max(600, 500 + String(text).length * 65));
     setTimeout(function () {
-      if (token !== speakToken || finish.done) return;
+      if (token !== speakToken || called) return;
       debug("parole délai de sécurité");
       try { window.speechSynthesis.cancel(); } catch (error) {}
-      finish();
+      speechTail = false;
+      echoUntil = Date.now() + 280;
+      goListen("sécurité");
     }, budget);
     speakPump = setInterval(function () {
       if (token !== speakToken) {
@@ -2082,12 +2125,13 @@
       try {
         if (window.speechSynthesis.paused) window.speechSynthesis.resume();
         window.speechSynthesis.speak(utter);
-      } catch (error) { finish(); }
+      } catch (error) { goListen("erreur"); }
     }, 20);
   }
 
   function speechOutputBusy() {
     if (speakingNow) return true;
+    if (speechTail) return false;
     var synth = window.speechSynthesis;
     return !!(synth && (synth.speaking || synth.pending));
   }
@@ -2097,23 +2141,33 @@
     attempt = attempt || 0;
     lang = lang || "fr-CA";
     waited = waited || 0;
-    if (speechOutputBusy() && waited < 12) {
+    if (speechOutputBusy() && waited < 8) {
       debug("écoute en attente de la parole · " + purpose);
       setTimeout(function () {
         if (token !== hearToken) return;
         listen(purpose, onFinal, attempt, lang, waited + 1, settled);
-      }, 200);
+      }, 60);
       return false;
     }
     if (!settled) {
+      var gap = speechTail ? 0 : 50;
       if (mic.running || mic.pending || mic.stream) {
         pauseProbeForSpeech();
+        gap = Math.max(gap, 160);
         debug("micro du test libéré avant l'écoute");
+      }
+      if (gap === 0) {
+        listen(purpose, onFinal, attempt, lang, waited, true);
+        return false;
       }
       setTimeout(function () {
         if (token !== hearToken) return;
+        if (speechEndedAt) {
+          debug("écart parole→écoute " + (Date.now() - speechEndedAt) + " ms");
+          speechEndedAt = 0;
+        }
         listen(purpose, onFinal, attempt, lang, waited, true);
-      }, 400);
+      }, gap);
       return false;
     }
     stopListening();
@@ -2131,7 +2185,7 @@
           if (holds < 15 && speechOutputBusy()) {
             holds += 1;
             debug("écoute relance reportée · " + purpose);
-            setTimeout(retryLater, 200);
+            setTimeout(retryLater, 80);
             return;
           }
           listen(purpose, onFinal, plan.attempt, nextLang || lang);
@@ -2190,16 +2244,24 @@
     showTranscript("J'écoute…", true);
     debug("écoute " + purpose + " · " + lang);
     function acceptHeard(text) {
+      if (rec._settled) return false;
+      if (echoOfPrompt(text)) {
+        debug("écho ignoré · " + text);
+        rec._interim = "";
+        return false;
+      }
+      if (rec._stableTimer) clearTimeout(rec._stableTimer);
       rec._gotFinal = true;
       rec._settled = true;
       logHeard(purpose, text);
-      debug("entendu · " + text);
+      debug("entendu · " + text + " · " + (Date.now() - rec._startedAt) + " ms");
       showTranscript(text, false);
       setVoiceState("");
       onFinal(String(text).trim());
+      return true;
     }
     rec.onresult = function (event) {
-      if (!alive()) return;
+      if (!alive() || rec._settled) return;
       var heard = window.Ecoute.readTranscript(event.results);
       var finalText = heard.finalText.replace(/\s+/g, " ").trim();
       var interim = heard.interim.replace(/\s+/g, " ").trim();
@@ -2207,11 +2269,23 @@
         acceptHeard(finalText);
         return;
       }
-      if (interim) {
+      if (!interim) return;
+      if (interim !== rec._interim) {
         rec._interim = interim;
+        rec._interimAt = Date.now();
         debug("écoute interim · " + purpose + " · " + interim);
-        showTranscript(interim, true);
       }
+      showTranscript(interim, true);
+      if (rec._stableTimer) clearTimeout(rec._stableTimer);
+      rec._stableTimer = setTimeout(function () {
+        if (!alive() || rec._settled) return;
+        var waitedMs = Date.now() - rec._interimAt;
+        if (!window.Ecoute.interimReady(rec._interim, interim, waitedMs)) return;
+        debug("interim stable · " + waitedMs + " ms · " + interim);
+        if (acceptHeard(interim)) {
+          try { rec.stop(); } catch (error) {}
+        }
+      }, window.Ecoute.INTERIM_STABLE_MS);
     };
     rec.onerror = function (event) {
       if (!alive() || rec._settled) return;
@@ -2241,8 +2315,7 @@
       var kept = window.Ecoute.takeInterim(rec._interim);
       if (kept) {
         debug("écoute fin sans résultat final · " + purpose + " · " + kept);
-        acceptHeard(kept);
-        return;
+        if (acceptHeard(kept)) return;
       }
       rec._settled = true;
       debug("écoute fin vide · " + purpose);
@@ -2276,8 +2349,19 @@
   function turnPrompt() {
     var player = game.players[game.turn];
     if (!player) return "";
-    if (!game.required) return "À toi, " + player.name + ". Dis un nom complet.";
-    return "À toi, " + player.name + ", un prénom qui commence par " + game.required + ".";
+    return window.Noms.turnCue(player.name, game.required);
+  }
+
+  function explainGame() {
+    var party = window.Noms.partyType(game.typeId) || window.Noms.partyTypes()[0];
+    var text = party && party.rules ? party.rules : "";
+    if (!text) return;
+    hush();
+    speak(text, function () {
+      if (setup) speakStep();
+      else if (game.started) listenTurn();
+      else armHomeListen();
+    });
   }
 
   function atHome() {
@@ -2302,6 +2386,10 @@
 
   function onHomeHeard(heard) {
     if (!atHome()) return;
+    if (window.Noms.isExplainPhrase(heard)) {
+      explainGame();
+      return;
+    }
     if (window.Noms.isNewGamePhrase(heard)) {
       homeKeepListening = false;
       beginNewGame();
@@ -2355,6 +2443,10 @@
 
   function takeTurnUtterance(raw) {
     if (!game.started) return;
+    if (window.Noms.isExplainPhrase(raw)) {
+      explainGame();
+      return;
+    }
     var cue = window.Locuteur && window.Locuteur.parseSpeakerCue
       ? window.Locuteur.parseSpeakerCue(raw, game.players)
       : null;
@@ -2414,10 +2506,6 @@
     }
     clearWho();
     var prompt = turnPrompt();
-    if (withRules === true) {
-      var party = window.Noms.partyType(game.typeId);
-      if (party && party.rules) prompt = party.rules + " " + prompt;
-    }
     speak(prompt, function () {
       if (!game.started) return;
       if (RecognitionCtor()) listenTurn();
@@ -2498,6 +2586,10 @@
 
   function onSetupHeard(heard) {
     if (!setup) return;
+    if (window.Noms.isExplainPhrase(heard)) {
+      explainGame();
+      return;
+    }
     answerSetup(heard);
   }
 
@@ -2670,6 +2762,8 @@
     $("btn-replay-same").addEventListener("click", replaySame);
     $("btn-other").addEventListener("click", backToSetup);
     $("btn-new-game").addEventListener("click", beginNewGame);
+    if ($("btn-explain")) $("btn-explain").addEventListener("click", explainGame);
+    if ($("btn-explain-play")) $("btn-explain-play").addEventListener("click", explainGame);
     if ($("btn-invite")) $("btn-invite").addEventListener("click", invitePhones);
     if ($("guest-form")) $("guest-form").addEventListener("submit", submitGuestJoin);
     $("enroll-form").addEventListener("submit", submitSetupAnswer);
@@ -2744,7 +2838,7 @@
       "meter-bar", "meter-label", "piste-badge", "last-line", "mark-park", "mark-drive", "mark-move",
       "last-mark", "btn-start-mic", "btn-stop-mic", "short-code", "btn-copy", "copy-status",
       "report-details", "report-full", "log", "log-count", "btn-clear-log", "caps", "bench-note",
-      "setup", "setup-msg", "btn-new-game", "btn-invite", "room-card", "room-code", "room-link",
+      "setup", "setup-msg", "btn-new-game", "btn-explain", "btn-invite", "room-card", "room-code", "room-link",
       "room-people", "room-hint", "guest-join", "guest-code", "guest-form", "guest-name",
       "guest-send", "guest-error", "guest-wait", "room-status",
       "play", "mode-label", "speaker-pills", "turn-name", "next-name",
@@ -2759,7 +2853,7 @@
       "enroll-panel", "enroll-title", "enroll-heard", "enroll-transcript", "enroll-numpad",
       "enroll-choices", "enroll-form", "enroll-label", "enroll-input", "btn-enroll-send",
       "btn-enroll-retry", "btn-enroll-cancel",
-      "live-transcript", "btn-listen", "btn-replay"
+      "live-transcript", "btn-listen", "btn-replay", "btn-explain-play"
     ];
     var missing = [];
     for (var i = 0; i < ids.length; i++) {
@@ -2978,7 +3072,9 @@
     renderGame();
     if (guestOwnsTurn() && guestSpokenTurn !== game.turn && !game.finished) {
       guestSpokenTurn = game.turn;
-      speak("À toi.", function () { listenTurn(); });
+      var guestPlayer = game.players[game.turn];
+      var guestCue = guestPlayer ? window.Noms.turnCue(guestPlayer.name, game.required) : "À toi.";
+      speak(guestCue || "À toi.", function () { listenTurn(); });
     }
   }
 
