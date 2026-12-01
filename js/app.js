@@ -1243,16 +1243,6 @@
       var item = game.history[i];
       var li = document.createElement("li");
       if (i === game.history.length - 1) li.className = "history-in";
-      if (item.image) {
-        var photo = document.createElement("img");
-        photo.className = "history-photo";
-        photo.alt = "";
-        photo.src = item.image;
-        photo.addEventListener("error", function () {
-          if (this.parentNode) this.parentNode.removeChild(this);
-        });
-        li.appendChild(photo);
-      }
       var text = document.createElement("div");
       text.className = "history-text";
       addText(text, "p", "who", item.playerName || "");
@@ -1293,41 +1283,57 @@
   }
 
   function renderBillboard() {
-    var line = $("billboard-line");
-    var photo = $("billboard-photo");
-    var points = $("billboard-points");
-    var slides = window.Noms.billboardSlides(game.history);
-    if (!line) return;
+    var track = $("billboard-track");
+    var slides, i, item, slot, img, copy, line, points;
+    if (!track || !window.Noms.playSurface) return;
+    slides = window.Noms.billboardWindow(game.history, billboardIndex);
+    clearNode(track);
+    track.classList.remove("billboard-in");
     if (!slides.length) {
+      line = document.createElement("p");
+      line.className = "billboard-line";
       line.textContent = "En attente d'un nom";
-      if (points) points.textContent = "";
-      if (photo) photo.hidden = true;
+      track.appendChild(line);
       return;
     }
-    var item = slides[billboardIndex % slides.length];
-    line.textContent = window.Noms.billboardLine(item);
-    line.classList.remove("billboard-in");
-    void line.offsetWidth;
-    line.classList.add("billboard-in");
-    if (points) points.textContent = window.Noms.formatPoints(item.points || 0);
-    if (photo) {
+    void track.offsetWidth;
+    track.classList.add("billboard-in");
+    for (i = 0; i < slides.length; i++) {
+      item = slides[i];
+      slot = document.createElement("div");
+      slot.className = "billboard-slot";
       if (item.image) {
-        photo.hidden = false;
-        photo.src = item.image;
-      } else {
-        photo.hidden = true;
-        photo.removeAttribute("src");
+        img = document.createElement("img");
+        img.className = "billboard-photo";
+        img.alt = "";
+        img.src = item.image;
+        img.addEventListener("error", function () {
+          if (this.parentNode) this.parentNode.removeChild(this);
+        });
+        slot.appendChild(img);
       }
+      copy = document.createElement("div");
+      copy.className = "billboard-copy";
+      line = document.createElement("p");
+      line.className = "billboard-line";
+      line.textContent = window.Noms.billboardLine(item);
+      points = document.createElement("p");
+      points.className = "billboard-points";
+      points.textContent = window.Noms.formatPoints(item.points || 0);
+      copy.appendChild(line);
+      copy.appendChild(points);
+      slot.appendChild(copy);
+      track.appendChild(slot);
     }
   }
 
   function armBillboard() {
     if (billboardTimer) clearInterval(billboardTimer);
     billboardTimer = setInterval(function () {
-      if (!game.history || game.history.length < 2) return;
+      if (!game.history || game.history.length < 3) return;
       billboardIndex = (billboardIndex + 1) % game.history.length;
       renderBillboard();
-    }, 6000);
+    }, 7000);
   }
 
   function renderTurn() {
@@ -1751,7 +1757,7 @@
         if (shown !== asked && shown !== official) return;
         last.image = person.image;
         if (typeof person.sitelinks === "number") last.sitelinks = person.sitelinks;
-        showPerson(person);
+        renderBillboard();
         renderHistory();
         saveGame();
       }
@@ -1845,15 +1851,11 @@
     game.last = { letter: info.letter, kind: info.kind, source: info.source };
     game.turn = (game.turn + 1) % game.players.length;
     speakerIndex = null;
-    var bridge = info.kind === "mononyme"
-      ? "Dernière lettre de « " + info.source + " », donc " + info.letter + "."
-      : "« " + info.source + " » donne " + info.letter + " pour le prochain prénom.";
-    var message = player.name + " marque " + window.Noms.formatPoints(points) + ". " + bridge;
+    var message = player.name + " marque " + window.Noms.formatPoints(points) + ".";
     setGameMsg(message, "ok");
     $("celebrity").value = "";
     showTranscript(played, false);
-    if (person && person.image) showPerson(person);
-    else hidePerson();
+    hidePerson();
     saveGame();
     renderGame();
     billboardIndex = 0;
@@ -2021,13 +2023,15 @@
     var node = $("voice-state");
     if (!node) return;
     if (kind === "parle") {
-      node.hidden = false;
+      node.hidden = true;
       node.className = "voice-state speak";
-      node.textContent = "Je parle…";
+      node.textContent = "";
+      paintMic("parle");
     } else if (kind === "ecoute") {
-      node.hidden = false;
+      node.hidden = true;
       node.className = "voice-state listen";
-      node.textContent = "J'écoute…";
+      node.textContent = "";
+      paintMic("ecoute");
     } else if (kind === "geste") {
       node.hidden = false;
       node.className = "voice-state";
@@ -2036,6 +2040,9 @@
       node.hidden = true;
       node.textContent = "";
       node.className = "voice-state";
+      var hero = document.querySelector(".claudia-hero");
+      var current = hero ? hero.getAttribute("data-etat") : "";
+      paintMic(current === "reflechit" ? "reflechit" : "neutre");
     }
   }
 
@@ -2081,12 +2088,24 @@
 
   function showTranscript(text, interim) {
     var node = setup ? $("enroll-transcript") : $("live-transcript");
-    if (!node) return;
-    node.textContent = text || "";
-    node.className = "transcript" + (interim ? " interim" : "");
-    if (node.id === "enroll-transcript") node.hidden = !text;
+    if (node) {
+      node.textContent = text || "";
+      node.className = "transcript" + (interim ? " interim" : "");
+      if (node.id === "enroll-transcript") node.hidden = !text;
+    }
     var heard = $("heard-line");
     if (heard && text && text !== "J'écoute…") heard.textContent = "J'ai entendu : " + text;
+  }
+
+  function paintMic(etat) {
+    var btn = $("btn-mic-game");
+    var label = btn ? btn.querySelector(".mic-label") : null;
+    var text = "Écouter";
+    if (etat === "ecoute") text = "J'écoute";
+    else if (etat === "reflechit") text = "Je cherche";
+    else if (etat === "parle") text = "Je parle";
+    if (label) label.textContent = text;
+    if (btn) btn.setAttribute("data-etat", etat || "neutre");
   }
 
   function setHearStatus(text) {
@@ -2674,12 +2693,6 @@
         var btn = document.createElement("button");
         btn.type = "button";
         btn.className = "btn choice-btn";
-        if (choice.image) {
-          var img = document.createElement("img");
-          img.alt = "";
-          img.src = choice.image;
-          btn.appendChild(img);
-        }
         var label = document.createElement("span");
         label.textContent = (choices.length > 1 ? (index + 1) + ". " : "") + choice.name;
         btn.appendChild(label);
@@ -2990,6 +3003,7 @@
     node.className = "claudia " + window.Claudia.expressionClass(etat);
     var hero = document.querySelector(".claudia-hero");
     if (hero) hero.setAttribute("data-etat", etat);
+    paintMic(etat);
   }
 
   function setBubble(text) {
@@ -3455,7 +3469,7 @@
     $("enroll-form").addEventListener("submit", submitSetupAnswer);
     $("btn-enroll-retry").addEventListener("click", replaySetup);
     $("btn-enroll-cancel").addEventListener("click", cancelSetup);
-    $("btn-listen").addEventListener("click", function () { announceTurn(false); });
+    if ($("btn-listen")) $("btn-listen").addEventListener("click", function () { announceTurn(false); });
     if ($("btn-menu")) $("btn-menu").addEventListener("click", function () {
       var menu = $("game-menu");
       if (!menu) return;
@@ -3466,7 +3480,7 @@
       if (game.started) announceTurn();
       else beginNewGame();
     });
-    $("person-stage").addEventListener("pointerdown", function (event) {
+    if ($("person-stage")) $("person-stage").addEventListener("pointerdown", function (event) {
       event.preventDefault();
       hideStage();
     });
@@ -3541,17 +3555,15 @@
       "letter-caption", "letter", "letter-why",
       "voice-state", "open-chrome", "debug-log",
       "claudia", "claudia-bubble", "heard-line", "claudia-parle", "btn-mic-game",
-      "btn-menu", "game-menu", "billboard", "billboard-line", "billboard-points", "billboard-photo", "debug-dock",
-      "game-form", "celebrity", "game-msg", "person-card", "person-link", "person-photo",
-      "person-name", "person-desc", "person-credit",
-      "person-stage", "person-stage-photo", "person-stage-name", "person-stage-credit",
+      "btn-menu", "game-menu", "billboard", "billboard-track", "debug-dock",
+      "game-form", "celebrity", "game-msg",
       "score-list", "history", "btn-reset",
       "btn-replay-same", "btn-other",
       "ranking", "ranking-list",
       "enroll-panel", "enroll-title", "enroll-heard", "enroll-transcript", "enroll-numpad",
       "enroll-choices", "enroll-form", "enroll-label", "enroll-input", "btn-enroll-send",
       "btn-enroll-retry", "btn-enroll-cancel",
-      "live-transcript", "search-pill", "name-choices", "btn-listen", "btn-replay", "btn-explain-play",
+      "search-pill", "name-choices", "btn-replay", "btn-explain-play",
       "add-name", "add-name-label", "btn-add-yes", "btn-add-no"
     ];
     var missing = [];
