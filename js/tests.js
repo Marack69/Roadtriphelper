@@ -8,6 +8,7 @@
   var Locuteur = typeof window !== "undefined" ? window.Locuteur : require("./locuteur.js");
   var Salon = typeof window !== "undefined" ? window.Salon : require("./salon.js");
   var Transport = typeof window !== "undefined" ? window.Transport : require("./transport.js");
+  var Memoire = typeof window !== "undefined" ? window.Memoire : require("./memoire.js");
   var results = [];
   var pending = Promise.resolve();
 
@@ -183,6 +184,23 @@
     expect("notoriété Céline", Noms.notorietyPoints("Céline Dion"), 2);
     expect("notoriété Madonna", Noms.notorietyPoints("Madonna"), 2);
     expect("notoriété inconnue", Noms.notorietyPoints("Zzqq Plop"), 1);
+    expect("initiales Linda Lemey", Noms.sameInitials("Linda Lemey"), true);
+    expect("initiales Céline Dion", Noms.sameInitials("Céline Dion"), false);
+    expect("points lettre double", Noms.notorietyPoints("Linda Lemey"), 2);
+    expect("nom complet gardé", Noms.preserveSpoken("Henry Calvil", "Henry"), "Henry Calvil");
+    expect("nom officiel complet gardé", Noms.preserveSpoken("Henry Calvil", "Henry Cavill"), "Henry Cavill");
+    expect("commande passe", Noms.commandOf("passe").id, "passe");
+    expect("commande fin", Noms.commandOf("fin de la partie").id, "fin");
+    expect("commande ajoute", Noms.commandOf("ajoute un joueur Sam").rest, "Sam");
+    expect("commande pointage", Noms.commandOf("le pointage").id, "pointage");
+    expect("commande répète", Noms.commandOf("répète").id, "repete");
+    expect("un nom n'est pas une commande", Noms.commandOf("Céline Dion"), null);
+    expect("Henry Calvil n'est pas une commande", Noms.commandOf("Henry Calvil"), null);
+    var mem = Memoire.createMemory();
+    expect("nom retenu", mem.remember("Henry Calvil"), "Henry Calvil");
+    expect("nom relu", mem.read()[0], "Henry Calvil");
+    Noms.rememberName("Henry Calvil");
+    expect("nom ajouté reconnu", Noms.knownLabel("Henry Calvil"), "Henry Calvil");
     expect("notoriété vide", Noms.notorietyPoints(""), 0);
     expect("déjà dit", Noms.alreadySaid({ "celine dion": 1 }, "Céline Dion"), true);
     expect("pas encore dit", Noms.alreadySaid({}, "Céline Dion"), false);

@@ -179,7 +179,7 @@
       label: "Chaîne des noms célèbres",
       spoken: "la chaîne des noms célèbres",
       scoreMode: "strict",
-      rules: "Le prénom suivant commence par la lettre du nom. Madonna, dernière lettre. Les accents ne comptent pas. Un nom qui n'est pas une personne ou un personnage connu est refusé. Un nom de la liste vaut deux points, une autre personnalité un. Pas de doublon."
+      rules: "Le prénom suivant commence par la lettre du nom. Madonna, dernière lettre. Les accents ne comptent pas. Pas de doublon. Un nom vaut un point. Il en vaut deux s'il est dans la liste, ou si le prénom et le nom commencent par la même lettre, comme Linda Lemey. Un nom inconnu peut être ajouté tel quel."
     }
   ];
   var SPOKEN_NUMBERS = {
@@ -545,9 +545,35 @@
     "Robert Downey", "Robert Downey Jr.", "Scarlett Johansson", "Lionel Messi", "Cristiano Ronaldo",
     "Serena Williams", "Usain Bolt", "Simone Biles", "Pelé", "Nelson Mandela", "Marie Antoinette",
     "Claude Monet", "Victor Hugo", "Molière", "Edith Piaf", "Jacques Brel", "Céline", "Stromae",
-    "René Lévesque", "Pierre Elliott Trudeau", "Wilfrid Laurier", "Louis Riel"
+    "René Lévesque", "Pierre Elliott Trudeau", "Wilfrid Laurier", "Louis Riel",
+    "Harry Potter", "Hermione Granger", "Tintin", "Astérix", "Obélix", "Homer Simpson",
+    "Mickey Mouse", "Donald Duck", "Luke Skywalker", "Darth Vader", "Spider-Man", "Batman",
+    "Superman", "Wonder Woman", "Sherlock Holmes", "James Bond", "Indiana Jones",
+    "Frodo", "Gandalf", "Pikachu", "Mario", "Sonic", "Elsa", "Simba", "Shrek",
+    "Klô Pelgag", "Karl Tremblay", "Pierre Lapointe", "Coeur de pirate",
+    "Patrick Huard", "Guy A. Lepage", "Véronique Cloutier", "Julie Snyder",
+    "Alexandre Despatie", "Caroline Ouellette", "Marie-Philip Poulin", "Connor McDavid",
+    "Auston Matthews", "Tom Brady", "Michael Jordan", "Kobe Bryant", "LeBron James",
+    "Roger Federer", "Rafael Nadal", "Novak Djokovic", "Lewis Hamilton",
+    "Queen Elizabeth", "Charles III", "Angela Merkel", "Volodymyr Zelensky",
+    "Greta Thunberg", "Malala Yousafzai", "Martin Luther King", "Greta Garbo",
+    "Charlie Chaplin", "Marilyn Monroe", "Audrey Hepburn", "Humphrey Bogart",
+    "Alfred Hitchcock", "Steven Spielberg", "Quentin Tarantino", "Hayao Miyazaki",
+    "Freddie Mercury", "David Bowie", "John Lennon", "Paul McCartney", "Bob Dylan",
+    "Aretha Franklin", "Whitney Houston", "Prince", "Shakira", "Billie Eilish",
+    "Dua Lipa", "Angèle", "Damso", "Stromae",
+    "Victor Hugo", "Molière", "Gabrielle Roy", "Michel Tremblay", "Dany Laferrière",
+    "Kim Thúy", "Margaret Atwood", "Agatha Christie", "J. K. Rowling", "Stephen King",
+    "Albert Camus", "Simone de Beauvoir", "Pierre Bourdieu", "Hubert Reeves",
+    "Chris Hadfield", "Julie Payette", "David Saint-Jacques", "Roberta Bondar",
+    "Terry Fox", "Rick Hansen", "Clara Hughes", "Hayley Wickenheiser",
+    "Wayne Gretzky", "Gordie Howe", "Bobby Orr", "Maurice Richard",
+    "Donald Trump", "Joe Biden", "Kamala Harris", "Justin Trudeau",
+    "François Legault", "Pauline Marois", "Jack Layton", "Jagmeet Singh",
+    "Zinedine Zidane", "Kylian Mbappé", "Nadia Comăneci"
   ];
   var KNOWN = {};
+  var EXTRA = {};
   (function () {
     var i, key;
     for (i = 0; i < KNOWN_NAMES.length; i++) {
@@ -559,14 +585,73 @@
   function knownLabel(fullName) {
     var key = normalizeName(fullName);
     if (!key) return "";
+    if (typeof EXTRA[key] === "string") return EXTRA[key];
     var label = KNOWN[key];
     return typeof label === "string" ? label : "";
+  }
+
+  function rememberName(fullName) {
+    var label = String(fullName || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    var key = normalizeName(label);
+    if (!key) return "";
+    EXTRA[key] = label;
+    return label;
+  }
+
+  function sameInitials(fullName) {
+    var info = chainInfo(fullName);
+    var first = firstNameLetter(fullName);
+    if (!info || !first || info.kind === "mononyme") return false;
+    return info.letter === first;
   }
 
   function notorietyPoints(fullName) {
     var key = normalizeName(fullName);
     if (!key) return 0;
-    return KNOWN[key] ? 2 : 1;
+    if (KNOWN[key] || sameInitials(fullName)) return 2;
+    return 1;
+  }
+
+  function preserveSpoken(spoken, official) {
+    var said = String(spoken || "").replace(/\s+/g, " ").trim();
+    var other = String(official || "").replace(/\s+/g, " ").trim();
+    if (!other) return said;
+    if (tokenize(said).length >= 2 && tokenize(other).length < tokenize(said).length) return said;
+    return other;
+  }
+
+  function commandFold(phrase) {
+    return fold(String(phrase || "")).toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  function tailAfter(original, marker) {
+    var lower = String(original || "").toLowerCase();
+    var at = lower.indexOf(marker);
+    if (at < 0) return "";
+    return String(original).slice(at + marker.length).replace(/\s+/g, " ").trim();
+  }
+
+  function commandOf(phrase) {
+    var folded = commandFold(phrase);
+    if (!folded) return null;
+    if (folded.indexOf("nouvelle partie") !== -1) return { id: "nouvelle", rest: "" };
+    if (folded.indexOf("fin de la partie") !== -1 || folded === "fin de partie" || folded === "terminer") {
+      return { id: "fin", rest: "" };
+    }
+    if (folded.indexOf("explique") !== -1 && folded.indexOf("jeu") !== -1) return { id: "explique", rest: "" };
+    if (folded === "repete" || folded === "repete la question" || folded === "repetez") return { id: "repete", rest: "" };
+    if (folded === "passe" || folded === "je passe" || folded === "passer" || folded === "on passe") return { id: "passe", rest: "" };
+    if (folded === "pointage" || folded === "le pointage" || folded === "les points" || folded === "le score") {
+      return { id: "pointage", rest: "" };
+    }
+    if (folded.indexOf("ajoute") !== -1 && folded.indexOf("joueur") !== -1 && folded.length < 60) {
+      return { id: "ajoute", rest: tailAfter(phrase, "joueur") };
+    }
+    if ((folded.indexOf("retire") !== -1 || folded.indexOf("enleve") !== -1) &&
+        folded.indexOf("joueur") !== -1 && folded.length < 60) {
+      return { id: "retire", rest: tailAfter(phrase, "joueur") };
+    }
+    return null;
   }
 
   function alreadySaid(counts, fullName) {
@@ -642,6 +727,10 @@
     extractSpokenName: extractSpokenName,
     isNewGamePhrase: isNewGamePhrase,
     isExplainPhrase: isExplainPhrase,
+    commandOf: commandOf,
+    sameInitials: sameInitials,
+    preserveSpoken: preserveSpoken,
+    rememberName: rememberName,
     givenName: givenName,
     turnCue: turnCue,
     spokenPolarity: spokenPolarity,
