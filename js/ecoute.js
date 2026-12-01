@@ -65,10 +65,12 @@
       };
     }
     if (code === "no-speech" || code === "ended" || code === "") {
+      var court = typeof state.silenceCourt === "number" ? state.silenceCourt : 160;
+      var vite = typeof state.silenceVite === "number" ? state.silenceVite : 90;
       if (typeof state.elapsed === "number" && state.elapsed >= 0 && state.elapsed < 500) {
-        return { action: "again", delay: 280, attempt: attempt, message: "" };
+        return { action: "again", delay: court, attempt: attempt, message: "" };
       }
-      return { action: "again", delay: 140, attempt: 0, message: "" };
+      return { action: "again", delay: vite, attempt: 0, message: "" };
     }
     if (code === "network" || code === "aborted" || code === "audio-capture") {
       var next = attempt + 1;
@@ -144,9 +146,11 @@
     return folded.split(" ").length;
   }
 
-  function graceFor(text) {
-    if (wordCount(text) <= 1) return 700;
-    return 280;
+  function graceFor(text, delais) {
+    var one = delais && typeof delais.graceUnMot === "number" ? delais.graceUnMot : 420;
+    var many = delais && typeof delais.gracePlusieurs === "number" ? delais.gracePlusieurs : 160;
+    if (wordCount(text) <= 1) return one;
+    return many;
   }
 
   function mergeUtterance(previous, next) {

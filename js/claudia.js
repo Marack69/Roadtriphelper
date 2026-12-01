@@ -35,7 +35,7 @@
     return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
   }
 
-  var CUE_BITS = ["la lettre", "on commence", "au tour", "a toi", "c est parti", "je cherche", "fin de la partie"];
+  var CUE_BITS = ["la lettre", "un nom en", "on commence", "au tour", "a toi", "c est parti", "je cherche", "fin de la partie", "qui ca", "plus de details"];
 
   function noteSaid(list, text, now) {
     var next = [];
@@ -90,8 +90,125 @@
     return { action: "listen", delay: state.ended ? 250 : 0 };
   }
 
-  function speechBudget(text) {
-    return Math.min(20000, Math.max(900, 400 + String(text || "").length * 70));
+  function speechBudget(text, delais) {
+    var min = delais && typeof delais.paroleMin === "number" ? delais.paroleMin : 650;
+    var per = delais && typeof delais.paroleParLettre === "number" ? delais.paroleParLettre : 40;
+    var max = delais && typeof delais.paroleMax === "number" ? delais.paroleMax : 5000;
+    return Math.min(max, Math.max(min, 280 + String(text || "").length * per));
+  }
+
+  var LIGNES = {
+    tour: [
+      "{prenom}, un nom en {lettre} !",
+      "{prenom}, trouve en {lettre} !",
+      "{prenom}, la lettre {lettre} !",
+      "À toi {prenom}, en {lettre} !",
+      "{prenom}, cherche en {lettre} !"
+    ],
+    relance: [
+      "Allez {prenom}, un nom en {lettre} !",
+      "{prenom}, je t'écoute !",
+      "Un nom en {lettre}, {prenom} !",
+      "{prenom}, lance-toi !",
+      "Allez, la lettre {lettre} !"
+    ],
+    taquin: [
+      "{prenom}, toujours rien ?",
+      "Réveille-toi, {prenom} !",
+      "Un effort, {prenom} !",
+      "{prenom}, un indice ?",
+      "On attend, {prenom} !"
+    ],
+    passe: [
+      "{prenom}, on passe ?",
+      "Je passe ton tour !",
+      "Tour suivant, {prenom} !",
+      "On saute, {prenom} !",
+      "Pas grave, on passe !"
+    ],
+    bon: [
+      "Oui, super nom !",
+      "Bravo, j'adore !",
+      "Excellent, continue !",
+      "Beau nom, bravo !",
+      "Oui, bien joué !"
+    ],
+    refus: [
+      "Pas celui-là !",
+      "Hmm, réessaie !",
+      "Non, un autre !",
+      "Presque, encore !",
+      "Raté, recommence !"
+    ]
+  };
+
+  function fillLine(template, vars) {
+    vars = vars || {};
+    return String(template || "")
+      .replace(/\{prenom\}/g, vars.prenom || "")
+      .replace(/\{lettre\}/g, vars.lettre || "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function wordCountLine(text) {
+    var bits = String(text || "").split(/\s+/);
+    var n = 0;
+    var i;
+    for (i = 0; i < bits.length; i++) if (bits[i]) n++;
+    return n;
+  }
+
+  function nextLine(kind, cursor, vars) {
+    var list = LIGNES[kind] || LIGNES.tour;
+    cursor = cursor || {};
+    var start = typeof cursor[kind] === "number" ? cursor[kind] : 0;
+    var i, line;
+    for (i = 0; i < list.length; i++) {
+      line = fillLine(list[(start + i) % list.length], vars);
+      if (wordCountLine(line) <= 8 && line !== cursor.last) {
+        cursor[kind] = (start + i + 1) % list.length;
+        cursor.last = line;
+        return line;
+      }
+    }
+    line = fillLine(list[0], vars);
+    cursor.last = line;
+    return line;
+  }
+
+  function nudgeDue(elapsed, stage, delais) {
+    var d = delais || { relance1: 7000, relance2: 15000, relancePasse: 25000 };
+    if (stage < 1 && elapsed >= d.relance1) return { stage: 1, kind: "relance" };
+    if (stage < 2 && elapsed >= d.relance2) return { stage: 2, kind: "taquin" };
+    if (stage < 3 && elapsed >= d.relancePasse) return { stage: 3, kind: "passe" };
+    return null;
+  }
+
+  function nudgeAllowed(state) {
+    state = state || {};
+    if (state.searching || state.speaking || state.heard) return false;
+    return true;
+  }
+
+  function quiDecision(data) {
+    var choix = data && data.choix ? data.choix : [];
+    if (!data || data.erreur) return { action: "repli" };
+    if (choix.length === 1 && typeof choix[0].confiance === "number" && choix[0].confiance >= 0.85) {
+      return { action: "accepter", nom: choix[0].nom, confiance: choix[0].confiance };
+    }
+    if (choix.length >= 1) return { action: "qui" };
+    return { action: "refus" };
+  }
+
+  function quiApres(attempt, heard) {
+    if (attempt <= 0) {
+      var phrase = heard ? "C'est qui, " + heard + " ?" : "Qui ça ?";
+      if (wordCountLine(phrase) > 8) phrase = "Qui ça ?";
+      return { action: "question", phrase: phrase };
+    }
+    if (attempt === 1) return { action: "question", phrase: "Hmm, plus de détails ?" };
+    return { action: "refus", phrase: "Pas trouvé, on passe !" };
   }
 
   function localLine(event, detail) {
@@ -127,6 +244,12 @@
     isEcho: isEcho,
     planAfterSpeech: planAfterSpeech,
     speechBudget: speechBudget,
-    mapCommand: mapCommand
+    mapCommand: mapCommand,
+    nextLine: nextLine,
+    nudgeDue: nudgeDue,
+    nudgeAllowed: nudgeAllowed,
+    quiDecision: quiDecision,
+    quiApres: quiApres,
+    LIGNES: LIGNES
   };
 });

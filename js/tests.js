@@ -317,6 +317,33 @@
         return client.ajouterNom("Henry Calvil");
       }).then(function (data) {
         expect("ajout distant", data.ajoute, true);
+        var indiceBody = "";
+        var qui = Relais.createClient({
+          base: Config.RELAIS_URL,
+          timeout: 200,
+          fetch: function (url, init) {
+            indiceBody = init.body || "";
+            if (indiceBody.indexOf("insuffisant") !== -1) {
+              return jsonResponse(200, { type: "nom", choix: [{ nom: "Quelqu'un", confiance: 0.4 }] });
+            }
+            return jsonResponse(200, { type: "nom", choix: [{ nom: "Keanu Reeves", description: "acteur", confiance: 0.93 }] });
+          }
+        });
+        return qui.comprendre({
+          texte: "Neo",
+          indice: "le gars dans la Matrice",
+          lettre: "N",
+          mode: "nom",
+          joueurs: []
+        }).then(function (found) {
+          expect("indice envoyé", indiceBody.indexOf("le gars dans la Matrice") !== -1, true);
+          expect("personne trouvée", Claudia.quiDecision(found).nom, "Keanu Reeves");
+          return qui.comprendre({ texte: "Neo", indice: "insuffisant", lettre: "N", mode: "nom", joueurs: [] });
+        }).then(function (weak) {
+          expect("description insuffisante", Claudia.quiDecision(weak).action, "qui");
+          expect("second essai", Claudia.quiApres(1, "Neo").action, "question");
+        });
+      }).then(function () {
         var tries = 0;
         var flaky = Relais.createClient({
           base: Config.RELAIS_URL,
@@ -370,6 +397,25 @@
     expect("billboard deux places", Noms.playSurface().billboardSlots, 2);
     expect("pas de grande carte", Noms.playSurface().bigPhoto, false);
     expect("pas d'écoute dans le panneau", Noms.playSurface().listenInPanel, false);
+    expect("plus de boutons de choix", Noms.playSurface().choiceButtons, false);
+    expect("relance à 7 s", Claudia.nudgeDue(Config.DELAIS.relance1, 0, Config.DELAIS).kind, "relance");
+    expect("pas encore à 7 s", Claudia.nudgeDue(Config.DELAIS.relance1 - 1, 0, Config.DELAIS), null);
+    expect("relance à 15 s", Claudia.nudgeDue(Config.DELAIS.relance2, 1, Config.DELAIS).kind, "taquin");
+    expect("passe à 25 s", Claudia.nudgeDue(Config.DELAIS.relancePasse, 2, Config.DELAIS).kind, "passe");
+    expect("pas de relance pendant la recherche", Claudia.nudgeAllowed({ searching: true }), false);
+    expect("pas de relance pendant la voix", Claudia.nudgeAllowed({ speaking: true }), false);
+    expect("relance annulée si on parle", Claudia.nudgeAllowed({ heard: true }), false);
+    var curseur = {};
+    var ligneA = Claudia.nextLine("relance", curseur, { prenom: "Mario", lettre: "C" });
+    var ligneB = Claudia.nextLine("relance", curseur, { prenom: "Mario", lettre: "C" });
+    expect("phrases différentes", ligneA !== ligneB, true);
+    expect("phrase courte", ligneA.split(/\s+/).length <= 8, true);
+    expect("qui si ambigu", Claudia.quiDecision({ choix: [{ nom: "Ada", confiance: 0.4 }, { nom: "Adele", confiance: 0.3 }] }).action, "qui");
+    expect("qui accepte net", Claudia.quiDecision({ choix: [{ nom: "Keanu Reeves", confiance: 0.93 }] }).nom, "Keanu Reeves");
+    expect("qui première question", Claudia.quiApres(0, "Neo").action, "question");
+    expect("qui second essai", Claudia.quiApres(1, "Neo").phrase, "Hmm, plus de détails ?");
+    expect("qui échec ensuite", Claudia.quiApres(2, "Neo").action, "refus");
+    expect("qui repli sans réponse", Claudia.quiDecision(null).action, "repli");
     expect("commande explique toujours là", Noms.commandOf("explique-moi le jeu").id, "explique");
     expect("commande répète toujours là", Noms.commandOf("répète").id, "repete");
     expect("déjà dit", Noms.alreadySaid({ "celine dion": 1 }, "Céline Dion"), true);
@@ -551,24 +597,28 @@
     expect("silence relance", Ecoute.planListenResume({ code: "no-speech", attempt: 5, speaking: false }).action, "again");
     expect("silence ne s'épuise pas", Ecoute.planListenResume({ code: "no-speech", attempt: 5 }).attempt, 0);
     expect("fin de session relance", Ecoute.planListenResume({ code: "", gotFinal: false, speaking: false }).action, "again");
-    expect("fin trop courte attend plus", Ecoute.planListenResume({ code: "", elapsed: 80, speaking: false }).delay, 280);
-    expect("silence réel relance vite", Ecoute.planListenResume({ code: "no-speech", elapsed: 2000 }).delay, 140);
-    expect("relance du nom", Noms.turnCue("Zoé Tremblay", "M"), "Zoé, la lettre M");
-    expect("premier tour sans lettre", Noms.turnCue("Zoé Tremblay", null), "Zoé");
+    expect("fin trop courte attend plus", Ecoute.planListenResume({ code: "", elapsed: 80, speaking: false }).delay, Config.DELAIS.silenceCourt);
+    expect("silence réel relance vite", Ecoute.planListenResume({ code: "no-speech", elapsed: 2000 }).delay, Config.DELAIS.silenceVite);
+    expect("délai de silence réglable", Ecoute.planListenResume({ code: "", elapsed: 80, silenceCourt: 50 }).delay, 50);
+    expect("relance du nom", Noms.turnCue("Zoé Tremblay", "M"), "Zoé, un nom en M !");
+    expect("premier tour sans lettre", Noms.turnCue("Zoé Tremblay", null), "Zoé, à toi !");
     expect("consigne sur demande", Noms.isExplainPhrase("Explique-moi le jeu"), true);
     expect("un nom n'est pas une consigne", Noms.isExplainPhrase("Céline Dion"), false);
     expect("interim stable", Ecoute.interimReady("Éric", "Éric", 420), true);
     expect("interim trop tôt", Ecoute.interimReady("Éric", "Éric", 100), false);
     expect("interim encore en train", Ecoute.interimReady("Ér", "Éric", 500), false);
     expect("grâce plus longue pour un seul mot", Ecoute.graceFor("Céline") > Ecoute.graceFor("Céline Dion"), true);
-    expect("grâce d'un mot", Ecoute.graceFor("Céline"), 700);
-    expect("grâce de deux mots", Ecoute.graceFor("Céline Dion"), 280);
+    expect("grâce d'un mot", Ecoute.graceFor("Céline"), Config.DELAIS.graceUnMot);
+    expect("grâce de deux mots", Ecoute.graceFor("Céline Dion"), Config.DELAIS.gracePlusieurs);
+    expect("grâce sous une seconde", Config.DELAIS.gracePlusieurs < 1000 && Config.DELAIS.graceUnMot < 1000, true);
+    expect("anti-écho 250", Config.DELAIS.apresVoix, 250);
+    expect("grâce simulée", Ecoute.graceFor("Céline", { graceUnMot: 100, gracePlusieurs: 40 }), 100);
     var bout = Ecoute.noteFragment(null, "Céline", 1000);
     expect("prénom gardé pendant la pause", Ecoute.fragmentReady(bout, 1000 + 400), false);
     bout = Ecoute.noteFragment(bout, "Dion", 1500);
     expect("prénom et nom recollés", bout.text, "Céline Dion");
     expect("pas encore prêt juste après le nom", Ecoute.fragmentReady(bout, 1500 + 100), false);
-    expect("prêt après la grâce du nom complet", Ecoute.fragmentReady(bout, 1500 + 280), true);
+    expect("prêt après la grâce du nom complet", Ecoute.fragmentReady(bout, 1500 + Config.DELAIS.gracePlusieurs), true);
     var allonge = Ecoute.noteFragment(Ecoute.noteFragment(null, "Céline", 0), "Céline Dion", 200);
     expect("la suite remplace le morceau", allonge.text, "Céline Dion");
     expect("un morceau plus court ne l'efface pas", Ecoute.mergeUtterance("Céline Dion", "Dion"), "Céline Dion");
@@ -915,6 +965,24 @@
   Salon.markBye(phones, "lea");
   expect("cellulaire parti", phones[1].connected, false);
   expect("tour saute le cellulaire parti", Salon.advancePastDisconnected(phones, 1), 0);
+  var sophie = { name: "Sophie", seat: "phone", connected: true };
+  var mario = { name: "Mario", seat: "car", connected: true };
+  expect("hôte muet pendant le tour distant", Salon.deviceListens("host", sophie, false), false);
+  expect("hôte réécoute un joueur local", Salon.deviceListens("host", mario, false), true);
+  expect("solo inchangé", Salon.deviceListens("solo", mario, false), true);
+  expect("téléphone actif écoute", Salon.deviceListens("guest", sophie, true), true);
+  expect("autre téléphone n'écoute pas", Salon.deviceListens("guest", sophie, false), false);
+  expect("relance dite chez l'hôte", Salon.nudgeHere("host", false), true);
+  expect("relance dite sur le bon téléphone", Salon.nudgeHere("guest", true), true);
+  expect("pas de relance sur les autres", Salon.nudgeHere("guest", false), false);
+  var table = [
+    { id: 1, name: "Mario", seat: "car", connected: true },
+    { id: 2, name: "Sophie", seat: "phone", clientId: "sophie", connected: true }
+  ];
+  Salon.markBye(table, "sophie", 1000);
+  expect("déconnexion encore son tour", Salon.deviceListens("host", table[1], false), false);
+  var apres = Salon.dropIdle(table, 1, 40000, 30000);
+  expect("déconnexion passe au local", apres.removed === 1 && Salon.deviceListens("host", apres.players[apres.turn], false), true);
   expect("jeu refusé hors tour", Salon.acceptRemotePlay({
     started: true, finished: false, turn: 0, players: phones
   }, "lea"), false);

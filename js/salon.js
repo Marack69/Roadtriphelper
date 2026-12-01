@@ -123,6 +123,17 @@
     return clean;
   }
 
+  function deviceListens(role, player, ownsTurn) {
+    if (role === "guest") return !!ownsTurn;
+    if (player && player.seat === "phone") return false;
+    return true;
+  }
+
+  function nudgeHere(role, ownsTurn) {
+    if (role === "guest") return !!ownsTurn;
+    return role === "host" || role === "solo";
+  }
+
   function acceptRemotePlay(game, clientId) {
     var current = game.players[game.turn];
     if (!game.started || game.finished || !current) return false;
@@ -154,6 +165,8 @@
     welcomeLine: welcomeLine,
     readGuestName: readGuestName,
     writeGuestName: writeGuestName,
+    deviceListens: deviceListens,
+    nudgeHere: nudgeHere,
     acceptRemotePlay: acceptRemotePlay,
     advancePastDisconnected: advancePastDisconnected
   };
