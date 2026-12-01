@@ -697,6 +697,35 @@ footer a { color: var(--warn); }
   header { flex-direction: column; align-items: stretch; }
 }
 
+.search-pill {
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(240, 180, 41, 0.16);
+  color: #ffd78a;
+  font-weight: 700;
+  animation: search-pulse 1.2s ease-in-out infinite;
+}
+.choice-list { display: grid; gap: 10px; }
+.choice-btn {
+  min-height: 84px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 1.35rem;
+  text-align: left;
+}
+.choice-btn img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 10px;
+  background: #090b0e;
+}
+@keyframes search-pulse {
+  50% { opacity: 0.55; }
+}
+
 .room-code {
   margin: 0;
   font-size: 3.2rem;

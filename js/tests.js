@@ -369,6 +369,14 @@
     expect("question si inconnu", Personnes.shouldAskWho({ ok: false, source: "miss" }), true);
     expect("pas de question hors ligne", Personnes.shouldAskWho({ ok: false, source: "offline" }), false);
     expect("pas de question si trouvé", Personnes.shouldAskWho({ ok: true, source: "wikidata" }), false);
+    var proches = Personnes.rankNear("Lucy Lou", [
+      { name: "Lucy Liu", description: "actrice", qid: "Q1", sitelinks: 40 },
+      { name: "Lucy Lawless", description: "actrice", qid: "Q2", sitelinks: 30 },
+      { name: "Lou Reed", description: "chanteur", qid: "Q3", sitelinks: 50 }
+    ], function (n) { return Noms.normalizeName(n); });
+    expect("Lucy Lou propose Lucy Liu", proches.length === 1 && proches[0].name === "Lucy Liu", true);
+    expect("choix un", Noms.choiceNumber("un", 3), 0);
+    expect("choix aucun", Noms.choiceNumber("aucun de ceux-là", 3), -1);
 
     expect("silence relance", Ecoute.planListenResume({ code: "no-speech", attempt: 5, speaking: false }).action, "again");
     expect("silence ne s'épuise pas", Ecoute.planListenResume({ code: "no-speech", attempt: 5 }).attempt, 0);
@@ -637,6 +645,43 @@
         }).then(function (down) {
           expect("repli hors ligne", down.ok, false);
           expect("repli hors ligne source", down.source, "offline");
+          return Personnes.lookup("Lucy Lou", {
+            fetch: function (url) {
+              if (url.indexOf("wbsearchentities") !== -1 && url.indexOf("Lucy%20Lou") !== -1) {
+                return Promise.resolve({ search: [] });
+              }
+              if (url.indexOf("wbsearchentities") !== -1 && url.indexOf("search=lucy&") !== -1 && url.indexOf("language=en") !== -1) {
+                return Promise.resolve({ search: [
+                  { id: "Q176535", label: "Lucy Liu", description: "actrice américaine" },
+                  { id: "Q229168", label: "Lucy Lawless", description: "actrice" }
+                ] });
+              }
+              if (url.indexOf("wbsearchentities") !== -1) return Promise.resolve({ search: [] });
+              if (url.indexOf("Q176535") !== -1) {
+                return Promise.resolve({ entities: {
+                  Q176535: {
+                    labels: { fr: { value: "Lucy Liu" } },
+                    claims: { P31: [claim("Q5")], P18: [fileClaim("Lucy Liu.jpg")] },
+                    sitelinks: { frwiki: {}, enwiki: {} }
+                  },
+                  Q229168: {
+                    labels: { en: { value: "Lucy Lawless" } },
+                    claims: { P31: [claim("Q5")] },
+                    sitelinks: { enwiki: {} }
+                  }
+                } });
+              }
+              return Promise.resolve({ search: [], entities: {} });
+            },
+            normalize: norm,
+            cache: Personnes.memoryCache(),
+            timeout: 80
+          });
+        }).then(function (lucy) {
+          expect("Lucy Lou n'est pas acceptée seule", lucy.ok, false);
+          expect("Lucy Lou devient un choix", lucy.source, "choix");
+          expect("Lucy Liu est proposée", lucy.choices && lucy.choices[0] && lucy.choices[0].name, "Lucy Liu");
+          expect("Lucy Lou reste à confirmer", lucy.single, true);
         });
       });
     }).then(function () {

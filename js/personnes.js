@@ -338,6 +338,103 @@
     });
   }
 
+  function rankNear(query, people, normalize) {
+    var q = keyOf(query, normalize);
+    var qt = q ? q.split(" ") : [];
+    var out = [];
+    var seen = {};
+    var i, person, key, tokens, surname, limit, dist, id;
+    if (qt.length < 2) return out;
+    people = people || [];
+    for (i = 0; i < people.length; i++) {
+      person = people[i];
+      if (!person || !person.name) continue;
+      key = keyOf(person.name, normalize);
+      tokens = key ? key.split(" ") : [];
+      if (tokens.length < 2 || tokens[0] !== qt[0] || key === q) continue;
+      surname = qt[qt.length - 1];
+      limit = surname.length <= 4 ? 1 : 2;
+      dist = editDistance(surname, tokens[tokens.length - 1], limit);
+      if (dist > limit) continue;
+      id = person.qid || key;
+      if (seen[id]) continue;
+      seen[id] = 1;
+      out.push({
+        name: person.name,
+        description: person.description || "",
+        image: person.image || "",
+        qid: person.qid || "",
+        sitelinks: person.sitelinks || 0,
+        distance: dist
+      });
+    }
+    out.sort(function (a, b) {
+      if (a.distance !== b.distance) return a.distance - b.distance;
+      return (b.sitelinks || 0) - (a.sitelinks || 0);
+    });
+    return out.slice(0, 5);
+  }
+
+  function gatherNear(name, options) {
+    var fetchFn = options && options.fetch ? options.fetch : defaultFetch;
+    var normalize = options && options.normalize;
+    var key = keyOf(name, normalize);
+    var first = key ? key.split(" ")[0] : "";
+    if (!first || key.split(" ").length < 2) return Promise.resolve(null);
+    function pull(lang) {
+      return fetchFn(searchUrl(first, lang)).then(function (data) {
+        return data && data.search ? data.search : [];
+      }, function () { return []; });
+    }
+    return pull("en").then(function (enHits) {
+      return pull("fr").then(function (frHits) {
+        var hits = enHits.concat(frHits);
+        var people = [];
+        var i;
+        for (i = 0; i < hits.length; i++) {
+          if (!hits[i] || !hits[i].label || !hits[i].id) continue;
+          people.push({
+            name: hits[i].label,
+            description: hits[i].description || "",
+            qid: hits[i].id
+          });
+        }
+        var ranked = rankNear(name, people, normalize);
+        if (!ranked.length) return null;
+        var ids = [];
+        for (i = 0; i < ranked.length; i++) ids.push(ranked[i].qid);
+        return fetchFn(entitiesUrl(ids)).then(function (data) {
+          var entities = data && data.entities ? data.entities : {};
+          var confirmed = [];
+          for (i = 0; i < ranked.length; i++) {
+            var ent = entities[ranked[i].qid];
+            if (!ent || !isPerson(ent)) continue;
+            var files = claimValues(ent, "P18");
+            var file = files.length && files[0].indexOf("Q") !== 0 ? files[0] : "";
+            confirmed.push({
+              name: entityLabel(ent, ranked[i].name),
+              description: ranked[i].description,
+              qid: ranked[i].qid,
+              image: file ? commonsThumb(file, 160) : "",
+              sitelinks: sitelinkCount(ent),
+              distance: ranked[i].distance
+            });
+          }
+          confirmed = rankNear(name, confirmed, normalize);
+          if (!confirmed.length) return null;
+          return {
+            ok: false,
+            source: "choix",
+            name: name,
+            query: name,
+            single: confirmed.length === 1 && confirmed[0].distance <= 1,
+            choices: confirmed
+          };
+        }, function () { return null; });
+      });
+    });
+  }
+
   function network(name, options) {
     var fetchFn = options && options.fetch ? options.fetch : defaultFetch;
     var normalize = options && options.normalize;
@@ -347,6 +444,9 @@
         if (!hitsEn.length) return null;
         return finishMatched(name, hitsEn, fetchFn, normalize);
       });
+    }).then(function (found) {
+      if (found && found.ok) return found;
+      return gatherNear(name, options);
     });
   }
 
@@ -368,6 +468,10 @@
     if (seen) return Promise.resolve(seen);
     var timeout = typeof options.timeout === "number" ? options.timeout : DEFAULT_TIMEOUT;
     return withTimeout(network(name, options), timeout).then(function (found) {
+      if (found && found.source === "choix" && found.choices && found.choices.length) {
+        found.query = name;
+        return found;
+      }
       if (found && found.ok) {
         found.query = name;
         cacheSet(options, key, found, options.positiveMs || POSITIVE_MS);
@@ -529,6 +633,7 @@
 
   return {
     namesMatch: namesMatch,
+    rankNear: rankNear,
     isPerson: isPerson,
     choosePerson: choosePerson,
     commonsThumb: commonsThumb,
