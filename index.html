@@ -23,74 +23,8 @@
     <p id="boot-error" class="banner" hidden></p>
 
     <div class="tabs" role="tablist" aria-label="Sections">
-      <button type="button" class="tab" id="tab-micro" role="tab" data-tab="micro" aria-selected="true" aria-controls="panel-micro">Test micro</button>
-      <button type="button" class="tab" id="tab-jeu" role="tab" data-tab="jeu" aria-selected="false" aria-controls="panel-jeu" tabindex="-1">Mini jeu des noms</button>
+      <button type="button" class="tab" id="tab-jeu" role="tab" data-tab="jeu" aria-selected="true" aria-controls="panel-jeu">Le jeu des noms</button>
       <button type="button" class="tab" id="tab-propos" role="tab" data-tab="propos" aria-selected="false" aria-controls="panel-propos" tabindex="-1">À propos</button>
-    </div>
-
-    <div id="panel-micro" role="tabpanel" aria-labelledby="tab-micro">
-      <div class="grid-2">
-        <section class="card stack">
-          <h2>Micro</h2>
-          <p id="insecure-banner" class="banner" hidden>Cette page n'est pas en HTTPS. Le navigateur va refuser le micro. Il faut une adresse https:// — sur un ordinateur, localhost compte aussi.</p>
-          <dl class="status-list">
-            <div><dt>Contexte sécurisé</dt><dd id="secure-value">…</dd></div>
-            <div><dt>getUserMedia</dt><dd id="api-value">…</dd></div>
-            <div><dt>Permission demandée</dt><dd id="perm-value">attente</dd></div>
-            <div><dt>Permission du navigateur</dt><dd id="perm-query-value">…</dd></div>
-            <div><dt>Erreur</dt><dd id="error-value">—</dd></div>
-            <div><dt>Micros vus</dt><dd id="device-value">…</dd></div>
-            <div><dt>AudioContext</dt><dd id="ctx-value">—</dd></div>
-          </dl>
-          <div class="meter" aria-hidden="true"><span id="meter-bar"></span></div>
-          <p id="meter-label" class="meter-label">—</p>
-          <p id="piste-badge" class="badge">EN ATTENTE</p>
-          <p class="hint">Un niveau bas, c'est le silence. NO-GO, mute ou ended, c'est la piste qui s'est coupée. Une ligne est écrite chaque seconde.</p>
-          <p id="last-line" class="last-line">En attente d'un événement.</p>
-          <div class="btn-row">
-            <button type="button" class="btn block" id="btn-start-mic">Activer le micro</button>
-            <button type="button" class="btn stop block" id="btn-stop-mic" disabled>Arrêter le micro</button>
-          </div>
-          <p class="hint">Le flux reste ouvert. Changer d'onglet ne coupe pas le micro.</p>
-          <div>
-            <h2>Marquer : stationné / en Drive / en mouvement</h2>
-            <p class="hint">Le passager tape au moment du changement.</p>
-          </div>
-          <div class="marks" role="group" aria-label="Marquer le moment">
-            <button type="button" class="btn mark" id="mark-park" data-mark="stationné" aria-pressed="false">Stationné</button>
-            <button type="button" class="btn mark" id="mark-drive" data-mark="en Drive" aria-pressed="false">En Drive</button>
-            <button type="button" class="btn mark" id="mark-move" data-mark="en mouvement" aria-pressed="false">En mouvement</button>
-          </div>
-          <p id="last-mark">Aucune marque pour l'instant.</p>
-        </section>
-
-        <div class="stack">
-          <section class="card stack">
-            <h2>Code du rapport</h2>
-            <p id="short-code" class="code">…</p>
-            <p class="legend">SEC contexte sécurisé · MED getUserMedia · PERM permission · PISTE état · NIV niveau 0–100 · GPU WebGPU · SIMD · THR threads WASM · SAB SharedArrayBuffer · ISO crossOriginIsolated · AW AudioWorklet · CPU cœurs · MEM Go · JS et WASM indices · TTS synthèse · ASR reconnaissance (std, webkit ou non).</p>
-            <button type="button" class="btn block" id="btn-copy">Copier le rapport</button>
-            <p id="copy-status" class="hint" role="status"></p>
-            <details id="report-details">
-              <summary>Voir le rapport complet</summary>
-              <textarea id="report-full" class="report" readonly aria-label="Rapport complet"></textarea>
-            </details>
-          </section>
-          <section class="card stack">
-            <div class="log-head">
-              <h2>Journal</h2>
-              <span id="log-count" class="hint">0</span>
-            </div>
-            <button type="button" class="btn secondary" id="btn-clear-log">Effacer le journal</button>
-            <pre id="log" class="log"></pre>
-          </section>
-          <section class="card stack">
-            <h2>Capacités</h2>
-            <div id="caps" class="caps"></div>
-            <p id="bench-note" class="hint"></p>
-          </section>
-        </div>
-      </div>
     </div>
 
     <div id="panel-propos" role="tabpanel" aria-labelledby="tab-propos" hidden>
@@ -104,7 +38,7 @@
       </section>
     </div>
 
-    <div id="panel-jeu" role="tabpanel" aria-labelledby="tab-jeu" hidden>
+    <div id="panel-jeu" role="tabpanel" aria-labelledby="tab-jeu">
       <div class="claudia-hero">
         <div id="claudia" class="claudia etat-neutre" aria-hidden="true">
           <svg viewBox="0 0 200 230" class="claudia-svg">

@@ -670,6 +670,16 @@
     return null;
   }
 
+  function scoredTurn(raw, accepted, rejected) {
+    if (rejected || !accepted) return { name: "", points: 0, letter: "" };
+    var info = chainInfo(accepted);
+    return {
+      name: accepted,
+      points: notorietyPoints(accepted),
+      letter: info ? info.letter : ""
+    };
+  }
+
   function alreadySaid(counts, fullName) {
     var key = normalizeName(fullName);
     if (!key || !counts) return false;
@@ -745,6 +755,7 @@
     isExplainPhrase: isExplainPhrase,
     commandOf: commandOf,
     choiceNumber: choiceNumber,
+    scoredTurn: scoredTurn,
     sameInitials: sameInitials,
     preserveSpoken: preserveSpoken,
     rememberName: rememberName,

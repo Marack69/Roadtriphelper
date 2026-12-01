@@ -121,6 +121,7 @@
   var speechEndedAt = 0;
   var echoUntil = 0;
   var lastSpoken = "";
+  var saidLog = [];
   var answerState = null;
   var answerTimer = 0;
   var answerHeld = false;
@@ -740,6 +741,7 @@
   }
 
   function renderMarks() {
+    if (!$("last-mark")) return;
     var marks = document.querySelectorAll("[data-mark]");
     for (var i = 0; i < marks.length; i++) {
       var on = !!(lastMark && marks[i].getAttribute("data-mark") === lastMark.label);
@@ -765,6 +767,7 @@
   }
 
   function renderMic() {
+    if (!$("btn-start-mic")) return;
     $("insecure-banner").hidden = window.isSecureContext === true;
     $("secure-value").textContent = window.isSecureContext ? "oui" : "non";
     var api = $("api-value");
@@ -1434,7 +1437,6 @@
     clearWho();
     hidePerson();
     announceTurn();
-    maybePhrase("debut", { joueur: game.players[0] ? game.players[0].name : "" });
   }
 
   function firstToken(name) {
@@ -1473,6 +1475,7 @@
 
   function commitCelebrity(raw, fromKeyboard) {
     if (!game.started || !game.players.length) return;
+    if (rejectEcho(raw)) return;
     if (!raw) {
       setGameMsg("Écris un nom complet. Par exemple : Céline Dion.", "bad");
       retryTurn("Un nom complet.");
@@ -2088,6 +2091,7 @@
     speechTail = false;
     echoUntil = 0;
     lastSpoken = String(text || "");
+    if (window.Claudia) saidLog = window.Claudia.noteSaid(saidLog, text, Date.now());
     answerState = null;
     answerHeld = false;
     if (answerTimer) clearTimeout(answerTimer);
@@ -2122,33 +2126,19 @@
     utter.lang = speechVoice && speechVoice.lang ? speechVoice.lang : "fr-CA";
     utter.rate = 1.05;
     if (speechVoice) utter.voice = speechVoice;
-    utter.onboundary = function (event) {
-      if (token !== speakToken || called) return;
-      if (!event || event.name !== "word") return;
-      var at = typeof event.charIndex === "number" ? event.charIndex : 0;
-      if (at < String(text).length - 6) return;
-      speechTail = true;
-      echoUntil = Date.now() + 900;
-      debug("parole fin proche · " + (String(text).length - at) + " car");
-      goListen("queue");
-    };
     utter.onend = function () {
-      if (token !== speakToken) return;
+      if (token !== speakToken || called) return;
       speechTail = false;
-      if (called) {
-        echoUntil = Date.now() + 280;
-        debug("parole close · " + (Date.now() - started) + " ms");
-        return;
-      }
-      echoUntil = Date.now() + 280;
-      goListen("fin");
+      var plan = window.Claudia ? window.Claudia.planAfterSpeech({ ended: true, elapsed: Date.now() - started, budget: budget }) : { delay: 250 };
+      debug("parole finie, écoute dans " + plan.delay + " ms");
+      setTimeout(function () { goListen("fin"); }, plan.delay);
     };
     utter.onerror = function () {
       debug("parole erreur");
       speechTail = false;
       goListen("erreur");
     };
-    var budget = Math.min(20000, Math.max(600, 500 + String(text).length * 65));
+    var budget = window.Claudia ? window.Claudia.speechBudget(text) : Math.min(20000, Math.max(900, 400 + String(text).length * 70));
     setTimeout(function () {
       if (token !== speakToken || called) return;
       debug("parole délai de sécurité");
@@ -2177,7 +2167,6 @@
 
   function speechOutputBusy() {
     if (speakingNow) return true;
-    if (speechTail) return false;
     var synth = window.speechSynthesis;
     return !!(synth && (synth.speaking || synth.pending));
   }
@@ -2196,7 +2185,7 @@
 
   function hearFragment(text) {
     if (!text || !sinkAlive()) return;
-    if (echoOfPrompt(text)) {
+    if (echoOfPrompt(text) || (window.Claudia && window.Claudia.isEcho(saidLog, text, Date.now()))) {
       debug("écho ignoré · " + text);
       return;
     }
@@ -2532,16 +2521,9 @@
   }
 
   function speakAside(text) {
-    if (!text || !window.speechSynthesis || typeof SpeechSynthesisUtterance !== "function") return;
-    lastSpoken = text;
-    echoUntil = Date.now() + 1200;
-    try {
-      var utter = new SpeechSynthesisUtterance(text);
-      utter.lang = speechVoice && speechVoice.lang ? speechVoice.lang : "fr-CA";
-      utter.rate = 1.08;
-      if (speechVoice) utter.voice = speechVoice;
-      window.speechSynthesis.speak(utter);
-    } catch (error) { /* la recherche continue */ }
+    speak(text, function () {
+      if (game.started && RecognitionCtor()) listenTurn();
+    });
   }
 
   function hideSearch() {
@@ -2961,9 +2943,20 @@
     return out;
   }
 
+  function rejectEcho(text) {
+    if (!window.Claudia || !window.Claudia.isEcho(saidLog, text, Date.now())) return false;
+    debug("écho ignoré · " + text);
+    answerState = null;
+    answerHeld = false;
+    if (answerTimer) clearTimeout(answerTimer);
+    answerTimer = 0;
+    if (game.started && RecognitionCtor()) listenTurn();
+    return true;
+  }
+
   function askGrok(raw) {
     var text = String(raw || "").replace(/\s+/g, " ").trim();
-    if (!text) return;
+    if (!text || rejectEcho(text)) return;
     if (!relaisClient) {
       commitCelebrity(text, false);
       return;
@@ -3081,9 +3074,12 @@
     clearWho();
     var prompt = turnPrompt();
     setBubble(prompt);
-    setClaudia("ecoute");
-    if (RecognitionCtor()) listenTurn();
-    speakAside(prompt);
+    setClaudia("parle");
+    speak(prompt, function () {
+      if (!game.started) return;
+      setClaudia("ecoute");
+      if (RecognitionCtor()) listenTurn();
+    });
   }
 
   function replayQuestion() {
@@ -3271,7 +3267,7 @@
       tabs[i].setAttribute("aria-selected", on ? "true" : "false");
       tabs[i].tabIndex = on ? 0 : -1;
     }
-    $("panel-micro").hidden = name !== "micro";
+    if ($("panel-micro")) $("panel-micro").hidden = name !== "micro";
     $("panel-jeu").hidden = name !== "jeu";
     if ($("panel-propos")) $("panel-propos").hidden = name !== "propos";
     var lede = document.querySelector(".lede");
@@ -3308,13 +3304,17 @@
   }
 
   function bindEvents() {
-    $("tab-micro").addEventListener("click", function () { selectTab("micro"); });
+    if ($("tab-micro")) $("tab-micro").addEventListener("click", function () { selectTab("micro"); });
     $("tab-jeu").addEventListener("click", function () { selectTab("jeu"); });
     document.querySelector('[role="tablist"]').addEventListener("keydown", function (event) {
       if (event.key !== "ArrowRight" && event.key !== "ArrowLeft" && event.key !== "Home" && event.key !== "End") return;
       var current = document.querySelector('[role="tab"][aria-selected="true"]').getAttribute("data-tab");
-      var names = ["micro", "jeu"];
-      var index = current === "jeu" ? 1 : 0;
+      var names = [];
+      var tabs = document.querySelectorAll('[role="tab"]');
+      var t;
+      for (t = 0; t < tabs.length; t++) names.push(tabs[t].getAttribute("data-tab"));
+      var index = 0;
+      for (t = 0; t < names.length; t++) if (names[t] === current) index = t;
       var next = index;
       if (event.key === "ArrowRight") next = (index + 1) % names.length;
       if (event.key === "ArrowLeft") next = (index - 1 + names.length) % names.length;
@@ -3324,17 +3324,17 @@
       selectTab(names[next]);
       document.querySelector('[data-tab="' + names[next] + '"]').focus();
     });
-    $("btn-start-mic").addEventListener("click", startMic);
-    $("btn-stop-mic").addEventListener("click", stopMic);
+    if ($("btn-start-mic")) $("btn-start-mic").addEventListener("click", startMic);
+    if ($("btn-stop-mic")) $("btn-stop-mic").addEventListener("click", stopMic);
     var marks = document.querySelectorAll("[data-mark]");
     for (var i = 0; i < marks.length; i++) {
       marks[i].addEventListener("click", function () {
         setMark(this.getAttribute("data-mark"));
       });
     }
-    $("btn-copy").addEventListener("click", copyReport);
-    $("btn-clear-log").addEventListener("click", onClearLog);
-    $("report-details").addEventListener("toggle", function () {
+    if ($("btn-copy")) $("btn-copy").addEventListener("click", copyReport);
+    if ($("btn-clear-log")) $("btn-clear-log").addEventListener("click", onClearLog);
+    if ($("report-details")) $("report-details").addEventListener("toggle", function () {
       if ($("report-details").open) $("report-full").value = buildReport();
     });
     $("game-form").addEventListener("submit", submitCelebrity);
@@ -3423,11 +3423,7 @@
       return;
     }
     var ids = [
-      "tab-micro", "tab-jeu", "tab-propos", "panel-micro", "panel-jeu", "panel-propos", "insecure-banner", "secure-value",
-      "api-value", "perm-value", "perm-query-value", "error-value", "device-value", "ctx-value",
-      "meter-bar", "meter-label", "piste-badge", "last-line", "mark-park", "mark-drive", "mark-move",
-      "last-mark", "btn-start-mic", "btn-stop-mic", "short-code", "btn-copy", "copy-status",
-      "report-details", "report-full", "log", "log-count", "btn-clear-log", "caps", "bench-note",
+      "tab-jeu", "tab-propos", "panel-jeu", "panel-propos",
       "setup", "setup-msg", "btn-new-game", "btn-explain", "btn-invite", "room-card", "room-code", "room-link",
       "room-people", "room-hint", "guest-join", "guest-code", "guest-form", "guest-name",
       "guest-send", "guest-error", "guest-wait", "room-status",
@@ -3468,7 +3464,7 @@
     renderGame();
     renderMic();
     var savedTab = readStore(TAB_KEY);
-    selectTab(savedTab === "jeu" || savedTab === "micro" ? savedTab : "micro");
+    selectTab(savedTab === "propos" ? "propos" : "jeu");
     log(
       "PAGE ouverte · secure=" + (window.isSecureContext ? "oui" : "non") +
       " · visibilité=" + document.visibilityState +
