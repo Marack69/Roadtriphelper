@@ -1237,9 +1237,10 @@
       addText(list, "li", "empty", "Les noms acceptés s'afficheront ici.");
       return;
     }
-    for (var i = 0; i < game.history.length; i++) {
+    for (var i = game.history.length - 1; i >= 0; i--) {
       var item = game.history[i];
       var li = document.createElement("li");
+      if (i === game.history.length - 1) li.className = "history-in";
       if (item.image) {
         var photo = document.createElement("img");
         photo.className = "history-photo";
@@ -1313,7 +1314,14 @@
       $("letter-caption").textContent = "Première manche";
       $("letter-why").textContent = "N'importe quel prénom. La lettre du suivant viendra de ce nom.";
     } else {
-      $("letter").textContent = game.required;
+      var letterNode = $("letter");
+      if (letterNode.getAttribute("data-letter") !== game.required) {
+        letterNode.setAttribute("data-letter", game.required);
+        letterNode.classList.remove("letter-pop");
+        void letterNode.offsetWidth;
+        letterNode.classList.add("letter-pop");
+      }
+      letterNode.textContent = game.required;
       $("letter-caption").textContent = "Prochain prénom en";
       if (game.last && game.last.kind === "mononyme") {
         $("letter-why").textContent = "Dernière lettre de « " + game.last.source + " ».";
@@ -1467,7 +1475,33 @@
     takeTurnUtterance(raw);
   }
 
+  function celebrate() {
+    var host = document.querySelector(".claudia-hero");
+    if (!host) return;
+    var i, star;
+    for (i = 0; i < 7; i++) {
+      star = document.createElement("span");
+      star.className = "spark";
+      star.style.left = (18 + i * 10) + "%";
+      host.appendChild(star);
+    }
+    setTimeout(function () {
+      var nodes = host.querySelectorAll(".spark");
+      var n;
+      for (n = 0; n < nodes.length; n++) {
+        if (nodes[n].parentNode) nodes[n].parentNode.removeChild(nodes[n]);
+      }
+    }, 900);
+  }
+
   function retryTurn(sentence) {
+    setClaudia("decu");
+    var hero = document.querySelector(".claudia-hero");
+    if (hero) {
+      hero.classList.remove("is-shake");
+      void hero.offsetWidth;
+      hero.classList.add("is-shake");
+    }
     speak(sentence, function () {
       if (game.started) listenTurn();
     });
@@ -1782,6 +1816,7 @@
     publishRoom();
     announceTurn();
     setClaudia("content");
+    celebrate();
     maybePhrase("bon_nom", {
       nom: played,
       joueur: player.name,
@@ -2195,10 +2230,30 @@
     var grew = window.Noms.normalizeName(answerState.text) !== window.Noms.normalizeName(before);
     debug("fragment · " + answerState.text + " · grâce " + window.Ecoute.graceFor(answerState.text) + " ms");
     showTranscript(answerState.text, true);
+    if (listenSink && window.Ecoute.answerComplete(listenSink.purpose, answerState.text, shortAnswerAsk())) {
+      debug("réponse courte · " + answerState.text);
+      answerState.at = Date.now() - 100000;
+      commitAnswer();
+      return;
+    }
     if (!grew) return;
     if (answerHeld) debug("nom allongé pendant la recherche · " + answerState.text);
     answerHeld = false;
     armAnswer();
+  }
+
+  function shortAnswerAsk() {
+    return {
+      count: function (text) { return window.Noms.parseSpokenCount(text); },
+      yesNo: function (text) {
+        var pole = window.Noms.spokenPolarity(text);
+        return pole === "oui" || pole === "non";
+      },
+      name: function (text) {
+        var name = window.Noms.extractSpokenName(text);
+        return !!(name && name.length >= 2);
+      }
+    };
   }
 
   function commitAnswer() {
@@ -2362,7 +2417,9 @@
       rec._settled = true;
       var kept = window.Ecoute.takeInterim(rec._interim);
       if (kept) hearFragment(kept);
-      if (answerState && answerState.text) {
+      if (!sinkAlive()) return;
+      if (answerState && answerState.text && listenSink &&
+          !window.Ecoute.answerComplete(listenSink.purpose, answerState.text, shortAnswerAsk())) {
         debug("session coupée · gardé " + answerState.text);
         setTimeout(function () {
           if (!sinkAlive()) return;
@@ -2887,6 +2944,8 @@
     var node = $("claudia");
     if (!node || !window.Claudia) return;
     node.className = "claudia " + window.Claudia.expressionClass(etat);
+    var hero = document.querySelector(".claudia-hero");
+    if (hero) hero.setAttribute("data-etat", etat);
   }
 
   function setBubble(text) {
@@ -3166,8 +3225,10 @@
 
   function answerSetup(raw) {
     if (!setup) return;
+    var noted = setup.phase === "ask-count" ? window.Noms.parseSpokenCount(raw) : null;
     hush();
     setup = window.Noms.applySetup(setup, raw);
+    if (noted) setBubble(noted + (noted > 1 ? " joueurs." : " joueur."));
     if (setup.phase === "done") finishSetup();
     else speakStep();
   }
@@ -3242,13 +3303,12 @@
   function buildNumpad() {
     var pad = $("enroll-numpad");
     if (!pad || pad.childNodes.length) return;
-    var max = window.Noms.playerMax();
     var n;
-    for (n = 1; n <= max; n++) {
+    for (n = 1; n <= 6; n++) {
       (function (value) {
         var btn = document.createElement("button");
         btn.type = "button";
-        btn.className = "btn";
+        btn.className = "btn numpad-big";
         btn.textContent = String(value);
         btn.setAttribute("aria-label", value + (value > 1 ? " joueurs" : " joueur"));
         btn.addEventListener("click", function () { answerSetup(String(value)); });
@@ -3258,7 +3318,7 @@
   }
 
   function selectTab(name) {
-    if (name !== "micro" && name !== "jeu" && name !== "propos") name = "micro";
+    if (name !== "micro" && name !== "jeu" && name !== "propos") name = "jeu";
     var leavingGame = currentTab === "jeu" && name !== "jeu";
     currentTab = name;
     var tabs = document.querySelectorAll('[role="tab"]');

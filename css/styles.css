@@ -697,29 +697,69 @@ footer a { color: var(--warn); }
   header { flex-direction: column; align-items: stretch; }
 }
 
+h1 { color: #f4f6f8; }
+h1 span, .title-accent { color: #D97757; }
 .claudia-hero {
+  position: relative;
   display: grid;
-  grid-template-columns: 180px 1fr;
-  gap: 16px;
+  grid-template-columns: 200px 1fr;
+  gap: 18px;
   align-items: center;
-  margin-bottom: 14px;
+  margin-bottom: 16px;
+  padding: 12px;
+  border-radius: 28px;
+  background:
+    radial-gradient(120px 80px at 18% 40%, rgba(217, 119, 87, 0.28), transparent 70%),
+    linear-gradient(160deg, #171b24, #0e1218 70%);
+  transition: background 0.4s ease;
 }
-.claudia { width: 180px; height: 210px; }
+.claudia-hero[data-etat="ecoute"] {
+  background:
+    radial-gradient(140px 90px at 18% 40%, rgba(80, 200, 180, 0.35), transparent 70%),
+    linear-gradient(160deg, #122028, #0e1218 70%);
+}
+.claudia-hero[data-etat="reflechit"] {
+  background:
+    radial-gradient(140px 90px at 18% 40%, rgba(240, 180, 41, 0.32), transparent 70%),
+    linear-gradient(160deg, #241c12, #0e1218 70%);
+}
+.claudia-hero[data-etat="content"] {
+  background:
+    radial-gradient(140px 90px at 18% 40%, rgba(240, 200, 90, 0.38), transparent 70%),
+    linear-gradient(160deg, #2a220f, #0e1218 70%);
+}
+.claudia-hero[data-etat="decu"] {
+  background:
+    radial-gradient(140px 90px at 18% 40%, rgba(220, 90, 90, 0.28), transparent 70%),
+    linear-gradient(160deg, #241416, #0e1218 70%);
+}
+.claudia { width: 200px; height: 250px; animation: breathe 3.6s ease-in-out infinite; }
 .claudia-svg { width: 100%; height: 100%; }
-.claudia .skin { fill: #e7b89a; }
-.claudia .bob, .claudia .hair, .claudia .fringe { fill: #161616; }
-.claudia .streak { fill: #D97757; }
-.claudia .barrette { fill: #D97757; }
-.claudia .headset, .claudia .boom { stroke: #d7dde6; stroke-width: 4; }
+.claudia .skin, .claudia .neck { fill: url(#skin-grad); }
+.claudia .bob, .claudia .hair-back, .claudia .fringe { fill: url(#hair-grad); }
+.claudia .shine { fill: rgba(255, 255, 255, 0.18); }
+.claudia .streak, .claudia .barrette { fill: #D97757; }
+.claudia .shoulders { fill: #2a3140; }
+.claudia .top { fill: #3a4356; }
+.claudia .cheek { fill: url(#cheek); }
+.claudia .headset, .claudia .boom, .claudia .nose { stroke: #d7dde6; stroke-width: 4; fill: none; }
 .claudia .ear, .claudia .mic { fill: #d7dde6; }
-.claudia .brow, .claudia .mouth { fill: none; stroke: #2a211c; stroke-width: 3; stroke-linecap: round; }
-.claudia .eye { fill: #1b1b1b; transform-origin: center; }
+.claudia .brow, .claudia .mouth { fill: none; stroke: #3a2a24; stroke-width: 3; stroke-linecap: round; }
+.claudia .eye { fill: #1b1b1b; transform-box: fill-box; transform-origin: center; }
+.claudia .glint { fill: #fff; }
 .claudia .shadow { fill: rgba(0, 0, 0, 0.35); }
-.claudia.etat-ecoute .mic { fill: #8ef0b8; }
-.claudia.etat-reflechit .brow-l { transform: translateY(-3px); }
-.claudia.etat-content .mouth { d: path("M94 128c8 12 20 12 28 0"); }
-.claudia.etat-decu .mouth { d: path("M98 136c6-6 16-6 22 0"); }
+.claudia.etat-ecoute .mic { fill: #7ddec8; }
+.claudia.etat-reflechit .brow-l,
+.claudia.etat-reflechit .brow-r { transform: translateY(-3px); }
+.claudia.etat-content .mouth { d: path("M98 152c10 14 24 14 32 0"); }
+.claudia.etat-decu .mouth { d: path("M102 160c8-8 20-8 26 0"); }
+.claudia.etat-taquin .mouth { d: path("M104 156c6 4 10 8 22 2"); }
+.claudia.etat-taquin .brow-l { transform: translateY(-4px) rotate(-6deg); }
+.claudia.etat-surprise .mouth { d: path("M110 154c6 10 12 10 16 0"); }
+.claudia.etat-surprise .brow-l,
+.claudia.etat-surprise .brow-r { transform: translateY(-5px); }
 .claudia.etat-parle .mouth { animation: mouth-move 0.28s ease-in-out infinite; }
+.claudia-hero.is-shake { animation: shake 0.4s ease; }
 .claudia-bubble {
   margin: 0;
   padding: 16px 18px;
@@ -731,7 +771,42 @@ footer a { color: var(--warn); }
 }
 .heard-line { margin: 0; color: #ffd78a; font-size: 1.15rem; }
 .ai-note { margin: 0; color: #9aa6b4; font-size: 0.85rem; }
-.btn-mic { min-height: 84px; font-size: 1.4rem; }
+.btn-mic { min-height: 84px; font-size: 1.4rem; display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+.ico { width: 28px; height: 28px; fill: currentColor; }
+.mic-wrap { position: relative; display: inline-block; }
+.claudia-hero[data-etat="ecoute"] .mic-wrap::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border-radius: 20px;
+  border: 3px solid rgba(125, 222, 200, 0.7);
+  animation: mic-ring 1.4s ease-out infinite;
+}
+.numpad-big { min-height: 84px; min-width: 72px; font-size: 1.8rem; font-weight: 800; }
+.letter-pop { animation: letter-pop 0.45s ease; }
+.history-in { animation: history-in 0.35s ease; }
+.choice-btn, .person-card { animation: card-in 0.35s ease; }
+.spark {
+  position: absolute;
+  top: 18%;
+  width: 12px;
+  height: 12px;
+  background: #D97757;
+  clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+  animation: spark-up 0.8s ease forwards;
+}
+@keyframes breathe { 50% { transform: translateY(3px); } }
+@keyframes mic-ring { 70% { transform: scale(1.08); opacity: 0; } }
+@keyframes letter-pop { from { transform: scale(0.6); opacity: 0.2; } to { transform: none; opacity: 1; } }
+@keyframes history-in { from { transform: translateY(-8px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes card-in { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes spark-up { to { transform: translateY(-36px); opacity: 0; } }
+@keyframes shake {
+  20% { transform: translateX(-4px); }
+  40% { transform: translateX(4px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(2px); }
+}
 .switch { display: flex; gap: 10px; align-items: center; font-size: 1.15rem; }
 @keyframes mouth-move {
   50% { transform: scaleY(0.4); }
@@ -797,7 +872,8 @@ footer a { color: var(--warn); }
 
 @media (prefers-reduced-motion: reduce) {
   .meter > span { transition: none; }
-  .claudia .eye, .claudia.etat-parle .mouth, .search-pill { animation: none; }
+  .claudia, .claudia .eye, .claudia.etat-parle .mouth, .search-pill,
+  .claudia-hero[data-etat="ecoute"] .mic-wrap::after, .letter-pop, .history-in, .choice-btn, .person-card, .spark, .claudia-hero.is-shake { animation: none; }
 }
 @media (max-width: 640px) {
   .claudia-hero { grid-template-columns: 1fr; justify-items: center; }
