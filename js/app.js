@@ -126,7 +126,10 @@
   var answerHeld = false;
   var listenSink = null;
   var pendingAdd = null;
+  var pendingChoices = null;
   var addingName = false;
+  var searchTimer = 0;
+  var searchSpeakTimer = 0;
   var nameStore = null;
   var listenPaused = null;
   var speakPump = 0;
@@ -1503,10 +1506,16 @@
     var opts = personOptions(token);
     function finishPerson(person) {
       if (token !== personToken || !game.started) return;
+      hideSearch();
       var longer = answerState && answerState.text ? answerState.text : "";
       if (longer && window.Noms.normalizeName(longer) !== key && longer.length > cleaned.length) {
         debug("recherche élargie · " + longer);
         commitCelebrity(longer, false);
+        return;
+      }
+      hideSearch();
+      if (person && person.source === "choix" && person.choices && person.choices.length) {
+        showChoices(person.choices, cleaned, info, player, token);
         return;
       }
       if (!person || !person.ok) {
@@ -1543,7 +1552,8 @@
       return;
     }
     hidePerson();
-    setGameMsg("Je vérifie « " + cleaned + " »…", "");
+    hideChoices();
+    armSearch(cleaned);
     debug("recherche sans couper l'écoute · " + cleaned);
     window.Personnes.lookup(cleaned, opts).then(finishPerson, function () {
       finishPerson({ ok: false, source: "offline" });
@@ -2022,8 +2032,11 @@
     answerTimer = 0;
     listenSink = null;
     pendingAdd = null;
+    pendingChoices = null;
     addingName = false;
     hideAdd();
+    hideSearch();
+    hideChoices();
     stopListening();
     setVoiceState("");
     if (window.speechSynthesis) {
@@ -2483,6 +2496,148 @@
     if (box) box.hidden = true;
   }
 
+  function speakAside(text) {
+    if (!text || !window.speechSynthesis || typeof SpeechSynthesisUtterance !== "function") return;
+    lastSpoken = text;
+    echoUntil = Date.now() + 1200;
+    try {
+      var utter = new SpeechSynthesisUtterance(text);
+      utter.lang = speechVoice && speechVoice.lang ? speechVoice.lang : "fr-CA";
+      utter.rate = 1.08;
+      if (speechVoice) utter.voice = speechVoice;
+      window.speechSynthesis.speak(utter);
+    } catch (error) { /* la recherche continue */ }
+  }
+
+  function hideSearch() {
+    if (searchTimer) clearTimeout(searchTimer);
+    if (searchSpeakTimer) clearTimeout(searchSpeakTimer);
+    searchTimer = 0;
+    searchSpeakTimer = 0;
+    var pill = $("search-pill");
+    if (pill) {
+      pill.hidden = true;
+      pill.textContent = "";
+    }
+  }
+
+  function armSearch(name) {
+    hideSearch();
+    searchTimer = setTimeout(function () {
+      var pill = $("search-pill");
+      if (!pill) return;
+      pill.hidden = false;
+      pill.textContent = "Je cherche " + name + "…";
+    }, 400);
+    searchSpeakTimer = setTimeout(function () {
+      speakAside("Je cherche " + name + ".");
+      debug("recherche dite · " + name);
+    }, 1500);
+  }
+
+  function hideChoices() {
+    pendingChoices = null;
+    var box = $("name-choices");
+    if (!box) return;
+    box.hidden = true;
+    while (box.firstChild) box.removeChild(box.firstChild);
+  }
+
+  function showChoices(choices, spoken, info, player, token) {
+    var box = $("name-choices");
+    var i;
+    if (!box) return;
+    hideChoices();
+    pendingChoices = { choices: choices, spoken: spoken, info: info, player: player, token: token };
+    box.hidden = false;
+    for (i = 0; i < choices.length; i++) {
+      (function (index) {
+        var choice = choices[index];
+        var btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn choice-btn";
+        if (choice.image) {
+          var img = document.createElement("img");
+          img.alt = "";
+          img.src = choice.image;
+          btn.appendChild(img);
+        }
+        var label = document.createElement("span");
+        label.textContent = (choices.length > 1 ? (index + 1) + ". " : "") + choice.name;
+        btn.appendChild(label);
+        btn.addEventListener("click", function () { choosePerson(index); });
+        box.appendChild(btn);
+      })(i);
+    }
+    var none = document.createElement("button");
+    none.type = "button";
+    none.className = "btn secondary choice-btn";
+    none.textContent = "Aucun de ceux-là";
+    none.addEventListener("click", function () { choosePerson(-1); });
+    box.appendChild(none);
+    var speech = [];
+    if (choices.length === 1) speech.push(choices[0].name + "?");
+    else {
+      var nums = ["Un", "Deux", "Trois", "Quatre", "Cinq"];
+      for (i = 0; i < choices.length; i++) speech.push(nums[i] + ", " + choices[i].name);
+    }
+    setGameMsg(choices.length === 1 ? choices[0].name + " ?" : "Lequel?", "");
+    speak(speech.join(". ") + ".", function () {
+      if (pendingChoices && pendingChoices.token === token && game.started) listen("choix", onChoiceHeard);
+    });
+  }
+
+  function choosePerson(index) {
+    var pending = pendingChoices;
+    pendingChoices = null;
+    hideChoices();
+    if (!pending || pending.token !== personToken || !game.started) return;
+    if (index < 0 || !pending.choices[index]) {
+      askToAdd(pending.spoken, pending.info, pending.player, pending.token);
+      return;
+    }
+    var choice = pending.choices[index];
+    var info = window.Noms.chainInfo(choice.name);
+    if (!info) {
+      askToAdd(choice.name, null, pending.player, pending.token);
+      return;
+    }
+    var person = {
+      ok: true,
+      source: "wikidata",
+      name: choice.name,
+      image: choice.image || "",
+      description: choice.description || "",
+      qid: choice.qid || "",
+      sitelinks: choice.sitelinks || 0,
+      query: choice.name
+    };
+    acceptPlayed(choice.name, info, person, pending.player);
+  }
+
+  function onChoiceHeard(heard) {
+    if (!pendingChoices) return;
+    var cmd = window.Noms.commandOf(heard);
+    if (cmd) {
+      hideChoices();
+      runCommand(cmd);
+      return;
+    }
+    var index = window.Noms.choiceNumber(heard, pendingChoices.choices.length);
+    if (index === null) {
+      var folded = window.Noms.normalizeName(heard);
+      var i;
+      for (i = 0; i < pendingChoices.choices.length; i++) {
+        if (window.Noms.normalizeName(pendingChoices.choices[i].name) === folded) index = i;
+      }
+    }
+    if (index === null) {
+      listen("choix", onChoiceHeard);
+      return;
+    }
+    choosePerson(index);
+  }
+
   function askToAdd(name, info, player, token) {
     var full = window.Noms.preserveSpoken(name, name);
     pendingAdd = { name: full, info: info, player: player, token: token };
@@ -2661,6 +2816,10 @@
     }
     if (pendingAdd) {
       onAddHeard(raw);
+      return;
+    }
+    if (pendingChoices) {
+      onChoiceHeard(raw);
       return;
     }
     if (window.Noms.isExplainPhrase(raw)) {
@@ -3081,7 +3240,7 @@
       "enroll-panel", "enroll-title", "enroll-heard", "enroll-transcript", "enroll-numpad",
       "enroll-choices", "enroll-form", "enroll-label", "enroll-input", "btn-enroll-send",
       "btn-enroll-retry", "btn-enroll-cancel",
-      "live-transcript", "btn-listen", "btn-replay", "btn-explain-play",
+      "live-transcript", "search-pill", "name-choices", "btn-listen", "btn-replay", "btn-explain-play",
       "add-name", "add-name-label", "btn-add-yes", "btn-add-no"
     ];
     var missing = [];
