@@ -98,11 +98,63 @@
     return typeof elapsedMs === "number" && elapsedMs >= INTERIM_STABLE_MS;
   }
 
+  function foldKey(text) {
+    return takeInterim(text).toLowerCase()
+      .replace(/[àâä]/g, "a").replace(/[éèêë]/g, "e").replace(/[ïî]/g, "i")
+      .replace(/[ôö]/g, "o").replace(/[ùûü]/g, "u").replace(/ç/g, "c")
+      .replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  function wordCount(text) {
+    var folded = foldKey(text);
+    if (!folded) return 0;
+    return folded.split(" ").length;
+  }
+
+  function graceFor(text) {
+    if (wordCount(text) <= 1) return 700;
+    return 280;
+  }
+
+  function mergeUtterance(previous, next) {
+    var prev = takeInterim(previous);
+    var add = takeInterim(next);
+    if (!add) return prev;
+    if (!prev) return add;
+    var pf = foldKey(prev);
+    var af = foldKey(add);
+    if (!af) return prev;
+    if (af === pf) return prev.length >= add.length ? prev : add;
+    if (af.indexOf(pf) === 0) return add;
+    if (pf.indexOf(af) === 0) return prev;
+    if (af.indexOf(pf) !== -1 && add.length > prev.length) return add;
+    if (pf.indexOf(af) !== -1) return prev;
+    return (prev + " " + add).replace(/\s+/g, " ").trim();
+  }
+
+  function noteFragment(state, text, now) {
+    var prev = state && state.text ? state.text : "";
+    var at = state && typeof state.at === "number" ? state.at : now;
+    var merged = mergeUtterance(prev, text);
+    var changed = foldKey(merged) !== foldKey(prev);
+    return { text: merged, at: changed ? now : at };
+  }
+
+  function fragmentReady(state, now) {
+    if (!state || !takeInterim(state.text)) return false;
+    if (typeof now !== "number" || typeof state.at !== "number") return false;
+    return now - state.at >= graceFor(state.text);
+  }
+
   return {
     planListenResume: planListenResume,
     readTranscript: readTranscript,
     takeInterim: takeInterim,
     INTERIM_STABLE_MS: INTERIM_STABLE_MS,
-    interimReady: interimReady
+    interimReady: interimReady,
+    graceFor: graceFor,
+    mergeUtterance: mergeUtterance,
+    noteFragment: noteFragment,
+    fragmentReady: fragmentReady
   };
 });
