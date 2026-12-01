@@ -2086,10 +2086,36 @@
     }, 20);
   }
 
-  function listen(purpose, onFinal, attempt, lang) {
+  function speechOutputBusy() {
+    if (speakingNow) return true;
+    var synth = window.speechSynthesis;
+    return !!(synth && (synth.speaking || synth.pending));
+  }
+
+  function listen(purpose, onFinal, attempt, lang, waited, settled) {
     var token = hearToken;
     attempt = attempt || 0;
     lang = lang || "fr-CA";
+    waited = waited || 0;
+    if (speechOutputBusy() && waited < 12) {
+      debug("écoute en attente de la parole · " + purpose);
+      setTimeout(function () {
+        if (token !== hearToken) return;
+        listen(purpose, onFinal, attempt, lang, waited + 1, settled);
+      }, 200);
+      return false;
+    }
+    if (!settled) {
+      if (mic.running || mic.pending || mic.stream) {
+        pauseProbeForSpeech();
+        debug("micro du test libéré avant l'écoute");
+      }
+      setTimeout(function () {
+        if (token !== hearToken) return;
+        listen(purpose, onFinal, attempt, lang, waited, true);
+      }, 400);
+      return false;
+    }
     stopListening();
     listenPaused = null;
     function alive() { return token === hearToken; }
@@ -2098,11 +2124,19 @@
       if (plan.action === "hold" || plan.action === "done") return;
       if (plan.action === "again") {
         var stamp = resumeToken;
+        var holds = 0;
         debug("écoute relance " + plan.attempt + " · " + plan.delay + " ms");
-        setTimeout(function () {
-          if (!alive() || stamp !== resumeToken || speakingNow) return;
+        function retryLater() {
+          if (!alive() || stamp !== resumeToken) return;
+          if (holds < 15 && speechOutputBusy()) {
+            holds += 1;
+            debug("écoute relance reportée · " + purpose);
+            setTimeout(retryLater, 200);
+            return;
+          }
           listen(purpose, onFinal, plan.attempt, nextLang || lang);
-        }, plan.delay);
+        }
+        setTimeout(retryLater, plan.delay);
         return;
       }
       listenPaused = { purpose: purpose, onFinal: onFinal, lang: nextLang || lang };
@@ -2122,7 +2156,9 @@
     }
     var Ctor = RecognitionCtor();
     if (!Ctor) {
+      debug("écoute impossible · SpeechRecognition absent · " + purpose);
       setVoiceState("");
+      setHearStatus("Ce navigateur n'a pas la reconnaissance vocale. Le micro du test, lui, est local.");
       return false;
     }
     pauseProbeForSpeech();
@@ -2142,6 +2178,8 @@
     rec.maxAlternatives = 1;
     rec._gotFinal = false;
     rec._settled = false;
+    rec._interim = "";
+    rec._startedAt = Date.now();
     speechRec = rec;
     speechListening = true;
     setVoiceState("ecoute");
@@ -2151,26 +2189,28 @@
     }
     showTranscript("J'écoute…", true);
     debug("écoute " + purpose + " · " + lang);
+    function acceptHeard(text) {
+      rec._gotFinal = true;
+      rec._settled = true;
+      logHeard(purpose, text);
+      debug("entendu · " + text);
+      showTranscript(text, false);
+      setVoiceState("");
+      onFinal(String(text).trim());
+    }
     rec.onresult = function (event) {
       if (!alive()) return;
-      var interim = "";
-      var finalText = "";
-      var i, bit;
-      for (i = 0; i < event.results.length; i++) {
-        bit = event.results[i][0] ? event.results[i][0].transcript : "";
-        if (event.results[i].isFinal) finalText += bit;
-        else interim += bit;
-      }
+      var heard = window.Ecoute.readTranscript(event.results);
+      var finalText = heard.finalText.replace(/\s+/g, " ").trim();
+      var interim = heard.interim.replace(/\s+/g, " ").trim();
       if (finalText) {
-        rec._gotFinal = true;
-        rec._settled = true;
-        logHeard(purpose, finalText);
-        debug("entendu · " + finalText);
-        showTranscript(finalText, false);
-        setVoiceState("");
-        onFinal(String(finalText).trim());
-      } else {
-        showTranscript(interim || "J'écoute…", true);
+        acceptHeard(finalText);
+        return;
+      }
+      if (interim) {
+        rec._interim = interim;
+        debug("écoute interim · " + purpose + " · " + interim);
+        showTranscript(interim, true);
       }
     };
     rec.onerror = function (event) {
@@ -2186,7 +2226,8 @@
       var plan = window.Ecoute.planListenResume({
         code: code,
         attempt: attempt,
-        speaking: speakingNow,
+        elapsed: Date.now() - rec._startedAt,
+        speaking: speakingNow || speechOutputBusy(),
         gotFinal: false
       });
       if (plan.action !== "again") log("RECONNAISSANCE erreur " + code);
@@ -2197,11 +2238,19 @@
       speechListening = false;
       speechRec = null;
       if (!alive() || rec._settled || rec._gotFinal) return;
+      var kept = window.Ecoute.takeInterim(rec._interim);
+      if (kept) {
+        debug("écoute fin sans résultat final · " + purpose + " · " + kept);
+        acceptHeard(kept);
+        return;
+      }
       rec._settled = true;
+      debug("écoute fin vide · " + purpose);
       follow(window.Ecoute.planListenResume({
         code: "",
         attempt: attempt,
-        speaking: speakingNow,
+        elapsed: Date.now() - rec._startedAt,
+        speaking: speakingNow || speechOutputBusy(),
         gotFinal: false
       }), lang);
     };
@@ -2216,7 +2265,8 @@
       follow(window.Ecoute.planListenResume({
         code: "audio-capture",
         attempt: attempt,
-        speaking: speakingNow,
+        elapsed: Date.now() - rec._startedAt,
+        speaking: speakingNow || speechOutputBusy(),
         gotFinal: false
       }), lang);
       return false;

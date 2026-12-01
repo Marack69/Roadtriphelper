@@ -32,6 +32,9 @@
       };
     }
     if (code === "no-speech" || code === "ended" || code === "") {
+      if (typeof state.elapsed === "number" && state.elapsed >= 0 && state.elapsed < 500) {
+        return { action: "again", delay: 700, attempt: attempt, message: "" };
+      }
       return { action: "again", delay: 280, attempt: 0, message: "" };
     }
     if (code === "network" || code === "aborted" || code === "audio-capture") {
@@ -61,5 +64,33 @@
     return { action: "again", delay: 600, attempt: unknown, message: "" };
   }
 
-  return { planListenResume: planListenResume };
+  function readTranscript(results) {
+    var finalText = "";
+    var interim = "";
+    if (!results) return { finalText: finalText, interim: interim };
+    var n = typeof results.length === "number" ? results.length : 0;
+    var i, row, alt, text;
+    for (i = 0; i < n; i++) {
+      row = results[i];
+      if ((!row || typeof row !== "object") && typeof results.item === "function") row = results.item(i);
+      if (!row) continue;
+      alt = row[0];
+      if ((!alt || typeof alt !== "object") && typeof row.item === "function") alt = row.item(0);
+      text = alt && alt.transcript ? String(alt.transcript) : "";
+      if (!text && row.transcript) text = String(row.transcript);
+      if (row.isFinal) finalText += text;
+      else interim += text;
+    }
+    return { finalText: finalText, interim: interim };
+  }
+
+  function takeInterim(interim) {
+    return String(interim || "").replace(/\s+/g, " ").trim();
+  }
+
+  return {
+    planListenResume: planListenResume,
+    readTranscript: readTranscript,
+    takeInterim: takeInterim
+  };
 });
