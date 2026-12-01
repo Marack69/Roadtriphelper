@@ -54,13 +54,6 @@
           <ul id="history" class="history"></ul>
         </details>
       </div>
-      <section id="billboard" class="billboard glass" aria-live="polite">
-        <img id="billboard-photo" alt="" hidden>
-        <div class="billboard-copy">
-          <p id="billboard-line" class="billboard-line">En attente d'un nom</p>
-          <p id="billboard-points" class="billboard-points"></p>
-        </div>
-      </section>
       <div class="claudia-hero">
         <div id="claudia" class="claudia etat-neutre" aria-hidden="true">
           <svg viewBox="0 0 220 280" class="claudia-svg">
@@ -116,9 +109,9 @@
           <p id="heard-line" class="heard-line">J'ai entendu : …</p>
           <p class="ai-note">Généré par IA</p>
           <div class="mic-wrap">
-            <button type="button" class="btn block btn-mic" id="btn-mic-game">
+            <button type="button" class="btn block btn-mic" id="btn-mic-game" data-etat="neutre">
               <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2z"/></svg>
-              Écouter
+              <span class="mic-label">Écouter</span>
             </button>
           </div>
         </div>
@@ -181,12 +174,8 @@
             <p id="letter" class="letter">—</p>
             <p id="letter-why" class="hint"></p>
           </div>
-          <p id="live-transcript" class="transcript" aria-live="polite"></p>
           <p id="search-pill" class="search-pill" hidden>Je cherche…</p>
           <div id="name-choices" class="choice-list" hidden></div>
-          <div class="btn-row">
-            <button type="button" class="btn block" id="btn-listen">Écouter le nom</button>
-          </div>
           <p id="game-msg" class="msg" role="status"></p>
           <div id="add-name" class="stack" hidden>
             <p id="add-name-label"></p>
@@ -195,16 +184,6 @@
               <button type="button" class="btn secondary block" id="btn-add-no">Non</button>
             </div>
           </div>
-          <figure id="person-card" class="person-card" hidden>
-            <a id="person-link" href="https://commons.wikimedia.org/" target="_blank" rel="noopener">
-              <img id="person-photo" alt="" width="132" height="132">
-            </a>
-            <figcaption>
-              <span id="person-name"></span>
-              <span id="person-desc"></span>
-              <span id="person-credit">Image : Wikimedia Commons</span>
-            </figcaption>
-          </figure>
           <button type="button" class="btn secondary block" id="btn-reset">Terminer et classer</button>
           <button type="button" class="btn block" id="btn-replay-same" hidden>Rejouer</button>
           <button type="button" class="btn secondary block" id="btn-other" hidden>Autre partie</button>
@@ -219,6 +198,11 @@
           </section>
         </section>
       </div>
+      <section id="billboard" class="billboard glass" aria-live="polite">
+        <div id="billboard-track" class="billboard-track">
+          <p class="billboard-line">En attente d'un nom</p>
+        </div>
+      </section>
       <div id="debug-dock" hidden>
         <form id="game-form" class="stack" autocomplete="off">
           <div class="field">
@@ -235,14 +219,6 @@
       <p>Passager seulement. Le vumètre ne quitte pas l'appareil.</p>
       <p><a href="tests.html">Essais de la règle des noms</a></p>
     </footer>
-  </div>
-  <div id="person-stage" class="person-stage" hidden>
-    <div class="person-stage-frame">
-      <img id="person-stage-photo" alt="">
-    </div>
-    <p id="person-stage-name"></p>
-    <p id="person-stage-credit">Image : Wikimedia Commons</p>
-    <p class="person-stage-hint">Toucher pour fermer</p>
   </div>
   <script src="js/config.js" defer></script>
   <script src="js/relais.js" defer></script>

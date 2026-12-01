@@ -346,6 +346,18 @@
     expect("billboard dernier d'abord", Noms.billboardLine(slides[0]), "Mario a trouvé Lucy Liu");
     expect("billboard nom suivant", Noms.billboardLine(slides[1]), "Mario a trouvé Cindy Crawford");
     expect("billboard sans photo", Noms.billboardLine({ playerName: "Mario", name: "Adele" }), "Mario a trouvé Adele");
+    var fenetre = Noms.billboardWindow([
+      { playerName: "Mario", name: "Cindy Crawford", points: 17 },
+      { playerName: "Zoé", name: "Lucy Liu", points: 13 },
+      { playerName: "Mario", name: "Adele", points: 9 }
+    ], 0);
+    expect("billboard deux entrées", fenetre.length, 2);
+    expect("billboard récent à gauche", Noms.billboardLine(fenetre[0]), "Mario a trouvé Adele");
+    expect("billboard voisin à droite", Noms.billboardLine(fenetre[1]), "Zoé a trouvé Lucy Liu");
+    expect("billboard en bas", Noms.playSurface().billboardAnchor, "bas");
+    expect("billboard deux places", Noms.playSurface().billboardSlots, 2);
+    expect("pas de grande carte", Noms.playSurface().bigPhoto, false);
+    expect("pas d'écoute dans le panneau", Noms.playSurface().listenInPanel, false);
     expect("commande explique toujours là", Noms.commandOf("explique-moi le jeu").id, "explique");
     expect("commande répète toujours là", Noms.commandOf("répète").id, "repete");
     expect("déjà dit", Noms.alreadySaid({ "celine dion": 1 }, "Céline Dion"), true);

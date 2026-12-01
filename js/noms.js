@@ -741,6 +741,27 @@
     return (item.playerName || "Quelqu'un") + " a trouvé " + item.name;
   }
 
+  function playSurface() {
+    return {
+      listenInPanel: false,
+      bigPhoto: false,
+      billboardAnchor: "bas",
+      billboardSlots: 2
+    };
+  }
+
+  function billboardWindow(history, index) {
+    var slides = billboardSlides(history);
+    var slots = playSurface().billboardSlots;
+    var out = [];
+    var i, n, at;
+    if (!slides.length) return out;
+    n = slides.length;
+    at = ((index || 0) % n + n) % n;
+    for (i = 0; i < slots && i < n; i++) out.push(slides[(at + i) % n]);
+    return out;
+  }
+
   function rankPlayers(rows) {
     var copy = [];
     var i;
@@ -832,6 +853,8 @@
     identityKey: identityKey,
     billboardSlides: billboardSlides,
     billboardLine: billboardLine,
+    billboardWindow: billboardWindow,
+    playSurface: playSurface,
     alreadySaid: alreadySaid,
     rankPlayers: rankPlayers,
     rankingSpeech: rankingSpeech,
