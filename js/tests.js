@@ -355,6 +355,20 @@
     expect("silence relance", Ecoute.planListenResume({ code: "no-speech", attempt: 5, speaking: false }).action, "again");
     expect("silence ne s'épuise pas", Ecoute.planListenResume({ code: "no-speech", attempt: 5 }).attempt, 0);
     expect("fin de session relance", Ecoute.planListenResume({ code: "", gotFinal: false, speaking: false }).action, "again");
+    expect("fin trop courte attend plus", Ecoute.planListenResume({ code: "", elapsed: 80, speaking: false }).delay, 700);
+    expect("silence réel relance vite", Ecoute.planListenResume({ code: "no-speech", elapsed: 2000 }).delay, 280);
+    var partiel = Ecoute.readTranscript({
+      length: 1,
+      item: function () {
+        return { isFinal: false, item: function () { return { transcript: "Éric" }; } };
+      }
+    });
+    expect("nom seulement en interim", partiel.interim, "Éric");
+    expect("interim sans final", partiel.finalText, "");
+    expect("interim retenu à la fin", Ecoute.takeInterim(partiel.interim), "Éric");
+    var finalNom = Ecoute.readTranscript([{ isFinal: true, 0: { transcript: "Sam" } }]);
+    expect("nom final", finalNom.finalText, "Sam");
+    expect("nom de joueur sans filtre de lettre", Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Éric").names[0], "Éric");
     expect("résultat acquis", Ecoute.planListenResume({ code: "no-speech", gotFinal: true }).action, "done");
     expect("pas d'écoute pendant la voix", Ecoute.planListenResume({ code: "no-speech", speaking: true }).action, "hold");
     expect("permission sans boucle", Ecoute.planListenResume({ code: "not-allowed", attempt: 3 }).action, "gesture");
