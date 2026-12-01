@@ -887,6 +887,8 @@ h1 span, .title-accent { color: #D97757; }
 .letter-pop { animation: letter-pop 0.45s ease; }
 .history-in { animation: history-in 0.35s ease; }
 .choice-btn, .person-card { animation: card-in 0.35s ease; }
+.spark-gold { background: #FFD700; }
+.billboard.is-double { box-shadow: 0 0 0 2px #FFD700; }
 .spark {
   position: absolute;
   top: 18%;

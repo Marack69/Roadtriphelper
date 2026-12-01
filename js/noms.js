@@ -179,7 +179,7 @@
       label: "Chaîne des noms célèbres",
       spoken: "la chaîne des noms célèbres",
       scoreMode: "strict",
-      rules: "Le prénom suivant commence par la lettre du nom. Madonna, dernière lettre. Les accents ne comptent pas. Un nom vaut la somme Scrabble de ses lettres. Il ne compte qu'une fois par partie. Un nom inconnu peut être ajouté tel quel."
+      rules: "Le prénom suivant commence par la lettre du nom. Madonna, dernière lettre. Les accents ne comptent pas. Un nom vaut la somme Scrabble de ses lettres. Si le prénom et le nom commencent par la même lettre, comme Tina Turner, les points sont doublés. Un nom ne compte qu'une fois par partie. Un nom inconnu peut être ajouté tel quel."
     }
   ];
   var SPOKEN_NUMBERS = {
@@ -633,8 +633,27 @@
     return { total: total, detail: parts.join(" + ") };
   }
 
+  function awardedPoints(fullName) {
+    var base = scrabbleScore(fullName);
+    var doubled = sameInitials(fullName);
+    return {
+      total: doubled ? base.total * 2 : base.total,
+      base: base.total,
+      detail: base.detail,
+      doubled: doubled,
+      factor: doubled ? 2 : 1
+    };
+  }
+
+  function claimCelebration(seen, key) {
+    if (!seen || !key) return false;
+    if (seen[key]) return false;
+    seen[key] = 1;
+    return true;
+  }
+
   function notorietyPoints(fullName) {
-    return scrabbleScore(fullName).total;
+    return awardedPoints(fullName).total;
   }
 
   function preserveSpoken(spoken, official) {
@@ -799,17 +818,9 @@
     var text = String(ua || "");
     var messenger = /Messenger|FBAN|FBAV|FB_IAB|FB4A/i.test(text);
     var webview = /;\s*wv\)|WebView/i.test(text);
-    if (!hasRecognition && messenger) {
-      return "La voix ne fonctionne pas dans Messenger. Ouvre cette page dans Chrome. Les boutons et le clavier marchent ici.";
-    }
-    if (!hasRecognition && webview) {
-      return "La voix ne fonctionne pas dans ce navigateur intégré. Ouvre cette page dans Chrome. Les boutons et le clavier marchent ici.";
-    }
+    if (messenger || webview) return "Ouvre dans Chrome pour utiliser la voix.";
     if (!hasRecognition) {
       return "Ce navigateur n'a pas la reconnaissance vocale. Ouvre la page dans Chrome, ou joue avec les boutons et le clavier.";
-    }
-    if (messenger || webview) {
-      return "Si la voix ne t'entend pas, ouvre la page dans Chrome. Les boutons et le clavier marchent ici.";
     }
     return "";
   }
@@ -850,6 +861,8 @@
     SCRABBLE: SCRABBLE,
     scrabbleValue: scrabbleValue,
     scrabbleScore: scrabbleScore,
+    awardedPoints: awardedPoints,
+    claimCelebration: claimCelebration,
     identityKey: identityKey,
     billboardSlides: billboardSlides,
     billboardLine: billboardLine,

@@ -46,7 +46,8 @@
         <button type="button" class="btn secondary block" id="btn-explain">Explique-moi le jeu</button>
         <button type="button" class="btn secondary block" id="btn-explain-play">Répéter l'aide</button>
         <button type="button" class="btn secondary block" id="btn-replay">Réécouter la question</button>
-        <button type="button" class="btn secondary block" id="btn-invite">Inviter un cellulaire</button>
+        <button type="button" class="btn secondary block" id="btn-invite">Inviter des amis</button>
+        <p id="invite-code" class="room-code"></p>
         <p class="eyebrow">Joueurs</p>
         <div id="speaker-pills" class="speaker-pills" role="group" aria-label="Joueur actif"></div>
         <details id="history-fold">
@@ -118,6 +119,10 @@
       </div>
       <p id="voice-state" class="voice-state" hidden aria-live="polite"></p>
       <p id="open-chrome" class="banner" hidden></p>
+      <p id="chrome-actions" class="btn-row" hidden>
+        <button type="button" class="btn secondary" id="btn-copy-link">Copier le lien</button>
+        <a id="chrome-intent" class="btn secondary" hidden>Ouvrir dans Chrome</a>
+      </p>
       <section id="setup" class="card stack setup-home">
         <button type="button" class="btn block btn-hero" id="btn-new-game">Nouvelle partie</button>
         <div id="room-card" class="room-card" hidden>
@@ -149,14 +154,14 @@
       </section>
 
       <section id="guest-join" class="card stack" hidden>
-        <p class="eyebrow">Rejoindre la partie</p>
+        <p class="eyebrow">Bienvenue</p>
         <p id="guest-code" class="room-code"></p>
         <form id="guest-form" class="stack" autocomplete="off">
           <div class="field">
             <label for="guest-name">Ton prénom</label>
             <input id="guest-name" type="text" maxlength="40" autocomplete="given-name" autocapitalize="words" enterkeyhint="done">
           </div>
-          <button type="submit" class="btn block" id="guest-send">Entrer</button>
+          <button type="submit" class="btn block" id="guest-send">Rejoindre</button>
         </form>
         <p id="guest-error" class="msg bad" hidden></p>
         <p id="guest-wait" hidden></p>
@@ -177,6 +182,18 @@
           <p id="search-pill" class="search-pill" hidden>Je cherche…</p>
           <div id="name-choices" class="choice-list" hidden></div>
           <p id="game-msg" class="msg" role="status"></p>
+          <div id="phone-pad" class="stack" hidden>
+            <button type="button" class="btn block btn-mic" id="btn-mic-phone">
+              <span class="mic-label">Écouter</span>
+            </button>
+            <form id="phone-form" class="stack" autocomplete="off">
+              <div class="field">
+                <label for="phone-name">Ou tape le nom complet</label>
+                <input id="phone-name" type="text" maxlength="80" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+              </div>
+              <button type="submit" class="btn block">Valider le nom</button>
+            </form>
+          </div>
           <div id="add-name" class="stack" hidden>
             <p id="add-name-label"></p>
             <div class="btn-row">
@@ -190,7 +207,7 @@
         </section>
         <section class="card stack">
           <h2>Pointage</h2>
-          <p class="hint">Un nom vaut la somme Scrabble de ses lettres. Il ne compte qu'une fois par partie.</p>
+          <p class="hint">Un nom vaut la somme Scrabble de ses lettres. Si le prénom et le nom commencent par la même lettre, les points sont doublés. Un nom ne compte qu'une fois.</p>
           <ul id="score-list" class="scores"></ul>
           <section id="ranking" class="stack" hidden>
             <h2>Classement</h2>

@@ -212,6 +212,18 @@
       expect("lettre " + lettres.charAt(li), Noms.scrabbleValue(lettres.charAt(li)), valeurs[li]);
     }
     expect("détail Cindy", Noms.scrabbleScore("Cindy").detail, "C3 + I1 + N1 + D2 + Y10");
+    expect("lettre double Tina", Noms.sameInitials("Tina Turner"), true);
+    expect("lettre double accents", Noms.sameInitials("Éric Émond"), true);
+    expect("lettre double trait", Noms.sameInitials("Pierre-Paul Piché"), true);
+    expect("lettre double trois mots", Noms.sameInitials("Linda Lou Lemey"), true);
+    expect("particule sans bonus", Noms.sameInitials("Jean de La Fontaine"), false);
+    expect("pas de lettre double", Noms.sameInitials("Céline Dion"), false);
+    expect("points doublés", Noms.awardedPoints("Tina Turner").total, Noms.scrabbleScore("Tina Turner").total * 2);
+    expect("facteur deux", Noms.awardedPoints("Linda Lemey").factor, 2);
+    expect("pas de bonus sinon", Noms.awardedPoints("Céline Dion").factor, 1);
+    var fete = {};
+    expect("fête une fois", Noms.claimCelebration(fete, "tina turner"), true);
+    expect("fête pas deux fois", Noms.claimCelebration(fete, "tina turner"), false);
     expect("nom complet gardé", Noms.preserveSpoken("Henry Calvil", "Henry"), "Henry Calvil");
     expect("nom officiel complet gardé", Noms.preserveSpoken("Henry Calvil", "Henry Cavill"), "Henry Cavill");
     expect("commande passe", Noms.commandOf("passe").id, "passe");
@@ -575,6 +587,17 @@
     expect("résultat acquis", Ecoute.planListenResume({ code: "no-speech", gotFinal: true }).action, "done");
     expect("pas d'écoute pendant la voix", Ecoute.planListenResume({ code: "no-speech", speaking: true }).action, "hold");
     expect("permission sans boucle", Ecoute.planListenResume({ code: "not-allowed", attempt: 3 }).action, "gesture");
+    expect("webview messenger", Ecoute.embeddedBrowser("Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit Chrome/120 [FBAN/Messenger;FBAV/1]"), true);
+    expect("webview instagram", Ecoute.embeddedBrowser("Instagram 300.0"), true);
+    expect("pas un chrome normal", Ecoute.embeddedBrowser("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit Chrome/120 Tesla"), false);
+    expect("intégré sans geste", Ecoute.mayStartListen({ embedded: true, gesture: false, now: 1000 }).ok, false);
+    expect("intégré avec geste", Ecoute.mayStartListen({ embedded: true, gesture: true, now: 1000 }).reason, "");
+    expect("anti-rebond", Ecoute.mayStartListen({ embedded: true, gesture: true, lastAsk: 1000, now: 20000 }).reason, "debounce");
+    expect("rebond expiré", Ecoute.mayStartListen({ embedded: true, gesture: true, lastAsk: 1000, now: 40000 }).ok, true);
+    expect("refus mémorisé", Ecoute.mayStartListen({ denied: true, gesture: true, now: 90000 }).reason, "denied");
+    expect("tesla démarre seule", Ecoute.mayStartListen({ embedded: false, gesture: false, now: 1000 }).ok, true);
+    expect("intégré ne relance pas", Ecoute.planListenResume({ code: "no-speech", embedded: true }).action, "gesture");
+    expect("lien chrome android", Ecoute.chromeIntent("https://marack69.github.io/Roadtriphelper/?partie=AB3K7").indexOf("intent://marack69.github.io/Roadtriphelper/?partie=AB3K7") === 0, true);
     expect("service refusé", Ecoute.planListenResume({ code: "service-not-allowed" }).action, "gesture");
     var net0 = Ecoute.planListenResume({ code: "network", attempt: 0 });
     var net1 = Ecoute.planListenResume({ code: "network", attempt: 1 });
@@ -871,6 +894,22 @@
   var phones = [{ id: 1, name: "Sam", seat: "car", connected: true }];
   var joined = Salon.upsertPhone(phones, 2, "lea", "Léa");
   expect("cellulaire ajouté", joined.joined && phones.length === 2 && phones[1].seat === "phone", true);
+  expect("ami à la fin de l'ordre", phones[phones.length - 1].name, "Léa");
+  expect("bienvenue", Salon.welcomeLine("Sophie"), "Bienvenue, Sophie.");
+  var memoire = { values: {}, setItem: function (k, v) { this.values[k] = v; }, getItem: function (k) { return this.values[k] || ""; } };
+  expect("prénom gardé", Salon.writeGuestName(memoire, "Sophie"), "Sophie");
+  expect("prénom relu", Salon.readGuestName(memoire), "Sophie");
+  var salon = [
+    { id: 1, name: "Mario", seat: "car", connected: true },
+    { id: 2, name: "Sophie", seat: "phone", clientId: "sophie", connected: true }
+  ];
+  Salon.markBye(salon, "sophie", 1000);
+  expect("départ pas tout de suite", Salon.dropIdle(salon, 1, 20000, 30000).removed, 0);
+  Salon.markHi(salon, "sophie", 5000);
+  expect("reconnexion avant le délai", Salon.dropIdle(salon, 1, 40000, 30000).removed, 0);
+  Salon.markBye(salon, "sophie", 1000);
+  var parti = Salon.dropIdle(salon, 1, 40000, 30000);
+  expect("départ après inactivité", parti.removed === 1 && parti.players.length === 1 && parti.turn === 0, true);
   Salon.upsertPhone(phones, joined.nextId, "lea", "Léa");
   expect("reconnexion sans doublon", phones.length, 2);
   Salon.markBye(phones, "lea");
