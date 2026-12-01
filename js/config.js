@@ -6,6 +6,23 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
   return {
-    RELAIS_URL: "https://jeu-des-noms-relais.marack.workers.dev"
+    RELAIS_URL: "https://jeu-des-noms-relais.marack.workers.dev",
+    DELAIS: {
+      graceUnMot: 420,
+      gracePlusieurs: 160,
+      apresVoix: 250,
+      silenceCourt: 160,
+      silenceVite: 90,
+      grokMs: 2200,
+      wikidataMs: 1600,
+      paroleMin: 650,
+      paroleParLettre: 40,
+      paroleMax: 5000,
+      relance1: 7000,
+      relance2: 15000,
+      relancePasse: 25000,
+      animationMs: 420,
+      recherchePill: 250
+    }
   };
 });

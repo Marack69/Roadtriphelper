@@ -179,7 +179,7 @@
       label: "Chaîne des noms célèbres",
       spoken: "la chaîne des noms célèbres",
       scoreMode: "strict",
-      rules: "Le prénom suivant commence par la lettre du nom. Madonna, dernière lettre. Les accents ne comptent pas. Un nom vaut la somme Scrabble de ses lettres. Si le prénom et le nom commencent par la même lettre, comme Tina Turner, les points sont doublés. Un nom ne compte qu'une fois par partie. Un nom inconnu peut être ajouté tel quel."
+      rules: "Le prénom suivant commence par la lettre du nom. Madonna, dernière lettre. Les accents ne comptent pas. Un nom vaut la somme Scrabble de ses lettres. Si le prénom et le nom commencent par la même lettre, comme Tina Turner, les points sont doublés. Un nom ambigu, Claudia demande qui c'est. Un nom ne compte qu'une fois par partie."
     }
   ];
   var SPOKEN_NUMBERS = {
@@ -502,8 +502,8 @@
   function turnCue(playerName, letter) {
     var first = givenName(playerName);
     if (!first) return "";
-    if (!letter) return first;
-    return first + ", la lettre " + letter;
+    if (!letter) return first + ", à toi !";
+    return first + ", un nom en " + letter + " !";
   }
 
   function spokenPolarity(phrase) {
@@ -765,7 +765,8 @@
       listenInPanel: false,
       bigPhoto: false,
       billboardAnchor: "bas",
-      billboardSlots: 2
+      billboardSlots: 2,
+      choiceButtons: false
     };
   }
 

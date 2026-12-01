@@ -113,6 +113,9 @@
   var micLastAsk = 0;
   var listenFromGesture = false;
   var pendingJoin = false;
+  var pendingQui = null;
+  var nudgeTimers = [];
+  var nudgeCursor = {};
   var personToken = 0;
   var pendingWho = null;
   var stageTimer = 0;
@@ -1574,7 +1577,7 @@
       for (n = 0; n < nodes.length; n++) {
         if (nodes[n].parentNode) nodes[n].parentNode.removeChild(nodes[n]);
       }
-    }, 900);
+    }, window.Config && window.Config.DELAIS ? window.Config.DELAIS.animationMs : 420);
   }
 
   function retryTurn(sentence) {
@@ -1639,7 +1642,7 @@
       }
       hideSearch();
       if (person && person.source === "choix" && person.choices && person.choices.length) {
-        showChoices(person.choices, cleaned, info, player, token);
+        startQui(cleaned, token, 0);
         return;
       }
       if (!person || !person.ok) {
@@ -1780,7 +1783,7 @@
       localKnown: function (n) { return !!window.Noms.knownLabel(n); },
       localLabel: function (n) { return window.Noms.knownLabel(n); },
       cache: personCache,
-      timeout: 2800,
+      timeout: window.Config && window.Config.DELAIS ? window.Config.DELAIS.wikidataMs : 1600,
       onPhoto: function (person) {
         if (token !== personToken || !game.started || !person || !person.image) return;
         if (!game.history.length) return;
@@ -2223,6 +2226,8 @@
     listenSink = null;
     pendingAdd = null;
     pendingChoices = null;
+    pendingQui = null;
+    clearNudges();
     addingName = false;
     hideAdd();
     hideSearch();
@@ -2311,7 +2316,7 @@
       speechTail = false;
       goListen("erreur");
     };
-    var budget = window.Claudia ? window.Claudia.speechBudget(text) : Math.min(20000, Math.max(900, 400 + String(text).length * 70));
+    var budget = window.Claudia ? window.Claudia.speechBudget(text, window.Config && window.Config.DELAIS) : Math.min(5000, Math.max(650, 280 + String(text).length * 40));
     setTimeout(function () {
       if (token !== speakToken || called) return;
       debug("parole délai de sécurité");
@@ -2351,7 +2356,7 @@
   function armAnswer() {
     if (answerTimer) clearTimeout(answerTimer);
     if (!answerState || !answerState.text) return;
-    var wait = answerState.at + window.Ecoute.graceFor(answerState.text) - Date.now();
+    var wait = answerState.at + window.Ecoute.graceFor(answerState.text, window.Config && window.Config.DELAIS) - Date.now();
     if (wait < 0) wait = 0;
     answerTimer = setTimeout(commitAnswer, wait);
   }
@@ -2366,7 +2371,8 @@
     var now = Date.now();
     answerState = window.Ecoute.noteFragment(answerState, text, now);
     var grew = window.Noms.normalizeName(answerState.text) !== window.Noms.normalizeName(before);
-    debug("fragment · " + answerState.text + " · grâce " + window.Ecoute.graceFor(answerState.text) + " ms");
+    debug("fragment · " + answerState.text + " · grâce " + window.Ecoute.graceFor(answerState.text, window.Config && window.Config.DELAIS) + " ms");
+    clearNudges();
     showTranscript(answerState.text, true);
     if (listenSink && window.Ecoute.answerComplete(listenSink.purpose, answerState.text, shortAnswerAsk())) {
       debug("réponse courte · " + answerState.text);
@@ -2426,6 +2432,10 @@
       setVoiceState("");
       paintMic("neutre");
       if (gate.reason === "denied" || micEmbedded) showVoiceFallback();
+      return false;
+    }
+    if (purpose !== "accueil" && remoteTurn()) {
+      holdHostMic(game.players[game.turn]);
       return false;
     }
     if (speechOutputBusy() && waited < 8) {
@@ -2706,6 +2716,136 @@
     }, 200);
   }
 
+  function remoteTurn() {
+    if (!game.started || !window.Salon) return false;
+    return !window.Salon.deviceListens(roomRole, game.players[game.turn], guestOwnsTurn());
+  }
+
+  function holdHostMic(player) {
+    stopListening();
+    setVoiceState("");
+    setClaudia("neutre");
+    paintMic("attente");
+    var labels = document.querySelectorAll(".mic-label");
+    var i;
+    var text = "Au tour de " + (player && player.name ? player.name : "l'autre");
+    for (i = 0; i < labels.length; i++) labels[i].textContent = text;
+  }
+
+  function clearNudges() {
+    var i;
+    for (i = 0; i < nudgeTimers.length; i++) clearTimeout(nudgeTimers[i]);
+    nudgeTimers = [];
+  }
+
+  function searchingNow() {
+    var pill = $("search-pill");
+    return !!((pill && !pill.hidden) || pendingQui);
+  }
+
+  function armNudges() {
+    clearNudges();
+    if (!game.started || !claudiaOn() || !window.Claudia || !window.Salon) return;
+    if (!window.Salon.nudgeHere(roomRole, guestOwnsTurn())) return;
+    if (roomRole === "guest") return;
+    var d = window.Config && window.Config.DELAIS ? window.Config.DELAIS : { relance1: 7000, relance2: 15000, relancePasse: 25000 };
+    var turnAt = game.turn;
+    function later(ms, kind) {
+      nudgeTimers.push(setTimeout(function () {
+        if (!game.started || game.turn !== turnAt) return;
+        if (!window.Claudia.nudgeAllowed({ searching: searchingNow(), speaking: speakingNow, heard: false })) return;
+        fireNudge(kind);
+      }, ms));
+    }
+    later(d.relance1, "relance");
+    later(d.relance2, "taquin");
+    later(d.relancePasse, "passe");
+  }
+
+  function fireNudge(kind) {
+    var player = game.players[game.turn];
+    if (!player || !claudiaOn()) return;
+    if (player.seat === "phone" && player.connected === false) return;
+    var line = window.Claudia.nextLine(kind, nudgeCursor, {
+      prenom: window.Noms.givenName(player.name),
+      lettre: game.required || ""
+    });
+    setClaudia(kind === "relance" ? "parle" : "taquin");
+    setBubble(line);
+    if (roomRole === "host" && roomLink) {
+      roomLink.publish({ type: "relance", kind: kind, text: line, turn: game.turn, from: "host" });
+    }
+    var remote = !window.Salon.deviceListens(roomRole, player, false);
+    speak(line, function () {
+      if (!game.started || game.turn === undefined) return;
+      if (kind === "passe") {
+        passTurn();
+        return;
+      }
+      if (remote) holdHostMic(player);
+      else if (RecognitionCtor()) listenTurn();
+    });
+  }
+
+  function startQui(spoken, token, attempt) {
+    clearNudges();
+    var step = window.Claudia.quiApres(attempt, spoken);
+    if (step.action !== "question") {
+      pendingQui = null;
+      setClaudia("taquin");
+      retryTurn(step.phrase);
+      return;
+    }
+    pendingQui = { spoken: spoken, attempt: attempt, token: token };
+    setClaudia("taquin");
+    setBubble(step.phrase);
+    publishRoom();
+    speak(step.phrase, function () {
+      if (!pendingQui || pendingQui.token !== token || !game.started) return;
+      renderGame();
+      if (remoteTurn()) holdHostMic(game.players[game.turn]);
+      else listen("qui", onQuiHeard);
+    });
+  }
+
+  function onQuiHeard(text) {
+    var qui = pendingQui;
+    var clue = String(text || "").replace(/\s+/g, " ").trim();
+    if (!qui || !clue) return;
+    pendingQui = null;
+    if (!relaisClient) {
+      commitCelebrity(qui.spoken, false);
+      return;
+    }
+    personToken += 1;
+    var token = personToken;
+    showSearchNow(qui.spoken);
+    relaisClient.comprendre({
+      texte: qui.spoken,
+      indice: clue,
+      lettre: game.required,
+      mode: "nom",
+      joueurs: playerNames()
+    }).then(function (data) {
+      if (!game.started) return;
+      hideSearch();
+      var decision = window.Claudia.quiDecision(data);
+      if (decision.action === "accepter") {
+        confirmStrongChoice(data.choix[0], qui.spoken, token);
+        return;
+      }
+      if (decision.action === "repli") {
+        commitCelebrity(qui.spoken, false);
+        return;
+      }
+      startQui(qui.spoken, token, qui.attempt + 1);
+    }, function () {
+      if (!game.started) return;
+      hideSearch();
+      commitCelebrity(qui.spoken, false);
+    });
+  }
+
   function listenTurn() {
     if (!game.started || !RecognitionCtor()) return;
     var current = game.players[game.turn];
@@ -2722,11 +2862,16 @@
     if (!game.started) return;
     if (roomRole === "guest") {
       if (!guestOwnsTurn() || !roomLink) return;
+      var asking = pendingQui || (game.remoteAsk && String(game.remoteAsk).indexOf("qui:") === 0);
       roomLink.publish({
-        type: pendingWho || game.remoteAsk ? "context" : "play",
+        type: asking ? "context" : "play",
         from: guestId,
         text: heard
       });
+      return;
+    }
+    if (pendingQui) {
+      onQuiHeard(heard);
       return;
     }
     takeTurnUtterance(heard);
@@ -2776,10 +2921,7 @@
       pill.hidden = false;
       pill.textContent = "Je cherche " + name + "…";
     }, 400);
-    searchSpeakTimer = setTimeout(function () {
-      speakAside("Je cherche " + name + ".");
-      debug("recherche dite · " + name);
-    }, 1500);
+    searchSpeakTimer = 0;
   }
 
   function hideChoices() {
@@ -2793,6 +2935,10 @@
   function showChoices(choices, spoken, info, player, token) {
     var box = $("name-choices");
     var i;
+    if (window.Noms.playSurface && !window.Noms.playSurface().choiceButtons) {
+      startQui(spoken, token, 0);
+      return;
+    }
     if (!box) return;
     hideChoices();
     pendingChoices = { choices: choices, spoken: spoken, info: info, player: player, token: token };
@@ -3001,6 +3147,7 @@
     if (!game.started || !game.players.length) return;
     game.turn = (game.turn + 1) % game.players.length;
     saveGame();
+    publishRoom();
     announceTurn();
   }
 
@@ -3129,10 +3276,7 @@
       pill.textContent = "Je cherche " + name + "…";
     }
     setClaudia("reflechit");
-    searchSpeakTimer = setTimeout(function () {
-      if (claudiaOn()) speakAside("Je cherche " + name + ".");
-      debug("recherche dite · " + name);
-    }, 1500);
+    searchSpeakTimer = 0;
   }
 
   function maybePhrase(event, detail) {
@@ -3207,13 +3351,13 @@
           return;
         }
       }
-      var choix = data && data.choix ? data.choix.slice(0, 3) : [];
-      if (choix.length === 1 && typeof choix[0].confiance === "number" && choix[0].confiance >= 0.85) {
-        confirmStrongChoice(choix[0], text, token);
+      var decision = window.Claudia.quiDecision(data);
+      if (decision.action === "accepter") {
+        confirmStrongChoice(data.choix[0], text, token);
         return;
       }
-      if (choix.length) {
-        showGrokChoices(choix, text, token);
+      if (decision.action === "qui") {
+        startQui(text, token, 0);
         return;
       }
       setClaudia("decu");
@@ -3234,7 +3378,7 @@
       var name = window.Noms.preserveSpoken(spoken, person && person.ok && person.name ? person.name : choice.nom);
       var info = window.Noms.chainInfo(name);
       if (!person || !person.ok || !info || (game.required && !window.Noms.firstNameMatches(name, game.required))) {
-        showGrokChoices([choice], spoken, token);
+        startQui(spoken, token, 0);
         return;
       }
       person.name = name;
@@ -3242,7 +3386,7 @@
       acceptPlayed(name, info, person, scoringPlayer());
     }, function () {
       if (token !== personToken || !game.started) return;
-      showGrokChoices([choice], spoken, token);
+      startQui(spoken, token, 0);
     });
   }
 
@@ -3304,6 +3448,11 @@
     setClaudia("parle");
     speak(prompt, function () {
       if (!game.started) return;
+      armNudges();
+      if (remoteTurn()) {
+        holdHostMic(game.players[game.turn]);
+        return;
+      }
       if (micEmbedded || micDenied) {
         setVoiceState("");
         paintMic("neutre");
@@ -3619,12 +3768,17 @@
       if (input) input.value = "";
       if (roomRole === "guest") {
         if (guestOwnsTurn() && roomLink) {
+          var asking = pendingQui || (game.remoteAsk && String(game.remoteAsk).indexOf("qui:") === 0);
           roomLink.publish({
-            type: pendingWho || game.remoteAsk ? "context" : "play",
+            type: asking || pendingWho ? "context" : "play",
             from: guestId,
             text: value
           });
         }
+        return;
+      }
+      if (pendingQui) {
+        onQuiHeard(value);
         return;
       }
       if ($("celebrity")) {
@@ -3782,7 +3936,11 @@
       });
     }
     if (window.Relais && window.Config) {
-      relaisClient = window.Relais.createClient({ base: window.Config.RELAIS_URL, fetch: fetch, timeout: 5000 });
+      relaisClient = window.Relais.createClient({
+        base: window.Config.RELAIS_URL,
+        fetch: fetch,
+        timeout: window.Config.DELAIS ? window.Config.DELAIS.grokMs : 2200
+      });
       relaisClient.lireNoms().then(function (data) {
         var noms = data && data.noms ? data.noms : [];
         var i;
@@ -3824,7 +3982,7 @@
       counts: game.counts,
       started: game.started,
       finished: game.finished,
-      ask: pendingWho ? pendingWho.name : "",
+      ask: pendingQui ? "qui:" + pendingQui.spoken : (pendingWho ? pendingWho.name : ""),
       notice: $("game-msg") ? $("game-msg").textContent : ""
     });
     renderRoom();
@@ -3899,15 +4057,18 @@
     }
     if (message.type === "bye") {
       window.Salon.markBye(game.players, message.from, Date.now());
-      var skipped = window.Salon.advancePastDisconnected(game.players, game.turn);
-      if (skipped !== game.turn) game.turn = skipped;
+      clearNudges();
       renderGame();
       publishRoom();
-      if (game.started && !game.finished) announceTurn();
+      if (remoteTurn()) holdHostMic(game.players[game.turn]);
       return;
     }
     if (message.type === "play" || message.type === "context") {
       if (!window.Salon.acceptRemotePlay(game, message.from)) return;
+      if (pendingQui) {
+        onQuiHeard(message.text || "");
+        return;
+      }
       if (pendingWho || message.type === "context") submitWho(message.text || "");
       else takeTurnUtterance(message.text || "");
     }
@@ -4055,6 +4216,14 @@
       roomLink = link;
       link.subscribe(function (message) {
         if (!message || message.from === guestId) return;
+        if (message.type === "relance") {
+          if (!guestOwnsTurn() || message.turn !== game.turn || !claudiaOn()) return;
+          setBubble(message.text || "");
+          speak(message.text || "", function () {
+            if (guestOwnsTurn() && !remoteTurn()) listenTurn();
+          });
+          return;
+        }
         if (message.type === "state") applyGuestSnapshot(message);
       });
       function hello(type) {
