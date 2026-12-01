@@ -6,7 +6,7 @@ Deux onglets :
 - **Test micro** — sonde go / no-go. Le passager voit si le micro reste vivant quand on passe en Drive ou quand la voiture roule.
 - **Mini jeu des noms** — à la voix quand le navigateur sait reconnaître le français, sinon au clavier.
 
-Aucun outil de construction, aucune dépendance. La page elle-même n'appelle aucun serveur.
+Aucun outil de construction, aucune dépendance. Les noms passent par un relais Grok déjà publié (`https://jeu-des-noms-relais.marack.workers.dev`, `js/config.js`). Aucune clé n'est dans le dépôt. Si le relais ne répond pas, le jeu revient à la liste locale et à Wikidata.
 Le vumètre reste dans l'appareil. La reconnaissance vocale de Chrome et d'Edge, elle, envoie en général la parole à un service du navigateur : c'est écrit à l'écran et dans le rapport.
 
 ## Lancer sur un ordinateur
@@ -124,6 +124,11 @@ Le pointage est un placeholder : 1 point par nom nouveau. La notoriété viendra
 - `js/salon.js` — code de partie, joueurs au cellulaire, tour à distance
 - `js/transport.js` — relais remplaçable (mémoire pour les essais, MQTT public pour le prototype)
 - `js/memoire.js` — noms ajoutés, d'abord dans le navigateur, remplaçable par un service partagé
+- `js/config.js` — adresse du relais Grok
+- `js/relais.js` — appels `/comprendre`, `/phrase` et `/noms`, avec un seul nouvel essai
+- `js/claudia.js` — expressions et phrases de la maîtresse de jeu
+
+Claudia est un personnage ouvert d'[anabology](https://claudia.gallery), généré par IA. Les phrases viennent de Grok. Le jeu est non officiel. Claudia est toujours adulte.
 - `js/app.js` — micro, capacités, jeu et voix
 - `tests.html` et `js/tests.js` — essais de la règle
 - `_headers`, `vercel.json` — en-têtes HTTPS pour l'isolation

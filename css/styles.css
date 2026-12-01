@@ -697,6 +697,51 @@ footer a { color: var(--warn); }
   header { flex-direction: column; align-items: stretch; }
 }
 
+.claudia-hero {
+  display: grid;
+  grid-template-columns: 180px 1fr;
+  gap: 16px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.claudia { width: 180px; height: 210px; }
+.claudia-svg { width: 100%; height: 100%; }
+.claudia .skin { fill: #e7b89a; }
+.claudia .bob, .claudia .hair, .claudia .fringe { fill: #161616; }
+.claudia .streak { fill: #D97757; }
+.claudia .barrette { fill: #D97757; }
+.claudia .headset, .claudia .boom { stroke: #d7dde6; stroke-width: 4; }
+.claudia .ear, .claudia .mic { fill: #d7dde6; }
+.claudia .brow, .claudia .mouth { fill: none; stroke: #2a211c; stroke-width: 3; stroke-linecap: round; }
+.claudia .eye { fill: #1b1b1b; transform-origin: center; }
+.claudia .shadow { fill: rgba(0, 0, 0, 0.35); }
+.claudia.etat-ecoute .mic { fill: #8ef0b8; }
+.claudia.etat-reflechit .brow-l { transform: translateY(-3px); }
+.claudia.etat-content .mouth { d: path("M94 128c8 12 20 12 28 0"); }
+.claudia.etat-decu .mouth { d: path("M98 136c6-6 16-6 22 0"); }
+.claudia.etat-parle .mouth { animation: mouth-move 0.28s ease-in-out infinite; }
+.claudia-bubble {
+  margin: 0;
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: #151922;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 1.35rem;
+  min-height: 72px;
+}
+.heard-line { margin: 0; color: #ffd78a; font-size: 1.15rem; }
+.ai-note { margin: 0; color: #9aa6b4; font-size: 0.85rem; }
+.btn-mic { min-height: 84px; font-size: 1.4rem; }
+.switch { display: flex; gap: 10px; align-items: center; font-size: 1.15rem; }
+@keyframes mouth-move {
+  50% { transform: scaleY(0.4); }
+}
+@keyframes blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  96% { transform: scaleY(0.1); }
+}
+.claudia .eye { animation: blink 4.5s infinite; }
+
 .search-pill {
   margin: 0;
   padding: 8px 14px;
@@ -752,6 +797,10 @@ footer a { color: var(--warn); }
 
 @media (prefers-reduced-motion: reduce) {
   .meter > span { transition: none; }
+  .claudia .eye, .claudia.etat-parle .mouth, .search-pill { animation: none; }
+}
+@media (max-width: 640px) {
+  .claudia-hero { grid-template-columns: 1fr; justify-items: center; }
 }
 
 @media (forced-colors: active) {

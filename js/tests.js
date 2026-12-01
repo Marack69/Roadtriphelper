@@ -9,6 +9,9 @@
   var Salon = typeof window !== "undefined" ? window.Salon : require("./salon.js");
   var Transport = typeof window !== "undefined" ? window.Transport : require("./transport.js");
   var Memoire = typeof window !== "undefined" ? window.Memoire : require("./memoire.js");
+  var Relais = typeof window !== "undefined" ? window.Relais : require("./relais.js");
+  var Claudia = typeof window !== "undefined" ? window.Claudia : require("./claudia.js");
+  var Config = typeof window !== "undefined" ? window.Config : require("./config.js");
   var results = [];
   var pending = Promise.resolve();
 
@@ -201,6 +204,96 @@
     expect("nom relu", mem.read()[0], "Henry Calvil");
     Noms.rememberName("Henry Calvil");
     expect("nom ajouté reconnu", Noms.knownLabel("Henry Calvil"), "Henry Calvil");
+    expect("relais configuré", Config.RELAIS_URL.indexOf("https://jeu-des-noms-relais.marack.workers.dev") === 0, true);
+    expect("expression écoute", Claudia.expressionClass("ecoute"), "etat-ecoute");
+    expect("expression inconnue", Claudia.expressionClass("autre"), "etat-neutre");
+    expect("bon nom un tour sur trois", Claudia.shouldSayBonNom(3), true);
+    expect("pas à chaque bon nom", Claudia.shouldSayBonNom(1) || Claudia.shouldSayBonNom(2), false);
+    expect("phrase locale de refus", Claudia.localLine("refus"), "Pas celui-là.");
+    expect("commande grok", Claudia.mapCommand("passer"), "passe");
+    expect("le un", Noms.choiceNumber("le un", 3), 0);
+    expect("non pour redire", Noms.choiceNumber("non", 3), -2);
+
+    function jsonResponse(status, data) {
+      return Promise.resolve({
+        ok: status >= 200 && status < 300,
+        status: status,
+        json: function () { return Promise.resolve(data); }
+      });
+    }
+    var calls = [];
+    var client = Relais.createClient({
+      base: Config.RELAIS_URL,
+      timeout: 200,
+      fetch: function (url, init) {
+        calls.push(url + " " + (init && init.body ? init.body : ""));
+        if (url.indexOf("/comprendre") !== -1 && init.body.indexOf("Lucy Lou") !== -1) {
+          return jsonResponse(200, { type: "nom", choix: [{ nom: "Lucy Liu", description: "actrice", confiance: 0.91 }], usage: {} });
+        }
+        if (url.indexOf("/comprendre") !== -1 && init.body.indexOf("plusieurs") !== -1) {
+          return jsonResponse(200, { type: "nom", choix: [
+            { nom: "Ada Lovelace", description: "mathématicienne", confiance: 0.4 },
+            { nom: "Adele", description: "chanteuse", confiance: 0.3 }
+          ] });
+        }
+        if (url.indexOf("/comprendre") !== -1 && init.body.indexOf("vide") !== -1) {
+          return jsonResponse(200, { type: "nom", choix: [] });
+        }
+        if (url.indexOf("/comprendre") !== -1 && init.body.indexOf("on arrete") !== -1) {
+          return jsonResponse(200, { type: "commande", commande: "fin_partie", parametre: null });
+        }
+        if (url.indexOf("/phrase") !== -1) return jsonResponse(200, { texte: "Oui." });
+        if (url.indexOf("/noms") !== -1 && init.method === "GET") return jsonResponse(200, { noms: ["Lucy Liu"] });
+        if (url.indexOf("/noms") !== -1 && init.method === "POST") return jsonResponse(201, { ajoute: true, nom: "Henry Calvil" });
+        return jsonResponse(500, { erreur: "1042" });
+      }
+    });
+    pending = pending.then(function () {
+      return client.comprendre({ texte: "Lucy Lou", lettre: "L", mode: "nom", joueurs: ["Sam"] }).then(function (data) {
+        expect("choix unique Lucy Liu", data.choix.length === 1 && data.choix[0].confiance >= 0.85 && data.choix[0].nom, "Lucy Liu");
+        return client.comprendre({ texte: "plusieurs", lettre: null, mode: "nom", joueurs: [] });
+      }).then(function (data) {
+        expect("plusieurs choix", data.choix.length, 2);
+        return client.comprendre({ texte: "vide", lettre: null, mode: "nom", joueurs: [] });
+      }).then(function (data) {
+        expect("aucun choix", data.choix.length, 0);
+        return client.comprendre({ texte: "on arrete", lettre: null, mode: "commande", joueurs: [] });
+      }).then(function (data) {
+        expect("commande du relais", Claudia.mapCommand(data.commande), "fin");
+        return client.lireNoms();
+      }).then(function (data) {
+        expect("fusion des noms distants", data.noms[0], "Lucy Liu");
+        return client.ajouterNom("Henry Calvil");
+      }).then(function (data) {
+        expect("ajout distant", data.ajoute, true);
+        var tries = 0;
+        var flaky = Relais.createClient({
+          base: Config.RELAIS_URL,
+          timeout: 200,
+          fetch: function () {
+            tries += 1;
+            if (tries === 1) return jsonResponse(502, { erreur: "1042" });
+            return jsonResponse(200, { type: "nom", choix: [{ nom: "Lucy Liu", description: "actrice", confiance: 0.9 }] });
+          }
+        });
+        return flaky.comprendre({ texte: "Lou", lettre: "L", mode: "nom", joueurs: [] }).then(function (data) {
+          expect("nouvel essai après 1042", tries, 2);
+          expect("nouvel essai aboutit", data.choix[0].nom, "Lucy Liu");
+          var slow = Relais.createClient({
+            base: Config.RELAIS_URL,
+            timeout: 30,
+            fetch: function () { return new Promise(function () {}); }
+          });
+          return slow.comprendre({ texte: "x", lettre: null, mode: "nom", joueurs: [] });
+        });
+      }).then(function () {
+        expect("délai dépassé aurait dû échouer", false, true);
+      }, function (error) {
+        expect("repli si le relais dépasse le délai", error && error.erreur, "timeout");
+        expect("5xx se réessaie", Relais.retryable({ status: 502, erreur: "1042" }), true);
+        expect("400 ne se réessaie pas", Relais.retryable({ status: 400, erreur: "mauvais" }), false);
+      });
+    });
     expect("notoriété vide", Noms.notorietyPoints(""), 0);
     expect("déjà dit", Noms.alreadySaid({ "celine dion": 1 }, "Céline Dion"), true);
     expect("pas encore dit", Noms.alreadySaid({}, "Céline Dion"), false);

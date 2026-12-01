@@ -25,6 +25,7 @@
     <div class="tabs" role="tablist" aria-label="Sections">
       <button type="button" class="tab" id="tab-micro" role="tab" data-tab="micro" aria-selected="true" aria-controls="panel-micro">Test micro</button>
       <button type="button" class="tab" id="tab-jeu" role="tab" data-tab="jeu" aria-selected="false" aria-controls="panel-jeu" tabindex="-1">Mini jeu des noms</button>
+      <button type="button" class="tab" id="tab-propos" role="tab" data-tab="propos" aria-selected="false" aria-controls="panel-propos" tabindex="-1">À propos</button>
     </div>
 
     <div id="panel-micro" role="tabpanel" aria-labelledby="tab-micro">
@@ -92,7 +93,51 @@
       </div>
     </div>
 
+    <div id="panel-propos" role="tabpanel" aria-labelledby="tab-propos" hidden>
+      <section class="card stack">
+        <h2>À propos</h2>
+        <p><strong>Claudia by anabology</strong> — personnage ouvert, <a href="https://claudia.gallery">claudia.gallery</a>.</p>
+        <p>Claudia est un personnage généré par IA. Les phrases sont écrites par Grok.</p>
+        <p>Jeu non officiel. Claudia est toujours adulte, et le jeu ne dit rien d'explicite.</p>
+        <p><a href="https://github.com/Marack69/Roadtriphelper">Dépôt du jeu</a></p>
+        <label class="switch" for="claudia-parle"><input type="checkbox" id="claudia-parle" checked> Claudia parle</label>
+      </section>
+    </div>
+
     <div id="panel-jeu" role="tabpanel" aria-labelledby="tab-jeu" hidden>
+      <div class="claudia-hero">
+        <div id="claudia" class="claudia etat-neutre" aria-hidden="true">
+          <svg viewBox="0 0 200 230" class="claudia-svg">
+            <ellipse class="shadow" cx="100" cy="214" rx="46" ry="8"/>
+            <path class="hair" d="M48 108c-6 36 4 78 18 96 8-28 10-52 8-78-8-6-18-12-26-18z"/>
+            <path class="streak" d="M58 96c8 8 10 28 6 48-8-6-14-20-12-36 2-6 4-10 6-12z"/>
+            <circle class="skin" cx="104" cy="108" r="46"/>
+            <path class="bob" d="M58 100c2-36 22-58 48-58s48 22 50 56c2 28-8 62-16 78-6-24-8-48-6-70-6 10-16 16-28 16s-24-8-30-18c-4 18-2 40 2 62-12-16-22-46-20-66z"/>
+            <path class="fringe" d="M70 78c10-16 28-22 46-16 6 8-8 18-24 20-12 2-22 0-22-4z"/>
+            <g class="barrette">
+              <polygon points="150,70 154,78 163,80 156,86 158,96 150,90 142,96 144,86 137,80 146,78"/>
+            </g>
+            <path class="headset" d="M62 96c0-28 18-46 42-46s42 18 42 46" fill="none"/>
+            <rect class="ear" x="54" y="96" width="16" height="22" rx="6"/>
+            <rect class="ear" x="138" y="96" width="16" height="22" rx="6"/>
+            <path class="boom" d="M70 116c18 16 36 18 48 10" fill="none"/>
+            <circle class="mic" cx="122" cy="124" r="6"/>
+            <g class="face">
+              <path class="brow brow-l" d="M78 96c8-6 16-6 22 0"/>
+              <path class="brow brow-r" d="M112 96c8-6 16-6 22 0"/>
+              <ellipse class="eye eye-l" cx="90" cy="110" rx="5" ry="6"/>
+              <ellipse class="eye eye-r" cx="124" cy="110" rx="5" ry="6"/>
+              <path class="mouth" d="M96 132c6 6 16 6 22 0"/>
+            </g>
+          </svg>
+        </div>
+        <div class="claudia-side stack">
+          <p id="claudia-bubble" class="claudia-bubble">Dis un nom. Je m'occupe du reste.</p>
+          <p id="heard-line" class="heard-line">J'ai entendu : …</p>
+          <p class="ai-note">Généré par IA</p>
+          <button type="button" class="btn block btn-mic" id="btn-mic-game">Écouter</button>
+        </div>
+      </div>
       <p id="voice-state" class="voice-state" hidden aria-live="polite"></p>
       <p id="open-chrome" class="banner" hidden></p>
       <section id="setup" class="card stack setup-home">
@@ -220,6 +265,9 @@
     <p id="person-stage-credit">Image : Wikimedia Commons</p>
     <p class="person-stage-hint">Toucher pour fermer</p>
   </div>
+  <script src="js/config.js" defer></script>
+  <script src="js/relais.js" defer></script>
+  <script src="js/claudia.js" defer></script>
   <script src="js/noms.js" defer></script>
   <script src="js/personnes.js" defer></script>
   <script src="js/ecoute.js" defer></script>

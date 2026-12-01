@@ -130,6 +130,9 @@
   var addingName = false;
   var searchTimer = 0;
   var searchSpeakTimer = 0;
+  var bonNomCount = 0;
+  var claudiaPref = true;
+  var relaisClient = null;
   var nameStore = null;
   var listenPaused = null;
   var speakPump = 0;
@@ -1431,6 +1434,7 @@
     clearWho();
     hidePerson();
     announceTurn();
+    maybePhrase("debut", { joueur: game.players[0] ? game.players[0].name : "" });
   }
 
   function firstToken(name) {
@@ -1774,6 +1778,12 @@
     renderGame();
     publishRoom();
     announceTurn();
+    setClaudia("content");
+    maybePhrase("bon_nom", {
+      nom: played,
+      joueur: player.name,
+      lettre: info.letter || ""
+    });
     return true;
   }
 
@@ -1796,7 +1806,9 @@
     saveGame();
     renderGame();
     publishRoom();
-    speak("Fin de la partie. " + speech);
+    setClaudia("content");
+    setBubble("Fin de la partie.");
+    maybePhrase("fin");
   }
 
   function replaySame() {
@@ -1991,6 +2003,8 @@
     node.textContent = text || "";
     node.className = "transcript" + (interim ? " interim" : "");
     if (node.id === "enroll-transcript") node.hidden = !text;
+    var heard = $("heard-line");
+    if (heard && text && text !== "J'écoute…") heard.textContent = "J'ai entendu : " + text;
   }
 
   function setHearStatus(text) {
@@ -2440,6 +2454,27 @@
       runCommand(cmd);
       return;
     }
+    if (relaisClient && !window.Noms.knownLabel(heard)) {
+      setClaudia("reflechit");
+      relaisClient.comprendre({
+        texte: heard,
+        lettre: null,
+        mode: "commande",
+        joueurs: playerNames()
+      }).then(function (data) {
+        if (!atHome() || !data || data.type !== "commande") {
+          armHomeListen();
+          return;
+        }
+        var id = window.Claudia.mapCommand(data.commande);
+        if (!id || id === "inconnu") {
+          armHomeListen();
+          return;
+        }
+        runCommand({ id: id, rest: data.parametre || "" });
+      }, function () { armHomeListen(); });
+      return;
+    }
     if (window.Noms.isNewGamePhrase(heard)) {
       homeKeepListening = false;
       beginNewGame();
@@ -2624,6 +2659,12 @@
       return;
     }
     var index = window.Noms.choiceNumber(heard, pendingChoices.choices.length);
+    if (index === -2) {
+      hideChoices();
+      setClaudia("ecoute");
+      if (game.started) listenTurn();
+      return;
+    }
     if (index === null) {
       var folded = window.Noms.normalizeName(heard);
       var i;
@@ -2664,6 +2705,13 @@
     var kept = nameStore ? nameStore.remember(pending.name) : pending.name;
     window.Noms.rememberName(kept || pending.name);
     debug("nom ajouté localement · " + (kept || pending.name));
+    if (relaisClient) {
+      relaisClient.ajouterNom(kept || pending.name).then(function () {
+        debug("nom envoyé au relais · " + (kept || pending.name));
+      }, function () {
+        debug("relais n'a pas gardé le nom");
+      });
+    }
     var person = {
       ok: true,
       source: "ajout",
@@ -2841,10 +2889,157 @@
         });
         return;
       }
-      commitCelebrity(cue.remainder, false);
+      askGrok(cue.remainder);
       return;
     }
-    commitCelebrity(raw, false);
+    askGrok(raw);
+  }
+
+  function claudiaOn() {
+    var box = $("claudia-parle");
+    if (box) return !!box.checked;
+    return claudiaPref !== false;
+  }
+
+  function setClaudia(etat) {
+    var node = $("claudia");
+    if (!node || !window.Claudia) return;
+    node.className = "claudia " + window.Claudia.expressionClass(etat);
+  }
+
+  function setBubble(text) {
+    var node = $("claudia-bubble");
+    if (node && text) node.textContent = text;
+  }
+
+  function showSearchNow(name) {
+    hideSearch();
+    var pill = $("search-pill");
+    if (pill) {
+      pill.hidden = false;
+      pill.textContent = "Je cherche " + name + "…";
+    }
+    setClaudia("reflechit");
+    searchSpeakTimer = setTimeout(function () {
+      if (claudiaOn()) speakAside("Je cherche " + name + ".");
+      debug("recherche dite · " + name);
+    }, 1500);
+  }
+
+  function maybePhrase(event, detail) {
+    if (!claudiaOn() || !window.Claudia) return;
+    if (event === "bon_nom") {
+      bonNomCount += 1;
+      if (!window.Claudia.shouldSayBonNom(bonNomCount)) return;
+    }
+    var local = window.Claudia.localLine(event, detail);
+    function say(text) {
+      if (!text) return;
+      setBubble(text);
+      speakAside(text);
+    }
+    if (!window.Relais || !relaisClient) {
+      say(local);
+      return;
+    }
+    relaisClient.phrase({
+      evenement: event,
+      joueur: detail && detail.joueur ? detail.joueur : "",
+      lettre: detail && detail.lettre ? detail.lettre : "",
+      nom: detail && detail.nom ? detail.nom : ""
+    }).then(function (data) {
+      say(data && data.texte ? data.texte : local);
+    }, function () {
+      say(local);
+    });
+  }
+
+  function playerNames() {
+    var out = [];
+    var i;
+    for (i = 0; i < game.players.length; i++) out.push(game.players[i].name);
+    return out;
+  }
+
+  function askGrok(raw) {
+    var text = String(raw || "").replace(/\s+/g, " ").trim();
+    if (!text) return;
+    if (!relaisClient) {
+      commitCelebrity(text, false);
+      return;
+    }
+    personToken += 1;
+    var token = personToken;
+    showSearchNow(text);
+    debug("relais comprendre · " + text);
+    relaisClient.comprendre({
+      texte: text,
+      lettre: game.required,
+      mode: "nom",
+      joueurs: playerNames()
+    }).then(function (data) {
+      if (token !== personToken || !game.started) return;
+      hideSearch();
+      if (data && data.type === "commande") {
+        var id = window.Claudia.mapCommand(data.commande);
+        if (id && id !== "inconnu") {
+          runCommand({ id: id, rest: data.parametre || "" });
+          return;
+        }
+      }
+      var choix = data && data.choix ? data.choix.slice(0, 3) : [];
+      if (choix.length === 1 && typeof choix[0].confiance === "number" && choix[0].confiance >= 0.85) {
+        confirmStrongChoice(choix[0], text, token);
+        return;
+      }
+      if (choix.length) {
+        showGrokChoices(choix, text, token);
+        return;
+      }
+      setClaudia("decu");
+      if (RecognitionCtor()) listenTurn();
+      maybePhrase("refus", { nom: text, joueur: scoringPlayer().name, lettre: game.required || "" });
+    }, function () {
+      if (token !== personToken || !game.started) return;
+      hideSearch();
+      debug("relais indisponible · repli local");
+      commitCelebrity(text, false);
+    });
+  }
+
+  function confirmStrongChoice(choice, spoken, token) {
+    var opts = personOptions(token);
+    window.Personnes.lookup(choice.nom, opts).then(function (person) {
+      if (token !== personToken || !game.started) return;
+      var name = window.Noms.preserveSpoken(spoken, person && person.ok && person.name ? person.name : choice.nom);
+      var info = window.Noms.chainInfo(name);
+      if (!person || !person.ok || !info || (game.required && !window.Noms.firstNameMatches(name, game.required))) {
+        showGrokChoices([choice], spoken, token);
+        return;
+      }
+      person.name = name;
+      setClaudia("content");
+      acceptPlayed(name, info, person, scoringPlayer());
+    }, function () {
+      if (token !== personToken || !game.started) return;
+      showGrokChoices([choice], spoken, token);
+    });
+  }
+
+  function showGrokChoices(choix, spoken, token) {
+    var mapped = [];
+    var i;
+    for (i = 0; i < choix.length && i < 3; i++) {
+      mapped.push({
+        name: choix[i].nom,
+        description: choix[i].description || "",
+        image: "",
+        qid: "",
+        sitelinks: 0
+      });
+    }
+    setClaudia("neutre");
+    showChoices(mapped, spoken, window.Noms.chainInfo(spoken), scoringPlayer(), token);
   }
 
   function renderSpeaker() {
@@ -2885,10 +3080,10 @@
     }
     clearWho();
     var prompt = turnPrompt();
-    speak(prompt, function () {
-      if (!game.started) return;
-      if (RecognitionCtor()) listenTurn();
-    });
+    setBubble(prompt);
+    setClaudia("ecoute");
+    if (RecognitionCtor()) listenTurn();
+    speakAside(prompt);
   }
 
   function replayQuestion() {
@@ -3067,7 +3262,7 @@
   }
 
   function selectTab(name) {
-    if (name !== "micro" && name !== "jeu") name = "micro";
+    if (name !== "micro" && name !== "jeu" && name !== "propos") name = "micro";
     var leavingGame = currentTab === "jeu" && name !== "jeu";
     currentTab = name;
     var tabs = document.querySelectorAll('[role="tab"]');
@@ -3078,6 +3273,7 @@
     }
     $("panel-micro").hidden = name !== "micro";
     $("panel-jeu").hidden = name !== "jeu";
+    if ($("panel-propos")) $("panel-propos").hidden = name !== "propos";
     var lede = document.querySelector(".lede");
     if (lede) lede.hidden = name === "jeu";
     writeStore(TAB_KEY, name);
@@ -3156,6 +3352,10 @@
     $("btn-enroll-retry").addEventListener("click", replaySetup);
     $("btn-enroll-cancel").addEventListener("click", cancelSetup);
     $("btn-listen").addEventListener("click", function () { announceTurn(false); });
+    if ($("btn-mic-game")) $("btn-mic-game").addEventListener("click", function () {
+      if (game.started) announceTurn();
+      else beginNewGame();
+    });
     $("person-stage").addEventListener("pointerdown", function (event) {
       event.preventDefault();
       hideStage();
@@ -3213,14 +3413,17 @@
         !window.Locuteur || typeof window.Locuteur.parseSpeakerCue !== "function" ||
         !window.Salon || typeof window.Salon.makeCode !== "function" ||
         !window.Transport || typeof window.Transport.createMemoryPair !== "function" ||
-        !window.Memoire || typeof window.Memoire.createMemory !== "function") {
+        !window.Memoire || typeof window.Memoire.createMemory !== "function" ||
+        !window.Config || !window.Config.RELAIS_URL ||
+        !window.Relais || typeof window.Relais.createClient !== "function" ||
+        !window.Claudia || typeof window.Claudia.expressionClass !== "function") {
       var bootError = $("boot-error");
       bootError.hidden = false;
       bootError.textContent = "Un fichier du jeu n'a pas chargé. Vérifie que les fichiers sont au complet.";
       return;
     }
     var ids = [
-      "tab-micro", "tab-jeu", "panel-micro", "panel-jeu", "insecure-banner", "secure-value",
+      "tab-micro", "tab-jeu", "tab-propos", "panel-micro", "panel-jeu", "panel-propos", "insecure-banner", "secure-value",
       "api-value", "perm-value", "perm-query-value", "error-value", "device-value", "ctx-value",
       "meter-bar", "meter-label", "piste-badge", "last-line", "mark-park", "mark-drive", "mark-move",
       "last-mark", "btn-start-mic", "btn-stop-mic", "short-code", "btn-copy", "copy-status",
@@ -3231,6 +3434,7 @@
       "play", "mode-label", "speaker-pills", "turn-name", "next-name",
       "letter-caption", "letter", "letter-why",
       "voice-state", "open-chrome", "debug-log",
+      "claudia", "claudia-bubble", "heard-line", "claudia-parle", "btn-mic-game",
       "game-form", "celebrity", "game-msg", "person-card", "person-link", "person-photo",
       "person-name", "person-desc", "person-credit",
       "person-stage", "person-stage-photo", "person-stage-name", "person-stage-credit",
@@ -3287,6 +3491,28 @@
       var n;
       for (n = 0; n < stored.length; n++) window.Noms.rememberName(stored[n]);
       if (stored.length) debug("noms ajoutés rechargés · " + stored.length);
+    }
+    try {
+      claudiaPref = localStorage.getItem("rth-claudia-parle") !== "0";
+    } catch (error) { claudiaPref = true; }
+    if ($("claudia-parle")) {
+      $("claudia-parle").checked = claudiaPref;
+      $("claudia-parle").addEventListener("change", function () {
+        claudiaPref = $("claudia-parle").checked;
+        try { localStorage.setItem("rth-claudia-parle", claudiaPref ? "1" : "0"); } catch (error) { /* privé */ }
+      });
+    }
+    if (window.Relais && window.Config) {
+      relaisClient = window.Relais.createClient({ base: window.Config.RELAIS_URL, fetch: fetch, timeout: 5000 });
+      relaisClient.lireNoms().then(function (data) {
+        var noms = data && data.noms ? data.noms : [];
+        var i;
+        for (i = 0; i < noms.length; i++) {
+          window.Noms.rememberName(noms[i]);
+          if (nameStore) nameStore.remember(noms[i]);
+        }
+        if (noms.length) debug("noms du relais · " + noms.length);
+      }, function () { debug("noms du relais indisponibles"); });
     }
     bootRoom();
   }
