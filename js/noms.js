@@ -179,7 +179,7 @@
       label: "Chaîne des noms célèbres",
       spoken: "la chaîne des noms célèbres",
       scoreMode: "strict",
-      rules: "Le prénom suivant commence par la lettre du nom. Madonna, dernière lettre. Les accents ne comptent pas. Pas de doublon. Un nom vaut un point. Il en vaut deux s'il est dans la liste, ou si le prénom et le nom commencent par la même lettre, comme Linda Lemey. Un nom inconnu peut être ajouté tel quel."
+      rules: "Le prénom suivant commence par la lettre du nom. Madonna, dernière lettre. Les accents ne comptent pas. Un nom vaut la somme Scrabble de ses lettres. Il ne compte qu'une fois par partie. Un nom inconnu peut être ajouté tel quel."
     }
   ];
   var SPOKEN_NUMBERS = {
@@ -605,11 +605,36 @@
     return info.letter === first;
   }
 
+  var SCRABBLE = {
+    A: 1, E: 1, I: 1, L: 1, N: 1, O: 1, R: 1, S: 1, T: 1, U: 1,
+    D: 2, G: 2, M: 2,
+    B: 3, C: 3, P: 3,
+    F: 4, H: 4, V: 4,
+    J: 8, Q: 8,
+    K: 10, W: 10, X: 10, Y: 10, Z: 10
+  };
+
+  function scrabbleValue(letter) {
+    var key = lettersOnly(letter).charAt(0);
+    if (!key || !SCRABBLE[key]) return 0;
+    return SCRABBLE[key];
+  }
+
+  function scrabbleScore(fullName) {
+    var letters = lettersOnly(fullName);
+    var total = 0;
+    var parts = [];
+    var i, value;
+    for (i = 0; i < letters.length; i++) {
+      value = SCRABBLE[letters.charAt(i)] || 0;
+      total += value;
+      parts.push(letters.charAt(i) + value);
+    }
+    return { total: total, detail: parts.join(" + ") };
+  }
+
   function notorietyPoints(fullName) {
-    var key = normalizeName(fullName);
-    if (!key) return 0;
-    if (KNOWN[key] || sameInitials(fullName)) return 2;
-    return 1;
+    return scrabbleScore(fullName).total;
   }
 
   function preserveSpoken(spoken, official) {
@@ -680,10 +705,40 @@
     };
   }
 
+  function identityKey(fullName) {
+    var tokens = tokenize(fullName);
+    var parts = [];
+    var i, bits, j, letters;
+    for (i = 0; i < tokens.length; i++) {
+      bits = String(tokens[i]).split("-");
+      for (j = 0; j < bits.length; j++) {
+        letters = lettersOnly(bits[j]);
+        if (letters) parts.push(letters.toLowerCase());
+      }
+    }
+    parts.sort();
+    return parts.join(" ");
+  }
+
   function alreadySaid(counts, fullName) {
-    var key = normalizeName(fullName);
+    var key = identityKey(fullName);
     if (!key || !counts) return false;
     return !!counts[key];
+  }
+
+  function billboardSlides(history) {
+    var out = [];
+    var i;
+    if (!history) return out;
+    for (i = history.length - 1; i >= 0; i--) {
+      if (history[i] && history[i].name) out.push(history[i]);
+    }
+    return out;
+  }
+
+  function billboardLine(item) {
+    if (!item || !item.name) return "";
+    return (item.playerName || "Quelqu'un") + " a trouvé " + item.name;
   }
 
   function rankPlayers(rows) {
@@ -771,6 +826,12 @@
     playerTurnOrder: playerTurnOrder,
     knownLabel: knownLabel,
     notorietyPoints: notorietyPoints,
+    SCRABBLE: SCRABBLE,
+    scrabbleValue: scrabbleValue,
+    scrabbleScore: scrabbleScore,
+    identityKey: identityKey,
+    billboardSlides: billboardSlides,
+    billboardLine: billboardLine,
     alreadySaid: alreadySaid,
     rankPlayers: rankPlayers,
     rankingSpeech: rankingSpeech,

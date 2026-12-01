@@ -134,6 +134,8 @@
   var bonNomCount = 0;
   var claudiaPref = true;
   var relaisClient = null;
+  var billboardIndex = 0;
+  var billboardTimer = 0;
   var nameStore = null;
   var listenPaused = null;
   var speakPump = 0;
@@ -1256,6 +1258,8 @@
       addText(text, "p", "who", item.playerName || "");
       addText(text, "p", "what", item.name || "");
       var detail = window.Noms.formatPoints(item.points || 0);
+      var breakdown = window.Noms.scrabbleScore(item.name || "");
+      if (breakdown.detail) detail += " · " + breakdown.detail;
       if (item.occurrence > 1) detail += " · " + item.occurrence + "e fois";
       if (item.kind === "mononyme") detail += " · dernière lettre de " + (item.source || "") + " → " + (item.letter || "");
       else detail += " · " + (item.source || "") + " → " + (item.letter || "");
@@ -1286,6 +1290,44 @@
       addText(li, "strong", "", window.Noms.formatPoints(rows[i].points));
       list.appendChild(li);
     }
+  }
+
+  function renderBillboard() {
+    var line = $("billboard-line");
+    var photo = $("billboard-photo");
+    var points = $("billboard-points");
+    var slides = window.Noms.billboardSlides(game.history);
+    if (!line) return;
+    if (!slides.length) {
+      line.textContent = "En attente d'un nom";
+      if (points) points.textContent = "";
+      if (photo) photo.hidden = true;
+      return;
+    }
+    var item = slides[billboardIndex % slides.length];
+    line.textContent = window.Noms.billboardLine(item);
+    line.classList.remove("billboard-in");
+    void line.offsetWidth;
+    line.classList.add("billboard-in");
+    if (points) points.textContent = window.Noms.formatPoints(item.points || 0);
+    if (photo) {
+      if (item.image) {
+        photo.hidden = false;
+        photo.src = item.image;
+      } else {
+        photo.hidden = true;
+        photo.removeAttribute("src");
+      }
+    }
+  }
+
+  function armBillboard() {
+    if (billboardTimer) clearInterval(billboardTimer);
+    billboardTimer = setInterval(function () {
+      if (!game.history || game.history.length < 2) return;
+      billboardIndex = (billboardIndex + 1) % game.history.length;
+      renderBillboard();
+    }, 6000);
   }
 
   function renderTurn() {
@@ -1347,6 +1389,7 @@
     if ($("btn-replay")) $("btn-replay").hidden = finished;
     renderScores();
     renderHistory();
+    renderBillboard();
     renderRanking();
     renderTurn();
     renderSpeaker();
@@ -1538,7 +1581,7 @@
       setGameMsg("« " + cleaned + " » a déjà été dit.", "bad");
       $("celebrity").value = "";
       showTranscript(cleaned, false);
-      retryTurn("Déjà dit.");
+      retryTurn("Déjà dit, " + (scoringPlayer() ? scoringPlayer().name : "toi") + ".");
       return;
     }
     personToken += 1;
@@ -1772,7 +1815,7 @@
     var playedKey = window.Noms.normalizeName(played);
     if (!playedKey || window.Noms.alreadySaid(game.counts, played)) {
       setGameMsg("« " + played + " » a déjà été dit.", "bad");
-      retryTurn("Déjà dit.");
+      retryTurn("Déjà dit, " + (scoringPlayer() ? scoringPlayer().name : "toi") + ".");
       return false;
     }
     if (game.required && !window.Noms.firstNameMatches(played, game.required)) {
@@ -1783,8 +1826,8 @@
       retryTurn("Lettre " + game.required + ".");
       return false;
     }
-    var points = window.Noms.notorietyPoints(played);
-    game.counts[playedKey] = 1;
+    var points = window.Noms.scrabbleScore(played).total;
+    game.counts[window.Noms.identityKey(played)] = 1;
     game.scores[player.id] = (game.scores[player.id] || 0) + points;
     game.history.push({
       playerId: player.id,
@@ -1813,6 +1856,7 @@
     else hidePerson();
     saveGame();
     renderGame();
+    billboardIndex = 0;
     publishRoom();
     announceTurn();
     setClaudia("content");
@@ -3412,6 +3456,12 @@
     $("btn-enroll-retry").addEventListener("click", replaySetup);
     $("btn-enroll-cancel").addEventListener("click", cancelSetup);
     $("btn-listen").addEventListener("click", function () { announceTurn(false); });
+    if ($("btn-menu")) $("btn-menu").addEventListener("click", function () {
+      var menu = $("game-menu");
+      if (!menu) return;
+      menu.hidden = !menu.hidden;
+      this.setAttribute("aria-expanded", menu.hidden ? "false" : "true");
+    });
     if ($("btn-mic-game")) $("btn-mic-game").addEventListener("click", function () {
       if (game.started) announceTurn();
       else beginNewGame();
@@ -3457,7 +3507,7 @@
         titleTaps = recent;
         if (titleTaps.length >= 5) {
           titleTaps = [];
-          var box = $("debug-log");
+          var box = $("debug-dock") || $("debug-log");
           if (!box) return;
           box.hidden = !box.hidden;
           debug("journal " + (box.hidden ? "fermé" : "ouvert"));
@@ -3491,6 +3541,7 @@
       "letter-caption", "letter", "letter-why",
       "voice-state", "open-chrome", "debug-log",
       "claudia", "claudia-bubble", "heard-line", "claudia-parle", "btn-mic-game",
+      "btn-menu", "game-menu", "billboard", "billboard-line", "billboard-points", "billboard-photo", "debug-dock",
       "game-form", "celebrity", "game-msg", "person-card", "person-link", "person-photo",
       "person-name", "person-desc", "person-credit",
       "person-stage", "person-stage-photo", "person-stage-name", "person-stage-credit",
@@ -3522,6 +3573,7 @@
     renderLog();
     renderMarks();
     renderGame();
+    armBillboard();
     renderMic();
     var savedTab = readStore(TAB_KEY);
     selectTab(savedTab === "propos" ? "propos" : "jeu");
@@ -3598,6 +3650,7 @@
       required: game.required,
       scores: game.scores,
       history: recent,
+      counts: game.counts,
       started: game.started,
       finished: game.finished,
       ask: pendingWho ? pendingWho.name : "",
@@ -3738,6 +3791,7 @@
     game.turn = message.turn || 0;
     game.required = message.required || null;
     game.history = message.history || [];
+    game.counts = message.counts || {};
     game.started = !!message.started;
     game.finished = !!message.finished;
     game.remoteAsk = message.ask || "";

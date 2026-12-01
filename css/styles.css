@@ -1,6 +1,11 @@
 :root {
   color-scheme: dark;
-  --bg: #0b0d11;
+  --bg: #05070b;
+  --raise: rgba(12, 18, 28, 0.72);
+  --cyan: #00E5FF;
+  --gold: #FFD700;
+  --neon: #39FF14;
+  --alert: #FF3B3B;
   --raise: #151922;
   --sunken: #090b0e;
   --line: rgba(255, 255, 255, 0.1);
@@ -28,6 +33,74 @@ html { font-size: 18px; }
 body {
   margin: 0;
   min-height: 100vh;
+  background:
+    linear-gradient(180deg, #05070b, #0b0c10 40%, #05070b),
+    repeating-linear-gradient(90deg, rgba(0, 229, 255, 0.05) 0 1px, transparent 1px 80px);
+  color: #fff;
+  font-family: Inter, Montserrat, "Segoe UI", system-ui, sans-serif;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: auto 0 0 0;
+  height: 80px;
+  background: linear-gradient(180deg, transparent, rgba(0, 229, 255, 0.08));
+  pointer-events: none;
+}
+.glass {
+  background: rgba(12, 18, 28, 0.72);
+  border: 1px solid rgba(0, 229, 255, 0.45);
+  box-shadow: 0 0 0 1px rgba(0, 229, 255, 0.15), 0 18px 30px rgba(0, 0, 0, 0.35);
+  border-radius: 18px;
+}
+.card { background: rgba(12, 18, 28, 0.72); border: 1px solid rgba(0, 229, 255, 0.28); }
+.eyebrow { letter-spacing: 0.14em; text-transform: uppercase; }
+.menu-fab {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 3;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  border: 1px solid #00E5FF;
+  background: rgba(5, 7, 11, 0.8);
+  color: #00E5FF;
+}
+.game-menu {
+  position: absolute;
+  top: 76px;
+  right: 12px;
+  z-index: 4;
+  width: min(360px, calc(100% - 24px));
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+}
+#panel-jeu { position: relative; }
+.billboard {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 120px;
+  margin: 8px 0 16px;
+  padding: 16px 20px;
+  overflow: hidden;
+}
+.billboard-photo {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid rgba(0, 229, 255, 0.4);
+}
+.billboard-line { margin: 0; font-size: 1.6rem; font-weight: 800; color: #fff; }
+.billboard-points { margin: 6px 0 0; color: #FFD700; font-weight: 800; letter-spacing: 0.08em; }
+.billboard-in { animation: billboard-in 0.45s ease; }
+@keyframes billboard-in {
+  from { transform: translateX(-24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
   background: var(--bg);
   color: var(--text);
   line-height: 1.4;
@@ -872,7 +945,7 @@ h1 span, .title-accent { color: #D97757; }
 
 @media (prefers-reduced-motion: reduce) {
   .meter > span { transition: none; }
-  .claudia, .claudia .eye, .claudia.etat-parle .mouth, .search-pill,
+  .claudia, .claudia .eye, .claudia.etat-parle .mouth, .search-pill, .billboard-in,
   .claudia-hero[data-etat="ecoute"] .mic-wrap::after, .letter-pop, .history-in, .choice-btn, .person-card, .spark, .claudia-hero.is-shake { animation: none; }
 }
 @media (max-width: 640px) {

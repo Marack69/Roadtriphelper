@@ -39,6 +39,28 @@
     </div>
 
     <div id="panel-jeu" role="tabpanel" aria-labelledby="tab-jeu">
+      <button type="button" class="menu-fab" id="btn-menu" aria-label="Menu" aria-expanded="false">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v2H4V7zm0 4h16v2H4v-2zm0 4h16v2H4v-2z"/></svg>
+      </button>
+      <div id="game-menu" class="game-menu glass" hidden>
+        <button type="button" class="btn secondary block" id="btn-explain">Explique-moi le jeu</button>
+        <button type="button" class="btn secondary block" id="btn-explain-play">Répéter l'aide</button>
+        <button type="button" class="btn secondary block" id="btn-replay">Réécouter la question</button>
+        <button type="button" class="btn secondary block" id="btn-invite">Inviter un cellulaire</button>
+        <p class="eyebrow">Joueurs</p>
+        <div id="speaker-pills" class="speaker-pills" role="group" aria-label="Joueur actif"></div>
+        <details id="history-fold">
+          <summary>Historique</summary>
+          <ul id="history" class="history"></ul>
+        </details>
+      </div>
+      <section id="billboard" class="billboard glass" aria-live="polite">
+        <img id="billboard-photo" alt="" hidden>
+        <div class="billboard-copy">
+          <p id="billboard-line" class="billboard-line">En attente d'un nom</p>
+          <p id="billboard-points" class="billboard-points"></p>
+        </div>
+      </section>
       <div class="claudia-hero">
         <div id="claudia" class="claudia etat-neutre" aria-hidden="true">
           <svg viewBox="0 0 220 280" class="claudia-svg">
@@ -105,8 +127,6 @@
       <p id="open-chrome" class="banner" hidden></p>
       <section id="setup" class="card stack setup-home">
         <button type="button" class="btn block btn-hero" id="btn-new-game">Nouvelle partie</button>
-        <button type="button" class="btn secondary block" id="btn-explain">Explique-moi le jeu</button>
-        <button type="button" class="btn secondary block" id="btn-invite">Inviter un cellulaire</button>
         <div id="room-card" class="room-card" hidden>
           <p class="eyebrow">Code de la partie</p>
           <p id="room-code" class="room-code"></p>
@@ -153,8 +173,6 @@
       <div id="play" class="grid-2" hidden>
         <section class="card stack">
           <p id="mode-label" class="eyebrow">Mode</p>
-          <p class="eyebrow">Qui parle</p>
-          <div id="speaker-pills" class="speaker-pills" role="group" aria-label="Joueur actif"></div>
           <p class="eyebrow">Au tour de</p>
           <p id="turn-name" class="turn">—</p>
           <p id="next-name" class="hint"></p>
@@ -168,16 +186,7 @@
           <div id="name-choices" class="choice-list" hidden></div>
           <div class="btn-row">
             <button type="button" class="btn block" id="btn-listen">Écouter le nom</button>
-            <button type="button" class="btn secondary block" id="btn-replay">Réécouter la question</button>
-            <button type="button" class="btn secondary block" id="btn-explain-play">Explique-moi le jeu</button>
           </div>
-          <form id="game-form" class="stack" autocomplete="off">
-            <div class="field">
-              <label for="celebrity">Ou tape le nom complet</label>
-              <input id="celebrity" type="text" maxlength="80" placeholder="ex. Céline Dion" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
-            </div>
-            <button type="submit" class="btn block">Valider le nom</button>
-          </form>
           <p id="game-msg" class="msg" role="status"></p>
           <div id="add-name" class="stack" hidden>
             <p id="add-name-label"></p>
@@ -202,17 +211,24 @@
         </section>
         <section class="card stack">
           <h2>Pointage</h2>
-          <p class="hint">Un nom vaut 1 point, ou 2 s'il est dans la liste ou si le prénom et le nom commencent par la même lettre. Un nom inconnu peut être ajouté.</p>
+          <p class="hint">Un nom vaut la somme Scrabble de ses lettres. Il ne compte qu'une fois par partie.</p>
           <ul id="score-list" class="scores"></ul>
           <section id="ranking" class="stack" hidden>
             <h2>Classement</h2>
             <ol id="ranking-list" class="scores"></ol>
           </section>
-          <h2>Historique</h2>
-          <ul id="history" class="history"></ul>
         </section>
       </div>
-      <pre id="debug-log" class="debug-log" hidden></pre>
+      <div id="debug-dock" hidden>
+        <form id="game-form" class="stack" autocomplete="off">
+          <div class="field">
+            <label for="celebrity">Ou tape le nom complet</label>
+            <input id="celebrity" type="text" maxlength="80" placeholder="ex. Céline Dion" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
+          </div>
+          <button type="submit" class="btn block">Valider le nom</button>
+        </form>
+        <pre id="debug-log" class="debug-log"></pre>
+      </div>
     </div>
 
     <footer>
