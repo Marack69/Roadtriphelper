@@ -123,6 +123,7 @@ Le pointage est un placeholder : 1 point par nom nouveau. La notoriété viendra
 - `js/locuteur.js` — qui parle, à partir du tour ou d'un prénom inscrit
 - `js/salon.js` — code de partie, joueurs au cellulaire, tour à distance
 - `js/transport.js` — relais remplaçable (mémoire pour les essais, MQTT public pour le prototype)
+- `js/memoire.js` — noms ajoutés, d'abord dans le navigateur, remplaçable par un service partagé
 - `js/app.js` — micro, capacités, jeu et voix
 - `tests.html` et `js/tests.js` — essais de la règle
 - `_headers`, `vercel.json` — en-têtes HTTPS pour l'isolation

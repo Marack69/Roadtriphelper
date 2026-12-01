@@ -169,6 +169,13 @@
             <button type="submit" class="btn block">Valider le nom</button>
           </form>
           <p id="game-msg" class="msg" role="status"></p>
+          <div id="add-name" class="stack" hidden>
+            <p id="add-name-label"></p>
+            <div class="btn-row">
+              <button type="button" class="btn block" id="btn-add-yes">Oui, ajoute-le</button>
+              <button type="button" class="btn secondary block" id="btn-add-no">Non</button>
+            </div>
+          </div>
           <figure id="person-card" class="person-card" hidden>
             <a id="person-link" href="https://commons.wikimedia.org/" target="_blank" rel="noopener">
               <img id="person-photo" alt="" width="132" height="132">
@@ -185,7 +192,7 @@
         </section>
         <section class="card stack">
           <h2>Pointage</h2>
-          <p class="hint">Une personne ou un personnage connu est accepté. Un nom de la liste vaut 2 points, une autre personnalité 1. Un nom inconnu ou déjà dit est refusé.</p>
+          <p class="hint">Un nom vaut 1 point, ou 2 s'il est dans la liste ou si le prénom et le nom commencent par la même lettre. Un nom inconnu peut être ajouté.</p>
           <ul id="score-list" class="scores"></ul>
           <section id="ranking" class="stack" hidden>
             <h2>Classement</h2>
@@ -217,6 +224,7 @@
   <script src="js/locuteur.js" defer></script>
   <script src="js/salon.js" defer></script>
   <script src="js/transport.js" defer></script>
+  <script src="js/memoire.js" defer></script>
   <script src="js/app.js" defer></script>
 </body>
 </html>
