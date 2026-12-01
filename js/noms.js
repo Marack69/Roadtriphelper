@@ -657,14 +657,15 @@
   function choiceNumber(phrase, count) {
     var folded = commandFold(phrase);
     var words = {
-      un: 0, une: 0, premier: 0, premiere: 0, "1": 0,
-      deux: 1, deuxieme: 1, "2": 1,
-      trois: 2, troisieme: 2, "3": 2,
+      un: 0, une: 0, premier: 0, premiere: 0, "1": 0, "le un": 0, "le 1": 0,
+      deux: 1, deuxieme: 1, "2": 1, "le deux": 1,
+      trois: 2, troisieme: 2, "3": 2, "le trois": 2,
       quatre: 3, quatrieme: 3, "4": 3,
       cinq: 4, cinquieme: 4, "5": 4
     };
     if (!folded) return null;
-    if (folded.indexOf("aucun") !== -1 || folded === "non" || folded === "pas ceux") return -1;
+    if (folded === "non") return -2;
+    if (folded.indexOf("aucun") !== -1 || folded === "pas ceux") return -1;
     if (Object.prototype.hasOwnProperty.call(words, folded) && words[folded] < count) return words[folded];
     return null;
   }
