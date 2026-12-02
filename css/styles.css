@@ -33,9 +33,7 @@ html { font-size: 18px; }
 body {
   margin: 0;
   min-height: 100vh;
-  background:
-    linear-gradient(180deg, #05070b, #0b0c10 40%, #05070b),
-    repeating-linear-gradient(90deg, rgba(0, 229, 255, 0.05) 0 1px, transparent 1px 80px);
+  background-color: #2a1a14;
   color: #fff;
   font-family: Inter, Montserrat, "Segoe UI", system-ui, sans-serif;
 }
@@ -1072,23 +1070,25 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-droit 2026-12-02-13 */
+/* mur-briques 2026-12-02-14 */
 body {
-  background-color: #4a3228;
-  background-image:
-    linear-gradient(180deg, rgba(255, 176, 80, 0.2), transparent 28%, rgba(0, 0, 0, 0.48)),
-    repeating-linear-gradient(to bottom, transparent 0 62px, rgba(18, 10, 8, 0.8) 62px 66px),
-    repeating-linear-gradient(to right, transparent 0 108px, rgba(18, 10, 8, 0.72) 108px 112px);
-  background-size: auto;
-  background-attachment: fixed;
+  background-color: #2a1a14;
+  background-image: url("../assets/decor/mur_briques.svg?v=2026-12-02-14");
+  background-repeat: repeat;
+  background-position: left top;
+  background-size: 480px 192px;
   font-family: Georgia, "Palatino Linotype", Palatino, "Times New Roman", serif;
 }
 body::before {
   content: "";
   position: fixed;
   inset: 0;
+  height: auto;
+  width: auto;
   pointer-events: none;
-  background: radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 0, 0.58) 100%);
+  background:
+    linear-gradient(180deg, rgba(8, 4, 2, 0.5), transparent 16%, transparent 74%, rgba(8, 4, 2, 0.55)),
+    radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 0, 0.5) 100%);
   z-index: 0;
 }
 body::after {
@@ -1096,11 +1096,19 @@ body::after {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(ellipse at 78% 72%, rgba(255, 170, 60, 0.22), transparent 46%);
+  background: radial-gradient(ellipse at 22% 18%, rgba(255, 170, 60, 0.28), transparent 42%);
   animation: candle 4.6s ease-in-out infinite;
   z-index: 0;
 }
 .wrap { position: relative; z-index: 1; }
+.ai-note, footer p {
+  align-self: flex-start;
+  width: fit-content;
+  max-width: 100%;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: rgba(16, 8, 6, 0.72);
+}
 @keyframes candle {
   50% { opacity: 0.55; }
 }
@@ -1128,6 +1136,7 @@ h1, .turn, .letter, .billboard-line { font-family: Georgia, Palatino, serif; }
 .portrait.is-away video { opacity: 0; }
 .portrait.is-away .portrait-empty { display: block; background: #1a120c; }
 @media (max-width: 700px) {
+  body { background-size: 300px 120px; }
   .claudia-hero {
     display: flex;
     flex-direction: column;
