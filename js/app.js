@@ -2948,7 +2948,8 @@
       finish();
     };
     video.onerror = function () { finish(); };
-    video.src = "assets/claudia/" + clip + ".mp4";
+    var clipPath = "assets/claudia/" + clip + ".mp4";
+    video.src = window.Version ? window.Version.asset(clipPath) : clipPath;
     function start(forceMute) {
       if (forceMute) video.muted = true;
       var pendingPlay;
