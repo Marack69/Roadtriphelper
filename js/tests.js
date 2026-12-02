@@ -1137,8 +1137,12 @@
     expect("retour au jeu dans le menu", menuBox < retour && retour < propos, true);
     expect("barre d'onglets retirée", entete.indexOf('role="tablist"') === -1 && entete.indexOf('id="tab-jeu"') === -1, true);
     expect("plus de Banc Tesla", entete.indexOf("Banc Tesla") === -1, true);
+    expect("un seul bouton d'écoute", entete.indexOf('id="btn-mic-game"') !== -1 && entete.indexOf('id="btn-mic-phone"') === -1, true);
+    expect("plus de saisie du nom", entete.indexOf("Valider le nom") === -1 && entete.indexOf('id="phone-name"') === -1 && entete.indexOf('id="celebrity"') === -1, true);
+    expect("billboard gardé pour la lecture", entete.indexOf('id="billboard"') !== -1 && entete.indexOf('aria-live="polite"') !== -1, true);
     var tailleMenu = require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8");
     expect("touche du menu", tailleMenu.indexOf("min-height: 44px") !== -1, true);
+    expect("billboard hors de l'écran", tailleMenu.indexOf("clip-path: inset(50%)") !== -1, true);
   }
   expect("version lisible", /^\d{4}-\d{2}-\d{2}-\d+$/.test(Version.VERSION), true);
   expect("clip versionné", Version.asset("assets/claudia/idle.mp4"), "assets/claudia/idle.mp4?v=" + Version.VERSION);

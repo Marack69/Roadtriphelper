@@ -93,8 +93,8 @@
       var next = attempt + 1;
       if (next > TRANSIENT_MAX) {
         var message = code === "network"
-          ? "La reconnaissance n'a plus le réseau. Touche l'écran pour réessayer, ou tape le nom."
-          : "Le micro ne répond pas. Touche l'écran pour réessayer, ou tape le nom.";
+          ? "La reconnaissance n'a plus le réseau. Touche l'écran pour réessayer."
+          : "Le micro ne répond pas. Touche l'écran pour réessayer.";
         return { action: "stop", delay: 0, attempt: next, message: message };
       }
       return {
@@ -102,7 +102,7 @@
         delay: Math.min(3200, 350 * Math.pow(2, next - 1)),
         attempt: next,
         message: code === "network"
-          ? "La reconnaissance n'a plus le réseau. Touche l'écran pour réessayer, ou tape le nom."
+          ? "La reconnaissance n'a plus le réseau. Touche l'écran pour réessayer."
           : ""
       };
     }

@@ -1426,13 +1426,6 @@
       if ($("setup")) $("setup").hidden = true;
       if ($("btn-invite")) $("btn-invite").hidden = true;
     }
-    var pad = $("phone-pad");
-    if (pad) {
-      var phone = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || "") && !/Tesla/i.test(navigator.userAgent || "");
-      var showPad = game.started && (roomRole === "guest" || phone || micEmbedded || micDenied);
-      if (roomRole === "guest") showPad = showPad && guestOwnsTurn();
-      pad.hidden = !showPad;
-    }
   }
 
   function sanitizeHistory(list) {
@@ -1516,7 +1509,7 @@
     setGameMsg("", "");
     saveGame();
     renderGame();
-    $("celebrity").value = "";
+    if ($("celebrity")) $("celebrity").value = "";
     showTranscript("", false);
     personToken += 1;
     speakerIndex = null;
@@ -1537,10 +1530,11 @@
   function submitCelebrity(event) {
     event.preventDefault();
     if (!game.started || !game.players.length) return;
-    var raw = $("celebrity").value.replace(/\s+/g, " ").trim();
+    var field = $("celebrity");
+    var raw = field ? field.value.replace(/\s+/g, " ").trim() : "";
     if (roomRole === "guest") {
       if (!guestOwnsTurn() || !roomLink) return;
-      $("celebrity").value = "";
+      if (field) field.value = "";
       roomLink.publish({
         type: pendingWho || game.remoteAsk ? "context" : "play",
         from: guestId,
@@ -1549,7 +1543,7 @@
       return;
     }
     if (pendingWho) {
-      $("celebrity").value = "";
+      if (field) field.value = "";
       submitWho(raw);
       return;
     }
@@ -1619,7 +1613,7 @@
     var initial = window.Noms.firstNameLetter(cleaned);
     if (!info || !initial) {
       setGameMsg("Je ne trouve pas de lettre dans ce nom. Essaie Marc Messier.", "bad");
-      $("celebrity").value = raw;
+      if ($("celebrity")) $("celebrity").value = raw;
       retryTurn("Pas de lettre.");
       return;
     }
@@ -1627,7 +1621,7 @@
       var mismatch = "Pas cette fois. Le prénom doit commencer par " + game.required +
         ". « " + firstToken(cleaned) + " » commence par " + initial + ".";
       setGameMsg(mismatch, "bad");
-      $("celebrity").value = cleaned;
+      if ($("celebrity")) $("celebrity").value = cleaned;
       showTranscript(cleaned, false);
       retryTurn("Lettre " + game.required + ".");
       return;
@@ -1635,7 +1629,7 @@
     var key = window.Noms.normalizeName(cleaned);
     if (window.Noms.alreadySaid(game.counts, cleaned)) {
       setGameMsg("« " + cleaned + " » a déjà été dit.", "bad");
-      $("celebrity").value = "";
+      if ($("celebrity")) $("celebrity").value = "";
       showTranscript(cleaned, false);
       retryTurn(window.Phrases ? window.Phrases.t("already", { prenom: scoringPlayer() ? scoringPlayer().name : "" }) : "Déjà dit, " + (scoringPlayer() ? scoringPlayer().name : "toi") + ".");
       return;
@@ -1907,7 +1901,7 @@
     speakerIndex = null;
     var message = player.name + " marque " + window.Noms.formatPoints(points) + ".";
     setGameMsg(message, "ok");
-    $("celebrity").value = "";
+    if ($("celebrity")) $("celebrity").value = "";
     showTranscript(played, false);
     hidePerson();
     saveGame();
@@ -2174,18 +2168,18 @@
 
   function speechErrorText(code) {
     if (code === "not-allowed" || code === "service-not-allowed") {
-      return "Micro de reconnaissance bloqué. Autorise-le, ou tape le nom.";
+      return "Micro de reconnaissance bloqué. Autorise-le, puis réessaie.";
     }
     if (code === "network") {
-      return "La reconnaissance de ce navigateur a besoin du réseau. Tape le nom, ou réessaie.";
+      return "La reconnaissance n'a plus le réseau. Touche l'écran pour réessayer.";
     }
     if (code === "audio-capture") {
-      return "Aucun micro pour la reconnaissance. Tape le nom.";
+      return "Aucun micro pour la reconnaissance. Réessaie.";
     }
     if (code === "language-not-supported") {
-      return "Le français canadien n'est pas offert par la reconnaissance. Tape le nom.";
+      return "Le français canadien n'est pas offert par la reconnaissance. Réessaie.";
     }
-    return "Reconnaissance interrompue (" + code + "). Réessaie, ou tape le nom.";
+    return "Reconnaissance interrompue (" + code + "). Réessaie.";
   }
 
   function showTranscript(text, interim) {
@@ -3942,7 +3936,7 @@
     if ($("report-details")) $("report-details").addEventListener("toggle", function () {
       if ($("report-details").open) $("report-full").value = buildReport();
     });
-    $("game-form").addEventListener("submit", submitCelebrity);
+    if ($("game-form")) $("game-form").addEventListener("submit", submitCelebrity);
     $("btn-reset").addEventListener("click", endGame);
     $("btn-replay-same").addEventListener("click", replaySame);
     $("btn-other").addEventListener("click", backToSetup);
@@ -4033,7 +4027,7 @@
       hideStage();
     });
     $("btn-replay").addEventListener("click", replayQuestion);
-    $("celebrity").addEventListener("focus", function () {
+    if ($("celebrity")) $("celebrity").addEventListener("focus", function () {
       if (speechListening) stopListening();
     });
     $("enroll-input").addEventListener("focus", function () {
@@ -4106,8 +4100,7 @@
       "claudia-bubble", "heard-line", "claudia-parle", "btn-mic-game",
       "btn-menu", "game-menu", "invite-code", "billboard", "billboard-track", "debug-dock",
       "chrome-actions", "btn-copy-link", "chrome-intent",
-      "phone-pad", "btn-mic-phone", "phone-form", "phone-name",
-      "game-form", "celebrity", "game-msg",
+      "game-msg",
       "score-list", "history", "btn-reset",
       "btn-replay-same", "btn-other",
       "ranking", "ranking-list",
