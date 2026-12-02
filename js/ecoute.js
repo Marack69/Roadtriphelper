@@ -149,7 +149,7 @@
     var n = row && typeof row.length === "number" ? row.length : 0;
     var i, alt, text;
     if (!n) n = 1;
-    for (i = 0; i < n && out.length < 5; i++) {
+    for (i = 0; i < n && out.length < 10; i++) {
       alt = altAt(row, i);
       text = alt && alt.transcript ? String(alt.transcript) : "";
       if (!text && i === 0 && row.transcript) text = String(row.transcript);
@@ -326,7 +326,7 @@
     var alts = [];
     var i, raw;
     if (options.alternatives && options.alternatives.length) {
-      for (i = 0; i < options.alternatives.length && alts.length < 5; i++) {
+      for (i = 0; i < options.alternatives.length && alts.length < 10; i++) {
         raw = options.alternatives[i];
         if (raw && typeof raw === "object") alts.push({ transcript: raw.transcript || "", confidence: raw.confidence || 0 });
         else if (raw) alts.push({ transcript: String(raw), confidence: 0 });
