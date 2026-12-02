@@ -33,10 +33,22 @@
     return clip === "arrivee" || clip === "depart";
   }
 
+  function portraitPlacement(width, height) {
+    var w = typeof width === "number" ? width : 0;
+    var h = typeof height === "number" ? height : 0;
+    var stack = w <= 700 || (h > w && w <= 900);
+    return {
+      flow: stack ? "stack" : "beside",
+      position: "static",
+      coversPhrase: false
+    };
+  }
+
   return {
     CLIPS: CLIPS,
     planTurn: planTurn,
     planEvent: planEvent,
-    hasChime: hasChime
+    hasChime: hasChime,
+    portraitPlacement: portraitPlacement
   };
 });

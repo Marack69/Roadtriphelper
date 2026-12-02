@@ -801,38 +801,32 @@ h1 span, .title-accent { color: #D97757; }
 .claudia-hero {
   position: relative;
   display: grid;
-  grid-template-columns: 200px 1fr;
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
   gap: 18px;
-  align-items: center;
+  align-items: start;
   margin-bottom: 16px;
   padding: 12px;
   border-radius: 28px;
   background:
-    radial-gradient(120px 80px at 18% 40%, rgba(217, 119, 87, 0.28), transparent 70%),
-    linear-gradient(160deg, #171b24, #0e1218 70%);
+    radial-gradient(160px 120px at 18% 30%, rgba(255, 176, 70, 0.22), transparent 72%),
+    linear-gradient(160deg, rgba(36, 24, 16, 0.88), rgba(14, 10, 8, 0.9) 70%);
+  border: 1px solid rgba(201, 162, 74, 0.35);
   transition: background 0.4s ease;
 }
-.claudia-hero[data-etat="ecoute"] {
-  background:
-    radial-gradient(140px 90px at 18% 40%, rgba(80, 200, 180, 0.35), transparent 70%),
-    linear-gradient(160deg, #122028, #0e1218 70%);
-}
-.claudia-hero[data-etat="reflechit"] {
-  background:
-    radial-gradient(140px 90px at 18% 40%, rgba(240, 180, 41, 0.32), transparent 70%),
-    linear-gradient(160deg, #241c12, #0e1218 70%);
-}
+.claudia-hero[data-etat="ecoute"],
+.claudia-hero[data-etat="reflechit"],
 .claudia-hero[data-etat="content"] {
   background:
-    radial-gradient(140px 90px at 18% 40%, rgba(240, 200, 90, 0.38), transparent 70%),
-    linear-gradient(160deg, #2a220f, #0e1218 70%);
+    radial-gradient(160px 120px at 18% 30%, rgba(255, 186, 80, 0.28), transparent 72%),
+    linear-gradient(160deg, rgba(42, 28, 16, 0.9), rgba(14, 10, 8, 0.92) 70%);
 }
 .claudia-hero[data-etat="decu"] {
   background:
-    radial-gradient(140px 90px at 18% 40%, rgba(220, 90, 90, 0.28), transparent 70%),
-    linear-gradient(160deg, #241416, #0e1218 70%);
+    radial-gradient(160px 120px at 18% 30%, rgba(180, 70, 40, 0.22), transparent 72%),
+    linear-gradient(160deg, rgba(36, 18, 14, 0.9), rgba(14, 10, 8, 0.92) 70%);
 }
-.claudia { width: 200px; height: 250px; animation: breathe 3.6s ease-in-out infinite; }
+.claudia { width: 100%; height: auto; animation: breathe 3.6s ease-in-out infinite; }
+.claudia-side { min-width: 0; }
 .claudia-svg { width: 100%; height: 100%; }
 .claudia .skin, .claudia .neck { fill: url(#skin-grad); }
 .claudia .bob, .claudia .hair-back, .claudia .fringe { fill: url(#hair-grad); }
@@ -863,10 +857,12 @@ h1 span, .title-accent { color: #D97757; }
   margin: 0;
   padding: 16px 18px;
   border-radius: 18px;
-  background: #151922;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: linear-gradient(180deg, rgba(62, 46, 28, 0.94), rgba(28, 18, 12, 0.96));
+  border: 1px solid rgba(212, 175, 90, 0.45);
+  color: #f6ecd8;
   font-size: 1.35rem;
   min-height: 72px;
+  position: static;
 }
 .heard-line { margin: 0; color: #ffd78a; font-size: 1.15rem; }
 .ai-note { margin: 0; color: #9aa6b4; font-size: 0.85rem; }
@@ -1035,23 +1031,47 @@ h1, .turn, .letter, .billboard-line { font-family: Georgia, Palatino, serif; }
 .lang-switch { display: flex; gap: 8px; margin-top: 8px; }
 .claudia-svg { display: none; }
 .portrait {
-  width: min(280px, 34vw);
-  height: min(420px, 52vh);
+  position: static;
+  width: 100%;
+  max-width: 240px;
+  aspect-ratio: 3 / 4;
+  height: auto;
+  margin: 0;
   padding: 0;
   background: transparent;
-  box-shadow: none;
-  -webkit-mask-image: radial-gradient(ellipse at center, #000 62%, transparent 80%);
-  mask-image: radial-gradient(ellipse at center, #000 62%, transparent 80%);
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 0 28px rgba(255, 170, 60, 0.28), 0 12px 24px rgba(0, 0, 0, 0.35);
+  -webkit-mask-image: none;
+  mask-image: none;
 }
 .portrait video, .portrait-empty {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  background: transparent;
+  background: #1a120c;
   display: block;
 }
 .portrait.is-away video { opacity: 0; }
-.portrait.is-away .portrait-empty { display: block; background: #0c2744; }
+.portrait.is-away .portrait-empty { display: block; background: #1a120c; }
+@media (max-width: 700px) {
+  .claudia-hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .claudia { width: auto; height: auto; max-width: 100%; }
+  .portrait {
+    position: static;
+    width: auto;
+    height: min(28vh, 240px);
+    max-width: 70vw;
+    aspect-ratio: 3 / 4;
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+  .claudia-side { width: 100%; }
+}
 @media (prefers-reduced-motion: reduce) {
   body::after { animation: none; }
 }

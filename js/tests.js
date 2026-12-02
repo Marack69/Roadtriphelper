@@ -1041,6 +1041,19 @@
   expect("cadre vide si déjà partie", Portrait.planTurn({ multi: true, mine: false, here: false }).here, false);
   expect("bon nom joue le clip", Portrait.planEvent("bon", true).clip, "bon");
   expect("carillon seulement à l'arrivée", Portrait.hasChime("arrivee") && !Portrait.hasChime("idle"), true);
+  expect("portrait empilé à 360", Portrait.portraitPlacement(360, 740).flow, "stack");
+  expect("portrait empilé à 412", Portrait.portraitPlacement(412, 860).flow, "stack");
+  expect("portrait empilé à 480", Portrait.portraitPlacement(480, 900).flow, "stack");
+  expect("portrait à côté sur la Tesla", Portrait.portraitPlacement(1280, 800).flow, "beside");
+  expect("portrait dans le flux", Portrait.portraitPlacement(360, 740).position, "static");
+  expect("portrait ne couvre pas la phrase", Portrait.portraitPlacement(360, 740).coversPhrase, false);
+  if (typeof window === "undefined") {
+    var feuille = require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8");
+    var etroit = feuille.split("@media (max-width: 700px)")[1] || "";
+    expect("portrait statique en étroit", etroit.indexOf("position: static") !== -1, true);
+    expect("phrase sous le portrait", etroit.indexOf("flex-direction: column") !== -1, true);
+    expect("bords nets en étroit", etroit.indexOf("mask-image: none") !== -1, true);
+  }
   Phrases.setLang("fr");
   expect("retour au français", Noms.turnCue("Zoé", "M"), "Zoé, un nom en M !");
 
