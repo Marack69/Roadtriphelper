@@ -1520,10 +1520,10 @@
     clearWho();
     hidePerson();
     portraitHere = false;
-    playPortraitClip("arrivee", true, function () {
+    playPortraitClip("arrivee", true, afterArrivalOrDelay(function () {
       portraitHere = true;
       if (game.started) announceTurn();
-    });
+    }));
   }
 
   function firstToken(name) {
@@ -2317,6 +2317,8 @@
     }
     setVoiceState("parle");
     debug("parle · " + text);
+    var portraitVideo = $("portrait-video");
+    if (portraitVideo) portraitVideo.muted = true;
     try { window.speechSynthesis.cancel(); } catch (error) {}
     var utter;
     try {
@@ -2328,10 +2330,36 @@
     utter.lang = window.Phrases ? window.Phrases.speechCode() : (speechVoice && speechVoice.lang ? speechVoice.lang : "fr-CA");
     utter.rate = 1.05;
     if (speechVoice) utter.voice = speechVoice;
+    var guard = window.Claudia
+      ? window.Claudia.speechGuard(text, window.Config && window.Config.DELAIS)
+      : { wait: 2500, hard: Math.min(12000, 2500 + String(text).length * 120) };
+    var began = false;
+    var voiceStartedAt = 0;
+    utter.onstart = function () {
+      if (token !== speakToken || called) return;
+      began = true;
+      voiceStartedAt = Date.now();
+      debug("parole commencée");
+      setTimeout(function () {
+        if (token !== speakToken || called) return;
+        var cut = window.Claudia.speechCut({
+          began: true,
+          sinceStart: Date.now() - voiceStartedAt,
+          hard: guard.hard
+        });
+        if (!cut.cut) return;
+        debug("parole plafond");
+        if (cut.cancel) {
+          try { window.speechSynthesis.cancel(); } catch (error) {}
+        }
+        speechTail = false;
+        goListen("plafond");
+      }, guard.hard);
+    };
     utter.onend = function () {
       if (token !== speakToken || called) return;
       speechTail = false;
-      var plan = window.Claudia ? window.Claudia.planAfterSpeech({ ended: true, elapsed: Date.now() - started, budget: budget }) : { delay: 250 };
+      var plan = window.Claudia ? window.Claudia.planAfterSpeech({ ended: true, elapsed: Date.now() - started, budget: guard.hard }) : { delay: 250 };
       debug("parole finie, écoute dans " + plan.delay + " ms");
       setTimeout(function () { goListen("fin"); }, plan.delay);
     };
@@ -2340,15 +2368,13 @@
       speechTail = false;
       goListen("erreur");
     };
-    var budget = window.Claudia ? window.Claudia.speechBudget(text, window.Config && window.Config.DELAIS) : Math.min(5000, Math.max(650, 280 + String(text).length * 40));
     setTimeout(function () {
-      if (token !== speakToken || called) return;
-      debug("parole délai de sécurité");
-      try { window.speechSynthesis.cancel(); } catch (error) {}
-      speechTail = false;
-      echoUntil = Date.now() + 280;
-      goListen("sécurité");
-    }, budget);
+      if (token !== speakToken || called || began) return;
+      var cut = window.Claudia.speechCut({ began: false, sinceSpeak: Date.now() - started, wait: guard.wait });
+      if (!cut.cut) return;
+      debug("parole jamais commencée");
+      goListen(cut.why || "attente");
+    }, guard.wait);
     speakPump = setInterval(function () {
       if (token !== speakToken) {
         clearInterval(speakPump);
@@ -2885,6 +2911,21 @@
     return window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr";
   }
 
+  function afterArrivalOrDelay(done) {
+    var fired = false;
+    var cap = window.Config && window.Config.DELAIS && typeof window.Config.DELAIS.arriveeParole === "number"
+      ? window.Config.DELAIS.arriveeParole : 1800;
+    function once() {
+      if (fired) return;
+      fired = true;
+      var video = $("portrait-video");
+      if (video) video.muted = true;
+      if (done) done();
+    }
+    setTimeout(once, cap);
+    return once;
+  }
+
   function playPortraitClip(clip, thenIdle, done) {
     var video = $("portrait-video");
     var frame = $("portrait");
@@ -2893,27 +2934,33 @@
     var empty = frame ? frame.querySelector(".portrait-empty") : null;
     if (empty) empty.hidden = true;
     video.hidden = false;
+    var finished = false;
+    function finish() {
+      if (finished) return;
+      finished = true;
+      if (done) done();
+    }
     video.loop = clip === "idle";
-    video.muted = !(portraitSound && window.Portrait && window.Portrait.hasChime(clip));
+    video.muted = speakingNow || !(portraitSound && window.Portrait && window.Portrait.hasChime(clip));
     video.onended = function () {
       video.onended = null;
       if (thenIdle && clip !== "idle") playPortraitClip("idle", false, null);
-      if (done) done();
+      finish();
     };
-    video.onerror = function () { if (done) done(); };
+    video.onerror = function () { finish(); };
     video.src = "assets/claudia/" + clip + ".mp4";
     function start(forceMute) {
       if (forceMute) video.muted = true;
       var pendingPlay;
       try { pendingPlay = video.play(); } catch (error) {
         if (!forceMute) { start(true); return; }
-        if (done) done();
+        finish();
         return;
       }
       if (pendingPlay && pendingPlay.then) {
         pendingPlay.then(function () {}, function () {
           if (!forceMute) start(true);
-          else if (done) done();
+          else finish();
         });
       }
     }
@@ -3561,7 +3608,7 @@
       if (RecognitionCtor()) listenTurn();
     });
     }
-    if (plan.clip === "arrivee") playPortraitClip("arrivee", true, afterArrival);
+    if (plan.clip === "arrivee") playPortraitClip("arrivee", true, afterArrivalOrDelay(afterArrival));
     else if (plan.clip === "depart") playPortraitClip("depart", false, function () { showPortraitAway(); afterArrival(); });
     else if (!plan.here) { showPortraitAway(); afterArrival(); }
     else afterArrival();

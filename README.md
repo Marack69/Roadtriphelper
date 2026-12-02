@@ -115,7 +115,7 @@ Le pointage est la somme Scrabble francophone des lettres du nom, sans accents :
 
 ## Portrait et langue
 
-Le portrait de Claudia est une vidéo dans un cadre doré, sous `assets/claudia/` : `arrivee`, `depart`, `idle`, `bon`, `refus`, `taquin`, plus `idle.jpg` et `portrait.jpg`. L'arrivée et le départ ont un petit carillon, coupé par « Carillon du portrait ». Les boutons FR et EN changent les textes, la voix et la reconnaissance. Le français reste le défaut. En anglais, les phrases viennent de la banque locale : le relais `/phrase` n'est pas appelé. `/comprendre` reçoit quand même `langue`.
+Le portrait de Claudia est une vidéo, sous `assets/claudia/` : `arrivee`, `depart`, `idle`, `bon`, `refus`, `taquin`, plus `idle.jpg` et `portrait.jpg`. Le mur du château est dans `assets/decor/` (`decor_paysage.jpg` en largeur, `decor_portrait.jpg` en hauteur). L'arrivée et le départ ont un petit carillon, coupé par « Carillon du portrait ». La voix n'est plus coupée par un court délai de sécurité : on attend qu'elle commence, puis qu'elle finisse. Les boutons FR et EN changent les textes, la voix et la reconnaissance. Le français reste le défaut. En anglais, les phrases viennent de la banque locale : le relais `/phrase` n'est pas appelé. `/comprendre` reçoit quand même `langue`.
 
 ## Fichiers
 

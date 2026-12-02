@@ -257,6 +257,15 @@
     expect("écoute après la voix", Claudia.planAfterSpeech({ ended: true, elapsed: 800, budget: 2000 }).delay, 250);
     expect("écoute en attente pendant la voix", Claudia.planAfterSpeech({ ended: false, elapsed: 200, budget: 2000 }).action, "wait");
     expect("secours si la voix ne finit pas", Claudia.planAfterSpeech({ ended: false, elapsed: 2000, budget: 1200 }).action, "listen");
+    var garde = Claudia.speechGuard("1234567890123456789", Config.DELAIS);
+    expect("attente avant la voix", garde.wait, Config.DELAIS.paroleAttente);
+    expect("plafond d'une phrase courte", garde.hard, 2500 + 120 * 19);
+    expect("plafond plus long qu'une seconde", garde.hard > 4000, true);
+    expect("voix en cours non coupée", Claudia.speechCut({ began: true, sinceStart: 1000, hard: garde.hard }).cut, false);
+    expect("pas encore commencée", Claudia.speechCut({ began: false, sinceSpeak: 1000, wait: garde.wait }).cut, false);
+    expect("abandon sans couper", Claudia.speechCut({ began: false, sinceSpeak: 2500, wait: 2500 }).cancel, false);
+    expect("plafond seulement après le début", Claudia.speechCut({ began: true, sinceStart: garde.hard, hard: garde.hard }).cancel, true);
+    expect("délai d'arrivée", Config.DELAIS.arriveeParole, 1800);
     var refuse = Noms.scoredTurn(brut, "", true);
     expect("écho sans nom", refuse.name, "");
     expect("écho sans point", refuse.points, 0);
