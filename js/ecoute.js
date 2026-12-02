@@ -438,6 +438,42 @@
     return false;
   }
 
+  function planMicButton(state) {
+    state = state || {};
+    if (state.listening) {
+      return {
+        action: "pause",
+        label: "pause",
+        paused: true,
+        keepsGame: true,
+        speaks: false,
+        cutsVoice: false
+      };
+    }
+    if (state.paused) {
+      return {
+        action: "resume",
+        label: "talk",
+        paused: false,
+        keepsGame: true,
+        speaks: false,
+        cutsVoice: false
+      };
+    }
+    return {
+      action: "start",
+      label: "talk",
+      paused: false,
+      keepsGame: true,
+      speaks: false,
+      cutsVoice: false
+    };
+  }
+
+  function shouldRestartListen(state) {
+    return !(state && state.paused);
+  }
+
   function fragmentReady(state, now) {
     if (!state || !takeInterim(state.text)) return false;
     if (typeof now !== "number" || typeof state.at !== "number") return false;
@@ -466,6 +502,8 @@
     mergeUtterance: mergeUtterance,
     noteFragment: noteFragment,
     fragmentReady: fragmentReady,
-    answerComplete: answerComplete
+    answerComplete: answerComplete,
+    planMicButton: planMicButton,
+    shouldRestartListen: shouldRestartListen
   };
 });

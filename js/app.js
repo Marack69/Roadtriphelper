@@ -99,6 +99,7 @@
   var speechVoice = null;
   var speechRec = null;
   var speechListening = false;
+  var userPaused = false;
   var currentTab = "micro";
   var speakerIndex = null;
   var roomRole = "solo";
@@ -2116,6 +2117,7 @@
   }
 
   function setVoiceState(kind) {
+    if (userPaused) kind = "pause";
     var node = $("voice-state");
     if (!node) return;
     if (kind === "parle") {
@@ -2132,6 +2134,11 @@
       node.hidden = false;
       node.className = "voice-state";
       node.textContent = "Touche l'écran, puis dis « Nouvelle partie ».";
+    } else if (kind === "pause" || userPaused) {
+      node.hidden = false;
+      node.className = "voice-state pause";
+      node.textContent = window.Phrases ? window.Phrases.t("paused") : "En pause";
+      paintMic("pause");
     } else {
       node.hidden = true;
       node.textContent = "";
@@ -2201,17 +2208,39 @@
   }
 
   function paintMic(etat) {
-    var text = window.Phrases ? window.Phrases.t("listen") : "Écouter";
+    if (userPaused) etat = "pause";
+    var text = window.Phrases ? window.Phrases.t("talk") : "Je parle";
     var labels, i, btn, phone;
-    if (etat === "ecoute") text = window.Phrases ? window.Phrases.t("ecoute") : "J'écoute";
+    if (etat === "pause") text = window.Phrases ? window.Phrases.t("talk") : "Je parle";
+    else if (etat === "ecoute") text = window.Phrases ? window.Phrases.t("pause") : "Pause";
     else if (etat === "reflechit") text = window.Phrases ? window.Phrases.t("thinking") : "Je cherche";
     else if (etat === "parle") text = window.Phrases ? window.Phrases.t("speaking") : "Je parle";
     labels = document.querySelectorAll(".mic-label");
     for (i = 0; i < labels.length; i++) labels[i].textContent = text;
     btn = $("btn-mic-game");
     phone = $("btn-mic-phone");
-    if (btn) btn.setAttribute("data-etat", etat || "neutre");
+    if (btn) {
+      btn.setAttribute("data-etat", etat || "neutre");
+      btn.setAttribute("aria-pressed", etat === "ecoute" ? "true" : "false");
+    }
     if (phone) phone.setAttribute("data-etat", etat || "neutre");
+  }
+
+  function pauseListening() {
+    userPaused = true;
+    hearToken += 1;
+    resumeToken += 1;
+    listenFromGesture = false;
+    if (answerTimer) clearTimeout(answerTimer);
+    answerTimer = 0;
+    answerState = null;
+    answerHeld = false;
+    listenSink = null;
+    clearNudges();
+    stopListening();
+    pauseProbeForSpeech();
+    setVoiceState("pause");
+    debug("écoute en pause");
   }
 
   function setHearStatus(text) {
@@ -2523,11 +2552,13 @@
   }
 
   function listen(purpose, onFinal, attempt, lang, waited, settled, gesture) {
+    if (gesture === undefined) gesture = !!listenFromGesture;
+    if (userPaused && !gesture) return false;
+    if (gesture) userPaused = false;
     var token = hearToken;
     attempt = attempt || 0;
     lang = lang || (window.Phrases ? window.Phrases.speechCode() : "fr-CA");
     waited = waited || 0;
-    if (gesture === undefined) gesture = !!listenFromGesture;
     listenFromGesture = false;
     var gate = window.Ecoute.mayStartListen({
       embedded: micEmbedded,
@@ -2792,6 +2823,7 @@
   }
 
   function armHomeListen() {
+    if (userPaused) return;
     if (micEmbedded || micDenied) return;
     if (!atHome() || speechListening || homeNeedsGesture) return;
     if (!RecognitionCtor()) return;
@@ -3980,7 +4012,23 @@
         showVoiceFallback();
         return;
       }
+      var plan = window.Ecoute.planMicButton({
+        listening: !!(speechListening || speechRec),
+        paused: userPaused
+      });
+      if (plan.action === "pause") {
+        pauseListening();
+        return;
+      }
       listenFromGesture = true;
+      if (plan.action === "resume") {
+        if (!game.started) beginNewGame();
+        else {
+          listenTurn();
+          armNudges();
+        }
+        return;
+      }
       if (!game.started) beginNewGame();
       else if (micEmbedded) listenTurn();
       else announceTurn();
@@ -4203,6 +4251,13 @@
     if (window.Phrases) window.Phrases.setLang(code === "en" ? "en" : "fr");
     try { localStorage.setItem("rth-langue", window.Phrases ? window.Phrases.lang() : "fr"); } catch (error) { /* privé */ }
     applyChrome();
+    if (userPaused) setVoiceState("pause");
+    else if (speechListening) paintMic("ecoute");
+    else {
+      var heroNow = document.querySelector(".claudia-hero");
+      var heroEtat = heroNow ? heroNow.getAttribute("data-etat") : "";
+      paintMic(heroEtat === "parle" ? "parle" : heroEtat === "reflechit" ? "reflechit" : "neutre");
+    }
     pickVoice();
     if (game) renderGame();
   }
