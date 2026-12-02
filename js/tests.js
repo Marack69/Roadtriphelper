@@ -406,6 +406,20 @@
     expect("billboard deux entrées", fenetre.length, 2);
     expect("billboard récent à gauche", Noms.billboardLine(fenetre[0]), "Mario a trouvé Adele");
     expect("billboard voisin à droite", Noms.billboardLine(fenetre[1]), "Zoé a trouvé Lucy Liu");
+    var ficheVide = Noms.lastFound([]);
+    expect("cadre vide au début", ficheVide.empty && ficheVide.image === "" && ficheVide.name === "", true);
+    var fiche = Noms.lastFound([
+      { name: "Adele", description: "chanteuse", image: "http://mauvais.example/a.jpg" },
+      { name: "Céline Dion", description: "chanteuse canadienne très connue dans le monde entier et au-delà de cette courte ligne de description", image: "https://upload.wikimedia.org/wikipedia/commons/thumb/x.jpg" }
+    ]);
+    expect("dernier nom trouvé", fiche.name, "Céline Dion");
+    expect("photo sûre", fiche.image.indexOf("https://upload.wikimedia.org/") === 0, true);
+    expect("petit texte tronqué", fiche.text.length <= 90 && fiche.text.charAt(fiche.text.length - 1) === "…", true);
+    expect("initiales du nom", fiche.initials, "CD");
+    var sansPhoto = Noms.lastFound([{ name: "Adele", description: "chanteuse", image: "" }]);
+    expect("sans photo, le texte reste", sansPhoto.empty === false && sansPhoto.image === "" && sansPhoto.text === "chanteuse" && sansPhoto.initials === "A", true);
+    expect("photo refusée", Noms.safePhoto("http://upload.wikimedia.org/a.jpg"), "");
+    expect("cadre vidé", Noms.lastFound([]).empty, true);
     expect("billboard en bas", Noms.playSurface().billboardAnchor, "bas");
     expect("billboard deux places", Noms.playSurface().billboardSlots, 2);
     expect("pas de grande carte", Noms.playSurface().bigPhoto, false);
@@ -1130,11 +1144,13 @@
   expect("retour au français", Noms.turnCue("Zoé", "M"), "Zoé, un nom en M !");
   Phrases.setLang("fr");
   expect("titre français", Phrases.t("appTitle"), "Le jeu des noms");
+  expect("dernier nom en français", Phrases.t("lastFound"), "Dernier nom trouvé");
   Phrases.setLang("en");
   expect("titre anglais", Phrases.t("appTitle"), "The Name Game");
   expect("consigne anglaise", Phrases.t("safety"), "Screen reserved for the passenger once the car is no longer parked.");
   expect("joueurs anglais", Phrases.t("players"), "Players");
   expect("historique anglais", Phrases.t("history"), "History");
+  expect("dernier nom en anglais", Phrases.t("lastFound"), "Last name found");
   expect("à propos anglais", Phrases.t("about"), "About");
   expect("retour au jeu anglais", Phrases.t("backToGame"), "Back to the game");
   Phrases.setLang("fr");

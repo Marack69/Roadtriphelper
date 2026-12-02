@@ -792,6 +792,46 @@
     return (item.playerName || "Quelqu'un") + " a trouvé " + item.name;
   }
 
+  function safePhoto(url) {
+    var text = String(url || "").trim();
+    if (!/^https:\/\/(upload\.wikimedia\.org|commons\.wikimedia\.org)\//.test(text)) return "";
+    return text;
+  }
+
+  function initialsOf(name) {
+    var parts = String(name || "").trim().split(/\s+/);
+    var letters = "";
+    var i;
+    for (i = 0; i < parts.length && letters.length < 2; i++) {
+      if (parts[i].charAt(0)) letters += parts[i].charAt(0).toUpperCase();
+    }
+    return letters;
+  }
+
+  function clipLine(text, max) {
+    var clean = String(text || "").replace(/\s+/g, " ").trim();
+    var limit = typeof max === "number" ? max : 90;
+    if (clean.length <= limit) return clean;
+    var cut = clean.slice(0, limit - 1);
+    cut = cut.replace(/\s+\S*$/, "");
+    return (cut || clean.slice(0, limit - 1)) + "…";
+  }
+
+  function lastFound(history) {
+    var empty = { empty: true, name: "", text: "", image: "", initials: "" };
+    var item;
+    if (!history || !history.length) return empty;
+    item = history[history.length - 1];
+    if (!item || !item.name) return empty;
+    return {
+      empty: false,
+      name: String(item.name),
+      text: clipLine(item.description || "", 90),
+      image: safePhoto(item.image),
+      initials: initialsOf(item.name)
+    };
+  }
+
   function playSurface() {
     return {
       listenInPanel: false,
@@ -903,6 +943,8 @@
     identityKey: identityKey,
     billboardSlides: billboardSlides,
     billboardLine: billboardLine,
+    safePhoto: safePhoto,
+    lastFound: lastFound,
     billboardWindow: billboardWindow,
     playSurface: playSurface,
     alreadySaid: alreadySaid,
