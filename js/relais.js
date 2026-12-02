@@ -40,10 +40,35 @@
 
   function nameFetchError(error) {
     if (!error) return "Error";
-    var name = error.name || "Error";
-    var message = error.message ? String(error.message) : "";
+    var name = "";
+    var message = "";
+    try { name = error.name ? String(error.name) : ""; } catch (e) { name = "Error"; }
+    try { message = error.message ? String(error.message) : ""; } catch (e) { message = ""; }
     if (name === "TypeError" && message.indexOf("Failed to fetch") !== -1) return "TypeError: Failed to fetch";
-    return message ? name + ": " + message : name;
+    return message ? (name && message.indexOf(name) !== 0 ? name + ": " + message : message) : (name || "Error");
+  }
+
+  function decrireErreur(error) {
+    if (error && typeof error === "object" && error.erreur && (typeof error.status === "number" || error.status === 0)) {
+      return error;
+    }
+    var nom = "";
+    var message = "";
+    var stack = "";
+    try { nom = error && error.name ? String(error.name) : ""; } catch (e) { nom = ""; }
+    try { message = error && error.message ? String(error.message) : ""; } catch (e) { message = ""; }
+    try { stack = error && error.stack ? String(error.stack).split("\n").slice(0, 3).join(" | ") : ""; } catch (e) { stack = ""; }
+    if (stack.length > 180) stack = stack.slice(0, 180);
+    var erreur = nameFetchError(error || { name: nom, message: message });
+    if (!erreur || erreur === "Error") erreur = message || nom || "rejet";
+    if (stack) erreur += " | " + stack;
+    return {
+      status: error && typeof error.status === "number" ? error.status : 0,
+      erreur: erreur,
+      nom: nom,
+      message: message,
+      stack: stack
+    };
   }
 
   function createClient(options) {
@@ -60,30 +85,61 @@
 
     function once(path, method, body) {
       var url = base + path;
-      var init = {
-        method: method,
-        headers: { Accept: "application/json", "Content-Type": "application/json" }
-      };
-      if (body) init.body = JSON.stringify(body);
+      var init = { method: method, headers: { Accept: "application/json" } };
+      if (body) {
+        init.headers["Content-Type"] = "application/json";
+        init.body = JSON.stringify(body);
+      }
       var started = Date.now();
-      return fetchFn(url, init).then(function (res) {
-        return res.json().then(function (data) {
+      var pending;
+      try {
+        pending = fetchFn(url, init);
+      } catch (error) {
+        var sync = decrireErreur(error);
+        report(path, 0, Date.now() - started, sync.erreur);
+        return Promise.reject(sync);
+      }
+      if (!pending || typeof pending.then !== "function") {
+        var vide = decrireErreur(new TypeError("fetch n'a pas renvoyé une promesse"));
+        report(path, 0, 0, vide.erreur);
+        return Promise.reject(vide);
+      }
+      return pending.then(function (res) {
+        var lecture;
+        try {
+          lecture = res && typeof res.json === "function" ? res.json() : null;
+        } catch (error) {
+          var jete = decrireErreur(error);
+          jete.status = res && typeof res.status === "number" ? res.status : 0;
+          report(path, jete.status, Date.now() - started, jete.erreur);
+          return Promise.reject(jete);
+        }
+        if (!lecture || typeof lecture.then !== "function") {
+          var sans = decrireErreur(new TypeError("réponse sans json()"));
+          sans.status = res && typeof res.status === "number" ? res.status : 0;
+          report(path, sans.status, Date.now() - started, sans.erreur);
+          return Promise.reject(sans);
+        }
+        return lecture.then(function (data) {
           var ms = Date.now() - started;
           if (!res.ok || (data && data.erreur)) {
             var erreur = data && data.erreur ? data.erreur : res.status;
             report(path, res.status, ms, String(erreur));
-            return Promise.reject({ status: res.status, erreur: erreur });
+            return Promise.reject({ status: res.status, erreur: String(erreur), nom: "", message: String(erreur), stack: "" });
           }
           report(path, res.status, ms, "");
           return data || {};
-        }, function () {
-          report(path, res.status, Date.now() - started, "json");
-          return Promise.reject({ status: res.status, erreur: "json" });
+        }, function (error) {
+          var jete = decrireErreur(error);
+          jete.status = res && typeof res.status === "number" ? res.status : 0;
+          if (!jete.erreur || jete.erreur === "Error") jete.erreur = "json";
+          report(path, jete.status, Date.now() - started, jete.erreur);
+          return Promise.reject(jete);
         });
       }, function (error) {
-        var named = nameFetchError(error);
-        report(path, 0, Date.now() - started, named);
-        return Promise.reject({ status: 0, erreur: named, nom: error && error.name ? error.name : "" });
+        var jete = decrireErreur(error);
+        report(path, 0, Date.now() - started, jete.erreur);
+        return Promise.reject(jete);
       });
     }
 
@@ -110,6 +166,7 @@
     TIMEOUT_MS: TIMEOUT_MS,
     retryable: retryable,
     nameFetchError: nameFetchError,
+    decrireErreur: decrireErreur,
     createClient: createClient
   };
 });

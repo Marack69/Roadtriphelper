@@ -1179,6 +1179,44 @@
   expect("meilleure alternative", choixVoix.action === "commande" && choixVoix.texte === "passe", true);
   var nomConnu = Voix.comprendre("Éric", { noms: ["Eric", "Jo"] });
   expect("nom connu malgré l'accent", nomConnu.action === "nom" && nomConnu.texte === "Eric", true);
+  var nomLong = Voix.comprendre("éric massicotte", { noms: ["Eric", "Mario"] });
+  expect("nom complet pas réduit au prénom", nomLong.action !== "nom" && nomLong.texte.indexOf("massicotte") !== -1, true);
+  var varsCarmen = Voix.variantes("car armen", { lettre: "C" });
+  var aCarmen = false;
+  for (pv = 0; pv < varsCarmen.length; pv++) if (varsCarmen[pv].texte === "carmen") aCarmen = true;
+  expect("car armen devient carmen", aCarmen, true);
+  var varsMaria = Voix.variantes("maria carey");
+  var aMaria = false;
+  for (pv = 0; pv < varsMaria.length; pv++) if (varsMaria[pv].texte === "mariah carey") aMaria = true;
+  expect("maria carey devient mariah carey", aMaria, true);
+  expect("qui ignore un final trop court", Ecoute.planIndice({ purpose: "qui", text: "Run.", isFinal: true }).action, "attendre");
+  expect("qui accepte un indice final", Ecoute.planIndice({ purpose: "qui", text: "Carmen Electra", isFinal: true }).action, "accepter");
+  expect("ajout attend sans oui", Voix.planAjout({ elapsed: 2000, essai: 0, isFinal: true, polarite: "" }).action, "attendre");
+  expect("ajout relance une fois", Voix.planAjout({ elapsed: 7000, essai: 0, isFinal: false, polarite: "" }).action, "relancer");
+  expect("ajout refuse après la relance", Voix.planAjout({ elapsed: 7000, essai: 1, isFinal: false, polarite: "" }).raison, "silence après relance, nom non ajouté");
+  expect("ajout seulement sur un oui", Voix.planAjout({ elapsed: 1000, essai: 0, isFinal: true, polarite: "oui" }).action, "ajouter");
+  pending = pending.then(function () {
+    var journaux = [];
+    var casse = Relais.createClient({
+      base: Config.RELAIS_URL,
+      timeout: 500,
+      onLog: function (ev) { journaux.push(ev); },
+      fetch: function () {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: function () { throw new TypeError("body stream already read"); }
+        });
+      }
+    });
+    return casse.comprendre({ texte: "maria carey", mode: "nom", langue: "fr" }).then(function () {
+      expect("json qui jette aurait dû échouer", false, true);
+    }, function (error) {
+      var decrit = Relais.decrireErreur(error);
+      expect("exception json journalisée", journaux.length > 0 && journaux[0].erreur.indexOf("body stream already read") !== -1, true);
+      expect("erreur exacte du relais", decrit.erreur.indexOf("body stream already read") !== -1 && decrit.nom, "TypeError");
+    });
+  });
   pending = pending.then(function () {
     var recu = null;
     return Rapport.envoyer("https://ntfy.sh/rth-c55f69109864b479", rapportCorps, {
