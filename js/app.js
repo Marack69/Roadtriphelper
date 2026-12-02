@@ -1419,6 +1419,7 @@
     renderBillboard();
     renderRanking();
     renderTurn();
+    renderFound();
     renderSpeaker();
     renderRoom();
     renderEnroll();
@@ -1445,6 +1446,7 @@
         points: typeof item.points === "number" ? item.points : 0,
         occurrence: typeof item.occurrence === "number" ? item.occurrence : 1,
         image: typeof item.image === "string" ? item.image : "",
+        description: typeof item.description === "string" ? item.description : "",
         doubled: item.doubled === true,
         sitelinks: typeof item.sitelinks === "number" ? item.sitelinks : 0
       });
@@ -1802,7 +1804,9 @@
         var official = window.Noms.normalizeName(person.name || "");
         if (shown !== asked && shown !== official) return;
         last.image = person.image;
+        if (typeof person.description === "string" && person.description) last.description = person.description;
         if (typeof person.sitelinks === "number") last.sitelinks = person.sitelinks;
+        renderFound();
         renderBillboard();
         renderHistory();
         saveGame();
@@ -1840,27 +1844,57 @@
     if ($("person-photo")) $("person-photo").removeAttribute("src");
   }
 
-  function showPerson(person) {
-    var card = $("person-card");
-    var img = $("person-photo");
-    if (!card || !img) return;
-    if (!person || !person.image) {
-      hidePerson();
+  function renderFound() {
+    var frame = $("found-frame");
+    if (!frame || !window.Noms || typeof window.Noms.lastFound !== "function") return;
+    var card = window.Noms.lastFound(game.history);
+    var photo = $("found-photo");
+    var initials = $("found-initials");
+    var blank = $("found-empty");
+    var name = $("found-name");
+    var desc = $("found-desc");
+    if (name) name.textContent = card.name;
+    if (desc) desc.textContent = card.text;
+    if (card.image && photo) {
+      photo.alt = card.name;
+      photo.hidden = false;
+      photo.onerror = function () {
+        photo.hidden = true;
+        photo.removeAttribute("src");
+        if (initials) {
+          initials.hidden = false;
+          initials.textContent = card.initials;
+        }
+        if (blank) blank.hidden = true;
+      };
+      if (photo.getAttribute("src") !== card.image) photo.src = card.image;
+      if (initials) initials.hidden = true;
+      if (blank) blank.hidden = true;
       return;
     }
-    img.alt = person.name || "";
-    img.onload = function () { card.hidden = false; };
-    img.onerror = function () { card.hidden = true; };
-    img.src = person.image;
-    $("person-name").textContent = person.name || "";
-    $("person-desc").textContent = person.description || "";
-    var link = $("person-link");
-    if (link) {
-      if (person.page) link.href = person.page;
-      else link.href = "https://commons.wikimedia.org/";
+    if (photo) {
+      photo.hidden = true;
+      photo.removeAttribute("src");
+      photo.alt = "";
     }
-    card.hidden = false;
-    showStage(person);
+    if (card.empty) {
+      if (initials) initials.hidden = true;
+      if (blank) blank.hidden = false;
+      return;
+    }
+    if (initials) {
+      initials.hidden = false;
+      initials.textContent = card.initials;
+    }
+    if (blank) blank.hidden = true;
+  }
+
+  function showPerson(person) {
+    if (!game.history.length || !person) return;
+    var last = game.history[game.history.length - 1];
+    if (person.image) last.image = person.image;
+    if (person.description) last.description = String(person.description);
+    renderFound();
   }
 
   function acceptPlayed(played, info, person, player) {
@@ -1894,6 +1928,7 @@
       doubled: !!award.doubled,
       occurrence: 1,
       image: person && person.image ? person.image : "",
+      description: person && person.description ? String(person.description) : "",
       sitelinks: person && typeof person.sitelinks === "number" ? person.sitelinks : 0
     });
     game.required = info.letter;
@@ -4146,6 +4181,7 @@
       "voice-state", "open-chrome", "debug-log",
       "claudia", "portrait", "portrait-video", "btn-lang-fr", "btn-lang-en", "claudia-son",
       "claudia-bubble", "heard-line", "claudia-parle", "btn-mic-game",
+      "found-frame", "found-photo", "found-name", "found-desc", "found-kicker",
       "btn-menu", "game-menu", "invite-code", "billboard", "billboard-track", "debug-dock",
       "chrome-actions", "btn-copy-link", "chrome-intent",
       "game-msg",
@@ -4285,7 +4321,8 @@
       "safety-line": "safety",
       "site-lede": "lede",
       "menu-players": "players",
-      "menu-history": "history"
+      "menu-history": "history",
+      "found-kicker": "lastFound"
     };
     var id;
     for (id in map) if ($(id)) $(id).textContent = window.Phrases.t(map[id]);
@@ -4528,7 +4565,7 @@
     game.scores = message.scores || scores;
     game.turn = message.turn || 0;
     game.required = message.required || null;
-    game.history = message.history || [];
+    game.history = sanitizeHistory(message.history || []);
     game.counts = message.counts || {};
     game.started = !!message.started;
     game.finished = !!message.finished;
