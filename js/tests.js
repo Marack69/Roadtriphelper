@@ -1347,7 +1347,8 @@
     expect("cadres ornés", pageJeu.indexOf("cadre.png?v=" + Version.VERSION) !== -1 && pageJeu.split("cadre-ouverture").length >= 3, true);
     expect("torches posées", pageJeu.indexOf("torche_gauche.png?v=" + Version.VERSION) !== -1 && pageJeu.indexOf("torche_droite.png?v=" + Version.VERSION) !== -1 && pageJeu.indexOf('aria-hidden="true"') !== -1, true);
     expect("affiche sans ancien cadre", pageJeu.indexOf("portrait.jpg?v=" + Version.VERSION) !== -1 && pageJeu.indexOf("idle.jpg") === -1, true);
-    expect("flamme immobile si demandé", decor.indexOf("prefers-reduced-motion") !== -1 && decor.indexOf(".flamme, .flamme::before { animation: none; }") !== -1, true);
+    expect("flamme immobile si demandé", decor.indexOf("prefers-reduced-motion") !== -1 && decor.indexOf(".flamme, .flamme::before { animation: none; }") !== -1 && decor.indexOf(".lueur { animation: none; }") !== -1, true);
+    expect("lueur chaude des torches", decor.indexOf("mix-blend-mode: screen") !== -1 && decor.indexOf("lueur-gauche") !== -1 && decor.indexOf("lueur-droite") !== -1, true);
     var fichiers = [
       "assets/decor/mur_pierre.jpg", "assets/decor/cadre.png",
       "assets/decor/torche_gauche.png", "assets/decor/torche_droite.png",
