@@ -6,20 +6,40 @@
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#0b0d11">
   <meta name="referrer" content="no-referrer">
-  <title>Banc Tesla — micro et noms</title>
+  <title>Le jeu des noms</title>
+  <meta property="og:title" content="Le jeu des noms">
+  <meta name="apple-mobile-web-app-title" content="Le jeu des noms">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%23f0b429' width='16' height='16' rx='3'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/styles.css?v=2026-12-02-1">
+  <link rel="stylesheet" href="css/styles.css?v=2026-12-02-2">
 </head>
 <body>
   <div class="wrap">
-    <header>
-      <div>
-        <h1>Banc <span class="title-accent">Tesla</span></h1>
-        <div class="lang-switch" role="group" aria-label="Langue">
-          <button type="button" class="btn secondary" id="btn-lang-fr">FR</button>
-          <button type="button" class="btn secondary" id="btn-lang-en">EN</button>
+    <header class="site-head">
+      <div class="site-row">
+        <div>
+          <h1 id="site-name">Le jeu des noms</h1>
+          <p class="safety">Écran réservé au passager dès que la voiture n'est plus stationnée.</p>
         </div>
-        <p class="safety">Écran réservé au passager dès que la voiture n'est plus stationnée.</p>
+        <button type="button" class="menu-fab" id="btn-menu" aria-label="Menu" aria-expanded="false">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v2H4V7zm0 4h16v2H4v-2zm0 4h16v2H4v-2z"/></svg>
+        </button>
+        <div id="game-menu" class="game-menu glass" hidden>
+          <div class="lang-switch" role="group" aria-label="Langue">
+            <button type="button" class="btn secondary" id="btn-lang-fr" aria-pressed="true">FR</button>
+            <button type="button" class="btn secondary" id="btn-lang-en" aria-pressed="false">EN</button>
+          </div>
+          <button type="button" class="btn secondary block" id="btn-explain">Explique-moi le jeu</button>
+          <button type="button" class="btn secondary block" id="btn-explain-play">Répéter l'aide</button>
+          <button type="button" class="btn secondary block" id="btn-replay">Réécouter la question</button>
+          <button type="button" class="btn secondary block" id="btn-invite">Inviter des amis</button>
+          <p id="invite-code" class="room-code"></p>
+          <p class="eyebrow">Joueurs</p>
+          <div id="speaker-pills" class="speaker-pills" role="group" aria-label="Joueur actif"></div>
+          <details id="history-fold">
+            <summary>Historique</summary>
+            <ul id="history" class="history"></ul>
+          </details>
+        </div>
       </div>
       <p class="lede">Le vumètre reste dans l'appareil. Dans Chrome et Edge, la reconnaissance des noms peut envoyer la parole à un service du navigateur.</p>
     </header>
@@ -44,26 +64,10 @@
     </div>
 
     <div id="panel-jeu" role="tabpanel" aria-labelledby="tab-jeu">
-      <button type="button" class="menu-fab" id="btn-menu" aria-label="Menu" aria-expanded="false">
-        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v2H4V7zm0 4h16v2H4v-2zm0 4h16v2H4v-2z"/></svg>
-      </button>
-      <div id="game-menu" class="game-menu glass" hidden>
-        <button type="button" class="btn secondary block" id="btn-explain">Explique-moi le jeu</button>
-        <button type="button" class="btn secondary block" id="btn-explain-play">Répéter l'aide</button>
-        <button type="button" class="btn secondary block" id="btn-replay">Réécouter la question</button>
-        <button type="button" class="btn secondary block" id="btn-invite">Inviter des amis</button>
-        <p id="invite-code" class="room-code"></p>
-        <p class="eyebrow">Joueurs</p>
-        <div id="speaker-pills" class="speaker-pills" role="group" aria-label="Joueur actif"></div>
-        <details id="history-fold">
-          <summary>Historique</summary>
-          <ul id="history" class="history"></ul>
-        </details>
-      </div>
       <div class="claudia-hero">
         <div id="claudia" class="claudia etat-neutre" aria-hidden="true">
           <div id="portrait" class="portrait">
-            <video id="portrait-video" playsinline preload="metadata" poster="assets/claudia/idle.jpg?v=2026-12-02-1"></video>
+            <video id="portrait-video" playsinline preload="metadata" poster="assets/claudia/idle.jpg?v=2026-12-02-2"></video>
             <div class="portrait-empty" hidden></div>
           </div>
           <svg viewBox="0 0 220 280" class="claudia-svg">
@@ -243,22 +247,22 @@
 
     <footer>
       <p>Passager seulement. Le vumètre ne quitte pas l'appareil.</p>
-      <p><a href="tests.html?v=2026-12-02-1">Essais de la règle des noms</a></p>
+      <p><a href="tests.html?v=2026-12-02-2">Essais de la règle des noms</a></p>
     </footer>
   </div>
-  <script src="js/version.js?v=2026-12-02-1" defer></script>
-  <script src="js/config.js?v=2026-12-02-1" defer></script>
-  <script src="js/phrases.js?v=2026-12-02-1" defer></script>
-  <script src="js/portrait.js?v=2026-12-02-1" defer></script>
-  <script src="js/relais.js?v=2026-12-02-1" defer></script>
-  <script src="js/claudia.js?v=2026-12-02-1" defer></script>
-  <script src="js/noms.js?v=2026-12-02-1" defer></script>
-  <script src="js/personnes.js?v=2026-12-02-1" defer></script>
-  <script src="js/ecoute.js?v=2026-12-02-1" defer></script>
-  <script src="js/locuteur.js?v=2026-12-02-1" defer></script>
-  <script src="js/salon.js?v=2026-12-02-1" defer></script>
-  <script src="js/transport.js?v=2026-12-02-1" defer></script>
-  <script src="js/memoire.js?v=2026-12-02-1" defer></script>
-  <script src="js/app.js?v=2026-12-02-1" defer></script>
+  <script src="js/version.js?v=2026-12-02-2" defer></script>
+  <script src="js/config.js?v=2026-12-02-2" defer></script>
+  <script src="js/phrases.js?v=2026-12-02-2" defer></script>
+  <script src="js/portrait.js?v=2026-12-02-2" defer></script>
+  <script src="js/relais.js?v=2026-12-02-2" defer></script>
+  <script src="js/claudia.js?v=2026-12-02-2" defer></script>
+  <script src="js/noms.js?v=2026-12-02-2" defer></script>
+  <script src="js/personnes.js?v=2026-12-02-2" defer></script>
+  <script src="js/ecoute.js?v=2026-12-02-2" defer></script>
+  <script src="js/locuteur.js?v=2026-12-02-2" defer></script>
+  <script src="js/salon.js?v=2026-12-02-2" defer></script>
+  <script src="js/transport.js?v=2026-12-02-2" defer></script>
+  <script src="js/memoire.js?v=2026-12-02-2" defer></script>
+  <script src="js/app.js?v=2026-12-02-2" defer></script>
 </body>
 </html>

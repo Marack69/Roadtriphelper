@@ -1057,6 +1057,23 @@
   }
   Phrases.setLang("fr");
   expect("retour au français", Noms.turnCue("Zoé", "M"), "Zoé, un nom en M !");
+  Phrases.setLang("fr");
+  expect("titre français", Phrases.t("appTitle"), "Le jeu des noms");
+  Phrases.setLang("en");
+  expect("titre anglais", Phrases.t("appTitle"), "The Name Game");
+  Phrases.setLang("fr");
+  if (typeof window === "undefined") {
+    var entete = require("fs").readFileSync(require("path").join(__dirname, "../index.html"), "utf8");
+    var menuBtn = entete.indexOf('id="btn-menu"');
+    var menuBox = entete.indexOf('id="game-menu"');
+    var langue = entete.indexOf('id="btn-lang-fr"');
+    var panneau = entete.indexOf('id="panel-jeu"');
+    expect("menu dans l'en-tête", menuBtn > 0 && menuBtn < panneau, true);
+    expect("langue dans le menu", langue > menuBox && langue < panneau, true);
+    expect("plus de Banc Tesla", entete.indexOf("Banc Tesla") === -1, true);
+    var tailleMenu = require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8");
+    expect("touche du menu", tailleMenu.indexOf("min-height: 44px") !== -1, true);
+  }
   expect("version lisible", /^\d{4}-\d{2}-\d{2}-\d+$/.test(Version.VERSION), true);
   expect("clip versionné", Version.asset("assets/claudia/idle.mp4"), "assets/claudia/idle.mp4?v=" + Version.VERSION);
   expect("version suivante le même jour", Version.nextVersion("2026-12-02-1", "2026-12-02"), "2026-12-02-2");

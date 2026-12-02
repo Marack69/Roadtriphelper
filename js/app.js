@@ -1,4 +1,4 @@
-/* Banc Tesla : sonde micro et jeu des noms.
+/* Le jeu des noms : sonde micro et partie.
    Le micro reste dans l'appareil. Wikidata sert seulement à vérifier
    qu'un nom est une personne ou un personnage connu. Aucun traceur. */
 (function () {
@@ -464,7 +464,7 @@
 
   function buildReport() {
     var lines = [];
-    lines.push("Banc Tesla — rapport");
+    lines.push((window.Phrases ? window.Phrases.t("appTitle") : "Le jeu des noms") + " — rapport");
     lines.push("Date : " + stamp());
     lines.push("URL : " + location.href);
     lines.push("Contexte sécurisé : " + (window.isSecureContext ? "oui" : "non"));
@@ -1212,9 +1212,13 @@
   function updateTitle() {
     var jeu = $("tab-jeu").getAttribute("aria-selected") === "true";
     if (!jeu) return;
-    if (game.started && game.required) document.title = "Lettre " + game.required + " — jeu des noms";
-    else if (game.started) document.title = "Première manche — jeu des noms";
-    else document.title = "Banc Tesla — jeu des noms";
+    if (game.started && game.required) {
+      document.title = window.Phrases ? window.Phrases.t("letterTitle", { lettre: game.required }) : "Lettre " + game.required + " — Le jeu des noms";
+    } else if (game.started) {
+      document.title = window.Phrases ? window.Phrases.t("firstRound") : "Première manche — Le jeu des noms";
+    } else {
+      document.title = window.Phrases ? window.Phrases.t("appTitle") : "Le jeu des noms";
+    }
   }
 
   function renderScores() {
@@ -3820,7 +3824,7 @@
     var lede = document.querySelector(".lede");
     if (lede) lede.hidden = name === "jeu";
     writeStore(TAB_KEY, name);
-    if (name === "micro") document.title = "Banc Tesla — test micro";
+    if (name === "micro") document.title = window.Phrases ? window.Phrases.t("appTitle") : "Le jeu des noms";
     else updateTitle();
     if (name === "jeu") armHomeListen();
     else if (leavingGame && !game.started && !setup) {
@@ -3906,6 +3910,15 @@
       if (!menu) return;
       menu.hidden = !menu.hidden;
       this.setAttribute("aria-expanded", menu.hidden ? "false" : "true");
+    });
+    document.addEventListener("pointerdown", function (event) {
+      var menu = $("game-menu");
+      var btn = $("btn-menu");
+      if (!menu || menu.hidden) return;
+      var target = event.target;
+      if (menu.contains(target) || (btn && btn.contains(target))) return;
+      menu.hidden = true;
+      if (btn) btn.setAttribute("aria-expanded", "false");
     });
     if ($("btn-mic-game")) $("btn-mic-game").addEventListener("click", function () {
       if (micDenied) {
@@ -4150,6 +4163,8 @@
   function applyChrome() {
     if (!window.Phrases) return;
     var map = {
+      "site-name": "appTitle",
+      "tab-jeu": "appTitle",
       "btn-new-game": "newGame",
       "btn-explain": "explain",
       "btn-explain-play": "repeatHelp",
@@ -4172,6 +4187,23 @@
     var sound = document.querySelector("label[for='claudia-son']");
     if (sound) sound.lastChild.nodeValue = " " + window.Phrases.t("claudiaSound");
     document.documentElement.lang = window.Phrases.lang() === "en" ? "en-CA" : "fr-CA";
+    var title = window.Phrases.t("appTitle");
+    var og = document.querySelector('meta[property="og:title"]');
+    var apple = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+    if (og) og.setAttribute("content", title);
+    if (apple) apple.setAttribute("content", title);
+    var fr = $("btn-lang-fr");
+    var en = $("btn-lang-en");
+    var english = window.Phrases.lang() === "en";
+    if (fr) {
+      fr.classList.toggle("lang-on", !english);
+      fr.setAttribute("aria-pressed", !english ? "true" : "false");
+    }
+    if (en) {
+      en.classList.toggle("lang-on", english);
+      en.setAttribute("aria-pressed", english ? "true" : "false");
+    }
+    updateTitle();
   }
 
   function publishRoom() {

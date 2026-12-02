@@ -55,27 +55,44 @@ body::before {
 }
 .card { background: rgba(12, 18, 28, 0.72); border: 1px solid rgba(0, 229, 255, 0.28); }
 .eyebrow { letter-spacing: 0.14em; text-transform: uppercase; }
+header.site-head { flex-direction: column; align-items: stretch; }
+.site-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
 .menu-fab {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  z-index: 3;
-  width: 56px;
-  height: 56px;
+  position: static;
+  z-index: 5;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  min-width: 44px;
+  min-height: 44px;
   border-radius: 14px;
-  border: 1px solid #00E5FF;
-  background: rgba(5, 7, 11, 0.8);
-  color: #00E5FF;
+  border: 1px solid rgba(240, 196, 96, 0.8);
+  background: rgba(20, 14, 10, 0.88);
+  color: #f0c460;
 }
 .game-menu {
   position: absolute;
-  top: 76px;
-  right: 12px;
-  z-index: 4;
-  width: min(360px, calc(100% - 24px));
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 8;
+  width: min(360px, calc(100vw - 32px));
   padding: 14px;
   display: grid;
   gap: 10px;
+  background: rgba(18, 12, 8, 0.98);
+}
+.lang-switch .btn { min-width: 64px; min-height: 44px; }
+.lang-on {
+  background: #f0d48a;
+  color: #1a120c;
+  border-color: transparent;
 }
 #panel-jeu { position: relative; }
 .billboard {
@@ -402,6 +419,11 @@ textarea.report {
   background: transparent;
   color: var(--text);
   border-color: var(--line);
+}
+.lang-switch .btn.lang-on {
+  background: #f0d48a;
+  color: #1a120c;
+  border-color: #f0d48a;
 }
 
 .btn.stop {
@@ -987,7 +1009,7 @@ body {
   background-color: #0b0908;
   background-image:
     linear-gradient(180deg, rgba(6, 4, 3, 0.42), rgba(6, 4, 3, 0.18) 42%, rgba(6, 4, 3, 0.55)),
-    url("../assets/decor/decor_paysage.jpg?v=2026-12-02-1");
+    url("../assets/decor/decor_paysage.jpg?v=2026-12-02-2");
   background-size: cover;
   background-position: center;
   background-attachment: fixed;
@@ -997,7 +1019,7 @@ body {
   body {
     background-image:
       linear-gradient(180deg, rgba(6, 4, 3, 0.42), rgba(6, 4, 3, 0.18) 42%, rgba(6, 4, 3, 0.55)),
-      url("../assets/decor/decor_portrait.jpg?v=2026-12-02-1");
+      url("../assets/decor/decor_portrait.jpg?v=2026-12-02-2");
   }
 }
 body::before {
@@ -1027,8 +1049,11 @@ h1, .turn, .letter, .billboard-line { font-family: Georgia, Palatino, serif; }
   border-color: rgba(201, 162, 74, 0.55);
   box-shadow: 0 0 0 1px rgba(0, 229, 255, 0.16), 0 16px 30px rgba(0, 0, 0, 0.35);
 }
+.game-menu {
+  background: #1a120c;
+}
 .letter { color: #f0d48a; text-shadow: 0 2px 16px rgba(0, 0, 0, 0.65); }
-.lang-switch { display: flex; gap: 8px; margin-top: 8px; }
+.lang-switch { display: flex; gap: 8px; }
 .claudia-svg { display: none; }
 .portrait {
   position: static;
