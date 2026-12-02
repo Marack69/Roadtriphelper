@@ -1607,8 +1607,18 @@
     });
   }
 
-  function commitCelebrity(raw, fromKeyboard) {
+  function commitCelebrity(raw, fromKeyboard, suivi) {
     if (!game.started || !game.players.length) return;
+    if (window.Voix && window.Voix.budget) {
+      var coup = window.Voix.budget(appelsRecherche, "commitCelebrity", Date.now(), 6);
+      appelsRecherche = coup.memoire;
+      if (coup.bloque) {
+        if (coup.detectee) debug("boucle détectée · commitCelebrity");
+        hideSearch();
+        retryTurn("Répète, s'il te plaît.");
+        return;
+      }
+    }
     if (rejectEcho(raw)) return;
     if (!raw) {
       setGameMsg("Écris un nom complet. Par exemple : Céline Dion.", "bad");
@@ -1616,6 +1626,9 @@
       return;
     }
     var cleaned = window.Noms.extractSpokenName(raw) || raw;
+    suivi = suivi || {};
+    var origine = suivi.origine || cleaned;
+    var elargiFait = !!suivi.elargiFait;
     var info = window.Noms.chainInfo(cleaned);
     var initial = window.Noms.firstNameLetter(cleaned);
     if (!info || !initial) {
@@ -1651,9 +1664,30 @@
       debug("comprehension · recherche · " + cleaned + " · " + (Date.now() - chercheDepuis) + " ms · " + (person && person.ok ? "trouvé" : "introuvable") + " · " + (person && person.source ? person.source : ""));
       hideSearch();
       var longer = answerState && answerState.text ? answerState.text : "";
-      if (longer && window.Noms.normalizeName(longer) !== key && longer.length > cleaned.length) {
-        debug("recherche élargie · " + longer);
-        commitCelebrity(longer, false);
+      var variante = "";
+      if (!opts.varianteFaite && window.Voix && window.Voix.variantes) {
+        var vars = window.Voix.variantes(cleaned, { lettre: game.required });
+        var vi;
+        for (vi = 0; vi < vars.length; vi++) {
+          if (vars[vi].score >= 0.7 && window.Noms.normalizeName(vars[vi].texte) !== key) {
+            variante = vars[vi].texte;
+            break;
+          }
+        }
+      }
+      var plan = window.Voix && window.Voix.planRecherche ? window.Voix.planRecherche({
+        origine: origine,
+        cleaned: cleaned,
+        longer: longer,
+        elargiFait: elargiFait,
+        varianteFaite: !!opts.varianteFaite,
+        personOk: !!(person && person.ok),
+        source: person && person.source ? person.source : "",
+        variante: variante
+      }) : { action: person && person.ok ? "accepter" : "ajouter" };
+      if (plan.action === "elargir") {
+        debug("recherche élargie · " + plan.suivant);
+        commitCelebrity(plan.suivant, false, { origine: origine, elargiFait: true });
         return;
       }
       hideSearch();
@@ -1661,34 +1695,27 @@
         startQui(cleaned, token, 0);
         return;
       }
+      if (plan.action === "variante" && window.Personnes) {
+        opts.varianteFaite = true;
+        debug("comprehension · variantes · " + cleaned + " | " + plan.suivant + " (0.72)");
+        cleaned = plan.suivant;
+        key = window.Noms.normalizeName(cleaned);
+        info = window.Noms.chainInfo(cleaned) || info;
+        window.Personnes.lookup(cleaned, opts).then(finishPerson, function () {
+          finishPerson({ ok: false, source: "offline" });
+        });
+        return;
+      }
       if (!person || !person.ok) {
-        if (!opts.varianteFaite && window.Voix && window.Voix.variantes && window.Personnes) {
-          opts.varianteFaite = true;
-          var vars = window.Voix.variantes(cleaned, { lettre: game.required });
-          debug("comprehension · variantes · " + vars.map(function (v) { return v.texte + " (" + v.score + " " + v.raison + ")"; }).join(" | "));
-          var vi, suivant = "";
-          for (vi = 0; vi < vars.length; vi++) {
-            if (vars[vi].score >= 0.7 && window.Noms.normalizeName(vars[vi].texte) !== key) {
-              suivant = vars[vi].texte;
-              break;
-            }
-          }
-          if (suivant) {
-            cleaned = suivant;
-            key = window.Noms.normalizeName(cleaned);
-            info = window.Noms.chainInfo(cleaned) || info;
-            window.Personnes.lookup(cleaned, opts).then(finishPerson, function () {
-              finishPerson({ ok: false, source: "offline" });
-            });
-            return;
-          }
-        }
         hidePerson();
+        var pose = origine || cleaned;
+        var poseInfo = window.Noms.chainInfo(pose) || info;
+        var poseKey = window.Noms.normalizeName(pose);
         if (window.Personnes && window.Personnes.shouldAskWho(person)) {
-          askWho(cleaned, info, key, player, token);
+          askWho(pose, poseInfo, poseKey, player, token);
           return;
         }
-        askToAdd(window.Noms.preserveSpoken(longer || cleaned, cleaned), info, player, token);
+        askToAdd(window.Noms.preserveSpoken(longer || pose, pose), poseInfo, player, token);
         return;
       }
       var played = window.Noms.preserveSpoken(cleaned, cleaned);
@@ -2187,6 +2214,7 @@
   var relaisFroidJusqua = 0;
   var ecouteVerrou = 0;
   var rafales = {};
+  var appelsRecherche = {};
 
   function heureTrace(date) {
     if (window.Rapport && window.Rapport.heureMs) return window.Rapport.heureMs(date || new Date());
