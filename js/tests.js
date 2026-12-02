@@ -12,6 +12,9 @@
   var Relais = typeof window !== "undefined" ? window.Relais : require("./relais.js");
   var Claudia = typeof window !== "undefined" ? window.Claudia : require("./claudia.js");
   var Config = typeof window !== "undefined" ? window.Config : require("./config.js");
+  var Phrases = typeof window !== "undefined" ? window.Phrases : require("./phrases.js");
+  var Portrait = typeof window !== "undefined" ? window.Portrait : require("./portrait.js");
+  if (typeof globalThis !== "undefined") globalThis.Phrases = Phrases;
   var results = [];
   var pending = Promise.resolve();
 
@@ -998,6 +1001,39 @@
   expect("relais mémoire", seen && seen.type === "state" && seen.score === 2, true);
   var packet = Transport.encodePublish("roadtriphelper/p/AB3K7", "{\"type\":\"hi\"}");
   expect("paquet MQTT", packet[0] === 48 && Transport.encodeRemaining(128).join(",") === "128,1", true);
+
+  expect("langue indécise", Phrases.detect(""), "fr");
+  expect("langue française", Phrases.detect("fr-CA"), "fr");
+  expect("langue anglaise", Phrases.detect("en-US"), "en");
+  Phrases.setLang("en");
+  expect("tour anglais", Phrases.fill(Phrases.lines("tour")[0], { prenom: "Mario", lettre: "C" }), "Mario, a name with C!");
+  expect("qui anglais", Phrases.t("quiMore"), "Hmm, more details?");
+  expect("bienvenue anglaise", Phrases.t("welcome", { prenom: "Sophie" }), "Welcome, Sophie.");
+  expect("pas de phrase Grok en anglais", Phrases.usePhraseRelay("en"), false);
+  expect("phrase Grok en français", Phrases.usePhraseRelay("fr"), true);
+  expect("voix anglaise", Phrases.speechCode("en"), "en-CA");
+  var motsOk = true;
+  var banques = ["tour", "relance", "taquin", "passe", "bon", "refus"];
+  var bi, bj, ligne;
+  for (bi = 0; bi < banques.length; bi++) {
+    var liste = Phrases.lines(banques[bi], "en");
+    for (bj = 0; bj < liste.length; bj++) {
+      ligne = Phrases.fill(liste[bj], { prenom: "Mario", lettre: "C" });
+      if (Phrases.wordCount(ligne) > 8) motsOk = false;
+    }
+  }
+  expect("lignes anglaises courtes", motsOk, true);
+  expect("commande new game", Noms.commandOf("new game").id, "nouvelle");
+  expect("commande skip", Noms.commandOf("skip").id, "passe");
+  expect("nombre two players", Noms.parseSpokenCount("two players"), 2);
+  expect("solo sans départ", Portrait.planTurn({ multi: false, mine: true, here: true }).clip, null);
+  expect("arrivée au retour du tour", Portrait.planTurn({ multi: true, mine: true, here: false }).clip, "arrivee");
+  expect("départ si ce n'est pas notre tour", Portrait.planTurn({ multi: true, mine: false, here: true }).clip, "depart");
+  expect("cadre vide si déjà partie", Portrait.planTurn({ multi: true, mine: false, here: false }).here, false);
+  expect("bon nom joue le clip", Portrait.planEvent("bon", true).clip, "bon");
+  expect("carillon seulement à l'arrivée", Portrait.hasChime("arrivee") && !Portrait.hasChime("idle"), true);
+  Phrases.setLang("fr");
+  expect("retour au français", Noms.turnCue("Zoé", "M"), "Zoé, un nom en M !");
 
   function finishTests() {
     var failed = [];

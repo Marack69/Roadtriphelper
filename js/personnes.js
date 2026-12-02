@@ -166,10 +166,14 @@
     return n;
   }
 
+  var labelLang = "fr";
+
   function entityLabel(entity, fallback) {
     var labels = entity && entity.labels;
-    if (labels && labels.fr && labels.fr.value) return labels.fr.value;
-    if (labels && labels.en && labels.en.value) return labels.en.value;
+    var first = labelLang === "en" ? "en" : "fr";
+    var second = first === "en" ? "fr" : "en";
+    if (labels && labels[first] && labels[first].value) return labels[first].value;
+    if (labels && labels[second] && labels[second].value) return labels[second].value;
     return fallback || "";
   }
 
@@ -187,7 +191,7 @@
     return "https://www.wikidata.org/w/api.php?action=wbsearchentities&search=" +
       encodeURIComponent(name) +
       "&language=" + (lang || "fr") +
-      "&uselang=fr&type=item&limit=8&format=json&origin=*";
+      "&uselang=" + (lang || "fr") + "&type=item&limit=8&format=json&origin=*";
   }
 
   function entitiesUrl(ids) {
@@ -438,9 +442,13 @@
   function network(name, options) {
     var fetchFn = options && options.fetch ? options.fetch : defaultFetch;
     var normalize = options && options.normalize;
-    return searchLang(name, "fr", fetchFn, normalize).then(function (hits) {
+    var first = options && options.lang === "en" ? "en" : "fr";
+    var second = first === "en" ? "fr" : "en";
+    labelLang = first;
+    return searchLang(name, first, fetchFn, normalize).then(function (hits) {
       if (hits.length) return finishMatched(name, hits, fetchFn, normalize);
-      return searchLang(name, "en", fetchFn, normalize).then(function (hitsEn) {
+      labelLang = second;
+      return searchLang(name, second, fetchFn, normalize).then(function (hitsEn) {
         if (!hitsEn.length) return null;
         return finishMatched(name, hitsEn, fetchFn, normalize);
       });

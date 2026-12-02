@@ -108,6 +108,8 @@
   function welcomeLine(name) {
     var clean = String(name || "").replace(/\s+/g, " ").trim();
     if (!clean) return "";
+    var P = typeof globalThis !== "undefined" ? globalThis.Phrases : null;
+    if (P && P.lang && P.lang() === "en") return P.t("welcome", { prenom: clean });
     return "Bienvenue, " + clean + ".";
   }
 

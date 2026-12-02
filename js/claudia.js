@@ -144,11 +144,24 @@
 
   function fillLine(template, vars) {
     vars = vars || {};
+    var prenom = vars.prenom || vars.name || "";
+    var lettre = vars.lettre || vars.letter || "";
     return String(template || "")
-      .replace(/\{prenom\}/g, vars.prenom || "")
-      .replace(/\{lettre\}/g, vars.lettre || "")
+      .replace(/\{prenom\}/g, prenom)
+      .replace(/\{name\}/g, prenom)
+      .replace(/\{lettre\}/g, lettre)
+      .replace(/\{letter\}/g, lettre)
       .replace(/\s+/g, " ")
       .trim();
+  }
+
+  function bank(kind) {
+    var P = typeof globalThis !== "undefined" ? globalThis.Phrases : null;
+    if (P && P.lines) {
+      var list = P.lines(kind);
+      if (list && list.length) return list;
+    }
+    return LIGNES[kind] || LIGNES.tour;
   }
 
   function wordCountLine(text) {
@@ -160,7 +173,7 @@
   }
 
   function nextLine(kind, cursor, vars) {
-    var list = LIGNES[kind] || LIGNES.tour;
+    var list = bank(kind);
     cursor = cursor || {};
     var start = typeof cursor[kind] === "number" ? cursor[kind] : 0;
     var i, line;
@@ -202,25 +215,37 @@
   }
 
   function quiApres(attempt, heard) {
+    var P = typeof globalThis !== "undefined" ? globalThis.Phrases : null;
+    var qui = P ? P.t("qui") : "Qui ça ?";
+    var more = P ? P.t("quiMore") : "Hmm, plus de détails ?";
+    var fail = P ? P.t("quiFail") : "Pas trouvé, on passe !";
     if (attempt <= 0) {
-      var phrase = heard ? "C'est qui, " + heard + " ?" : "Qui ça ?";
-      if (wordCountLine(phrase) > 8) phrase = "Qui ça ?";
+      var phrase = heard ? (P ? P.t("quiHeard", { heard: heard }) : "C'est qui, " + heard + " ?") : qui;
+      if (wordCountLine(phrase) > 8) phrase = qui;
       return { action: "question", phrase: phrase };
     }
-    if (attempt === 1) return { action: "question", phrase: "Hmm, plus de détails ?" };
-    return { action: "refus", phrase: "Pas trouvé, on passe !" };
+    if (attempt === 1) return { action: "question", phrase: more };
+    return { action: "refus", phrase: fail };
   }
 
   function localLine(event, detail) {
     detail = detail || {};
+    var P = typeof globalThis !== "undefined" ? globalThis.Phrases : null;
+    var en = P && P.lang && P.lang() === "en";
     if (event === "debut") {
-      if (detail.joueur && detail.lettre) return detail.joueur + ", la lettre " + detail.lettre + ".";
+      if (detail.joueur && detail.lettre) {
+        if (en) return P.t("localLineDebut", { prenom: detail.joueur, lettre: detail.lettre });
+        return detail.joueur + ", la lettre " + detail.lettre + ".";
+      }
       return detail.joueur ? detail.joueur + "." : "";
     }
-    if (event === "bon_nom") return detail.nom ? detail.nom + "." : "Oui.";
-    if (event === "refus") return "Pas celui-là.";
+    if (event === "bon_nom") {
+      if (en) return detail.nom ? P.t("localLineBon", { nom: detail.nom }) : P.t("localLineYes");
+      return detail.nom ? detail.nom + "." : "Oui.";
+    }
+    if (event === "refus") return en ? P.t("localLineRefus") : "Pas celui-là.";
     if (event === "au_suivant") return detail.joueur ? detail.joueur + "." : "";
-    if (event === "fin") return "Fin de la partie.";
+    if (event === "fin") return en ? P.t("localLineFin") : "Fin de la partie.";
     return "";
   }
 
