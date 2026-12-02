@@ -823,16 +823,22 @@ h1 span, .title-accent { color: #D97757; }
   align-items: start;
 }
 .claudia { width: 100%; height: auto; animation: breathe 3.6s ease-in-out infinite; }
-.found-frame {
-  position: relative;
+.portrait, .found-frame {
   width: 100%;
   aspect-ratio: 3 / 4;
   margin: 0;
+  padding: 0;
+  border-radius: 0;
   overflow: hidden;
   background: #1a120c;
-  border: 1px solid rgba(201, 162, 74, 0.7);
-  box-shadow: 0 0 36px rgba(255, 168, 64, 0.18);
+  border: 8px solid #c4a15a;
+  box-shadow:
+    inset 0 0 0 2px #6a451c,
+    inset 0 0 0 5px #f3e0b0,
+    0 0 28px rgba(255, 168, 64, 0.28),
+    0 12px 22px rgba(0, 0, 0, 0.4);
 }
+.found-frame { position: relative; }
 .found-frame img {
   position: absolute;
   inset: 0;
@@ -1066,22 +1072,16 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
+/* mur-droit 2026-12-02-12 */
 body {
-  background-color: #0b0908;
+  background-color: #4a3228;
   background-image:
-    linear-gradient(180deg, rgba(6, 4, 3, 0.42), rgba(6, 4, 3, 0.18) 42%, rgba(6, 4, 3, 0.55)),
-    url("../assets/decor/decor_paysage.jpg?v=2026-12-02-11");
-  background-size: cover;
-  background-position: center;
+    linear-gradient(180deg, rgba(255, 176, 80, 0.2), transparent 28%, rgba(0, 0, 0, 0.48)),
+    repeating-linear-gradient(to bottom, transparent 0 62px, rgba(18, 10, 8, 0.8) 62px 66px),
+    repeating-linear-gradient(to right, transparent 0 108px, rgba(18, 10, 8, 0.72) 108px 112px);
+  background-size: auto;
   background-attachment: fixed;
   font-family: Georgia, "Palatino Linotype", Palatino, "Times New Roman", serif;
-}
-@media (orientation: portrait) {
-  body {
-    background-image:
-      linear-gradient(180deg, rgba(6, 4, 3, 0.42), rgba(6, 4, 3, 0.18) 42%, rgba(6, 4, 3, 0.55)),
-      url("../assets/decor/decor_portrait.jpg?v=2026-12-02-11");
-  }
 }
 body::before {
   content: "";
@@ -1116,37 +1116,13 @@ h1, .turn, .letter, .billboard-line { font-family: Georgia, Palatino, serif; }
 .letter { color: #f0d48a; text-shadow: 0 2px 16px rgba(0, 0, 0, 0.65); }
 .lang-switch { display: flex; gap: 8px; }
 .claudia-svg { display: none; }
-.portrait {
-  position: static;
-  width: 100%;
-  max-width: 240px;
-  aspect-ratio: 3 / 4;
-  height: auto;
-  margin: 0;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  overflow: hidden;
-  box-shadow: 0 0 36px rgba(255, 168, 64, 0.18);
-  -webkit-mask-image:
-    linear-gradient(to right, transparent, #000 2%, #000 98%, transparent),
-    linear-gradient(to bottom, transparent, #000 5%, #000 90%, transparent);
-  -webkit-mask-composite: source-in;
-  mask-image:
-    linear-gradient(to right, transparent, #000 2%, #000 98%, transparent),
-    linear-gradient(to bottom, transparent, #000 5%, #000 90%, transparent);
-  mask-composite: intersect;
-}
+.portrait { position: static; }
 .portrait video, .portrait-empty {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 46%;
-  transform: scale(1.02, 1.06);
-  transform-origin: center 40%;
-  filter: brightness(1.05) contrast(1.04) sepia(0.12) saturate(0.92);
-  background: transparent;
+  object-position: center;
+  background: #1a120c;
   display: block;
 }
 .portrait.is-away video { opacity: 0; }

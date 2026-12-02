@@ -1241,8 +1241,9 @@
     var etroit = feuille.split("@media (max-width: 700px)")[1] || "";
     expect("portrait statique en étroit", etroit.indexOf("position: static") !== -1, true);
     expect("phrase sous le portrait", etroit.indexOf("flex-direction: column") !== -1, true);
-    expect("fondu léger des bords", feuille.indexOf("mask-composite: intersect") !== -1, true);
-    expect("pas de coins arrondis sur le portrait", /\.portrait\s*\{[^}]*border-radius:\s*0/.test(feuille), true);
+    expect("cadres jumeaux", feuille.indexOf(".portrait, .found-frame") !== -1, true);
+    expect("pas d'angle en css", feuille.indexOf("perspective:") === -1 && feuille.indexOf("rotateY") === -1 && feuille.indexOf("skew") === -1, true);
+    expect("coins droits", feuille.indexOf("border-radius: 0") !== -1, true);
   }
   Phrases.setLang("fr");
   expect("retour au français", Noms.turnCue("Zoé", "M"), "Zoé, un nom en M !");
@@ -1292,7 +1293,7 @@
     var decor = require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8");
     expect("index sans lien local oublié", Version.missingVersion(pageJeu).length, 0);
     expect("essais sans script oublié", Version.missingVersion(pageEssais).length, 0);
-    expect("décor versionné", decor.indexOf("decor_paysage.jpg?v=" + Version.VERSION) !== -1 && decor.indexOf("decor_portrait.jpg?v=" + Version.VERSION) !== -1, true);
+    expect("mur droit en css", decor.indexOf("decor_paysage.jpg") === -1 && decor.indexOf("decor_portrait.jpg") === -1 && decor.indexOf("repeating-linear-gradient") !== -1, true);
   }
 
   function finishTests() {
