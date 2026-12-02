@@ -2189,14 +2189,21 @@
   }
 
   function showTranscript(text, interim) {
+    var shown = text || "";
+    if (interim && shown && shown !== "J'écoute…" && window.Ecoute) shown = window.Ecoute.previewHeard(shown);
     var node = setup ? $("enroll-transcript") : $("live-transcript");
     if (node) {
-      node.textContent = text || "";
+      node.textContent = shown;
       node.className = "transcript" + (interim ? " interim" : "");
-      if (node.id === "enroll-transcript") node.hidden = !text;
+      if (node.id === "enroll-transcript") node.hidden = !shown;
     }
     var heard = $("heard-line");
-    if (heard && text && text !== "J'écoute…") heard.textContent = "J'ai entendu : " + text;
+    if (!heard || shown === "J'écoute…") return;
+    if (!shown) {
+      heard.textContent = window.Phrases ? window.Phrases.t("heard", { texte: "…" }) : "J'ai entendu : …";
+      return;
+    }
+    heard.textContent = window.Phrases ? window.Phrases.t("heard", { texte: shown }) : "J'ai entendu : " + shown;
   }
 
   function paintMic(etat) {
@@ -2414,11 +2421,51 @@
     answerTimer = setTimeout(commitAnswer, wait);
   }
 
-  function hearFragment(text) {
+  function nameHints() {
+    var list = [];
+    var i;
+    if (setup && setup.names) {
+      for (i = 0; i < setup.names.length; i++) list.push(setup.names[i]);
+    }
+    if (game && game.players) {
+      for (i = 0; i < game.players.length; i++) {
+        if (game.players[i] && game.players[i].name) list.push(game.players[i].name);
+      }
+    }
+    return list;
+  }
+
+  function hearFragment(text, isFinal, alternatives) {
     if (!text || !sinkAlive()) return;
     if (echoOfPrompt(text) || (window.Claudia && window.Claudia.isEcho(saidLog, text, Date.now()))) {
       debug("écho ignoré · " + text);
       return;
+    }
+    var purpose = listenSink ? listenSink.purpose : "";
+    if (purpose === "joueur" && window.Ecoute.judgeName) {
+      var judged = window.Ecoute.judgeName(text, {
+        names: nameHints(),
+        isFinal: !!isFinal,
+        alternatives: alternatives && alternatives.length ? alternatives : [text]
+      });
+      if (judged.action === "wait") {
+        showTranscript(text, true);
+        return;
+      }
+      if (judged.action === "again") {
+        showTranscript(text, true);
+        if (isFinal && sinkAlive()) {
+          if (speechRec) {
+            speechRec._settled = true;
+            speechRec._gotFinal = true;
+          }
+          answerState = null;
+          listenSink.onFinal("");
+        }
+        return;
+      }
+      text = judged.text;
+      if (judged.ready) isFinal = true;
     }
     var before = answerState && answerState.text ? answerState.text : "";
     var now = Date.now();
@@ -2426,7 +2473,17 @@
     var grew = window.Noms.normalizeName(answerState.text) !== window.Noms.normalizeName(before);
     debug("fragment · " + answerState.text + " · grâce " + window.Ecoute.graceFor(answerState.text, window.Config && window.Config.DELAIS) + " ms");
     clearNudges();
-    showTranscript(answerState.text, true);
+    showTranscript(answerState.text, !isFinal);
+    if (purpose === "joueur") {
+      if (isFinal) {
+        answerState.at = Date.now() - 100000;
+        commitAnswer();
+      } else if (grew) {
+        answerHeld = false;
+        armAnswer();
+      }
+      return;
+    }
     if (listenSink && window.Ecoute.answerComplete(listenSink.purpose, answerState.text, shortAnswerAsk())) {
       debug("réponse courte · " + answerState.text);
       answerState.at = Date.now() - 100000;
@@ -2447,8 +2504,8 @@
         return pole === "oui" || pole === "non";
       },
       name: function (text) {
-        var name = window.Noms.extractSpokenName(text);
-        return !!(name && name.length >= 2);
+        var judged = window.Ecoute.judgeName(text, { names: nameHints(), isFinal: true, stable: true });
+        return judged.action === "accept" || judged.action === "correct";
       }
     };
   }
@@ -2460,6 +2517,10 @@
     var delay = Date.now() - answerState.at;
     var sink = listenSink;
     answerHeld = true;
+    if (speechRec) {
+      speechRec._gotFinal = true;
+      speechRec._settled = true;
+    }
     debug("accepté · " + text + " · " + delay + " ms");
     debug("écoute ouverte pendant la recherche");
     showTranscript(text, false);
@@ -2527,6 +2588,7 @@
       if (!alive() || !plan) return;
       if (plan.action === "hold" || plan.action === "done") return;
       if (plan.action === "again") {
+        if (plan.message) setHearStatus(plan.message);
         var stamp = resumeToken;
         var holds = 0;
         debug("écoute relance " + plan.attempt + " · " + plan.delay + " ms");
@@ -2579,15 +2641,20 @@
     rec.lang = lang;
     rec.interimResults = true;
     rec.continuous = false;
-    rec.maxAlternatives = 1;
+    rec.maxAlternatives = 5;
     rec._gotFinal = false;
     rec._settled = false;
     rec._interim = "";
+    rec._alts = [];
     rec._startedAt = Date.now();
     speechRec = rec;
+    answerState = null;
+    answerHeld = false;
+    if (answerTimer) clearTimeout(answerTimer);
+    answerTimer = 0;
+    showTranscript("", true);
     if (micEmbedded) micLastAsk = Date.now();
     listenSink = { token: token, onFinal: onFinal, purpose: purpose };
-    if (answerState && answerState.text) showTranscript(answerState.text, true);
     debug("écoute " + purpose + " · " + lang);
     rec.onstart = function () {
       if (!alive()) return;
@@ -2596,13 +2663,17 @@
     };
     rec.onresult = function (event) {
       if (!alive() || rec._settled) return;
-      var heard = window.Ecoute.readTranscript(event.results);
-      var finalText = heard.finalText.replace(/\s+/g, " ").trim();
-      var interim = heard.interim.replace(/\s+/g, " ").trim();
-      var bit = finalText || interim;
+      var heard = window.Ecoute.absorbSpeech(null, {
+        type: "result",
+        resultIndex: typeof event.resultIndex === "number" ? event.resultIndex : 0,
+        results: event.results,
+        names: nameHints()
+      });
+      var bit = heard.text;
       if (!bit) return;
       rec._interim = bit;
-      hearFragment(bit);
+      rec._alts = heard.alternatives || [];
+      hearFragment(bit, heard.isFinal, heard.alternatives);
     };
     rec.onerror = function (event) {
       if (!alive() || rec._settled) return;
@@ -2641,28 +2712,28 @@
       if (!alive() || rec._settled || rec._gotFinal) return;
       rec._settled = true;
       var kept = window.Ecoute.takeInterim(rec._interim);
-      if (kept) hearFragment(kept);
-      if (!sinkAlive()) return;
-      if (answerState && answerState.text && listenSink &&
-          !window.Ecoute.answerComplete(listenSink.purpose, answerState.text, shortAnswerAsk())) {
-        debug("session coupée · gardé " + answerState.text);
-        if (micEmbedded || micDenied) {
-          follow(window.Ecoute.planListenResume({
-            code: "ended",
-            embedded: micEmbedded,
-            denied: micDenied
-          }), lang);
+      if (kept && listenSink && listenSink.purpose === "joueur") {
+        var judged = window.Ecoute.judgeName(kept, {
+          names: nameHints(),
+          isFinal: true,
+          stable: true,
+          alternatives: rec._alts
+        });
+        if (judged.action === "accept" || judged.action === "correct") {
+          hearFragment(judged.text, true, rec._alts);
           return;
         }
-        setTimeout(function () {
-          if (!sinkAlive()) return;
-          listen(purpose, onFinal, 0, lang, 0, false, false);
-        }, 40);
-        return;
+        if (judged.action === "again" && sinkAlive()) {
+          answerState = null;
+          listenSink.onFinal("");
+          return;
+        }
       }
-      debug("écoute fin vide · " + purpose);
+      if (!sinkAlive()) return;
+      debug("écoute fin · " + purpose);
       follow(window.Ecoute.planListenResume({
-        code: "",
+        code: "ended",
+        restart: !micEmbedded && !micDenied,
         attempt: attempt,
         elapsed: Date.now() - rec._startedAt,
         speaking: speakingNow || speechOutputBusy(),

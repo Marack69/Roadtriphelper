@@ -64,6 +64,23 @@
         message: "Le micro est bloqué. Touche l'écran pour réécouter, ou tape."
       };
     }
+    if (state.restart) {
+      var reprise = attempt + 1;
+      if (reprise > 6) {
+        return {
+          action: "stop",
+          delay: 0,
+          attempt: reprise,
+          message: "L'écoute s'est arrêtée. Touche l'écran pour réessayer, ou tape."
+        };
+      }
+      return {
+        action: "again",
+        delay: Math.min(2000, 400 * reprise),
+        attempt: reprise,
+        message: ""
+      };
+    }
     if (code === "no-speech" || code === "ended" || code === "") {
       var court = typeof state.silenceCourt === "number" ? state.silenceCourt : 160;
       var vite = typeof state.silenceVite === "number" ? state.silenceVite : 90;
@@ -76,7 +93,7 @@
       var next = attempt + 1;
       if (next > TRANSIENT_MAX) {
         var message = code === "network"
-          ? "La reconnaissance a perdu le réseau. Touche l'écran pour réessayer, ou tape."
+          ? "La reconnaissance n'a plus le réseau. Touche l'écran pour réessayer, ou tape le nom."
           : "Le micro ne répond pas. Touche l'écran pour réessayer, ou tape le nom.";
         return { action: "stop", delay: 0, attempt: next, message: message };
       }
@@ -84,7 +101,9 @@
         action: "again",
         delay: Math.min(3200, 350 * Math.pow(2, next - 1)),
         attempt: next,
-        message: ""
+        message: code === "network"
+          ? "La reconnaissance n'a plus le réseau. Touche l'écran pour réessayer, ou tape le nom."
+          : ""
       };
     }
     var unknown = attempt + 1;
@@ -99,24 +118,256 @@
     return { action: "again", delay: 600, attempt: unknown, message: "" };
   }
 
-  function readTranscript(results) {
+  var GIVEN_NAMES = [
+    "Adam", "Alex", "Alice", "Al", "Anne", "Antoine", "Camille", "Charlotte",
+    "Chloé", "Claire", "David", "Ed", "Emma", "Eric", "Eva", "Florence",
+    "Gabriel", "Hugo", "Jean", "Jo", "Julie", "Kim", "Léa", "Léo", "Liam",
+    "Louis", "Luc", "Marc", "Marie", "Max", "Mia", "Mila", "Nathan", "Nicolas",
+    "Noah", "Olivia", "Paul", "Pierre", "Raphaël", "Renée", "Sam", "Sarah",
+    "Sophie", "Thomas", "Xavier", "Yan", "Zoé"
+  ];
+  var PREVIEW_WORDS = 8;
+
+  function givenNames() {
+    return GIVEN_NAMES.slice();
+  }
+
+  function rowAt(results, i) {
+    var row = results[i];
+    if ((!row || typeof row !== "object") && typeof results.item === "function") row = results.item(i);
+    return row;
+  }
+
+  function altAt(row, i) {
+    var alt = row[i];
+    if ((!alt || typeof alt !== "object") && typeof row.item === "function") alt = row.item(i);
+    return alt;
+  }
+
+  function listAlts(row) {
+    var out = [];
+    var n = row && typeof row.length === "number" ? row.length : 0;
+    var i, alt, text;
+    if (!n) n = 1;
+    for (i = 0; i < n && out.length < 5; i++) {
+      alt = altAt(row, i);
+      text = alt && alt.transcript ? String(alt.transcript) : "";
+      if (!text && i === 0 && row.transcript) text = String(row.transcript);
+      if (!text) continue;
+      out.push({
+        transcript: text,
+        confidence: alt && typeof alt.confidence === "number" ? alt.confidence : 0
+      });
+    }
+    return out;
+  }
+
+  function namesOf(list) {
+    var out = GIVEN_NAMES.slice();
+    var i;
+    if (!list) return out;
+    for (i = 0; i < list.length; i++) if (list[i]) out.push(String(list[i]));
+    return out;
+  }
+
+  function canonicalName(folded, names) {
+    var i, name;
+    for (i = 0; i < names.length; i++) {
+      name = names[i];
+      if (foldKey(name) === folded) return name;
+    }
+    return "";
+  }
+
+  function uniquePrefix(folded, names) {
+    if (!folded || folded.length < 2) return "";
+    var hits = [];
+    var seen = {};
+    var i, name, key;
+    for (i = 0; i < names.length; i++) {
+      name = names[i];
+      key = foldKey(name);
+      if (!key || key === folded || key.indexOf(folded) !== 0) continue;
+      if (seen[key]) continue;
+      seen[key] = 1;
+      hits.push(name);
+    }
+    if (hits.length === 1) return hits[0];
+    return "";
+  }
+
+  function pickAlternative(alts, names) {
+    var best = "";
+    var bestScore = -1;
+    var i, alt, folded, score, known, prefix;
+    if (!alts || !alts.length) return "";
+    for (i = 0; i < alts.length; i++) {
+      alt = alts[i];
+      folded = foldKey(alt.transcript);
+      if (!folded) continue;
+      known = canonicalName(folded, names);
+      prefix = uniquePrefix(folded, names);
+      score = known ? 100 : (prefix ? 50 : 1);
+      score += alt.confidence || 0;
+      score += Math.min(folded.length, 40) / 1000;
+      if (score > bestScore) {
+        bestScore = score;
+        best = known || alt.transcript;
+      }
+    }
+    return best;
+  }
+
+  function collapseHeard(text) {
+    var words = takeInterim(text).split(" ").filter(function (word) { return word; });
+    var folded = [];
+    var i, k, j, n, same, guard;
+    for (i = 0; i < words.length; i++) folded.push(foldKey(words[i]));
+    guard = 0;
+    while (words.length > 1 && guard < 24) {
+      guard++;
+      n = words.length;
+      same = false;
+      for (i = 0; i < n && !same; i++) {
+        for (k = 1; i + 2 * k <= n; k++) {
+          same = true;
+          for (j = 0; j < k; j++) {
+            if (folded[i + j] !== folded[i + k + j]) {
+              same = false;
+              break;
+            }
+          }
+          if (!same) continue;
+          words.splice(i, k);
+          folded.splice(i, k);
+          break;
+        }
+      }
+      if (!same) break;
+    }
+    return words.join(" ");
+  }
+
+  function joinParts(parts) {
+    var out = "";
+    var i;
+    for (i = 0; i < parts.length; i++) out = mergeUtterance(out, parts[i]);
+    return collapseHeard(out);
+  }
+
+  function readTranscript(results, options) {
+    var empty = { finalText: "", interim: "", text: "", alternatives: [], isFinal: false };
+    if (!results) return empty;
+    var index = 0;
+    var names = null;
+    if (typeof options === "number") index = options;
+    else if (options && typeof options === "object") {
+      if (typeof options.resultIndex === "number") index = options.resultIndex;
+      if (options.names) names = namesOf(options.names);
+    }
+    if (index < 0) index = 0;
+    var n = typeof results.length === "number" ? results.length : 0;
+    var parts = [];
+    var lastInterim = "";
+    var alternatives = [];
+    var i, row, alts, chosen, bit;
+    for (i = 0; i < n; i++) {
+      row = rowAt(results, i);
+      if (!row) continue;
+      alts = listAlts(row);
+      chosen = names ? pickAlternative(alts, names) : (alts[0] ? alts[0].transcript : "");
+      bit = takeInterim(chosen);
+      if (i < index) {
+        if (row.isFinal && bit) parts.push(bit);
+        continue;
+      }
+      if (row.isFinal) {
+        if (bit) parts.push(bit);
+      } else {
+        lastInterim = bit;
+        alternatives = alts;
+      }
+    }
+    if (lastInterim) parts.push(lastInterim);
+    else if (n) {
+      row = rowAt(results, n - 1);
+      if (row) alternatives = listAlts(row);
+    }
+    var text = joinParts(parts);
     var finalText = "";
     var interim = "";
-    if (!results) return { finalText: finalText, interim: interim };
-    var n = typeof results.length === "number" ? results.length : 0;
-    var i, row, alt, text;
-    for (i = 0; i < n; i++) {
-      row = results[i];
-      if ((!row || typeof row !== "object") && typeof results.item === "function") row = results.item(i);
-      if (!row) continue;
-      alt = row[0];
-      if ((!alt || typeof alt !== "object") && typeof row.item === "function") alt = row.item(0);
-      text = alt && alt.transcript ? String(alt.transcript) : "";
-      if (!text && row.transcript) text = String(row.transcript);
-      if (row.isFinal) finalText += text;
-      else interim += text;
+    if (lastInterim) interim = names ? lastInterim : takeInterim(lastInterim);
+    if (!lastInterim) finalText = text;
+    else if (parts.length > 1) finalText = joinParts(parts.slice(0, parts.length - 1));
+    if (!names && lastInterim && parts.length === 1) interim = text;
+    var altOut = [];
+    for (i = 0; i < alternatives.length; i++) altOut.push(alternatives[i].transcript);
+    return {
+      finalText: finalText,
+      interim: interim,
+      text: text,
+      alternatives: altOut,
+      isFinal: !lastInterim && !!text
+    };
+  }
+
+  function previewHeard(text, maxWords) {
+    var clean = collapseHeard(text);
+    var words = clean ? clean.split(" ") : [];
+    var max = typeof maxWords === "number" ? maxWords : PREVIEW_WORDS;
+    if (max < 1) max = 1;
+    if (words.length > max) words = words.slice(words.length - max);
+    return words.join(" ");
+  }
+
+  function judgeName(text, options) {
+    options = options || {};
+    var names = namesOf(options.names);
+    var alts = [];
+    var i, raw;
+    if (options.alternatives && options.alternatives.length) {
+      for (i = 0; i < options.alternatives.length && alts.length < 5; i++) {
+        raw = options.alternatives[i];
+        if (raw && typeof raw === "object") alts.push({ transcript: raw.transcript || "", confidence: raw.confidence || 0 });
+        else if (raw) alts.push({ transcript: String(raw), confidence: 0 });
+      }
     }
-    return { finalText: finalText, interim: interim };
+    if (!alts.length && text) alts.push({ transcript: String(text), confidence: 0 });
+    var picked = pickAlternative(alts, names) || takeInterim(text);
+    var folded = foldKey(picked);
+    var exact = canonicalName(folded, names);
+    var suggestion = uniquePrefix(folded, names);
+    var final = !!options.isFinal || !!options.stable;
+    var heard = takeInterim(text);
+    if (exact) return { action: "accept", text: exact, heard: heard, ready: final };
+    if (suggestion && folded.length <= 3) {
+      if (!final) return { action: "wait", text: heard, heard: heard, ready: false };
+      return { action: "correct", text: suggestion, heard: heard, ready: true };
+    }
+    if (folded.length <= 2) {
+      return { action: final ? "again" : "wait", text: heard, heard: heard, ready: false };
+    }
+    return { action: "accept", text: takeInterim(picked), heard: heard, ready: final };
+  }
+
+  function absorbSpeech(state, event) {
+    if (!event || event.type === "start") {
+      return { text: "", open: true, isFinal: false, alternatives: [] };
+    }
+    var prev = state || { text: "", open: false, isFinal: false, alternatives: [] };
+    if (event.type === "end") {
+      return { text: "", open: false, isFinal: !!prev.isFinal, alternatives: prev.alternatives || [] };
+    }
+    var heard = readTranscript(event.results, {
+      resultIndex: event.resultIndex,
+      names: event.names
+    });
+    return {
+      text: heard.text,
+      open: true,
+      isFinal: heard.isFinal,
+      alternatives: heard.alternatives
+    };
   }
 
   function takeInterim(interim) {
@@ -160,13 +411,13 @@
     if (!prev) return add;
     var pf = foldKey(prev);
     var af = foldKey(add);
-    if (!af) return prev;
-    if (af === pf) return prev.length >= add.length ? prev : add;
-    if (af.indexOf(pf) === 0) return add;
-    if (pf.indexOf(af) === 0) return prev;
-    if (af.indexOf(pf) !== -1 && add.length > prev.length) return add;
-    if (pf.indexOf(af) !== -1) return prev;
-    return (prev + " " + add).replace(/\s+/g, " ").trim();
+    if (!af) return collapseHeard(prev);
+    if (af === pf) return collapseHeard(prev.length >= add.length ? prev : add);
+    if (af.indexOf(pf) === 0) return collapseHeard(add);
+    if (pf.indexOf(af) === 0) return collapseHeard(prev);
+    if (af.indexOf(pf) !== -1 && add.length > prev.length) return collapseHeard(add);
+    if (pf.indexOf(af) !== -1) return collapseHeard(prev);
+    return collapseHeard((prev + " " + add).replace(/\s+/g, " ").trim());
   }
 
   function noteFragment(state, text, now) {
@@ -201,6 +452,13 @@
     mayStartListen: mayStartListen,
     PERMISSION_GAP: PERMISSION_GAP,
     readTranscript: readTranscript,
+    collapseHeard: collapseHeard,
+    previewHeard: previewHeard,
+    givenNames: givenNames,
+    pickAlternative: pickAlternative,
+    judgeName: judgeName,
+    absorbSpeech: absorbSpeech,
+    PREVIEW_WORDS: PREVIEW_WORDS,
     takeInterim: takeInterim,
     INTERIM_STABLE_MS: INTERIM_STABLE_MS,
     interimReady: interimReady,
