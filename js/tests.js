@@ -14,6 +14,7 @@
   var Config = typeof window !== "undefined" ? window.Config : require("./config.js");
   var Phrases = typeof window !== "undefined" ? window.Phrases : require("./phrases.js");
   var Portrait = typeof window !== "undefined" ? window.Portrait : require("./portrait.js");
+  var Version = typeof window !== "undefined" ? window.Version : require("./version.js");
   if (typeof globalThis !== "undefined") globalThis.Phrases = Phrases;
   var results = [];
   var pending = Promise.resolve();
@@ -1056,6 +1057,18 @@
   }
   Phrases.setLang("fr");
   expect("retour au français", Noms.turnCue("Zoé", "M"), "Zoé, un nom en M !");
+  expect("version lisible", /^\d{4}-\d{2}-\d{2}-\d+$/.test(Version.VERSION), true);
+  expect("clip versionné", Version.asset("assets/claudia/idle.mp4"), "assets/claudia/idle.mp4?v=" + Version.VERSION);
+  expect("version suivante le même jour", Version.nextVersion("2026-12-02-1", "2026-12-02"), "2026-12-02-2");
+  expect("version du jour suivant", Version.nextVersion("2026-12-02-4", "2026-12-03"), "2026-12-03-1");
+  if (typeof window === "undefined") {
+    var pageJeu = require("fs").readFileSync(require("path").join(__dirname, "../index.html"), "utf8");
+    var pageEssais = require("fs").readFileSync(require("path").join(__dirname, "../tests.html"), "utf8");
+    var decor = require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8");
+    expect("index sans lien local oublié", Version.missingVersion(pageJeu).length, 0);
+    expect("essais sans script oublié", Version.missingVersion(pageEssais).length, 0);
+    expect("décor versionné", decor.indexOf("decor_paysage.jpg?v=" + Version.VERSION) !== -1 && decor.indexOf("decor_portrait.jpg?v=" + Version.VERSION) !== -1, true);
+  }
 
   function finishTests() {
     var failed = [];

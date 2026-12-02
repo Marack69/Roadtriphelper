@@ -138,6 +138,10 @@ Claudia est un personnage ouvert d'[anabology](https://claudia.gallery), génér
 - `_headers`, `vercel.json` — en-têtes HTTPS pour l'isolation
 - `.nojekyll` — pour GitHub Pages
 
+## Version des fichiers
+
+GitHub Pages garde chaque fichier environ dix minutes. Le numéro unique est dans `js/version.js`. Il est recopié sur les liens locaux de `index.html` et `tests.html`, sur les photos du décor dans le CSS, et sur les clips du portrait. Pour le faire avancer avant une mise en ligne : `node tools/bump-version.js`. La page HTML elle-même peut rester en cache jusqu'à dix minutes ; dès qu'elle se recharge, le CSS, les scripts, les vidéos et les décors arrivent avec le nouveau numéro.
+
 ## Activer GitHub Pages
 
 Ouvrir **Settings** > **Pages**, choisir **Deploy from a branch**, branche `main`, dossier `/` (root).
