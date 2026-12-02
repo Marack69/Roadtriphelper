@@ -38,11 +38,25 @@
     });
   }
 
+  function nameFetchError(error) {
+    if (!error) return "Error";
+    var name = error.name || "Error";
+    var message = error.message ? String(error.message) : "";
+    if (name === "TypeError" && message.indexOf("Failed to fetch") !== -1) return "TypeError: Failed to fetch";
+    return message ? name + ": " + message : name;
+  }
+
   function createClient(options) {
     options = options || {};
     var base = String(options.base || "").replace(/\/$/, "");
     var fetchFn = options.fetch;
     var timeout = typeof options.timeout === "number" ? options.timeout : TIMEOUT_MS;
+
+    function report(path, status, ms, erreur) {
+      if (typeof options.onLog === "function") {
+        options.onLog({ path: path, status: status, ms: ms, erreur: erreur || "" });
+      }
+    }
 
     function once(path, method, body) {
       var url = base + path;
@@ -51,18 +65,25 @@
         headers: { Accept: "application/json", "Content-Type": "application/json" }
       };
       if (body) init.body = JSON.stringify(body);
+      var started = Date.now();
       return fetchFn(url, init).then(function (res) {
         return res.json().then(function (data) {
+          var ms = Date.now() - started;
           if (!res.ok || (data && data.erreur)) {
-            return Promise.reject({
-              status: res.status,
-              erreur: data && data.erreur ? data.erreur : res.status
-            });
+            var erreur = data && data.erreur ? data.erreur : res.status;
+            report(path, res.status, ms, String(erreur));
+            return Promise.reject({ status: res.status, erreur: erreur });
           }
+          report(path, res.status, ms, "");
           return data || {};
         }, function () {
+          report(path, res.status, Date.now() - started, "json");
           return Promise.reject({ status: res.status, erreur: "json" });
         });
+      }, function (error) {
+        var named = nameFetchError(error);
+        report(path, 0, Date.now() - started, named);
+        return Promise.reject({ status: 0, erreur: named, nom: error && error.name ? error.name : "" });
       });
     }
 
@@ -71,6 +92,7 @@
       return withTimeout(once(path, method, body), limit || timeout).then(function (data) {
         return data;
       }, function (error) {
+        if (error && error.erreur === "timeout") report(path, 0, limit || timeout, "timeout");
         if (attempt < 1 && retryable(error)) return call(path, method, body, attempt + 1, limit);
         return Promise.reject(error);
       });
@@ -87,6 +109,7 @@
   return {
     TIMEOUT_MS: TIMEOUT_MS,
     retryable: retryable,
+    nameFetchError: nameFetchError,
     createClient: createClient
   };
 });

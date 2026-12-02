@@ -22,9 +22,16 @@
     return match ? match[1].toUpperCase() : "";
   }
 
-  function roomUrl(href, code) {
+  function roomUrl(href, code, brokerId) {
     var base = String(href || "").split("?")[0].split("#")[0];
-    return base + "?partie=" + code;
+    var url = base + "?partie=" + code;
+    if (brokerId) url += "&courtier=" + encodeURIComponent(String(brokerId));
+    return url;
+  }
+
+  function readBroker(search) {
+    var match = /(?:^|[?&])courtier=([A-Za-z0-9_-]{2,20})/.exec(String(search || ""));
+    return match ? match[1].toLowerCase() : "";
   }
 
   function topicFor(code) {
@@ -159,6 +166,7 @@
     makeCode: makeCode,
     readCode: readCode,
     roomUrl: roomUrl,
+    readBroker: readBroker,
     topicFor: topicFor,
     upsertPhone: upsertPhone,
     markBye: markBye,
