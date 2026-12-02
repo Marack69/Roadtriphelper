@@ -7,6 +7,7 @@
   "use strict";
   return {
     RELAIS_URL: "https://jeu-des-noms-relais.marack.workers.dev",
+    RAPPORT_URL: "https://ntfy.sh/rth-c55f69109864b479",
     DELAIS: {
       graceUnMot: 420,
       gracePlusieurs: 160,
