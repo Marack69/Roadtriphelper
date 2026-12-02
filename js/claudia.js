@@ -90,11 +90,30 @@
     return { action: "listen", delay: state.ended ? 250 : 0 };
   }
 
+  function speechGuard(text, delais) {
+    var d = delais || {};
+    var wait = typeof d.paroleAttente === "number" ? d.paroleAttente : 2500;
+    var base = typeof d.paroleBase === "number" ? d.paroleBase : (typeof d.paroleMin === "number" ? d.paroleMin : 2500);
+    var per = typeof d.paroleDuree === "number" ? d.paroleDuree : (typeof d.paroleParLettre === "number" ? d.paroleParLettre : 120);
+    var max = typeof d.paroleMax === "number" ? d.paroleMax : 12000;
+    var hard = Math.min(max, base + String(text || "").length * per);
+    return { wait: wait, hard: hard };
+  }
+
   function speechBudget(text, delais) {
-    var min = delais && typeof delais.paroleMin === "number" ? delais.paroleMin : 650;
-    var per = delais && typeof delais.paroleParLettre === "number" ? delais.paroleParLettre : 40;
-    var max = delais && typeof delais.paroleMax === "number" ? delais.paroleMax : 5000;
-    return Math.min(max, Math.max(min, 280 + String(text || "").length * per));
+    return speechGuard(text, delais).hard;
+  }
+
+  function speechCut(state) {
+    state = state || {};
+    var wait = typeof state.wait === "number" ? state.wait : 2500;
+    var hard = typeof state.hard === "number" ? state.hard : 12000;
+    if (!state.began) {
+      if ((state.sinceSpeak || 0) >= wait) return { cut: true, cancel: false, why: "attente" };
+      return { cut: false, cancel: false, why: "" };
+    }
+    if ((state.sinceStart || 0) >= hard) return { cut: true, cancel: true, why: "plafond" };
+    return { cut: false, cancel: false, why: "" };
   }
 
   var LIGNES = {
@@ -269,6 +288,8 @@
     isEcho: isEcho,
     planAfterSpeech: planAfterSpeech,
     speechBudget: speechBudget,
+    speechGuard: speechGuard,
+    speechCut: speechCut,
     mapCommand: mapCommand,
     nextLine: nextLine,
     nudgeDue: nudgeDue,
