@@ -171,6 +171,16 @@
     return out;
   }
 
+  function rafale(memoire, cle, maintenant) {
+    memoire = memoire || {};
+    var now = typeof maintenant === "number" ? maintenant : 0;
+    var sac = memoire[cle];
+    if (!sac || now - sac.depuis > 1000) sac = { depuis: now, n: 0 };
+    sac.n += 1;
+    memoire[cle] = sac;
+    return { bloque: sac.n > 20, detectee: sac.n === 21, memoire: memoire };
+  }
+
   function planAjout(state) {
     state = state || {};
     var ecoule = typeof state.elapsed === "number" ? state.elapsed : 0;
@@ -308,6 +318,7 @@
     choisir: choisir,
     variantes: variantes,
     planAjout: planAjout,
+    rafale: rafale,
     ligneDecision: ligneDecision
   };
 });
