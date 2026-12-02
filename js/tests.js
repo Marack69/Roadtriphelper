@@ -1343,7 +1343,7 @@
     var decor = require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8");
     expect("index sans lien local oublié", Version.missingVersion(pageJeu).length, 0);
     expect("essais sans script oublié", Version.missingVersion(pageEssais).length, 0);
-    expect("mur droit en css", decor.indexOf("decor_paysage.jpg") === -1 && decor.indexOf("decor_portrait.jpg") === -1 && decor.indexOf("repeating-linear-gradient") !== -1, true);
+    expect("mur en briques croisées", decor.indexOf("mur_briques.svg?v=" + Version.VERSION) !== -1 && decor.indexOf("repeating-linear-gradient") === -1, true);
   }
 
   function finishTests() {
