@@ -4172,7 +4172,11 @@
       "btn-invite": "invite",
       "guest-send": "join",
       "tab-propos": "about",
-      "btn-reset": "endRank"
+      "btn-reset": "endRank",
+      "safety-line": "safety",
+      "site-lede": "lede",
+      "menu-players": "players",
+      "menu-history": "history"
     };
     var id;
     for (id in map) if ($(id)) $(id).textContent = window.Phrases.t(map[id]);

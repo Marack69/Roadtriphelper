@@ -1009,7 +1009,7 @@ body {
   background-color: #0b0908;
   background-image:
     linear-gradient(180deg, rgba(6, 4, 3, 0.42), rgba(6, 4, 3, 0.18) 42%, rgba(6, 4, 3, 0.55)),
-    url("../assets/decor/decor_paysage.jpg?v=2026-12-02-2");
+    url("../assets/decor/decor_paysage.jpg?v=2026-12-02-3");
   background-size: cover;
   background-position: center;
   background-attachment: fixed;
@@ -1019,7 +1019,7 @@ body {
   body {
     background-image:
       linear-gradient(180deg, rgba(6, 4, 3, 0.42), rgba(6, 4, 3, 0.18) 42%, rgba(6, 4, 3, 0.55)),
-      url("../assets/decor/decor_portrait.jpg?v=2026-12-02-2");
+      url("../assets/decor/decor_portrait.jpg?v=2026-12-02-3");
   }
 }
 body::before {

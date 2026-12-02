@@ -1061,6 +1061,9 @@
   expect("titre français", Phrases.t("appTitle"), "Le jeu des noms");
   Phrases.setLang("en");
   expect("titre anglais", Phrases.t("appTitle"), "The Name Game");
+  expect("consigne anglaise", Phrases.t("safety"), "Screen reserved for the passenger once the car is no longer parked.");
+  expect("joueurs anglais", Phrases.t("players"), "Players");
+  expect("historique anglais", Phrases.t("history"), "History");
   Phrases.setLang("fr");
   if (typeof window === "undefined") {
     var entete = require("fs").readFileSync(require("path").join(__dirname, "../index.html"), "utf8");
