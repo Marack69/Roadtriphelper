@@ -698,6 +698,24 @@
     var reprise1 = Ecoute.planListenResume({ code: "ended", restart: true, attempt: 1 });
     expect("reprise avec recul", reprise0.action === "again" && reprise1.delay > reprise0.delay && reprise0.delay >= 400, true);
     expect("réseau dit clairement", Ecoute.planListenResume({ code: "network", attempt: 4 }).message.indexOf("n'a plus le réseau") !== -1, true);
+    var enEcoute = Ecoute.planMicButton({ listening: true, paused: false });
+    expect("bouton pause pendant l'écoute", enEcoute.action === "pause" && enEcoute.label === "pause", true);
+    expect("pause garde la partie", enEcoute.keepsGame && enEcoute.speaks === false && enEcoute.cutsVoice === false, true);
+    var enPause = Ecoute.planMicButton({ listening: false, paused: true });
+    expect("bouton reprend après la pause", enPause.action === "resume" && enPause.label === "talk" && enPause.speaks === false, true);
+    var auRepos = Ecoute.planMicButton({ listening: false, paused: false });
+    expect("bouton au repos", auRepos.action, "start");
+    expect("pause bloque la relance", Ecoute.shouldRestartListen({ paused: true }), false);
+    expect("écoute reprend si pas en pause", Ecoute.shouldRestartListen({ paused: false }), true);
+    Phrases.setLang("fr");
+    expect("pause en français", Phrases.t("pause"), "Pause");
+    expect("reprise en français", Phrases.t("talk"), "Je parle");
+    expect("état en pause", Phrases.t("paused"), "En pause");
+    Phrases.setLang("en");
+    expect("pause en anglais", Phrases.t("pause"), "Pause");
+    expect("reprise en anglais", Phrases.t("talk"), "Listen");
+    expect("état paused", Phrases.t("paused"), "Paused");
+    Phrases.setLang("fr");
     expect("nom de joueur sans filtre de lettre", Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Éric").names[0], "Éric");
     expect("résultat acquis", Ecoute.planListenResume({ code: "no-speech", gotFinal: true }).action, "done");
     expect("pas d'écoute pendant la voix", Ecoute.planListenResume({ code: "no-speech", speaking: true }).action, "hold");
@@ -1137,8 +1155,12 @@
     expect("retour au jeu dans le menu", menuBox < retour && retour < propos, true);
     expect("barre d'onglets retirée", entete.indexOf('role="tablist"') === -1 && entete.indexOf('id="tab-jeu"') === -1, true);
     expect("plus de Banc Tesla", entete.indexOf("Banc Tesla") === -1, true);
+    expect("un seul bouton d'écoute", entete.indexOf('id="btn-mic-game"') !== -1 && entete.indexOf('id="btn-mic-phone"') === -1, true);
+    expect("plus de saisie du nom", entete.indexOf("Valider le nom") === -1 && entete.indexOf('id="phone-name"') === -1 && entete.indexOf('id="celebrity"') === -1, true);
+    expect("billboard gardé pour la lecture", entete.indexOf('id="billboard"') !== -1 && entete.indexOf('aria-live="polite"') !== -1, true);
     var tailleMenu = require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8");
     expect("touche du menu", tailleMenu.indexOf("min-height: 44px") !== -1, true);
+    expect("billboard hors de l'écran", tailleMenu.indexOf("clip-path: inset(50%)") !== -1, true);
   }
   expect("version lisible", /^\d{4}-\d{2}-\d{2}-\d+$/.test(Version.VERSION), true);
   expect("clip versionné", Version.asset("assets/claudia/idle.mp4"), "assets/claudia/idle.mp4?v=" + Version.VERSION);

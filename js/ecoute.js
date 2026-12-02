@@ -93,8 +93,8 @@
       var next = attempt + 1;
       if (next > TRANSIENT_MAX) {
         var message = code === "network"
-          ? "La reconnaissance n'a plus le réseau. Touche l'écran pour réessayer, ou tape le nom."
-          : "Le micro ne répond pas. Touche l'écran pour réessayer, ou tape le nom.";
+          ? "La reconnaissance n'a plus le réseau. Touche l'écran pour réessayer."
+          : "Le micro ne répond pas. Touche l'écran pour réessayer.";
         return { action: "stop", delay: 0, attempt: next, message: message };
       }
       return {
@@ -102,7 +102,7 @@
         delay: Math.min(3200, 350 * Math.pow(2, next - 1)),
         attempt: next,
         message: code === "network"
-          ? "La reconnaissance n'a plus le réseau. Touche l'écran pour réessayer, ou tape le nom."
+          ? "La reconnaissance n'a plus le réseau. Touche l'écran pour réessayer."
           : ""
       };
     }
@@ -438,6 +438,42 @@
     return false;
   }
 
+  function planMicButton(state) {
+    state = state || {};
+    if (state.listening) {
+      return {
+        action: "pause",
+        label: "pause",
+        paused: true,
+        keepsGame: true,
+        speaks: false,
+        cutsVoice: false
+      };
+    }
+    if (state.paused) {
+      return {
+        action: "resume",
+        label: "talk",
+        paused: false,
+        keepsGame: true,
+        speaks: false,
+        cutsVoice: false
+      };
+    }
+    return {
+      action: "start",
+      label: "talk",
+      paused: false,
+      keepsGame: true,
+      speaks: false,
+      cutsVoice: false
+    };
+  }
+
+  function shouldRestartListen(state) {
+    return !(state && state.paused);
+  }
+
   function fragmentReady(state, now) {
     if (!state || !takeInterim(state.text)) return false;
     if (typeof now !== "number" || typeof state.at !== "number") return false;
@@ -466,6 +502,8 @@
     mergeUtterance: mergeUtterance,
     noteFragment: noteFragment,
     fragmentReady: fragmentReady,
-    answerComplete: answerComplete
+    answerComplete: answerComplete,
+    planMicButton: planMicButton,
+    shouldRestartListen: shouldRestartListen
   };
 });

@@ -99,6 +99,7 @@
   var speechVoice = null;
   var speechRec = null;
   var speechListening = false;
+  var userPaused = false;
   var currentTab = "micro";
   var speakerIndex = null;
   var roomRole = "solo";
@@ -1426,13 +1427,6 @@
       if ($("setup")) $("setup").hidden = true;
       if ($("btn-invite")) $("btn-invite").hidden = true;
     }
-    var pad = $("phone-pad");
-    if (pad) {
-      var phone = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || "") && !/Tesla/i.test(navigator.userAgent || "");
-      var showPad = game.started && (roomRole === "guest" || phone || micEmbedded || micDenied);
-      if (roomRole === "guest") showPad = showPad && guestOwnsTurn();
-      pad.hidden = !showPad;
-    }
   }
 
   function sanitizeHistory(list) {
@@ -1516,7 +1510,7 @@
     setGameMsg("", "");
     saveGame();
     renderGame();
-    $("celebrity").value = "";
+    if ($("celebrity")) $("celebrity").value = "";
     showTranscript("", false);
     personToken += 1;
     speakerIndex = null;
@@ -1537,10 +1531,11 @@
   function submitCelebrity(event) {
     event.preventDefault();
     if (!game.started || !game.players.length) return;
-    var raw = $("celebrity").value.replace(/\s+/g, " ").trim();
+    var field = $("celebrity");
+    var raw = field ? field.value.replace(/\s+/g, " ").trim() : "";
     if (roomRole === "guest") {
       if (!guestOwnsTurn() || !roomLink) return;
-      $("celebrity").value = "";
+      if (field) field.value = "";
       roomLink.publish({
         type: pendingWho || game.remoteAsk ? "context" : "play",
         from: guestId,
@@ -1549,7 +1544,7 @@
       return;
     }
     if (pendingWho) {
-      $("celebrity").value = "";
+      if (field) field.value = "";
       submitWho(raw);
       return;
     }
@@ -1619,7 +1614,7 @@
     var initial = window.Noms.firstNameLetter(cleaned);
     if (!info || !initial) {
       setGameMsg("Je ne trouve pas de lettre dans ce nom. Essaie Marc Messier.", "bad");
-      $("celebrity").value = raw;
+      if ($("celebrity")) $("celebrity").value = raw;
       retryTurn("Pas de lettre.");
       return;
     }
@@ -1627,7 +1622,7 @@
       var mismatch = "Pas cette fois. Le prénom doit commencer par " + game.required +
         ". « " + firstToken(cleaned) + " » commence par " + initial + ".";
       setGameMsg(mismatch, "bad");
-      $("celebrity").value = cleaned;
+      if ($("celebrity")) $("celebrity").value = cleaned;
       showTranscript(cleaned, false);
       retryTurn("Lettre " + game.required + ".");
       return;
@@ -1635,7 +1630,7 @@
     var key = window.Noms.normalizeName(cleaned);
     if (window.Noms.alreadySaid(game.counts, cleaned)) {
       setGameMsg("« " + cleaned + " » a déjà été dit.", "bad");
-      $("celebrity").value = "";
+      if ($("celebrity")) $("celebrity").value = "";
       showTranscript(cleaned, false);
       retryTurn(window.Phrases ? window.Phrases.t("already", { prenom: scoringPlayer() ? scoringPlayer().name : "" }) : "Déjà dit, " + (scoringPlayer() ? scoringPlayer().name : "toi") + ".");
       return;
@@ -1907,7 +1902,7 @@
     speakerIndex = null;
     var message = player.name + " marque " + window.Noms.formatPoints(points) + ".";
     setGameMsg(message, "ok");
-    $("celebrity").value = "";
+    if ($("celebrity")) $("celebrity").value = "";
     showTranscript(played, false);
     hidePerson();
     saveGame();
@@ -2122,6 +2117,7 @@
   }
 
   function setVoiceState(kind) {
+    if (userPaused) kind = "pause";
     var node = $("voice-state");
     if (!node) return;
     if (kind === "parle") {
@@ -2138,6 +2134,11 @@
       node.hidden = false;
       node.className = "voice-state";
       node.textContent = "Touche l'écran, puis dis « Nouvelle partie ».";
+    } else if (kind === "pause" || userPaused) {
+      node.hidden = false;
+      node.className = "voice-state pause";
+      node.textContent = window.Phrases ? window.Phrases.t("paused") : "En pause";
+      paintMic("pause");
     } else {
       node.hidden = true;
       node.textContent = "";
@@ -2174,18 +2175,18 @@
 
   function speechErrorText(code) {
     if (code === "not-allowed" || code === "service-not-allowed") {
-      return "Micro de reconnaissance bloqué. Autorise-le, ou tape le nom.";
+      return "Micro de reconnaissance bloqué. Autorise-le, puis réessaie.";
     }
     if (code === "network") {
-      return "La reconnaissance de ce navigateur a besoin du réseau. Tape le nom, ou réessaie.";
+      return "La reconnaissance n'a plus le réseau. Touche l'écran pour réessayer.";
     }
     if (code === "audio-capture") {
-      return "Aucun micro pour la reconnaissance. Tape le nom.";
+      return "Aucun micro pour la reconnaissance. Réessaie.";
     }
     if (code === "language-not-supported") {
-      return "Le français canadien n'est pas offert par la reconnaissance. Tape le nom.";
+      return "Le français canadien n'est pas offert par la reconnaissance. Réessaie.";
     }
-    return "Reconnaissance interrompue (" + code + "). Réessaie, ou tape le nom.";
+    return "Reconnaissance interrompue (" + code + "). Réessaie.";
   }
 
   function showTranscript(text, interim) {
@@ -2207,17 +2208,39 @@
   }
 
   function paintMic(etat) {
-    var text = window.Phrases ? window.Phrases.t("listen") : "Écouter";
+    if (userPaused) etat = "pause";
+    var text = window.Phrases ? window.Phrases.t("talk") : "Je parle";
     var labels, i, btn, phone;
-    if (etat === "ecoute") text = window.Phrases ? window.Phrases.t("ecoute") : "J'écoute";
+    if (etat === "pause") text = window.Phrases ? window.Phrases.t("talk") : "Je parle";
+    else if (etat === "ecoute") text = window.Phrases ? window.Phrases.t("pause") : "Pause";
     else if (etat === "reflechit") text = window.Phrases ? window.Phrases.t("thinking") : "Je cherche";
     else if (etat === "parle") text = window.Phrases ? window.Phrases.t("speaking") : "Je parle";
     labels = document.querySelectorAll(".mic-label");
     for (i = 0; i < labels.length; i++) labels[i].textContent = text;
     btn = $("btn-mic-game");
     phone = $("btn-mic-phone");
-    if (btn) btn.setAttribute("data-etat", etat || "neutre");
+    if (btn) {
+      btn.setAttribute("data-etat", etat || "neutre");
+      btn.setAttribute("aria-pressed", etat === "ecoute" ? "true" : "false");
+    }
     if (phone) phone.setAttribute("data-etat", etat || "neutre");
+  }
+
+  function pauseListening() {
+    userPaused = true;
+    hearToken += 1;
+    resumeToken += 1;
+    listenFromGesture = false;
+    if (answerTimer) clearTimeout(answerTimer);
+    answerTimer = 0;
+    answerState = null;
+    answerHeld = false;
+    listenSink = null;
+    clearNudges();
+    stopListening();
+    pauseProbeForSpeech();
+    setVoiceState("pause");
+    debug("écoute en pause");
   }
 
   function setHearStatus(text) {
@@ -2529,11 +2552,13 @@
   }
 
   function listen(purpose, onFinal, attempt, lang, waited, settled, gesture) {
+    if (gesture === undefined) gesture = !!listenFromGesture;
+    if (userPaused && !gesture) return false;
+    if (gesture) userPaused = false;
     var token = hearToken;
     attempt = attempt || 0;
     lang = lang || (window.Phrases ? window.Phrases.speechCode() : "fr-CA");
     waited = waited || 0;
-    if (gesture === undefined) gesture = !!listenFromGesture;
     listenFromGesture = false;
     var gate = window.Ecoute.mayStartListen({
       embedded: micEmbedded,
@@ -2798,6 +2823,7 @@
   }
 
   function armHomeListen() {
+    if (userPaused) return;
     if (micEmbedded || micDenied) return;
     if (!atHome() || speechListening || homeNeedsGesture) return;
     if (!RecognitionCtor()) return;
@@ -3942,7 +3968,7 @@
     if ($("report-details")) $("report-details").addEventListener("toggle", function () {
       if ($("report-details").open) $("report-full").value = buildReport();
     });
-    $("game-form").addEventListener("submit", submitCelebrity);
+    if ($("game-form")) $("game-form").addEventListener("submit", submitCelebrity);
     $("btn-reset").addEventListener("click", endGame);
     $("btn-replay-same").addEventListener("click", replaySame);
     $("btn-other").addEventListener("click", backToSetup);
@@ -3986,7 +4012,23 @@
         showVoiceFallback();
         return;
       }
+      var plan = window.Ecoute.planMicButton({
+        listening: !!(speechListening || speechRec),
+        paused: userPaused
+      });
+      if (plan.action === "pause") {
+        pauseListening();
+        return;
+      }
       listenFromGesture = true;
+      if (plan.action === "resume") {
+        if (!game.started) beginNewGame();
+        else {
+          listenTurn();
+          armNudges();
+        }
+        return;
+      }
       if (!game.started) beginNewGame();
       else if (micEmbedded) listenTurn();
       else announceTurn();
@@ -4033,7 +4075,7 @@
       hideStage();
     });
     $("btn-replay").addEventListener("click", replayQuestion);
-    $("celebrity").addEventListener("focus", function () {
+    if ($("celebrity")) $("celebrity").addEventListener("focus", function () {
       if (speechListening) stopListening();
     });
     $("enroll-input").addEventListener("focus", function () {
@@ -4106,8 +4148,7 @@
       "claudia-bubble", "heard-line", "claudia-parle", "btn-mic-game",
       "btn-menu", "game-menu", "invite-code", "billboard", "billboard-track", "debug-dock",
       "chrome-actions", "btn-copy-link", "chrome-intent",
-      "phone-pad", "btn-mic-phone", "phone-form", "phone-name",
-      "game-form", "celebrity", "game-msg",
+      "game-msg",
       "score-list", "history", "btn-reset",
       "btn-replay-same", "btn-other",
       "ranking", "ranking-list",
@@ -4210,6 +4251,13 @@
     if (window.Phrases) window.Phrases.setLang(code === "en" ? "en" : "fr");
     try { localStorage.setItem("rth-langue", window.Phrases ? window.Phrases.lang() : "fr"); } catch (error) { /* privé */ }
     applyChrome();
+    if (userPaused) setVoiceState("pause");
+    else if (speechListening) paintMic("ecoute");
+    else {
+      var heroNow = document.querySelector(".claudia-hero");
+      var heroEtat = heroNow ? heroNow.getAttribute("data-etat") : "";
+      paintMic(heroEtat === "parle" ? "parle" : heroEtat === "reflechit" ? "reflechit" : "neutre");
+    }
     pickVoice();
     if (game) renderGame();
   }
