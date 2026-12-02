@@ -14,7 +14,7 @@
       apresVoix: 250,
       silenceCourt: 160,
       silenceVite: 90,
-      grokMs: 2200,
+      grokMs: 8000,
       wikidataMs: 1600,
       paroleMin: 2500,
       paroleAttente: 2500,

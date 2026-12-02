@@ -135,10 +135,53 @@
     for (i = 0; i < noms.length; i++) {
       nom = retirerRemplissage(noms[i]);
       if (!nom) continue;
-      score = noterPhrase(texte, nom);
+      if (texte !== nom && texte.length > nom.length + 1) continue;
+      score = similarite(texte, nom);
       if (score > best.score) best = { nom: String(noms[i]), score: Math.round(score * 1000) / 1000 };
     }
     return best;
+  }
+
+  function variantes(phrase, options) {
+    options = options || {};
+    var base = retirerRemplissage(phrase);
+    var out = [];
+    var vu = {};
+    function ajouter(texte, score, raison) {
+      var propre = String(texte || "").replace(/\s+/g, " ").trim();
+      if (!propre || vu[propre]) return;
+      vu[propre] = 1;
+      var premiere = propre.charAt(0).toUpperCase();
+      if (options.lettre && premiere !== String(options.lettre).toUpperCase()) score = Math.round(score * 0.4 * 1000) / 1000;
+      out.push({ texte: propre, score: score, raison: raison });
+    }
+    ajouter(base, 1, "entendu");
+    var colle = base.replace(/ /g, "");
+    if (colle !== base) ajouter(colle, 0.72, "espaces collés");
+    var mots = base.split(" ");
+    if (mots.length === 2 && mots[1] && "aeiouy".indexOf(mots[1].charAt(0)) !== -1) {
+      var reste = mots[1].slice(1);
+      var fusion = mots[0] + reste;
+      if (reste && mots[0].charAt(mots[0].length - 1) === reste.charAt(0)) fusion = mots[0].slice(0, -1) + reste;
+      ajouter(fusion, 0.78, "élision");
+    }
+    if (base.indexOf("maria ") === 0) ajouter("mariah " + base.slice(6), 0.84, "maria/mariah");
+    if (base === "maria") ajouter("mariah", 0.8, "maria/mariah");
+    out.sort(function (a, b) { return b.score - a.score; });
+    return out;
+  }
+
+  function planAjout(state) {
+    state = state || {};
+    var ecoule = typeof state.elapsed === "number" ? state.elapsed : 0;
+    var essai = typeof state.essai === "number" ? state.essai : 0;
+    if (state.polarite === "oui" && state.isFinal) return { action: "ajouter", raison: "oui clair" };
+    if (state.polarite === "non" && state.isFinal) return { action: "refuser", raison: "non clair" };
+    if (ecoule >= 7000) {
+      if (essai < 1) return { action: "relancer", raison: "silence, une relance" };
+      return { action: "refuser", raison: "silence après relance, nom non ajouté" };
+    }
+    return { action: "attendre", raison: "on attend oui ou non" };
   }
 
   function comprendre(phrase, options) {
@@ -263,6 +306,8 @@
     distance: distance,
     comprendre: comprendre,
     choisir: choisir,
+    variantes: variantes,
+    planAjout: planAjout,
     ligneDecision: ligneDecision
   };
 });
