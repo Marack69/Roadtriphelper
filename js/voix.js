@@ -1,0 +1,268 @@
+/* Compréhension de la voix et découpage des rapports.
+   Aucun DOM, aucun réseau. Les essais fournissent les phrases. */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === "object" && module.exports) module.exports = api;
+  root.Voix = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+
+  var REMPLISSAGE = {
+    euh: 1, euuh: 1, heu: 1, ben: 1, bin: 1, hein: 1, ok: 1, okay: 1,
+    claudia: 1, stp: 1, allo: 1, genre: 1, tse: 1, bon: 1, alors: 1,
+    donc: 1, la: 1, hum: 1, hmm: 1, ouais: 1
+  };
+
+  var CATALOGUE = [
+    { id: "passe", etiquette: "passe", phrases: ["passe", "je passe", "on passe", "passer", "passez", "paise", "pace", "pase", "jpasse", "suivant", "prochain", "au suivant", "le suivant", "skip", "pass", "skip turn"] },
+    { id: "fin", etiquette: "on arrête", phrases: ["fin de la partie", "fin de partie", "on arrete", "arrete", "terminer", "quitter", "game over", "end the game"] },
+    { id: "nouvelle", etiquette: "nouvelle partie", phrases: ["nouvelle partie", "recommence", "recommencer", "on recommence", "new game"] },
+    { id: "repete", etiquette: "répète", phrases: ["repete", "repete la question", "repetez", "redis", "c est quoi le dernier", "quel est le dernier", "repasse", "repeat", "say again"] },
+    { id: "pointage", etiquette: "le pointage", phrases: ["pointage", "le pointage", "les points", "le score", "score", "the score"] },
+    { id: "explique", etiquette: "explique le jeu", phrases: ["explique le jeu", "explique moi le jeu", "explain the game"] }
+  ];
+
+  function plier(value) {
+    var text = String(value || "")
+      .replace(/[\u2019\u2018\u02BC]/g, "'")
+      .replace(/\u0153/g, "oe")
+      .replace(/\u00e6/g, "ae");
+    if (typeof text.normalize === "function") {
+      text = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    }
+    return text.toLowerCase().replace(/[^a-z0-9']+/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  function retirerRemplissage(phrase) {
+    var text = plier(phrase)
+      .replace(/\b([a-z]+)[' ]/g, function (all, mot) {
+        if (mot === "j" || mot === "l" || mot === "d" || mot === "n" || mot === "c" || mot === "qu" || mot === "s" || mot === "m" || mot === "t") {
+          return mot;
+        }
+        return all;
+      });
+    text = text.replace(/'/g, "");
+    text = text.replace(/\bs il te plait\b/g, " ").replace(/\bsil te plait\b/g, " ").replace(/\bsilteplait\b/g, " ");
+    var mots = text.split(" ").filter(function (mot) { return mot && !REMPLISSAGE[mot]; });
+    return mots.join(" ").replace(/\s+/g, " ").trim();
+  }
+
+  function phonetique(phrase) {
+    var mots = retirerRemplissage(phrase).split(" ");
+    var i, mot;
+    for (i = 0; i < mots.length; i++) {
+      mot = mots[i];
+      mot = mot.replace(/eau/g, "o").replace(/au/g, "o").replace(/oi/g, "wa");
+      mot = mot.replace(/ph/g, "f").replace(/qu/g, "k").replace(/ch/g, "sh").replace(/gn/g, "n");
+      mot = mot.replace(/ou/g, "u").replace(/ai/g, "e").replace(/ei/g, "e");
+      mot = mot.replace(/c([ei])/g, "s$1").replace(/h/g, "");
+      mot = mot.replace(/(.)\1+/g, "$1");
+      if (mot.length > 3 && mot.charAt(mot.length - 1) === "e") mot = mot.slice(0, -1);
+      mots[i] = mot;
+    }
+    return mots.join(" ").trim();
+  }
+
+  function distance(a, b) {
+    var s = String(a || "");
+    var t = String(b || "");
+    var n = s.length;
+    var m = t.length;
+    var prev = [];
+    var cur = [];
+    var i, j, cout;
+    if (!n) return m;
+    if (!m) return n;
+    for (j = 0; j <= m; j++) prev[j] = j;
+    for (i = 1; i <= n; i++) {
+      cur[0] = i;
+      for (j = 1; j <= m; j++) {
+        cout = s.charAt(i - 1) === t.charAt(j - 1) ? 0 : 1;
+        cur[j] = Math.min(cur[j - 1] + 1, prev[j] + 1, prev[j - 1] + cout);
+      }
+      prev = cur;
+      cur = [];
+    }
+    return prev[m];
+  }
+
+  function similarite(a, b) {
+    if (!a || !b) return 0;
+    if (a === b) return 1;
+    var lit = 1 - distance(a, b) / Math.max(a.length, b.length);
+    var pa = phonetique(a);
+    var pb = phonetique(b);
+    var pho = 1 - distance(pa, pb) / Math.max(pa.length, pb.length, 1);
+    return Math.max(lit, pho);
+  }
+
+  function contient(texte, phrase) {
+    if (!texte || !phrase) return false;
+    return (" " + texte + " ").indexOf(" " + phrase + " ") !== -1;
+  }
+
+  function noterPhrase(texte, phrase) {
+    if (!texte || !phrase) return 0;
+    if (texte === phrase) return 1;
+    if (contient(texte, phrase)) return 0.96;
+    if (phrase.length < 4) return 0;
+    return similarite(texte, phrase);
+  }
+
+  function candidatsCommande(texte) {
+    var out = [];
+    var i, k, score, best;
+    for (i = 0; i < CATALOGUE.length; i++) {
+      best = 0;
+      for (k = 0; k < CATALOGUE[i].phrases.length; k++) {
+        score = noterPhrase(texte, CATALOGUE[i].phrases[k]);
+        if (score > best) best = score;
+      }
+      out.push({
+        id: CATALOGUE[i].id,
+        etiquette: CATALOGUE[i].etiquette,
+        score: Math.round(best * 1000) / 1000
+      });
+    }
+    out.sort(function (a, b) { return b.score - a.score; });
+    return out;
+  }
+
+  function noterNom(texte, noms) {
+    var best = { nom: "", score: 0 };
+    var i, score, nom;
+    if (!noms) return best;
+    for (i = 0; i < noms.length; i++) {
+      nom = retirerRemplissage(noms[i]);
+      if (!nom) continue;
+      score = noterPhrase(texte, nom);
+      if (score > best.score) best = { nom: String(noms[i]), score: Math.round(score * 1000) / 1000 };
+    }
+    return best;
+  }
+
+  function comprendre(phrase, options) {
+    options = options || {};
+    var brut = String(phrase || "").replace(/\s+/g, " ").trim();
+    var normalise = retirerRemplissage(brut);
+    var commandes = candidatsCommande(normalise);
+    var premier = commandes[0] || { id: "", score: 0, etiquette: "" };
+    var second = commandes[1] || { score: 0 };
+    var nom = noterNom(normalise, options.noms || []);
+    var verdict = {
+      brut: brut,
+      normalise: normalise,
+      intention: "aucune",
+      action: "aucun",
+      id: "",
+      texte: brut,
+      etiquette: "",
+      score: 0,
+      raison: "rien reconnu",
+      candidats: commandes.slice(0, 4)
+    };
+    if (!normalise) {
+      verdict.raison = "trop court";
+      return verdict;
+    }
+    if (premier.score >= 0.78 && premier.score - second.score >= 0.12 && premier.score >= nom.score) {
+      verdict.intention = "commande";
+      verdict.action = "commande";
+      verdict.id = premier.id;
+      verdict.etiquette = premier.etiquette;
+      verdict.texte = premier.etiquette;
+      verdict.score = premier.score;
+      verdict.raison = premier.score >= 0.99 ? "commande exacte" : "commande floue";
+      return verdict;
+    }
+    if (premier.score >= 0.72 && second.score >= 0.72 && premier.score - second.score < 0.12) {
+      verdict.intention = "commande";
+      verdict.action = "confirmer";
+      verdict.id = premier.id;
+      verdict.etiquette = premier.etiquette;
+      verdict.texte = premier.etiquette;
+      verdict.score = premier.score;
+      verdict.raison = "commande ambiguë";
+      return verdict;
+    }
+    if (nom.score >= 0.84 && nom.score > premier.score) {
+      verdict.intention = "nom";
+      verdict.action = "nom";
+      verdict.texte = nom.nom;
+      verdict.score = nom.score;
+      verdict.raison = nom.score >= 0.99 ? "nom connu exact" : "nom connu flou";
+      return verdict;
+    }
+    if (normalise.length <= 2) verdict.raison = "trop court";
+    else verdict.raison = "pas une commande";
+    verdict.score = premier.score;
+    return verdict;
+  }
+
+  function choisir(alternatives, options) {
+    options = options || {};
+    var liste = alternatives || [];
+    var classes = [];
+    var i, alt, texte, confiance, lu, score, item;
+    for (i = 0; i < liste.length && i < 10; i++) {
+      alt = liste[i];
+      if (alt && typeof alt === "object") {
+        texte = alt.transcript || alt.texte || "";
+        confiance = typeof alt.confidence === "number" ? alt.confidence : 0;
+      } else {
+        texte = String(alt || "");
+        confiance = 0;
+      }
+      if (!texte) continue;
+      lu = comprendre(texte, options);
+      score = confiance * 0.45;
+      if (lu.action === "commande") score += 0.5 + lu.score * 0.2;
+      else if (lu.action === "nom") score += 0.35 + lu.score * 0.2;
+      else score += Math.min(retirerRemplissage(texte).length, 40) / 200;
+      if (i === 0) score += 0.02;
+      item = {
+        texte: lu.action === "aucun" ? texte : lu.texte,
+        brut: texte,
+        score: Math.round(score * 1000) / 1000,
+        confiance: confiance,
+        action: lu.action,
+        id: lu.id,
+        raison: lu.raison
+      };
+      classes.push(item);
+    }
+    classes.sort(function (a, b) { return b.score - a.score; });
+    var meilleur = classes[0] || { texte: "", score: 0, raison: "aucune alternative", action: "aucun" };
+    return {
+      texte: meilleur.texte || "",
+      score: meilleur.score || 0,
+      raison: meilleur.raison || "",
+      action: meilleur.action || "aucun",
+      classes: classes
+    };
+  }
+
+  function ligneDecision(verdict) {
+    verdict = verdict || {};
+    var bits = [
+      "comprehension",
+      "brut=" + (verdict.brut || ""),
+      "norm=" + (verdict.normalise || ""),
+      "intention=" + (verdict.intention || "aucune"),
+      "verdict=" + (verdict.action || "aucun"),
+      "raison=" + (verdict.raison || ""),
+      "score=" + (verdict.score || 0)
+    ];
+    return bits.join(" · ");
+  }
+
+  return {
+    plier: plier,
+    retirerRemplissage: retirerRemplissage,
+    phonetique: phonetique,
+    distance: distance,
+    comprendre: comprendre,
+    choisir: choisir,
+    ligneDecision: ligneDecision
+  };
+});

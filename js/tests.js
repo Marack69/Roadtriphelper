@@ -16,6 +16,7 @@
   var Portrait = typeof window !== "undefined" ? window.Portrait : require("./portrait.js");
   var Version = typeof window !== "undefined" ? window.Version : require("./version.js");
   var Rapport = typeof window !== "undefined" ? window.Rapport : require("./rapport.js");
+  var Voix = typeof window !== "undefined" ? window.Voix : require("./voix.js");
   if (typeof globalThis !== "undefined") globalThis.Phrases = Phrases;
   var results = [];
   var pending = Promise.resolve();
@@ -1067,6 +1068,117 @@
   expect("journal technique gardé", rapportCorps.indexOf("code=1006") !== -1 && rapportCorps.indexOf("reco network") !== -1, true);
   expect("auto si le panneau s'ouvre", Rapport.planAutoEnvoi({ deja: false, testLance: false }).delai, 8000);
   expect("pas d'auto si le test part", Rapport.planAutoEnvoi({ deja: false, testLance: true }).envoyer, false);
+  var rapportComplet = Rapport.composer({
+    version: "2026-12-02-15",
+    tracesCompletes: true,
+    session: "abc",
+    journal: ["fragment · Céline Dion", "voix · result · Eric"]
+  });
+  expect("traces complètes gardent la dictée", rapportComplet.indexOf("Céline Dion") !== -1 && rapportComplet.indexOf("Eric") !== -1, true);
+  expect("session dans le rapport", rapportComplet.indexOf("session=abc") !== -1, true);
+  var gros = "";
+  while (gros.length < 9000) gros += "voix · result · une phrase entendue assez longue pour couper. ";
+  var morceaux = Rapport.decouper(gros, 3800);
+  expect("rapport découpé", morceaux.length > 1, true);
+  expect("premier morceau numéroté", morceaux[0].indexOf("1/" + morceaux.length) === 0, true);
+  expect("dernier morceau numéroté", morceaux[morceaux.length - 1].indexOf(morceaux.length + "/" + morceaux.length) === 0, true);
+  var tropLong = false;
+  for (var mi = 0; mi < morceaux.length; mi++) if (morceaux[mi].length > 3800) tropLong = true;
+  expect("morceau sous 4 ko", tropLong, false);
+  expect("envoi des traces après une minute", Rapport.planTraces({ nouvelles: true, maintenant: 70000, dernier: 0 }).envoyer, true);
+  expect("pas d'envoi sans trace nouvelle", Rapport.planTraces({ nouvelles: false, maintenant: 90000, dernier: 0 }).envoyer, false);
+  var phrasesVoix = [
+    ["passe", "commande", "passe"],
+    ["euh passe", "commande", "passe"],
+    ["ben je passe s'il te plaît", "commande", "passe"],
+    ["ok Claudia, je passe", "commande", "passe"],
+    ["suivant", "commande", "passe"],
+    ["le prochain", "commande", "passe"],
+    ["on passe", "commande", "passe"],
+    ["skip", "commande", "passe"],
+    ["pace", "commande", "passe"],
+    ["paise", "commande", "passe"],
+    ["je veux passer", "commande", "passe"],
+    ["au suivant là", "commande", "passe"],
+    ["on arrête", "commande", "fin"],
+    ["fin de la partie", "commande", "fin"],
+    ["euh on arrete", "commande", "fin"],
+    ["terminer", "commande", "fin"],
+    ["quitter le jeu", "commande", "fin"],
+    ["recommence", "commande", "nouvelle"],
+    ["nouvelle partie", "commande", "nouvelle"],
+    ["on recommence Claudia", "commande", "nouvelle"],
+    ["new game", "commande", "nouvelle"],
+    ["répète", "commande", "repete"],
+    ["répète s'il te plaît", "commande", "repete"],
+    ["c'est quoi le dernier", "commande", "repete"],
+    ["repasse", "commande", "repete"],
+    ["redis", "commande", "repete"],
+    ["le pointage", "commande", "pointage"],
+    ["le score", "commande", "pointage"],
+    ["les points", "commande", "pointage"],
+    ["explique-moi le jeu", "commande", "explique"],
+    ["explique le jeu euh", "commande", "explique"],
+    ["Céline Dion", "aucun", ""],
+    ["Henry Calvil", "aucun", ""],
+    ["Marc Messier", "aucun", ""],
+    ["Ginette Reno", "aucun", ""],
+    ["euh", "aucun", ""],
+    ["ok", "aucun", ""],
+    ["Er", "aucun", ""],
+    ["je sais pas", "aucun", ""],
+    ["bonjour Claudia", "aucun", ""],
+    ["passe ou répète", "confirmer", ""],
+    ["suivant stp", "commande", "passe"],
+    ["j'passe", "commande", "passe"],
+    ["on pase", "commande", "passe"],
+    ["prochain tour", "commande", "passe"],
+    ["fin de partie", "commande", "fin"],
+    ["game over", "commande", "fin"],
+    ["recommencer", "commande", "nouvelle"],
+    ["repete la question", "commande", "repete"],
+    ["quel est le dernier", "commande", "repete"],
+    ["score", "commande", "pointage"],
+    ["the score", "commande", "pointage"],
+    ["explain the game", "commande", "explique"],
+    ["Leonard Cohen", "aucun", ""],
+    ["Robert Charlebois", "aucun", ""],
+    ["Diane Dufresne", "aucun", ""],
+    ["Michel Tremblay", "aucun", ""],
+    ["la", "aucun", ""],
+    ["ben", "aucun", ""],
+    ["passez", "commande", "passe"],
+    ["je passe là", "commande", "passe"],
+    ["on arete", "commande", "fin"],
+    ["nouvelle parté", "commande", "nouvelle"]
+  ];
+  var voixOk = true;
+  var voixRatée = "";
+  var pv, lu;
+  for (pv = 0; pv < phrasesVoix.length; pv++) {
+    lu = Voix.comprendre(phrasesVoix[pv][0]);
+    if (lu.action !== phrasesVoix[pv][1]) {
+      voixOk = false;
+      voixRatée = phrasesVoix[pv][0] + " -> " + lu.action + " " + lu.raison;
+      break;
+    }
+    if (phrasesVoix[pv][1] === "commande" && lu.id !== phrasesVoix[pv][2]) {
+      voixOk = false;
+      voixRatée = phrasesVoix[pv][0] + " -> " + lu.id;
+      break;
+    }
+  }
+  expect("phrases de voix", voixOk, true);
+  if (!voixOk) expect("phrase ratée " + voixRatée, false, true);
+  expect("au moins 60 phrases", phrasesVoix.length >= 60, true);
+  var choixVoix = Voix.choisir([
+    { transcript: "paise", confidence: 0.4 },
+    { transcript: "Céline Dion", confidence: 0.2 },
+    { transcript: "passe", confidence: 0.9 }
+  ]);
+  expect("meilleure alternative", choixVoix.action === "commande" && choixVoix.texte === "passe", true);
+  var nomConnu = Voix.comprendre("Éric", { noms: ["Eric", "Jo"] });
+  expect("nom connu malgré l'accent", nomConnu.action === "nom" && nomConnu.texte === "Eric", true);
   pending = pending.then(function () {
     var recu = null;
     return Rapport.envoyer("https://ntfy.sh/rth-c55f69109864b479", rapportCorps, {

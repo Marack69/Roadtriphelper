@@ -381,6 +381,9 @@ textarea.report {
 
 .test-report { margin: 0; white-space: pre-wrap; font-size: 0.95rem; line-height: 1.35; }
 .debug-report { width: 100%; min-height: 140px; }
+.trace-note { margin: 8px 0 0; color: var(--warn); font-size: 0.85rem; }
+.trace-filtres { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.trace-filtres .btn { min-height: 36px; padding: 4px 10px; font-size: 0.85rem; }
 .debug-log {
   margin-top: 14px;
   max-height: 40vh;
@@ -1099,10 +1102,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2026-12-02-15 */
+/* mur-pierre 2026-12-02-16 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-02-15");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-02-16");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;

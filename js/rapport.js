@@ -32,18 +32,54 @@
     }
   }
 
-  function filtrerJournal(lines) {
+  function pad3(n) {
+    var text = String(n);
+    while (text.length < 3) text = "0" + text;
+    return text;
+  }
+
+  function heureMs(date) {
+    var when = date || new Date();
+    var base = heureHNE(when).replace(/ HNE$/, "");
+    var ms = typeof when.getMilliseconds === "function" ? when.getMilliseconds() : 0;
+    return base + "." + pad3(ms) + " HNE";
+  }
+
+  function filtrerJournal(lines, options) {
     var kept = [];
     var i;
     var line;
     if (!lines) return kept;
+    options = options || {};
     for (i = 0; i < lines.length; i++) {
       line = String(lines[i] || "");
-      if (PERSONNEL.test(line)) continue;
+      if (!options.complet && PERSONNEL.test(line)) continue;
       kept.push(line);
     }
-    if (kept.length > JOURNAL_MAX) kept = kept.slice(kept.length - JOURNAL_MAX);
+    if (!options.complet && kept.length > JOURNAL_MAX) kept = kept.slice(kept.length - JOURNAL_MAX);
     return kept;
+  }
+
+  function decouper(texte, max) {
+    var limit = typeof max === "number" && max > 80 ? max : 3800;
+    var body = String(texte || "");
+    var room = limit - 24;
+    var morceaux = [];
+    var i;
+    var out = [];
+    if (room < 40) room = 40;
+    if (body.length <= limit) return ["1/1\n" + body];
+    for (i = 0; i < body.length; i += room) morceaux.push(body.slice(i, i + room));
+    for (i = 0; i < morceaux.length; i++) out.push((i + 1) + "/" + morceaux.length + "\n" + morceaux[i]);
+    return out;
+  }
+
+  function planTraces(state) {
+    state = state || {};
+    if (!state.nouvelles) return { envoyer: false, delai: 60000 };
+    var ecoule = (state.maintenant || 0) - (state.dernier || 0);
+    if (ecoule >= 60000) return { envoyer: true, delai: 0 };
+    return { envoyer: false, delai: Math.max(0, 60000 - ecoule) };
   }
 
   function composer(info) {
@@ -70,8 +106,10 @@
       if (step.erreur) bits += "  " + step.erreur;
       lines.push(bits);
     }
+    if (info.session) lines.push("session=" + info.session);
+    if (info.tracesCompletes) lines.push("traces=completes");
     lines.push("--- journal ---");
-    var journal = filtrerJournal(info.journal);
+    var journal = filtrerJournal(info.journal, { complet: !!info.tracesCompletes });
     for (i = 0; i < journal.length; i++) lines.push(journal[i]);
     return lines.join("\n");
   }
@@ -98,7 +136,7 @@
       try {
         promise = fetchFn(url, {
           method: "POST",
-          headers: { Title: TITRE, "Content-Type": "text/plain;charset=UTF-8" },
+          headers: { Title: options.title || TITRE, "Content-Type": "text/plain;charset=UTF-8" },
           body: body
         });
       } catch (error) {
@@ -126,7 +164,10 @@
   return {
     TITRE: TITRE,
     heureHNE: heureHNE,
+    heureMs: heureMs,
     filtrerJournal: filtrerJournal,
+    decouper: decouper,
+    planTraces: planTraces,
     composer: composer,
     planAutoEnvoi: planAutoEnvoi,
     envoyer: envoyer
