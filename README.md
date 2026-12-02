@@ -1,4 +1,4 @@
-# Banc Tesla — micro et jeu des noms
+# Le jeu des noms
 
 Petite application statique pour le navigateur Chromium de la voiture.
 Deux onglets :

@@ -55,27 +55,44 @@ body::before {
 }
 .card { background: rgba(12, 18, 28, 0.72); border: 1px solid rgba(0, 229, 255, 0.28); }
 .eyebrow { letter-spacing: 0.14em; text-transform: uppercase; }
+header.site-head { flex-direction: column; align-items: stretch; }
+.site-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
 .menu-fab {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  z-index: 3;
-  width: 56px;
-  height: 56px;
+  position: static;
+  z-index: 5;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  min-width: 44px;
+  min-height: 44px;
   border-radius: 14px;
-  border: 1px solid #00E5FF;
-  background: rgba(5, 7, 11, 0.8);
-  color: #00E5FF;
+  border: 1px solid rgba(240, 196, 96, 0.8);
+  background: rgba(20, 14, 10, 0.88);
+  color: #f0c460;
 }
 .game-menu {
   position: absolute;
-  top: 76px;
-  right: 12px;
-  z-index: 4;
-  width: min(360px, calc(100% - 24px));
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 8;
+  width: min(360px, calc(100vw - 32px));
   padding: 14px;
   display: grid;
   gap: 10px;
+  background: rgba(18, 12, 8, 0.98);
+}
+.lang-switch .btn { min-width: 64px; min-height: 44px; }
+.lang-on {
+  background: #f0d48a;
+  color: #1a120c;
+  border-color: transparent;
 }
 #panel-jeu { position: relative; }
 .billboard {
@@ -175,28 +192,6 @@ h2 { margin: 0; font-size: 1.12rem; }
 }
 
 .hint { color: var(--faint); }
-
-.tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
-.tab {
-  min-height: var(--tap);
-  border-radius: var(--radius);
-  border: 1px solid var(--line);
-  background: var(--raise);
-  color: var(--text);
-  font-size: 1.15rem;
-  font-weight: 700;
-}
-
-.tab[aria-selected="true"] {
-  background: var(--amber);
-  color: var(--ink);
-  border-color: transparent;
-}
 
 .grid-2 {
   display: grid;
@@ -330,7 +325,7 @@ textarea.report {
 
 .legend { color: var(--faint); font-size: 0.92rem; }
 
-.btn, .tab { touch-action: manipulation; }
+.btn { touch-action: manipulation; }
 
 .btn {
   min-height: var(--tap);
@@ -402,6 +397,11 @@ textarea.report {
   background: transparent;
   color: var(--text);
   border-color: var(--line);
+}
+.lang-switch .btn.lang-on {
+  background: #f0d48a;
+  color: #1a120c;
+  border-color: #f0d48a;
 }
 
 .btn.stop {
@@ -805,25 +805,11 @@ h1 span, .title-accent { color: #D97757; }
   gap: 18px;
   align-items: start;
   margin-bottom: 16px;
-  padding: 12px;
-  border-radius: 28px;
-  background:
-    radial-gradient(160px 120px at 18% 30%, rgba(255, 176, 70, 0.22), transparent 72%),
-    linear-gradient(160deg, rgba(36, 24, 16, 0.88), rgba(14, 10, 8, 0.9) 70%);
-  border: 1px solid rgba(201, 162, 74, 0.35);
-  transition: background 0.4s ease;
-}
-.claudia-hero[data-etat="ecoute"],
-.claudia-hero[data-etat="reflechit"],
-.claudia-hero[data-etat="content"] {
-  background:
-    radial-gradient(160px 120px at 18% 30%, rgba(255, 186, 80, 0.28), transparent 72%),
-    linear-gradient(160deg, rgba(42, 28, 16, 0.9), rgba(14, 10, 8, 0.92) 70%);
-}
-.claudia-hero[data-etat="decu"] {
-  background:
-    radial-gradient(160px 120px at 18% 30%, rgba(180, 70, 40, 0.22), transparent 72%),
-    linear-gradient(160deg, rgba(36, 18, 14, 0.9), rgba(14, 10, 8, 0.92) 70%);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 .claudia { width: 100%; height: auto; animation: breathe 3.6s ease-in-out infinite; }
 .claudia-side { min-width: 0; }
@@ -987,7 +973,7 @@ body {
   background-color: #0b0908;
   background-image:
     linear-gradient(180deg, rgba(6, 4, 3, 0.42), rgba(6, 4, 3, 0.18) 42%, rgba(6, 4, 3, 0.55)),
-    url("../assets/decor/decor_paysage.jpg?v=2026-12-02-1");
+    url("../assets/decor/decor_paysage.jpg?v=2026-12-02-4");
   background-size: cover;
   background-position: center;
   background-attachment: fixed;
@@ -997,7 +983,7 @@ body {
   body {
     background-image:
       linear-gradient(180deg, rgba(6, 4, 3, 0.42), rgba(6, 4, 3, 0.18) 42%, rgba(6, 4, 3, 0.55)),
-      url("../assets/decor/decor_portrait.jpg?v=2026-12-02-1");
+      url("../assets/decor/decor_portrait.jpg?v=2026-12-02-4");
   }
 }
 body::before {
@@ -1027,8 +1013,11 @@ h1, .turn, .letter, .billboard-line { font-family: Georgia, Palatino, serif; }
   border-color: rgba(201, 162, 74, 0.55);
   box-shadow: 0 0 0 1px rgba(0, 229, 255, 0.16), 0 16px 30px rgba(0, 0, 0, 0.35);
 }
+.game-menu {
+  background: #1a120c;
+}
 .letter { color: #f0d48a; text-shadow: 0 2px 16px rgba(0, 0, 0, 0.65); }
-.lang-switch { display: flex; gap: 8px; margin-top: 8px; }
+.lang-switch { display: flex; gap: 8px; }
 .claudia-svg { display: none; }
 .portrait {
   position: static;
@@ -1039,17 +1028,28 @@ h1, .turn, .letter, .billboard-line { font-family: Georgia, Palatino, serif; }
   margin: 0;
   padding: 0;
   background: transparent;
-  border-radius: 6px;
+  border: 0;
+  border-radius: 0;
   overflow: hidden;
-  box-shadow: 0 0 28px rgba(255, 170, 60, 0.28), 0 12px 24px rgba(0, 0, 0, 0.35);
-  -webkit-mask-image: none;
-  mask-image: none;
+  box-shadow: 0 0 36px rgba(255, 168, 64, 0.18);
+  -webkit-mask-image:
+    linear-gradient(to right, transparent, #000 2%, #000 98%, transparent),
+    linear-gradient(to bottom, transparent, #000 5%, #000 90%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent, #000 2%, #000 98%, transparent),
+    linear-gradient(to bottom, transparent, #000 5%, #000 90%, transparent);
+  mask-composite: intersect;
 }
 .portrait video, .portrait-empty {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  background: #1a120c;
+  object-position: center 46%;
+  transform: scale(1.02, 1.06);
+  transform-origin: center 40%;
+  filter: brightness(1.05) contrast(1.04) sepia(0.12) saturate(0.92);
+  background: transparent;
   display: block;
 }
 .portrait.is-away video { opacity: 0; }
@@ -1067,8 +1067,6 @@ h1, .turn, .letter, .billboard-line { font-family: Georgia, Palatino, serif; }
     height: min(28vh, 240px);
     max-width: 70vw;
     aspect-ratio: 3 / 4;
-    mask-image: none;
-    -webkit-mask-image: none;
   }
   .claudia-side { width: 100%; }
 }

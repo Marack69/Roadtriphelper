@@ -1,4 +1,4 @@
-/* Banc Tesla : sonde micro et jeu des noms.
+/* Le jeu des noms : sonde micro et partie.
    Le micro reste dans l'appareil. Wikidata sert seulement à vérifier
    qu'un nom est une personne ou un personnage connu. Aucun traceur. */
 (function () {
@@ -464,7 +464,7 @@
 
   function buildReport() {
     var lines = [];
-    lines.push("Banc Tesla — rapport");
+    lines.push((window.Phrases ? window.Phrases.t("appTitle") : "Le jeu des noms") + " — rapport");
     lines.push("Date : " + stamp());
     lines.push("URL : " + location.href);
     lines.push("Contexte sécurisé : " + (window.isSecureContext ? "oui" : "non"));
@@ -1210,11 +1210,14 @@
   }
 
   function updateTitle() {
-    var jeu = $("tab-jeu").getAttribute("aria-selected") === "true";
-    if (!jeu) return;
-    if (game.started && game.required) document.title = "Lettre " + game.required + " — jeu des noms";
-    else if (game.started) document.title = "Première manche — jeu des noms";
-    else document.title = "Banc Tesla — jeu des noms";
+    if (currentTab !== "jeu") return;
+    if (game.started && game.required) {
+      document.title = window.Phrases ? window.Phrases.t("letterTitle", { lettre: game.required }) : "Lettre " + game.required + " — Le jeu des noms";
+    } else if (game.started) {
+      document.title = window.Phrases ? window.Phrases.t("firstRound") : "Première manche — Le jeu des noms";
+    } else {
+      document.title = window.Phrases ? window.Phrases.t("appTitle") : "Le jeu des noms";
+    }
   }
 
   function renderScores() {
@@ -3808,19 +3811,15 @@
     if (name !== "micro" && name !== "jeu" && name !== "propos") name = "jeu";
     var leavingGame = currentTab === "jeu" && name !== "jeu";
     currentTab = name;
-    var tabs = document.querySelectorAll('[role="tab"]');
-    for (var i = 0; i < tabs.length; i++) {
-      var on = tabs[i].getAttribute("data-tab") === name;
-      tabs[i].setAttribute("aria-selected", on ? "true" : "false");
-      tabs[i].tabIndex = on ? 0 : -1;
-    }
+    if ($("btn-back-game")) $("btn-back-game").hidden = name !== "propos";
+    if ($("btn-about")) $("btn-about").setAttribute("aria-current", name === "propos" ? "page" : "false");
     if ($("panel-micro")) $("panel-micro").hidden = name !== "micro";
     $("panel-jeu").hidden = name !== "jeu";
     if ($("panel-propos")) $("panel-propos").hidden = name !== "propos";
     var lede = document.querySelector(".lede");
     if (lede) lede.hidden = name === "jeu";
     writeStore(TAB_KEY, name);
-    if (name === "micro") document.title = "Banc Tesla — test micro";
+    if (name === "micro") document.title = window.Phrases ? window.Phrases.t("appTitle") : "Le jeu des noms";
     else updateTitle();
     if (name === "jeu") armHomeListen();
     else if (leavingGame && !game.started && !setup) {
@@ -3850,27 +3849,15 @@
     });
   }
 
+  function closeGameMenu() {
+    var menu = $("game-menu");
+    var btn = $("btn-menu");
+    if (menu) menu.hidden = true;
+    if (btn) btn.setAttribute("aria-expanded", "false");
+  }
+
   function bindEvents() {
     if ($("tab-micro")) $("tab-micro").addEventListener("click", function () { selectTab("micro"); });
-    $("tab-jeu").addEventListener("click", function () { selectTab("jeu"); });
-    document.querySelector('[role="tablist"]').addEventListener("keydown", function (event) {
-      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft" && event.key !== "Home" && event.key !== "End") return;
-      var current = document.querySelector('[role="tab"][aria-selected="true"]').getAttribute("data-tab");
-      var names = [];
-      var tabs = document.querySelectorAll('[role="tab"]');
-      var t;
-      for (t = 0; t < tabs.length; t++) names.push(tabs[t].getAttribute("data-tab"));
-      var index = 0;
-      for (t = 0; t < names.length; t++) if (names[t] === current) index = t;
-      var next = index;
-      if (event.key === "ArrowRight") next = (index + 1) % names.length;
-      if (event.key === "ArrowLeft") next = (index - 1 + names.length) % names.length;
-      if (event.key === "Home") next = 0;
-      if (event.key === "End") next = names.length - 1;
-      event.preventDefault();
-      selectTab(names[next]);
-      document.querySelector('[data-tab="' + names[next] + '"]').focus();
-    });
     if ($("btn-start-mic")) $("btn-start-mic").addEventListener("click", startMic);
     if ($("btn-stop-mic")) $("btn-stop-mic").addEventListener("click", stopMic);
     var marks = document.querySelectorAll("[data-mark]");
@@ -3906,6 +3893,22 @@
       if (!menu) return;
       menu.hidden = !menu.hidden;
       this.setAttribute("aria-expanded", menu.hidden ? "false" : "true");
+    });
+    if ($("btn-about")) $("btn-about").addEventListener("click", function () {
+      selectTab("propos");
+      closeGameMenu();
+    });
+    if ($("btn-back-game")) $("btn-back-game").addEventListener("click", function () {
+      selectTab("jeu");
+      closeGameMenu();
+    });
+    document.addEventListener("pointerdown", function (event) {
+      var menu = $("game-menu");
+      var btn = $("btn-menu");
+      if (!menu || menu.hidden) return;
+      var target = event.target;
+      if (menu.contains(target) || (btn && btn.contains(target))) return;
+      closeGameMenu();
     });
     if ($("btn-mic-game")) $("btn-mic-game").addEventListener("click", function () {
       if (micDenied) {
@@ -4021,7 +4024,7 @@
       return;
     }
     var ids = [
-      "tab-jeu", "tab-propos", "panel-jeu", "panel-propos",
+      "panel-jeu", "panel-propos", "btn-about", "btn-back-game",
       "setup", "setup-msg", "btn-new-game", "btn-explain", "btn-invite", "room-card", "room-code", "room-link",
       "room-people", "room-hint", "guest-join", "guest-code", "guest-form", "guest-name",
       "guest-send", "guest-error", "guest-wait", "room-status",
@@ -4150,14 +4153,20 @@
   function applyChrome() {
     if (!window.Phrases) return;
     var map = {
+      "site-name": "appTitle",
       "btn-new-game": "newGame",
       "btn-explain": "explain",
       "btn-explain-play": "repeatHelp",
       "btn-replay": "replay",
       "btn-invite": "invite",
       "guest-send": "join",
-      "tab-propos": "about",
-      "btn-reset": "endRank"
+      "btn-about": "about",
+      "btn-back-game": "backToGame",
+      "btn-reset": "endRank",
+      "safety-line": "safety",
+      "site-lede": "lede",
+      "menu-players": "players",
+      "menu-history": "history"
     };
     var id;
     for (id in map) if ($(id)) $(id).textContent = window.Phrases.t(map[id]);
@@ -4172,6 +4181,23 @@
     var sound = document.querySelector("label[for='claudia-son']");
     if (sound) sound.lastChild.nodeValue = " " + window.Phrases.t("claudiaSound");
     document.documentElement.lang = window.Phrases.lang() === "en" ? "en-CA" : "fr-CA";
+    var title = window.Phrases.t("appTitle");
+    var og = document.querySelector('meta[property="og:title"]');
+    var apple = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+    if (og) og.setAttribute("content", title);
+    if (apple) apple.setAttribute("content", title);
+    var fr = $("btn-lang-fr");
+    var en = $("btn-lang-en");
+    var english = window.Phrases.lang() === "en";
+    if (fr) {
+      fr.classList.toggle("lang-on", !english);
+      fr.setAttribute("aria-pressed", !english ? "true" : "false");
+    }
+    if (en) {
+      en.classList.toggle("lang-on", english);
+      en.setAttribute("aria-pressed", english ? "true" : "false");
+    }
+    updateTitle();
   }
 
   function publishRoom() {
