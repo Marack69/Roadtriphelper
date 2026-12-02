@@ -164,9 +164,16 @@
     return negative ? "-" + text : text;
   }
 
-  function formatPoints(value) {
-    var text = formatFr(value);
-    return text + (value >= 2 ? " points" : " point");
+  function formatPoints(value, lang) {
+    var en = (lang || uiLang()) === "en";
+    if (en) {
+      var rounded = Math.round(Math.abs(value) * 10000) / 10000;
+      var text = String(rounded);
+      var word = Math.abs(value) === 1 ? "point" : "points";
+      return (value < 0 ? "-" : "") + text + " " + word;
+    }
+    var fr = formatFr(value);
+    return fr + (value >= 2 ? " points" : " point");
   }
 
   var PLAYER_MIN = 1;
@@ -185,7 +192,8 @@
   var SPOKEN_NUMBERS = {
     un: 1, une: 1, deux: 2, deu: 2, deuz: 2, de: 2,
     trois: 3, quatre: 4, cinq: 5, six: 6,
-    sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, zero: 0
+    sept: 7, huit: 8, neuf: 9, dix: 10, onze: 11, douze: 12, zero: 0,
+    one: 1, two: 2, three: 3, four: 4, five: 5, seven: 7, eight: 8
   };
   var NUMBER_WORDS = [
     "", "un", "deux", "trois", "quatre", "cinq", "six",
@@ -326,7 +334,7 @@
       pendingName: "",
       typeId: "",
       pendingTypeId: "",
-      prompt: "Combien de joueurs?"
+      prompt: uiLang() === "en" && globalThis.Phrases ? globalThis.Phrases.t("howMany") : "Combien de joueurs?"
     };
   }
 
@@ -345,6 +353,9 @@
   }
 
   function namePrompt(index) {
+    if (uiLang() === "en" && globalThis.Phrases) {
+      return globalThis.Phrases.t("playerName", { n: index + 1 });
+    }
     return "Joueur " + (index + 1) + ", quel est ton nom?";
   }
 
@@ -353,6 +364,9 @@
     var bits = [];
     var i;
     for (i = 0; i < list.length; i++) bits.push(list[i].spoken);
+    if (uiLang() === "en" && globalThis.Phrases) {
+      return globalThis.Phrases.t("typeQuestion", { type: globalThis.Phrases.t("partySpoken") });
+    }
     if (bits.length === 1) return "Quel type de partie? " + bits[0] + ".";
     return "Quel type de partie? " + bits.join(", ou ") + ".";
   }
@@ -435,7 +449,7 @@
     if (phase === "ask-count") {
       corrected = parseSpokenCount(text);
       if (!corrected) {
-        next.prompt = "Je n'ai pas compris. Combien de joueurs?";
+        next.prompt = uiLang() === "en" && globalThis.Phrases ? globalThis.Phrases.t("howManyAgain") : "Je n'ai pas compris. Combien de joueurs?";
         return next;
       }
       next.count = corrected;
@@ -485,7 +499,7 @@
   function isNewGamePhrase(phrase) {
     if (phrase === null || phrase === undefined) return false;
     var folded = fold(String(phrase)).toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
-    return folded.indexOf("nouvelle partie") !== -1;
+    return folded.indexOf("nouvelle partie") !== -1 || folded.indexOf("new game") !== -1;
   }
 
   function isExplainPhrase(phrase) {
@@ -499,9 +513,19 @@
     return tokens.length ? tokens[0] : "";
   }
 
+  function uiLang() {
+    var P = typeof globalThis !== "undefined" ? globalThis.Phrases : null;
+    if (P && P.lang && P.lang() === "en") return "en";
+    return "fr";
+  }
+
   function turnCue(playerName, letter) {
     var first = givenName(playerName);
     if (!first) return "";
+    if (uiLang() === "en" && globalThis.Phrases) {
+      if (!letter) return globalThis.Phrases.t("turnFree", { prenom: first });
+      return globalThis.Phrases.fill(globalThis.Phrases.lines("tour")[0], { prenom: first, lettre: letter });
+    }
     if (!letter) return first + ", à toi !";
     return first + ", un nom en " + letter + " !";
   }
@@ -678,15 +702,23 @@
   function commandOf(phrase) {
     var folded = commandFold(phrase);
     if (!folded) return null;
-    if (folded.indexOf("nouvelle partie") !== -1) return { id: "nouvelle", rest: "" };
-    if (folded.indexOf("fin de la partie") !== -1 || folded === "fin de partie" || folded === "terminer") {
+    if (folded.indexOf("nouvelle partie") !== -1 || folded.indexOf("new game") !== -1) return { id: "nouvelle", rest: "" };
+    if (folded.indexOf("fin de la partie") !== -1 || folded === "fin de partie" || folded === "terminer" ||
+        folded === "quit" || folded.indexOf("end the game") !== -1 || folded === "game over") {
       return { id: "fin", rest: "" };
     }
-    if (folded.indexOf("explique") !== -1 && folded.indexOf("jeu") !== -1) return { id: "explique", rest: "" };
-    if (folded === "repete" || folded === "repete la question" || folded === "repetez") return { id: "repete", rest: "" };
-    if (folded === "passe" || folded === "je passe" || folded === "passer" || folded === "on passe") return { id: "passe", rest: "" };
-    if (folded === "pointage" || folded === "le pointage" || folded === "les points" || folded === "le score") {
+    if ((folded.indexOf("explique") !== -1 && folded.indexOf("jeu") !== -1) ||
+        (folded.indexOf("explain") !== -1 && folded.indexOf("game") !== -1)) return { id: "explique", rest: "" };
+    if (folded === "repete" || folded === "repete la question" || folded === "repetez" ||
+        folded === "repeat" || folded === "say again") return { id: "repete", rest: "" };
+    if (folded === "passe" || folded === "je passe" || folded === "passer" || folded === "on passe" ||
+        folded === "pass" || folded === "skip" || folded === "skip turn") return { id: "passe", rest: "" };
+    if (folded === "pointage" || folded === "le pointage" || folded === "les points" || folded === "le score" ||
+        folded === "score" || folded === "the score") {
       return { id: "pointage", rest: "" };
+    }
+    if (folded.indexOf("add a player") !== -1 || folded.indexOf("add player") !== -1) {
+      return { id: "ajoute", rest: tailAfter(phrase, "player") };
     }
     if (folded.indexOf("ajoute") !== -1 && folded.indexOf("joueur") !== -1 && folded.length < 60) {
       return { id: "ajoute", rest: tailAfter(phrase, "joueur") };
@@ -804,8 +836,10 @@
 
   function rankingSpeech(rows) {
     var ranked = rankPlayers(rows);
-    if (!ranked.length) return "Aucun joueur.";
-    var places = ["Premier", "Deuxième", "Troisième", "Quatrième", "Cinquième", "Sixième", "Septième", "Huitième"];
+    if (!ranked.length) return uiLang() === "en" && globalThis.Phrases ? globalThis.Phrases.t("noPlayers") : "Aucun joueur.";
+    var places = uiLang() === "en"
+      ? ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth"]
+      : ["Premier", "Deuxième", "Troisième", "Quatrième", "Cinquième", "Sixième", "Septième", "Huitième"];
     var bits = [];
     var i, place;
     for (i = 0; i < ranked.length; i++) {
@@ -819,7 +853,9 @@
     var text = String(ua || "");
     var messenger = /Messenger|FBAN|FBAV|FB_IAB|FB4A/i.test(text);
     var webview = /;\s*wv\)|WebView/i.test(text);
-    if (messenger || webview) return "Ouvre dans Chrome pour utiliser la voix.";
+    if (messenger || webview) {
+      return uiLang() === "en" && globalThis.Phrases ? globalThis.Phrases.t("chrome") : "Ouvre dans Chrome pour utiliser la voix.";
+    }
     if (!hasRecognition) {
       return "Ce navigateur n'a pas la reconnaissance vocale. Ouvre la page dans Chrome, ou joue avec les boutons et le clavier.";
     }

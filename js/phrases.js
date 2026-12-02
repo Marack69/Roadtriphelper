@@ -1,0 +1,339 @@
+/* Phrases FR/EN. Le français est la langue par défaut. */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === "object" && module.exports) module.exports = api;
+  root.Phrases = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+
+  var BANKS = {
+    fr: {
+      tour: [
+        "{prenom}, un nom en {lettre} !",
+        "{prenom}, trouve en {lettre} !",
+        "{prenom}, la lettre {lettre} !",
+        "À toi {prenom}, en {lettre} !",
+        "{prenom}, cherche en {lettre} !"
+      ],
+      relance: [
+        "Allez {prenom}, un nom en {lettre} !",
+        "{prenom}, je t'écoute !",
+        "Un nom en {lettre}, {prenom} !",
+        "{prenom}, lance-toi !",
+        "Allez, la lettre {lettre} !"
+      ],
+      taquin: [
+        "{prenom}, toujours rien ?",
+        "Réveille-toi, {prenom} !",
+        "Un effort, {prenom} !",
+        "{prenom}, un indice ?",
+        "On attend, {prenom} !"
+      ],
+      passe: [
+        "{prenom}, on passe ?",
+        "Je passe ton tour !",
+        "Tour suivant, {prenom} !",
+        "On saute, {prenom} !",
+        "Pas grave, on passe !"
+      ],
+      bon: [
+        "Oui, super nom !",
+        "Bravo, j'adore !",
+        "Excellent, continue !",
+        "Beau nom, bravo !",
+        "Oui, bien joué !"
+      ],
+      refus: [
+        "Pas celui-là !",
+        "Hmm, réessaie !",
+        "Non, un autre !",
+        "Presque, encore !",
+        "Raté, recommence !"
+      ]
+    },
+    en: {
+      tour: [
+        "{name}, a name with {letter}!",
+        "{name}, find one with {letter}!",
+        "{name}, the letter {letter}!",
+        "Your turn {name}, with {letter}!",
+        "{name}, hunt one down with {letter}!"
+      ],
+      relance: [
+        "Come on {name}, a name with {letter}!",
+        "{name}, I'm listening!",
+        "A name with {letter}, {name}!",
+        "{name}, go for it!",
+        "Come on, the letter {letter}!"
+      ],
+      taquin: [
+        "{name}, still nothing?",
+        "Wake up, {name}!",
+        "Make an effort, {name}!",
+        "{name}, want a hint?",
+        "We're waiting, {name}!"
+      ],
+      passe: [
+        "{name}, shall we skip?",
+        "I'm skipping your turn!",
+        "Next turn, {name}!",
+        "Skipping you, {name}!",
+        "No worries, moving on!"
+      ],
+      bon: [
+        "Yes, great name!",
+        "Bravo, I love it!",
+        "Excellent, keep going!",
+        "Nice name, well done!",
+        "Yes, well played!"
+      ],
+      refus: [
+        "Not that one!",
+        "Hmm, try again!",
+        "No, another one!",
+        "Almost, once more!",
+        "Missed, try again!"
+      ]
+    }
+  };
+
+  var TEXT = {
+    fr: {
+      turnFree: "{prenom}, à toi !",
+      qui: "Qui ça ?",
+      quiHeard: "C'est qui, {heard} ?",
+      quiMore: "Hmm, plus de détails ?",
+      quiFail: "Pas trouvé, on passe !",
+      quiTell: "Dis-moi qui c'est.",
+      already: "Déjà dit, {prenom}.",
+      doubles: "Lettres doubles, points doubles !",
+      gameOver: "Fin de la partie.",
+      left: "{prenom} est parti.",
+      here: "{prenom} est là.",
+      welcome: "Bienvenue, {prenom}.",
+      floor: "{prenom} a la main.",
+      yourTurn: "À toi.",
+      addName: "Ajouter {prenom} ?",
+      theirName: "Son nom ?",
+      noPlayers: "Aucun joueur.",
+      place0: "Premier", place1: "Deuxième", place2: "Troisième", place3: "Quatrième",
+      place4: "Cinquième", place5: "Sixième", place6: "Septième", place7: "Huitième",
+      howMany: "Combien de joueurs?",
+      howManyAgain: "Je n'ai pas compris. Combien de joueurs?",
+      playerName: "Joueur {n}, quel est ton nom?",
+      nameAgain: "Je n'ai pas saisi le nom. Joueur {n}, quel est ton nom?",
+      nameTaken: "Ce nom est déjà pris. Joueur {n}, quel est ton nom?",
+      typeQuestion: "Quel type de partie? {type}.",
+      typeOr: "Quel type de partie? {type}.",
+      orNumber: "Ou tape le nombre",
+      orName: "Ou tape le nom",
+      orType: "Ou tape le type",
+      orAnswer: "Ou tape la réponse",
+      orFullName: "Ou tape le nom complet",
+      chrome: "Ouvre dans Chrome pour utiliser la voix.",
+      micBlocked: "Le micro est bloqué. Touche l'écran pour réécouter, ou tape.",
+      netLost: "La reconnaissance a perdu le réseau. Touche l'écran pour réessayer, ou tape.",
+      micDead: "Le micro ne répond pas. Touche pour réessayer, ou tape le nom.",
+      listenStopped: "L'écoute s'est arrêtée. Touche l'écran pour réessayer, ou tape.",
+      tapNew: "Touche l'écran, puis dis « Nouvelle partie ».",
+      connecting: "Connexion à la partie {code}…",
+      following: "Tu suis la partie {code}.",
+      noneOf: "Aucun de ceux-là",
+      localLineDebut: "{prenom}, la lettre {lettre}.",
+      localLineBon: "{nom}.",
+      localLineRefus: "Pas celui-là.",
+      localLineNext: "{prenom}.",
+      localLineFin: "Fin de la partie.",
+      localLineYes: "Oui.",
+      pointOne: "point",
+      pointMany: "points",
+      marks: "{prenom} marque {points}.",
+      turnOf: "Au tour de {prenom}",
+      newGame: "Nouvelle partie",
+      explain: "Explique-moi le jeu",
+      repeatHelp: "Répéter l'aide",
+      replay: "Réécouter la question",
+      invite: "Inviter des amis",
+      players: "Joueurs",
+      history: "Historique",
+      join: "Rejoindre",
+      yourName: "Ton prénom",
+      welcomeTitle: "Bienvenue",
+      about: "À propos",
+      claudiaTalks: "Claudia parle",
+      claudiaSound: "Carillon du portrait",
+      listen: "Écouter",
+      ecoute: "J'écoute",
+      thinking: "Je cherche",
+      speaking: "Je parle",
+      heard: "J'ai entendu : {texte}",
+      scoreTitle: "Pointage",
+      whoseTurn: "Au tour de",
+      letterAsked: "Lettre demandée",
+      endRank: "Terminer et classer",
+      partySpoken: "la chaîne des noms célèbres",
+      partyLabel: "Chaîne des noms célèbres",
+      rules: "Le prénom suivant commence par la lettre du nom. Madonna, dernière lettre. Les accents ne comptent pas. Un nom vaut la somme Scrabble de ses lettres. Si le prénom et le nom commencent par la même lettre, comme Tina Turner, les points sont doublés. Un nom ambigu, Claudia demande qui c'est. Un nom ne compte qu'une fois par partie."
+    },
+    en: {
+      turnFree: "{name}, your turn!",
+      qui: "Who's that?",
+      quiHeard: "Who's {heard}?",
+      quiMore: "Hmm, more details?",
+      quiFail: "Couldn't find it, moving on!",
+      quiTell: "Tell me who it is.",
+      already: "Already said, {name}.",
+      doubles: "Double letters, double points!",
+      gameOver: "Game over.",
+      left: "{name} has left.",
+      here: "{name} is here.",
+      welcome: "Welcome, {name}.",
+      floor: "{name} has the floor.",
+      yourTurn: "Your turn.",
+      addName: "Add {name}?",
+      theirName: "Their name?",
+      noPlayers: "No players.",
+      place0: "First", place1: "Second", place2: "Third", place3: "Fourth",
+      place4: "Fifth", place5: "Sixth", place6: "Seventh", place7: "Eighth",
+      howMany: "How many players?",
+      howManyAgain: "I didn't catch that. How many players?",
+      playerName: "Player {n}, what's your name?",
+      nameAgain: "I missed the name. Player {n}, what's your name?",
+      nameTaken: "That name is taken. Player {n}, what's your name?",
+      typeQuestion: "What kind of game? {type}.",
+      typeOr: "What kind of game? {type}.",
+      orNumber: "Or type the number",
+      orName: "Or type the name",
+      orType: "Or type the type",
+      orAnswer: "Or type the answer",
+      orFullName: "Or type the full name",
+      chrome: "Open in Chrome to use voice.",
+      micBlocked: "The mic is blocked. Tap the screen to listen again, or type.",
+      netLost: "Speech recognition lost the network. Tap the screen to retry, or type.",
+      micDead: "The mic isn't responding. Tap to retry, or type the name.",
+      listenStopped: "Listening stopped. Tap to retry, or type.",
+      tapNew: "Tap the screen, then say \"New game\".",
+      connecting: "Connecting to game {code}...",
+      following: "You're following game {code}.",
+      noneOf: "None of these",
+      localLineDebut: "{name}, the letter {letter}.",
+      localLineBon: "{nom}.",
+      localLineRefus: "Not that one!",
+      localLineNext: "{name}.",
+      localLineFin: "Game over.",
+      localLineYes: "Yes.",
+      pointOne: "point",
+      pointMany: "points",
+      marks: "{name} scores {points}.",
+      turnOf: "{name}'s turn",
+      newGame: "New game",
+      explain: "Explain the game",
+      repeatHelp: "Repeat the help",
+      replay: "Replay the question",
+      invite: "Invite friends",
+      players: "Players",
+      history: "History",
+      join: "Join",
+      yourName: "Your first name",
+      welcomeTitle: "Welcome",
+      about: "About",
+      claudiaTalks: "Claudia speaks",
+      claudiaSound: "Portrait chime",
+      listen: "Listen",
+      ecoute: "Listening",
+      thinking: "Looking",
+      speaking: "Speaking",
+      heard: "I heard: {texte}",
+      scoreTitle: "Score",
+      whoseTurn: "Turn",
+      letterAsked: "Letter",
+      endRank: "End and rank",
+      partySpoken: "the chain of famous names",
+      partyLabel: "Chain of famous names",
+      rules: "The next first name starts with the last name's letter. Madonna uses the last letter. Accents do not count. A name scores the French Scrabble sum of its letters. If the first name and the last name start with the same letter, like Tina Turner, the points are doubled. An ambiguous name makes Claudia ask who it is. A name counts once per game."
+    }
+  };
+
+  var current = "fr";
+
+  function norm(lang) {
+    return lang === "en" ? "en" : "fr";
+  }
+
+  function detect(browserLang) {
+    var text = String(browserLang || "").trim().toLowerCase();
+    if (!text || text === "und" || text === "*") return "fr";
+    if (text.indexOf("fr") === 0) return "fr";
+    return "en";
+  }
+
+  function setLang(lang) {
+    current = norm(lang);
+    return current;
+  }
+
+  function lang() {
+    return current;
+  }
+
+  function fill(template, vars) {
+    vars = vars || {};
+    var prenom = vars.prenom || vars.name || "";
+    var lettre = vars.lettre || vars.letter || "";
+    return String(template || "")
+      .replace(/\{prenom\}/g, prenom)
+      .replace(/\{name\}/g, prenom)
+      .replace(/\{lettre\}/g, lettre)
+      .replace(/\{letter\}/g, lettre)
+      .replace(/\{heard\}/g, vars.heard || "")
+      .replace(/\{texte\}/g, vars.texte || "")
+      .replace(/\{nom\}/g, vars.nom || "")
+      .replace(/\{n\}/g, vars.n != null ? String(vars.n) : "")
+      .replace(/\{code\}/g, vars.code || "")
+      .replace(/\{type\}/g, vars.type || "")
+      .replace(/\{points\}/g, vars.points || "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function t(key, vars, langCode) {
+    var table = TEXT[norm(langCode || current)] || TEXT.fr;
+    var raw = table[key];
+    if (!raw) raw = TEXT.fr[key] || "";
+    return fill(raw, vars);
+  }
+
+  function lines(kind, langCode) {
+    var bank = BANKS[norm(langCode || current)] || BANKS.fr;
+    return (bank[kind] || BANKS.fr[kind] || []).slice();
+  }
+
+  function usePhraseRelay(langCode) {
+    return norm(langCode || current) !== "en";
+  }
+
+  function speechCode(langCode) {
+    return norm(langCode || current) === "en" ? "en-CA" : "fr-CA";
+  }
+
+  function wordCount(text) {
+    var bits = String(text || "").split(/\s+/);
+    var n = 0;
+    var i;
+    for (i = 0; i < bits.length; i++) if (bits[i]) n++;
+    return n;
+  }
+
+  return {
+    detect: detect,
+    setLang: setLang,
+    lang: lang,
+    t: t,
+    fill: fill,
+    lines: lines,
+    usePhraseRelay: usePhraseRelay,
+    speechCode: speechCode,
+    wordCount: wordCount,
+    BANKS: BANKS
+  };
+});

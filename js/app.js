@@ -116,6 +116,11 @@
   var pendingQui = null;
   var nudgeTimers = [];
   var nudgeCursor = {};
+  var portraitHere = true;
+  var portraitSound = true;
+  var langPinned = false;
+  var roomLang = "fr";
+  var taquinClipPlayed = false;
   var personToken = 0;
   var pendingWho = null;
   var stageTimer = 0;
@@ -1514,7 +1519,11 @@
     speakerIndex = null;
     clearWho();
     hidePerson();
-    announceTurn();
+    portraitHere = false;
+    playPortraitClip("arrivee", true, function () {
+      portraitHere = true;
+      if (game.started) announceTurn();
+    });
   }
 
   function firstToken(name) {
@@ -1581,6 +1590,7 @@
   }
 
   function retryTurn(sentence) {
+    if (portraitHere) playPortraitClip("refus", true, null);
     setClaudia("decu");
     var hero = document.querySelector(".claudia-hero");
     if (hero) {
@@ -1624,7 +1634,7 @@
       setGameMsg("« " + cleaned + " » a déjà été dit.", "bad");
       $("celebrity").value = "";
       showTranscript(cleaned, false);
-      retryTurn("Déjà dit, " + (scoringPlayer() ? scoringPlayer().name : "toi") + ".");
+      retryTurn(window.Phrases ? window.Phrases.t("already", { prenom: scoringPlayer() ? scoringPlayer().name : "" }) : "Déjà dit, " + (scoringPlayer() ? scoringPlayer().name : "toi") + ".");
       return;
     }
     personToken += 1;
@@ -1784,6 +1794,7 @@
       localLabel: function (n) { return window.Noms.knownLabel(n); },
       cache: personCache,
       timeout: window.Config && window.Config.DELAIS ? window.Config.DELAIS.wikidataMs : 1600,
+      lang: window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr",
       onPhoto: function (person) {
         if (token !== personToken || !game.started || !person || !person.image) return;
         if (!game.history.length) return;
@@ -1858,7 +1869,7 @@
     var playedKey = window.Noms.normalizeName(played);
     if (!playedKey || window.Noms.alreadySaid(game.counts, played)) {
       setGameMsg("« " + played + " » a déjà été dit.", "bad");
-      retryTurn("Déjà dit, " + (scoringPlayer() ? scoringPlayer().name : "toi") + ".");
+      retryTurn(window.Phrases ? window.Phrases.t("already", { prenom: scoringPlayer() ? scoringPlayer().name : "" }) : "Déjà dit, " + (scoringPlayer() ? scoringPlayer().name : "toi") + ".");
       return false;
     }
     if (game.required && !window.Noms.firstNameMatches(played, game.required)) {
@@ -1903,11 +1914,13 @@
     setClaudia("content");
     if (doubled) {
       celebrateDouble();
-      setBubble("Lettres doubles, points doubles !");
-      if (claudiaOn()) speak("Lettres doubles, points doubles !", function () { announceTurn(); });
+      setBubble(window.Phrases ? window.Phrases.t("doubles") : "Lettres doubles, points doubles !");
+      if (portraitHere) playPortraitClip("bon", true, null);
+      if (claudiaOn()) speak(window.Phrases ? window.Phrases.t("doubles") : "Lettres doubles, points doubles !", function () { announceTurn(); });
       else announceTurn();
     } else {
       celebrate();
+      if (portraitHere) playPortraitClip("bon", true, null);
       announceTurn();
       maybePhrase("bon_nom", {
         nom: played,
@@ -1929,7 +1942,7 @@
       rows.push({ name: game.players[i].name, points: game.scores[game.players[i].id] || 0 });
     }
     var speech = window.Noms.rankingSpeech(rows);
-    setGameMsg("Fin de la partie. " + speech, "ok");
+    setGameMsg((window.Phrases ? window.Phrases.t("gameOver") : "Fin de la partie.") + " " + speech, "ok");
     showTranscript("", false);
     personToken += 1;
     clearWho();
@@ -1938,7 +1951,8 @@
     renderGame();
     publishRoom();
     setClaudia("content");
-    setBubble("Fin de la partie.");
+    setBubble(window.Phrases ? window.Phrases.t("gameOver") : "Fin de la partie.");
+    playPortraitClip("depart", false, function () { showPortraitAway(); });
     maybePhrase("fin");
   }
 
@@ -2005,6 +2019,16 @@
       folded = folded.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     }
     var score = 0;
+    var wantEn = window.Phrases && window.Phrases.lang() === "en";
+    if (wantEn) {
+      if (lang === "en-ca") score += 100;
+      else if (lang.indexOf("en-ca") === 0) score += 90;
+      else if (lang === "en-us" || lang.indexOf("en-us") === 0) score += 70;
+      else if (lang === "en" || lang.indexOf("en-") === 0) score += 40;
+      else return -1;
+      if (voice.localService) score += 8;
+      return score;
+    }
     if (lang === "fr-ca") score += 100;
     else if (lang.indexOf("fr-ca") === 0) score += 90;
     else if (lang === "fr-fr" || lang.indexOf("fr-fr") === 0) score += 70;
@@ -2173,11 +2197,11 @@
   }
 
   function paintMic(etat) {
-    var text = "Écouter";
+    var text = window.Phrases ? window.Phrases.t("listen") : "Écouter";
     var labels, i, btn, phone;
-    if (etat === "ecoute") text = "J'écoute";
-    else if (etat === "reflechit") text = "Je cherche";
-    else if (etat === "parle") text = "Je parle";
+    if (etat === "ecoute") text = window.Phrases ? window.Phrases.t("ecoute") : "J'écoute";
+    else if (etat === "reflechit") text = window.Phrases ? window.Phrases.t("thinking") : "Je cherche";
+    else if (etat === "parle") text = window.Phrases ? window.Phrases.t("speaking") : "Je parle";
     labels = document.querySelectorAll(".mic-label");
     for (i = 0; i < labels.length; i++) labels[i].textContent = text;
     btn = $("btn-mic-game");
@@ -2301,7 +2325,7 @@
       goListen("erreur");
       return;
     }
-    utter.lang = speechVoice && speechVoice.lang ? speechVoice.lang : "fr-CA";
+    utter.lang = window.Phrases ? window.Phrases.speechCode() : (speechVoice && speechVoice.lang ? speechVoice.lang : "fr-CA");
     utter.rate = 1.05;
     if (speechVoice) utter.voice = speechVoice;
     utter.onend = function () {
@@ -2417,7 +2441,7 @@
   function listen(purpose, onFinal, attempt, lang, waited, settled, gesture) {
     var token = hearToken;
     attempt = attempt || 0;
-    lang = lang || "fr-CA";
+    lang = lang || (window.Phrases ? window.Phrases.speechCode() : "fr-CA");
     waited = waited || 0;
     if (gesture === undefined) gesture = !!listenFromGesture;
     listenFromGesture = false;
@@ -2557,7 +2581,11 @@
       debug("écoute erreur " + code);
       rec._settled = true;
       if (code === "aborted" && speechRec !== rec) return;
-      if (code === "language-not-supported" && lang !== "fr-FR") {
+      if (code === "language-not-supported" && lang === "en-CA") {
+        follow({ action: "again", delay: 200, attempt: 0, message: "" }, "en-US");
+        return;
+      }
+      if (code === "language-not-supported" && lang !== "fr-FR" && lang !== "en-US") {
         follow({ action: "again", delay: 200, attempt: 0, message: "" }, "fr-FR");
         return;
       }
@@ -2644,7 +2672,7 @@
 
   function explainGame() {
     var party = window.Noms.partyType(game.typeId) || window.Noms.partyTypes()[0];
-    var text = party && party.rules ? party.rules : "";
+    var text = window.Phrases && window.Phrases.lang() === "en" ? window.Phrases.t("rules") : (party && party.rules ? party.rules : "");
     if (!text) return;
     hush();
     speak(text, function () {
@@ -2689,7 +2717,8 @@
         texte: heard,
         lettre: null,
         mode: "commande",
-        joueurs: playerNames()
+        joueurs: playerNames(),
+        langue: relayLang()
       }).then(function (data) {
         if (!atHome() || !data || data.type !== "commande") {
           armHomeListen();
@@ -2728,7 +2757,7 @@
     paintMic("attente");
     var labels = document.querySelectorAll(".mic-label");
     var i;
-    var text = "Au tour de " + (player && player.name ? player.name : "l'autre");
+    var text = window.Phrases ? window.Phrases.t("turnOf", { prenom: player && player.name ? player.name : "" }) : "Au tour de " + (player && player.name ? player.name : "");
     for (i = 0; i < labels.length; i++) labels[i].textContent = text;
   }
 
@@ -2770,6 +2799,10 @@
       prenom: window.Noms.givenName(player.name),
       lettre: game.required || ""
     });
+    if (kind === "taquin" && !taquinClipPlayed && portraitHere) {
+      taquinClipPlayed = true;
+      playPortraitClip("taquin", true, null);
+    }
     setClaudia(kind === "relance" ? "parle" : "taquin");
     setBubble(line);
     if (roomRole === "host" && roomLink) {
@@ -2825,7 +2858,8 @@
       indice: clue,
       lettre: game.required,
       mode: "nom",
-      joueurs: playerNames()
+      joueurs: playerNames(),
+      langue: relayLang()
     }).then(function (data) {
       if (!game.started) return;
       hideSearch();
@@ -2844,6 +2878,54 @@
       hideSearch();
       commitCelebrity(qui.spoken, false);
     });
+  }
+
+  function relayLang() {
+    if (roomRole === "guest" && (roomLang === "en" || roomLang === "fr")) return roomLang;
+    return window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr";
+  }
+
+  function playPortraitClip(clip, thenIdle, done) {
+    var video = $("portrait-video");
+    var frame = $("portrait");
+    if (!video) { if (done) done(); return; }
+    if (frame) frame.classList.remove("is-away");
+    var empty = frame ? frame.querySelector(".portrait-empty") : null;
+    if (empty) empty.hidden = true;
+    video.hidden = false;
+    video.loop = clip === "idle";
+    video.muted = !(portraitSound && window.Portrait && window.Portrait.hasChime(clip));
+    video.onended = function () {
+      video.onended = null;
+      if (thenIdle && clip !== "idle") playPortraitClip("idle", false, null);
+      if (done) done();
+    };
+    video.onerror = function () { if (done) done(); };
+    video.src = "assets/claudia/" + clip + ".mp4";
+    function start(forceMute) {
+      if (forceMute) video.muted = true;
+      var pendingPlay;
+      try { pendingPlay = video.play(); } catch (error) {
+        if (!forceMute) { start(true); return; }
+        if (done) done();
+        return;
+      }
+      if (pendingPlay && pendingPlay.then) {
+        pendingPlay.then(function () {}, function () {
+          if (!forceMute) start(true);
+          else if (done) done();
+        });
+      }
+    }
+    start(false);
+  }
+
+  function showPortraitAway() {
+    portraitHere = false;
+    var frame = $("portrait");
+    var video = $("portrait-video");
+    if (frame) frame.classList.add("is-away");
+    if (video) { try { video.pause(); } catch (error) {} }
   }
 
   function listenTurn() {
@@ -3291,7 +3373,7 @@
       setBubble(text);
       speakAside(text);
     }
-    if (!window.Relais || !relaisClient) {
+    if (!window.Relais || !relaisClient || (window.Phrases && !window.Phrases.usePhraseRelay())) {
       say(local);
       return;
     }
@@ -3299,7 +3381,8 @@
       evenement: event,
       joueur: detail && detail.joueur ? detail.joueur : "",
       lettre: detail && detail.lettre ? detail.lettre : "",
-      nom: detail && detail.nom ? detail.nom : ""
+      nom: detail && detail.nom ? detail.nom : "",
+      langue: window.Phrases ? window.Phrases.lang() : "fr"
     }).then(function (data) {
       say(data && data.texte ? data.texte : local);
     }, function () {
@@ -3340,7 +3423,8 @@
       texte: text,
       lettre: game.required,
       mode: "nom",
-      joueurs: playerNames()
+      joueurs: playerNames(),
+      langue: relayLang()
     }).then(function (data) {
       if (token !== personToken || !game.started) return;
       hideSearch();
@@ -3443,10 +3527,24 @@
       }
     }
     clearWho();
+    taquinClipPlayed = false;
     var prompt = turnPrompt();
-    setBubble(prompt);
-    setClaudia("parle");
-    speak(prompt, function () {
+    var plan = window.Portrait ? window.Portrait.planTurn({
+      multi: hasPhoneSeat(),
+      mine: mineHasTurn(),
+      here: portraitHere
+    }) : { clip: null, here: true, speak: true };
+    portraitHere = plan.here;
+    function afterArrival() {
+      if (!game.started) return;
+      if (!plan.speak) {
+        armNudges();
+        if (remoteTurn()) holdHostMic(game.players[game.turn]);
+        return;
+      }
+      setBubble(prompt);
+      setClaudia("parle");
+      speak(prompt, function () {
       if (!game.started) return;
       armNudges();
       if (remoteTurn()) {
@@ -3462,6 +3560,23 @@
       setClaudia("ecoute");
       if (RecognitionCtor()) listenTurn();
     });
+    }
+    if (plan.clip === "arrivee") playPortraitClip("arrivee", true, afterArrival);
+    else if (plan.clip === "depart") playPortraitClip("depart", false, function () { showPortraitAway(); afterArrival(); });
+    else if (!plan.here) { showPortraitAway(); afterArrival(); }
+    else afterArrival();
+  }
+
+  function hasPhoneSeat() {
+    var i;
+    for (i = 0; i < game.players.length; i++) if (game.players[i].seat === "phone") return true;
+    return false;
+  }
+
+  function mineHasTurn() {
+    if (roomRole === "guest") return guestOwnsTurn();
+    var player = game.players[game.turn];
+    return !(player && player.seat === "phone");
   }
 
   function replayQuestion() {
@@ -3519,10 +3634,10 @@
     heardNode.textContent = "";
     heardNode.hidden = true;
     var label = $("enroll-label");
-    if (setup.phase === "ask-count") label.textContent = "Ou tape le nombre";
-    else if (setup.phase === "ask-name") label.textContent = "Ou tape le nom";
-    else if (setup.phase === "ask-type") label.textContent = "Ou tape le type";
-    else label.textContent = "Ou tape la réponse";
+    if (setup.phase === "ask-count") label.textContent = window.Phrases ? window.Phrases.t("orNumber") : "Ou tape le nombre";
+    else if (setup.phase === "ask-name") label.textContent = window.Phrases ? window.Phrases.t("orName") : "Ou tape le nom";
+    else if (setup.phase === "ask-type") label.textContent = window.Phrases ? window.Phrases.t("orType") : "Ou tape le type";
+    else label.textContent = window.Phrases ? window.Phrases.t("orAnswer") : "Ou tape la réponse";
     renderTypeChoices();
   }
 
@@ -3736,6 +3851,8 @@
     $("btn-enroll-retry").addEventListener("click", replaySetup);
     $("btn-enroll-cancel").addEventListener("click", cancelSetup);
     if ($("btn-listen")) $("btn-listen").addEventListener("click", function () { announceTurn(false); });
+    if ($("btn-lang-fr")) $("btn-lang-fr").addEventListener("click", function () { applyLang("fr", true); });
+    if ($("btn-lang-en")) $("btn-lang-en").addEventListener("click", function () { applyLang("en", true); });
     if ($("btn-menu")) $("btn-menu").addEventListener("click", function () {
       var menu = $("game-menu");
       if (!menu) return;
@@ -3863,7 +3980,8 @@
       "play", "mode-label", "speaker-pills", "turn-name", "next-name",
       "letter-caption", "letter", "letter-why",
       "voice-state", "open-chrome", "debug-log",
-      "claudia", "claudia-bubble", "heard-line", "claudia-parle", "btn-mic-game",
+      "claudia", "portrait", "portrait-video", "btn-lang-fr", "btn-lang-en", "claudia-son",
+      "claudia-bubble", "heard-line", "claudia-parle", "btn-mic-game",
       "btn-menu", "game-menu", "invite-code", "billboard", "billboard-track", "debug-dock",
       "chrome-actions", "btn-copy-link", "chrome-intent",
       "phone-pad", "btn-mic-phone", "phone-form", "phone-name",
@@ -3951,7 +4069,61 @@
         if (noms.length) debug("noms du relais · " + noms.length);
       }, function () { debug("noms du relais indisponibles"); });
     }
+    try { portraitSound = localStorage.getItem("rth-claudia-son") !== "0"; } catch (error) { portraitSound = true; }
+    if ($("claudia-son")) {
+      $("claudia-son").checked = portraitSound;
+      $("claudia-son").addEventListener("change", function () {
+        portraitSound = $("claudia-son").checked;
+        try { localStorage.setItem("rth-claudia-son", portraitSound ? "1" : "0"); } catch (error) { /* privé */ }
+      });
+    }
+    bootLang();
+    playPortraitClip("idle", false, null);
     bootRoom();
+  }
+
+  function applyLang(code, fromUser) {
+    if (fromUser) langPinned = true;
+    if (!fromUser && langPinned && roomRole === "guest") return;
+    if (window.Phrases) window.Phrases.setLang(code === "en" ? "en" : "fr");
+    try { localStorage.setItem("rth-langue", window.Phrases ? window.Phrases.lang() : "fr"); } catch (error) { /* privé */ }
+    applyChrome();
+    pickVoice();
+    if (game) renderGame();
+  }
+
+  function bootLang() {
+    var saved = "";
+    try { saved = localStorage.getItem("rth-langue") || ""; } catch (error) { saved = ""; }
+    var code = saved === "en" || saved === "fr" ? saved : (window.Phrases ? window.Phrases.detect(navigator.language || "") : "fr");
+    applyLang(code, false);
+  }
+
+  function applyChrome() {
+    if (!window.Phrases) return;
+    var map = {
+      "btn-new-game": "newGame",
+      "btn-explain": "explain",
+      "btn-explain-play": "repeatHelp",
+      "btn-replay": "replay",
+      "btn-invite": "invite",
+      "guest-send": "join",
+      "tab-propos": "about",
+      "btn-reset": "endRank"
+    };
+    var id;
+    for (id in map) if ($(id)) $(id).textContent = window.Phrases.t(map[id]);
+    var nameLabel = document.querySelector("label[for='guest-name']");
+    if (nameLabel) nameLabel.textContent = window.Phrases.t("yourName");
+    var celeb = document.querySelector("label[for='celebrity']");
+    if (celeb) celeb.textContent = window.Phrases.t("orFullName");
+    var phone = document.querySelector("label[for='phone-name']");
+    if (phone) phone.textContent = window.Phrases.t("orFullName");
+    var talk = document.querySelector("label[for='claudia-parle']");
+    if (talk) talk.lastChild.nodeValue = " " + window.Phrases.t("claudiaTalks");
+    var sound = document.querySelector("label[for='claudia-son']");
+    if (sound) sound.lastChild.nodeValue = " " + window.Phrases.t("claudiaSound");
+    document.documentElement.lang = window.Phrases.lang() === "en" ? "en-CA" : "fr-CA";
   }
 
   function publishRoom() {
@@ -3983,6 +4155,7 @@
       started: game.started,
       finished: game.finished,
       ask: pendingQui ? "qui:" + pendingQui.spoken : (pendingWho ? pendingWho.name : ""),
+      langue: window.Phrases ? window.Phrases.lang() : "fr",
       notice: $("game-msg") ? $("game-msg").textContent : ""
     });
     renderRoom();
@@ -4167,6 +4340,10 @@
     game.started = !!message.started;
     game.finished = !!message.finished;
     game.remoteAsk = message.ask || "";
+    if (message.langue === "en" || message.langue === "fr") {
+      roomLang = message.langue;
+      if (!langPinned && window.Phrases && window.Phrases.lang() !== message.langue) applyLang(message.langue, false);
+    }
     if (message.notice) setGameMsg(message.notice, "ok");
     if (game.started) {
       $("play").hidden = false;

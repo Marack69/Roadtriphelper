@@ -113,6 +113,10 @@ Modes, choisis avant de commencer :
 
 Le pointage est la somme Scrabble francophone des lettres du nom, sans accents : A E I L N O R S T U valent 1, D G M valent 2, B C P valent 3, F H V valent 4, J Q valent 8, K W X Y Z valent 10. Les espaces et les traits d'union ne comptent pas. Si le prénom et le nom commencent par la même lettre, comme Tina Turner, ce total est doublé. Un nom déjà dit dans la partie est refusé, sans point et sans changer la lettre. La liste repart à zéro à chaque nouvelle partie. Un ami rejoint avec le lien ?partie=CODE, sans refaire la configuration. Pendant son tour, l'auto n'écoute pas. Les délais sont regroupés dans Config.DELAIS. Un nom ambigu déclenche une question « Qui ? » au lieu de boutons.
 
+## Portrait et langue
+
+Le portrait de Claudia est une vidéo dans un cadre doré, sous `assets/claudia/` : `arrivee`, `depart`, `idle`, `bon`, `refus`, `taquin`, plus `idle.jpg` et `portrait.jpg`. L'arrivée et le départ ont un petit carillon, coupé par « Carillon du portrait ». Les boutons FR et EN changent les textes, la voix et la reconnaissance. Le français reste le défaut. En anglais, les phrases viennent de la banque locale : le relais `/phrase` n'est pas appelé. `/comprendre` reçoit quand même `langue`.
+
 ## Fichiers
 
 - `index.html` — l'application
