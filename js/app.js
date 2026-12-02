@@ -1210,8 +1210,7 @@
   }
 
   function updateTitle() {
-    var jeu = $("tab-jeu").getAttribute("aria-selected") === "true";
-    if (!jeu) return;
+    if (currentTab !== "jeu") return;
     if (game.started && game.required) {
       document.title = window.Phrases ? window.Phrases.t("letterTitle", { lettre: game.required }) : "Lettre " + game.required + " — Le jeu des noms";
     } else if (game.started) {
@@ -3812,12 +3811,8 @@
     if (name !== "micro" && name !== "jeu" && name !== "propos") name = "jeu";
     var leavingGame = currentTab === "jeu" && name !== "jeu";
     currentTab = name;
-    var tabs = document.querySelectorAll('[role="tab"]');
-    for (var i = 0; i < tabs.length; i++) {
-      var on = tabs[i].getAttribute("data-tab") === name;
-      tabs[i].setAttribute("aria-selected", on ? "true" : "false");
-      tabs[i].tabIndex = on ? 0 : -1;
-    }
+    if ($("btn-back-game")) $("btn-back-game").hidden = name !== "propos";
+    if ($("btn-about")) $("btn-about").setAttribute("aria-current", name === "propos" ? "page" : "false");
     if ($("panel-micro")) $("panel-micro").hidden = name !== "micro";
     $("panel-jeu").hidden = name !== "jeu";
     if ($("panel-propos")) $("panel-propos").hidden = name !== "propos";
@@ -3854,27 +3849,15 @@
     });
   }
 
+  function closeGameMenu() {
+    var menu = $("game-menu");
+    var btn = $("btn-menu");
+    if (menu) menu.hidden = true;
+    if (btn) btn.setAttribute("aria-expanded", "false");
+  }
+
   function bindEvents() {
     if ($("tab-micro")) $("tab-micro").addEventListener("click", function () { selectTab("micro"); });
-    $("tab-jeu").addEventListener("click", function () { selectTab("jeu"); });
-    document.querySelector('[role="tablist"]').addEventListener("keydown", function (event) {
-      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft" && event.key !== "Home" && event.key !== "End") return;
-      var current = document.querySelector('[role="tab"][aria-selected="true"]').getAttribute("data-tab");
-      var names = [];
-      var tabs = document.querySelectorAll('[role="tab"]');
-      var t;
-      for (t = 0; t < tabs.length; t++) names.push(tabs[t].getAttribute("data-tab"));
-      var index = 0;
-      for (t = 0; t < names.length; t++) if (names[t] === current) index = t;
-      var next = index;
-      if (event.key === "ArrowRight") next = (index + 1) % names.length;
-      if (event.key === "ArrowLeft") next = (index - 1 + names.length) % names.length;
-      if (event.key === "Home") next = 0;
-      if (event.key === "End") next = names.length - 1;
-      event.preventDefault();
-      selectTab(names[next]);
-      document.querySelector('[data-tab="' + names[next] + '"]').focus();
-    });
     if ($("btn-start-mic")) $("btn-start-mic").addEventListener("click", startMic);
     if ($("btn-stop-mic")) $("btn-stop-mic").addEventListener("click", stopMic);
     var marks = document.querySelectorAll("[data-mark]");
@@ -3911,14 +3894,21 @@
       menu.hidden = !menu.hidden;
       this.setAttribute("aria-expanded", menu.hidden ? "false" : "true");
     });
+    if ($("btn-about")) $("btn-about").addEventListener("click", function () {
+      selectTab("propos");
+      closeGameMenu();
+    });
+    if ($("btn-back-game")) $("btn-back-game").addEventListener("click", function () {
+      selectTab("jeu");
+      closeGameMenu();
+    });
     document.addEventListener("pointerdown", function (event) {
       var menu = $("game-menu");
       var btn = $("btn-menu");
       if (!menu || menu.hidden) return;
       var target = event.target;
       if (menu.contains(target) || (btn && btn.contains(target))) return;
-      menu.hidden = true;
-      if (btn) btn.setAttribute("aria-expanded", "false");
+      closeGameMenu();
     });
     if ($("btn-mic-game")) $("btn-mic-game").addEventListener("click", function () {
       if (micDenied) {
@@ -4034,7 +4024,7 @@
       return;
     }
     var ids = [
-      "tab-jeu", "tab-propos", "panel-jeu", "panel-propos",
+      "panel-jeu", "panel-propos", "btn-about", "btn-back-game",
       "setup", "setup-msg", "btn-new-game", "btn-explain", "btn-invite", "room-card", "room-code", "room-link",
       "room-people", "room-hint", "guest-join", "guest-code", "guest-form", "guest-name",
       "guest-send", "guest-error", "guest-wait", "room-status",
@@ -4164,14 +4154,14 @@
     if (!window.Phrases) return;
     var map = {
       "site-name": "appTitle",
-      "tab-jeu": "appTitle",
       "btn-new-game": "newGame",
       "btn-explain": "explain",
       "btn-explain-play": "repeatHelp",
       "btn-replay": "replay",
       "btn-invite": "invite",
       "guest-send": "join",
-      "tab-propos": "about",
+      "btn-about": "about",
+      "btn-back-game": "backToGame",
       "btn-reset": "endRank",
       "safety-line": "safety",
       "site-lede": "lede",

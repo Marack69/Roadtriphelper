@@ -1065,7 +1065,11 @@
   expect("consigne anglaise", Phrases.t("safety"), "Screen reserved for the passenger once the car is no longer parked.");
   expect("joueurs anglais", Phrases.t("players"), "Players");
   expect("historique anglais", Phrases.t("history"), "History");
+  expect("à propos anglais", Phrases.t("about"), "About");
+  expect("retour au jeu anglais", Phrases.t("backToGame"), "Back to the game");
   Phrases.setLang("fr");
+  expect("à propos français", Phrases.t("about"), "À propos");
+  expect("retour au jeu français", Phrases.t("backToGame"), "Retour au jeu");
   if (typeof window === "undefined") {
     var entete = require("fs").readFileSync(require("path").join(__dirname, "../index.html"), "utf8");
     var menuBtn = entete.indexOf('id="btn-menu"');
@@ -1074,6 +1078,12 @@
     var panneau = entete.indexOf('id="panel-jeu"');
     expect("menu dans l'en-tête", menuBtn > 0 && menuBtn < panneau, true);
     expect("langue dans le menu", langue > menuBox && langue < panneau, true);
+    var historique = entete.indexOf('id="history-fold"');
+    var retour = entete.indexOf('id="btn-back-game"');
+    var propos = entete.indexOf('id="btn-about"');
+    expect("à propos en bas du menu", historique < propos && propos < panneau && propos > menuBox, true);
+    expect("retour au jeu dans le menu", menuBox < retour && retour < propos, true);
+    expect("barre d'onglets retirée", entete.indexOf('role="tablist"') === -1 && entete.indexOf('id="tab-jeu"') === -1, true);
     expect("plus de Banc Tesla", entete.indexOf("Banc Tesla") === -1, true);
     var tailleMenu = require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8");
     expect("touche du menu", tailleMenu.indexOf("min-height: 44px") !== -1, true);

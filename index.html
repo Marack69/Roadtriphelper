@@ -10,7 +10,7 @@
   <meta property="og:title" content="Le jeu des noms">
   <meta name="apple-mobile-web-app-title" content="Le jeu des noms">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%23f0b429' width='16' height='16' rx='3'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/styles.css?v=2026-12-02-3">
+  <link rel="stylesheet" href="css/styles.css?v=2026-12-02-4">
 </head>
 <body>
   <div class="wrap">
@@ -39,6 +39,8 @@
             <summary id="menu-history">Historique</summary>
             <ul id="history" class="history"></ul>
           </details>
+          <button type="button" class="btn secondary block" id="btn-back-game" hidden>Retour au jeu</button>
+          <button type="button" class="btn secondary block" id="btn-about">À propos</button>
         </div>
       </div>
       <p id="site-lede" class="lede">Le vumètre reste dans l'appareil. Dans Chrome et Edge, la reconnaissance des noms peut envoyer la parole à un service du navigateur.</p>
@@ -46,12 +48,7 @@
 
     <p id="boot-error" class="banner" hidden></p>
 
-    <div class="tabs" role="tablist" aria-label="Sections">
-      <button type="button" class="tab" id="tab-jeu" role="tab" data-tab="jeu" aria-selected="true" aria-controls="panel-jeu">Le jeu des noms</button>
-      <button type="button" class="tab" id="tab-propos" role="tab" data-tab="propos" aria-selected="false" aria-controls="panel-propos" tabindex="-1">À propos</button>
-    </div>
-
-    <div id="panel-propos" role="tabpanel" aria-labelledby="tab-propos" hidden>
+    <div id="panel-propos" role="region" aria-labelledby="btn-about" hidden>
       <section class="card stack">
         <h2>À propos</h2>
         <p><strong>Claudia by anabology</strong> — personnage ouvert, <a href="https://claudia.gallery">claudia.gallery</a>.</p>
@@ -63,11 +60,11 @@
       </section>
     </div>
 
-    <div id="panel-jeu" role="tabpanel" aria-labelledby="tab-jeu">
+    <div id="panel-jeu" role="region" aria-labelledby="site-name">
       <div class="claudia-hero">
         <div id="claudia" class="claudia etat-neutre" aria-hidden="true">
           <div id="portrait" class="portrait">
-            <video id="portrait-video" playsinline preload="metadata" poster="assets/claudia/idle.jpg?v=2026-12-02-3"></video>
+            <video id="portrait-video" playsinline preload="metadata" poster="assets/claudia/idle.jpg?v=2026-12-02-4"></video>
             <div class="portrait-empty" hidden></div>
           </div>
           <svg viewBox="0 0 220 280" class="claudia-svg">
@@ -247,22 +244,22 @@
 
     <footer>
       <p>Passager seulement. Le vumètre ne quitte pas l'appareil.</p>
-      <p><a href="tests.html?v=2026-12-02-3">Essais de la règle des noms</a></p>
+      <p><a href="tests.html?v=2026-12-02-4">Essais de la règle des noms</a></p>
     </footer>
   </div>
-  <script src="js/version.js?v=2026-12-02-3" defer></script>
-  <script src="js/config.js?v=2026-12-02-3" defer></script>
-  <script src="js/phrases.js?v=2026-12-02-3" defer></script>
-  <script src="js/portrait.js?v=2026-12-02-3" defer></script>
-  <script src="js/relais.js?v=2026-12-02-3" defer></script>
-  <script src="js/claudia.js?v=2026-12-02-3" defer></script>
-  <script src="js/noms.js?v=2026-12-02-3" defer></script>
-  <script src="js/personnes.js?v=2026-12-02-3" defer></script>
-  <script src="js/ecoute.js?v=2026-12-02-3" defer></script>
-  <script src="js/locuteur.js?v=2026-12-02-3" defer></script>
-  <script src="js/salon.js?v=2026-12-02-3" defer></script>
-  <script src="js/transport.js?v=2026-12-02-3" defer></script>
-  <script src="js/memoire.js?v=2026-12-02-3" defer></script>
-  <script src="js/app.js?v=2026-12-02-3" defer></script>
+  <script src="js/version.js?v=2026-12-02-4" defer></script>
+  <script src="js/config.js?v=2026-12-02-4" defer></script>
+  <script src="js/phrases.js?v=2026-12-02-4" defer></script>
+  <script src="js/portrait.js?v=2026-12-02-4" defer></script>
+  <script src="js/relais.js?v=2026-12-02-4" defer></script>
+  <script src="js/claudia.js?v=2026-12-02-4" defer></script>
+  <script src="js/noms.js?v=2026-12-02-4" defer></script>
+  <script src="js/personnes.js?v=2026-12-02-4" defer></script>
+  <script src="js/ecoute.js?v=2026-12-02-4" defer></script>
+  <script src="js/locuteur.js?v=2026-12-02-4" defer></script>
+  <script src="js/salon.js?v=2026-12-02-4" defer></script>
+  <script src="js/transport.js?v=2026-12-02-4" defer></script>
+  <script src="js/memoire.js?v=2026-12-02-4" defer></script>
+  <script src="js/app.js?v=2026-12-02-4" defer></script>
 </body>
 </html>

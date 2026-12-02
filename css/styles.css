@@ -193,28 +193,6 @@ h2 { margin: 0; font-size: 1.12rem; }
 
 .hint { color: var(--faint); }
 
-.tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
-.tab {
-  min-height: var(--tap);
-  border-radius: var(--radius);
-  border: 1px solid var(--line);
-  background: var(--raise);
-  color: var(--text);
-  font-size: 1.15rem;
-  font-weight: 700;
-}
-
-.tab[aria-selected="true"] {
-  background: var(--amber);
-  color: var(--ink);
-  border-color: transparent;
-}
-
 .grid-2 {
   display: grid;
   grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
@@ -347,7 +325,7 @@ textarea.report {
 
 .legend { color: var(--faint); font-size: 0.92rem; }
 
-.btn, .tab { touch-action: manipulation; }
+.btn { touch-action: manipulation; }
 
 .btn {
   min-height: var(--tap);
@@ -995,7 +973,7 @@ body {
   background-color: #0b0908;
   background-image:
     linear-gradient(180deg, rgba(6, 4, 3, 0.42), rgba(6, 4, 3, 0.18) 42%, rgba(6, 4, 3, 0.55)),
-    url("../assets/decor/decor_paysage.jpg?v=2026-12-02-3");
+    url("../assets/decor/decor_paysage.jpg?v=2026-12-02-4");
   background-size: cover;
   background-position: center;
   background-attachment: fixed;
@@ -1005,7 +983,7 @@ body {
   body {
     background-image:
       linear-gradient(180deg, rgba(6, 4, 3, 0.42), rgba(6, 4, 3, 0.18) 42%, rgba(6, 4, 3, 0.55)),
-      url("../assets/decor/decor_portrait.jpg?v=2026-12-02-3");
+      url("../assets/decor/decor_portrait.jpg?v=2026-12-02-4");
   }
 }
 body::before {
