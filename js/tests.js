@@ -1036,6 +1036,110 @@
   expect("code fixe", Salon.makeCode(function () { return 0; }), "AAAAA");
   expect("code dans l'adresse", Salon.readCode("?partie=ab3k7"), "AB3K7");
   expect("lien de la partie", Salon.roomUrl("https://marack69.github.io/Roadtriphelper/", "AB3K7"), "https://marack69.github.io/Roadtriphelper/?partie=AB3K7");
+  expect("lien avec courtier", Salon.roomUrl("https://marack69.github.io/Roadtriphelper/?x=1", "AB3K7", "emqx"), "https://marack69.github.io/Roadtriphelper/?partie=AB3K7&courtier=emqx");
+  expect("courtier lu", Salon.readBroker("?partie=AB3K7&courtier=Emqx"), "emqx");
+  expect("courtiers dans l'ordre", Transport.BROKERS.map(function (item) { return item.id; }).join(","), "hivemq,emqx,mosquitto");
+  expect("mosquitto sans chemin /mqtt", Transport.BROKERS[2].url, "wss://test.mosquitto.org:8081");
+  expect("erreur de fetch nommée", Relais.nameFetchError({ name: "TypeError", message: "Failed to fetch" }), "TypeError: Failed to fetch");
+  pending = pending.then(function () {
+    function FakeSocket(url) {
+      this.url = url;
+      this.readyState = 0;
+      this.binaryType = "";
+      var self = this;
+      FakeSocket.made.push(url);
+      setTimeout(function () {
+        if (self.readyState === 3) return;
+        var fail = FakeSocket.fail[url];
+        if (fail) {
+          self.readyState = 3;
+          if (self.onerror) self.onerror({});
+          if (self.onclose) self.onclose({ code: fail, reason: "essai" });
+          return;
+        }
+        self.readyState = 1;
+        if (self.onopen) self.onopen();
+      }, 0);
+    }
+    FakeSocket.made = [];
+    FakeSocket.fail = {};
+    FakeSocket.prototype.send = function (data) {
+      var bytes = new Uint8Array(data);
+      var type = bytes[0] >> 4;
+      var self = this;
+      if (type === 1) {
+        setTimeout(function () {
+          if (self.onmessage) self.onmessage({ data: new Uint8Array([0x20, 2, 0, 0]).buffer });
+        }, 0);
+      } else if (type === 8) {
+        setTimeout(function () {
+          if (self.onmessage) self.onmessage({ data: new Uint8Array([0x90, 3, 0, 1, 0]).buffer });
+        }, 0);
+      } else if (type === 3) {
+        setTimeout(function () {
+          if (self.onmessage) self.onmessage({ data: data });
+        }, 0);
+      }
+    };
+    FakeSocket.prototype.close = function () {
+      this.readyState = 3;
+      if (this.onclose) this.onclose({ code: 1000, reason: "" });
+    };
+    var hivemq = Transport.BROKERS[0].url;
+    var emqx = Transport.BROKERS[1].url;
+    FakeSocket.fail[hivemq] = 1006;
+    return Transport.chooseBroker("roadtriphelper/p/TEST", {
+      timeout: 200,
+      WebSocket: FakeSocket
+    }).then(function (result) {
+      expect("bascule vers le second courtier", result.broker.id, "emqx");
+      expect("le premier a été tenté", FakeSocket.made[0], hivemq);
+      expect("le second a été tenté", FakeSocket.made[1], emqx);
+      expect("code de fermeture retenu", result.attempts[0].code, 1006);
+      expect("message de fermeture", result.attempts[0].message.indexOf("1006") !== -1, true);
+      result.link.close();
+      return Transport.connectMqtt(hivemq, "roadtriphelper/p/TEST", {
+        timeout: 200,
+        WebSocket: FakeSocket
+      });
+    }).then(function () {
+      expect("fermeture 1006 refusée", false, true);
+    }, function (error) {
+      expect("fermeture 1006", error.code, 1006);
+      expect("texte du code 1006", error.message, "Courtier injoignable (code 1006)");
+      function SilentSocket(url) {
+        this.url = url;
+        this.readyState = 0;
+      }
+      SilentSocket.prototype.send = function () {};
+      SilentSocket.prototype.close = function () { this.readyState = 3; };
+      return Transport.connectMqtt("wss://silence.example/mqtt", "roadtriphelper/p/TEST", {
+        timeout: 40,
+        WebSocket: SilentSocket
+      });
+    }).then(function () {
+      expect("délai du courtier", false, true);
+    }, function (error) {
+      expect("délai du courtier", error.message, "timeout");
+      var before = FakeSocket.made.length;
+      return Transport.chooseBroker("roadtriphelper/p/TEST", {
+        only: "emqx",
+        timeout: 200,
+        WebSocket: FakeSocket
+      }).then(function (result) {
+        expect("invité reste sur le courtier du lien", result.broker.id, "emqx");
+        expect("un seul essai pour le lien", FakeSocket.made.length - before, 1);
+        result.link.close();
+        return Transport.essaiConnexion(emqx, {
+          timeout: 200,
+          WebSocket: FakeSocket,
+          topic: "roadtriphelper/essai/un"
+        });
+      });
+    }).then(function (result) {
+      expect("aller-retour du message", result && result.url, emqx);
+    });
+  });
   expect("sujet du relais", Salon.topicFor("ab3k7"), "roadtriphelper/p/AB3K7");
 
   var phones = [{ id: 1, name: "Sam", seat: "car", connected: true }];

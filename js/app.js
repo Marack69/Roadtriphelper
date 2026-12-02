@@ -104,6 +104,7 @@
   var speakerIndex = null;
   var roomRole = "solo";
   var roomCode = "";
+  var roomBroker = "";
   var guestId = "";
   var roomLink = null;
   var guestPulse = 0;
@@ -2144,11 +2145,57 @@
 
   function debug(msg) {
     debugLines.push(stamp() + " " + msg);
-    if (debugLines.length > 80) debugLines.shift();
+    if (debugLines.length > 200) debugLines.shift();
     var box = $("debug-log");
     if (!box) return;
     box.textContent = debugLines.join("\n");
     box.scrollTop = box.scrollHeight;
+  }
+
+  function journal(step, detail) {
+    var line = stamp() + " " + step + (detail ? "  " + detail : "");
+    debugLines.push(line);
+    if (debugLines.length > 200) debugLines.shift();
+    var box = $("debug-log");
+    if (box) {
+      box.textContent = debugLines.join("\n");
+      box.scrollTop = box.scrollHeight;
+    }
+  }
+
+  function rapportTexte() {
+    var head = [
+      "agent=" + (navigator.userAgent || ""),
+      "ecran=" + (window.screen ? screen.width + "x" + screen.height : ""),
+      "vue=" + window.innerWidth + "x" + window.innerHeight,
+      "enLigne=" + (navigator.onLine ? "oui" : "non"),
+      "WebSocket=" + (typeof WebSocket === "function" ? "oui" : "non"),
+      "SpeechRecognition=" + ((window.SpeechRecognition || window.webkitSpeechRecognition) ? "oui" : "non"),
+      "speechSynthesis=" + (window.speechSynthesis ? "oui" : "non")
+    ];
+    return head.concat(debugLines).join("\n");
+  }
+
+  function noterMilieu() {
+    journal("milieu", rapportTexte().split("\n").slice(0, 7).join(" | "));
+  }
+
+  function ouvrirJournal() {
+    var box = $("debug-dock") || $("debug-log");
+    if (!box) return;
+    box.hidden = false;
+    noterMilieu();
+  }
+
+  function montrerEchecConnexion(message) {
+    setSetupMsg(message);
+    var button = $("btn-voir-journal");
+    if (button) button.hidden = false;
+    if ($("guest-wait")) $("guest-wait").textContent = message;
+    if ($("guest-error")) {
+      $("guest-error").hidden = false;
+      $("guest-error").textContent = message;
+    }
   }
 
   function setVoiceState(kind) {
@@ -2738,7 +2785,7 @@
     rec.onerror = function (event) {
       if (!alive() || rec._settled) return;
       var code = event && event.error ? event.error : "inconnu";
-      debug("écoute erreur " + code);
+      journal("reco", code + "  enLigne=" + (navigator.onLine ? "oui" : "non"));
       rec._settled = true;
       if (code === "aborted" && speechRec !== rec) return;
       if (code === "language-not-supported" && lang === "en-CA") {
@@ -3988,6 +4035,137 @@
     if (btn) btn.setAttribute("aria-expanded", "false");
   }
 
+  function ligneTest(ok, label, ms, detail) {
+    return (ok ? "✓" : "✗") + "  " + label + "  " + ms + " ms" + (detail ? "  " + detail : "");
+  }
+
+  function probeRelais(path) {
+    var base = window.Config && window.Config.RELAIS_URL ? String(window.Config.RELAIS_URL).replace(/\/$/, "") : "";
+    var started = Date.now();
+    return new Promise(function (resolve) {
+      var finished = false;
+      var timer = setTimeout(function () {
+        if (finished) return;
+        finished = true;
+        resolve({ ok: false, ms: Date.now() - started, detail: "timeout" });
+      }, 6000);
+      fetch(base + path, { method: "GET", headers: { Accept: "application/json" } }).then(function (res) {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        var ok = path === "/" ? true : res.ok;
+        resolve({ ok: ok, ms: Date.now() - started, detail: "HTTP " + res.status });
+      }, function (error) {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        resolve({
+          ok: false,
+          ms: Date.now() - started,
+          detail: window.Relais && window.Relais.nameFetchError ? window.Relais.nameFetchError(error) : "TypeError: Failed to fetch"
+        });
+      });
+    });
+  }
+
+  function probeMicro() {
+    var started = Date.now();
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+      return Promise.resolve({ ok: false, ms: 0, detail: "getUserMedia absent" });
+    }
+    return new Promise(function (resolve) {
+      var finished = false;
+      var timer = setTimeout(function () {
+        if (finished) return;
+        finished = true;
+        resolve({ ok: false, ms: Date.now() - started, detail: "timeout" });
+      }, 4000);
+      navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+        if (finished) {
+          stream.getTracks().forEach(function (track) { track.stop(); });
+          return;
+        }
+        finished = true;
+        clearTimeout(timer);
+        stream.getTracks().forEach(function (track) { track.stop(); });
+        resolve({ ok: true, ms: Date.now() - started, detail: "disponible" });
+      }, function (error) {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        resolve({ ok: false, ms: Date.now() - started, detail: error && error.name ? error.name : "micro" });
+      });
+    });
+  }
+
+  function runConnexionTest() {
+    var out = $("test-connexion");
+    var button = $("btn-test-connexion");
+    if (button) button.disabled = true;
+    var lines = [];
+    function show(line) {
+      lines.push(line);
+      if (out) out.textContent = lines.join("\n");
+      try { journal("essai", line); } catch (error) { /* le texte reste visible */ }
+    }
+    try {
+    show("Test démarré");
+    var brokers = window.Transport.BROKERS.slice();
+    var index = 0;
+    function nextBroker() {
+      if (index >= brokers.length) return probeMicro();
+      var broker = brokers[index];
+      index += 1;
+      var started = Date.now();
+      return window.Transport.essaiConnexion(broker.url, { timeout: 6000 }).then(function (result) {
+        show(ligneTest(true, broker.id, result.ms, broker.url));
+        return nextBroker();
+      }, function (error) {
+        var code = error && error.code ? "code " + error.code : (error && error.message ? error.message : "échec");
+        show(ligneTest(false, broker.id, Date.now() - started, code + "  " + broker.url));
+        return nextBroker();
+      });
+    }
+    probeRelais("/").then(function (res) {
+      show(ligneTest(res.ok, "Relais GET /", res.ms, res.detail));
+      return probeRelais("/noms");
+    }).then(function (res) {
+      show(ligneTest(res.ok, "Relais GET /noms", res.ms, res.detail));
+      return nextBroker();
+    }).then(function (res) {
+      if (res) show(ligneTest(res.ok, "Micro", res.ms, res.detail));
+      if (button) button.disabled = false;
+    }, function (error) {
+      show(ligneTest(false, "Test", 0, error && error.message ? error.message : "échec"));
+      if (button) button.disabled = false;
+    });
+    } catch (error) {
+      show(ligneTest(false, "Test", 0, error && error.message ? error.message : "échec"));
+      if (button) button.disabled = false;
+    }
+  }
+
+  function copierRapport() {
+    var text = rapportTexte();
+    var extra = $("test-connexion");
+    if (extra && extra.textContent) text += "\n\n" + extra.textContent;
+    var area = $("debug-report");
+    function montrer() {
+      if (!area) return;
+      area.hidden = false;
+      area.value = text;
+      try { area.focus(); area.select(); } catch (error) { /* privé */ }
+      journal("rapport", "affiché, le presse-papier a refusé");
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        journal("rapport", "copié");
+      }, montrer);
+      return;
+    }
+    montrer();
+  }
+
   function bindEvents() {
     if ($("tab-micro")) $("tab-micro").addEventListener("click", function () { selectTab("micro"); });
     if ($("btn-start-mic")) $("btn-start-mic").addEventListener("click", startMic);
@@ -4102,8 +4280,11 @@
         submitCelebrity({ preventDefault: function () {} });
       }
     });
+    if ($("btn-voir-journal")) $("btn-voir-journal").addEventListener("click", ouvrirJournal);
+    if ($("btn-test-connexion")) $("btn-test-connexion").addEventListener("click", runConnexionTest);
+    if ($("btn-copy-journal")) $("btn-copy-journal").addEventListener("click", copierRapport);
     if ($("btn-copy-link")) $("btn-copy-link").addEventListener("click", function () {
-      copyText(roomCode ? window.Salon.roomUrl(location.href, roomCode) : location.href);
+      copyText(roomCode ? window.Salon.roomUrl(location.href, roomCode, roomBroker) : location.href);
     });
     if ($("person-stage")) $("person-stage").addEventListener("pointerdown", function (event) {
       event.preventDefault();
@@ -4148,7 +4329,8 @@
           titleTaps = [];
           var box = $("debug-dock") || $("debug-log");
           if (!box) return;
-          box.hidden = !box.hidden;
+          if (box.hidden) ouvrirJournal();
+          else box.hidden = true;
           debug("journal " + (box.hidden ? "fermé" : "ouvert"));
         }
       });
@@ -4183,6 +4365,7 @@
       "claudia-bubble", "heard-line", "claudia-parle", "btn-mic-game",
       "found-frame", "found-photo", "found-name", "found-desc", "found-kicker",
       "btn-menu", "game-menu", "invite-code", "billboard", "billboard-track", "debug-dock",
+      "btn-test-connexion", "btn-copy-journal", "btn-voir-journal", "test-connexion",
       "chrome-actions", "btn-copy-link", "chrome-intent",
       "game-msg",
       "score-list", "history", "btn-reset",
@@ -4256,7 +4439,10 @@
       relaisClient = window.Relais.createClient({
         base: window.Config.RELAIS_URL,
         fetch: fetch,
-        timeout: window.Config.DELAIS ? window.Config.DELAIS.grokMs : 2200
+        timeout: window.Config.DELAIS ? window.Config.DELAIS.grokMs : 2200,
+        onLog: function (ev) {
+          journal("relais", ev.path + "  HTTP " + ev.status + "  " + ev.ms + " ms" + (ev.erreur ? "  " + ev.erreur : ""));
+        }
       });
       relaisClient.lireNoms().then(function (data) {
         var noms = data && data.noms ? data.noms : [];
@@ -4278,6 +4464,7 @@
     }
     bootLang();
     playPortraitClip("idle", false, null);
+    noterMilieu();
     bootRoom();
   }
 
@@ -4322,7 +4509,10 @@
       "site-lede": "lede",
       "menu-players": "players",
       "menu-history": "history",
-      "found-kicker": "lastFound"
+      "found-kicker": "lastFound",
+      "btn-test-connexion": "testConnexion",
+      "btn-copy-journal": "copyReport",
+      "btn-voir-journal": "seeDetails"
     };
     var id;
     for (id in map) if ($(id)) $(id).textContent = window.Phrases.t(map[id]);
@@ -4386,6 +4576,7 @@
       finished: game.finished,
       ask: pendingQui ? "qui:" + pendingQui.spoken : (pendingWho ? pendingWho.name : ""),
       langue: window.Phrases ? window.Phrases.lang() : "fr",
+      courtier: roomBroker,
       notice: $("game-msg") ? $("game-msg").textContent : ""
     });
     renderRoom();
@@ -4400,7 +4591,7 @@
     if (card) card.hidden = roomRole !== "host" || !roomCode;
     if (code && roomRole === "host") code.textContent = roomCode;
     if (link && roomRole === "host") {
-      link.textContent = window.Salon.roomUrl(location.href, roomCode);
+      link.textContent = window.Salon.roomUrl(location.href, roomCode, roomBroker);
       link.href = link.textContent;
     }
     if (people && roomRole === "host") {
@@ -4480,20 +4671,21 @@
   function invitePhones() {
     if (roomRole === "guest") return;
     var code = roomCode || window.Salon.makeCode();
-    openHost(code);
-    var url = window.Salon.roomUrl(location.href, code);
     if ($("invite-code")) $("invite-code").textContent = code;
-    if ($("room-link")) {
-      $("room-link").textContent = url;
-      $("room-link").href = url;
-    }
-    if (navigator.share) {
-      navigator.share({ title: "Le jeu des noms", text: "Rejoins la partie " + code, url: url }).then(function () {}, function () {
+    openHost(code).then(function () {
+      var url = window.Salon.roomUrl(location.href, code, roomBroker);
+      if ($("room-link")) {
+        $("room-link").textContent = url;
+        $("room-link").href = url;
+      }
+      if (navigator.share) {
+        navigator.share({ title: "Le jeu des noms", text: "Rejoins la partie " + code, url: url }).then(function () {}, function () {
+          copyText(url);
+        });
+      } else {
         copyText(url);
-      });
-    } else {
-      copyText(url);
-    }
+      }
+    });
   }
 
   function openHost(code) {
@@ -4507,11 +4699,21 @@
       try { roomLink.close(); } catch (error) { /* déjà fermé */ }
       roomLink = null;
     }
-    window.Transport.connectMqtt(window.Transport.MQTT_URL, window.Salon.topicFor(code)).then(function (link) {
+    return window.Transport.chooseBroker(window.Salon.topicFor(code), {
+      prefer: (function () { try { return localStorage.getItem("rth-courtier") || ""; } catch (error) { return ""; } })(),
+      timeout: 6000,
+      onEvent: function (ev) {
+        journal("mqtt", [ev.broker || "", ev.step || "", ev.url || "", ev.code ? "code=" + ev.code : "", ev.raison || "", typeof ev.readyState === "number" ? "readyState=" + ev.readyState : "", ev.ms ? ev.ms + " ms" : ""].join(" ").replace(/\s+/g, " ").trim());
+      }
+    }).then(function (result) {
+      var link = result.link;
       if (roomRole !== "host" || roomCode !== code) {
         link.close();
         return;
       }
+      roomBroker = result.broker.id;
+      try { localStorage.setItem("rth-courtier", roomBroker); } catch (error) { /* privé */ }
+      journal("mqtt", "retenu " + result.broker.id + " " + result.broker.url);
       roomLink = link;
       link.subscribe(hostReceive);
       if ($("room-hint")) $("room-hint").textContent = "Un ami ouvre le lien et entre son prénom.";
@@ -4530,12 +4732,16 @@
         if (gone && game.started && !game.finished) announceTurn();
       }, 5000);
       publishRoom();
-    }).catch(function () {
+      renderRoom();
+    }).catch(function (error) {
       roomRole = "solo";
       roomLink = null;
+      roomBroker = "";
       if ($("room-card")) $("room-card").hidden = true;
       if ($("room-hint")) $("room-hint").textContent = "";
-      setSetupMsg("Le relais public ne répond pas. La partie reste sur cet écran.");
+      var cause = error && error.message ? error.message : "Courtier injoignable";
+      journal("mqtt", "multijoueur indisponible. Le jeu solo et le relais continuent. " + cause);
+      montrerEchecConnexion(cause + ". Le jeu continue en solo.");
       renderRoom();
     });
   }
@@ -4619,7 +4825,17 @@
     $("guest-join").hidden = false;
     $("guest-wait").hidden = false;
     $("guest-wait").textContent = "Connexion à la partie " + code + "…";
-    window.Transport.connectMqtt(window.Transport.MQTT_URL, window.Salon.topicFor(code)).then(function (link) {
+    var courtier = window.Salon.readBroker(location.search);
+    window.Transport.chooseBroker(window.Salon.topicFor(code), {
+      only: courtier,
+      timeout: 6000,
+      onEvent: function (ev) {
+        journal("mqtt", [ev.broker || "", ev.step || "", ev.url || "", ev.code ? "code=" + ev.code : "", typeof ev.readyState === "number" ? "readyState=" + ev.readyState : "", ev.ms ? ev.ms + " ms" : ""].join(" ").replace(/\s+/g, " ").trim());
+      }
+    }).then(function (result) {
+      var link = result.link;
+      roomBroker = result.broker.id;
+      journal("mqtt", "retenu " + result.broker.id + " " + result.broker.url);
       roomLink = link;
       link.subscribe(function (message) {
         if (!message || message.from === guestId) return;
@@ -4643,8 +4859,10 @@
       window.addEventListener("pagehide", function () {
         try { link.publish({ type: "bye", from: guestId }); } catch (error) { /* parti */ }
       });
-    }).catch(function () {
-      $("guest-wait").textContent = "Le relais public ne répond pas. Réessaie dans un moment.";
+    }).catch(function (error) {
+      var cause = error && error.message ? error.message : "Courtier injoignable";
+      journal("mqtt", "invitation impossible. Le jeu solo et le relais continuent. " + cause);
+      montrerEchecConnexion(cause + ". Réessaie avec le lien de l'hôte.");
     });
   }
 
