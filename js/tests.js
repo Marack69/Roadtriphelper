@@ -1279,7 +1279,7 @@
   expect("départ si ce n'est pas notre tour", Portrait.planTurn({ multi: true, mine: false, here: true }).clip, "depart");
   expect("cadre vide si déjà partie", Portrait.planTurn({ multi: true, mine: false, here: false }).here, false);
   expect("bon nom joue le clip", Portrait.planEvent("bon", true).clip, "bon");
-  expect("carillon seulement à l'arrivée", Portrait.hasChime("arrivee") && !Portrait.hasChime("idle"), true);
+  expect("carillon seulement à l'arrivée", Portrait.hasChime("arrivee") && Portrait.hasChime("depart") && !Portrait.hasChime("idle") && !Portrait.hasChime("bon") && !Portrait.hasChime("refus") && !Portrait.hasChime("taquin"), true);
   expect("portrait empilé à 360", Portrait.portraitPlacement(360, 740).flow, "stack");
   expect("portrait empilé à 412", Portrait.portraitPlacement(412, 860).flow, "stack");
   expect("portrait empilé à 480", Portrait.portraitPlacement(480, 900).flow, "stack");
@@ -1343,7 +1343,26 @@
     var decor = require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8");
     expect("index sans lien local oublié", Version.missingVersion(pageJeu).length, 0);
     expect("essais sans script oublié", Version.missingVersion(pageEssais).length, 0);
-    expect("mur droit en css", decor.indexOf("decor_paysage.jpg") === -1 && decor.indexOf("decor_portrait.jpg") === -1 && decor.indexOf("repeating-linear-gradient") !== -1, true);
+    expect("mur de pierre", decor.indexOf("mur_pierre.jpg?v=" + Version.VERSION) !== -1 && decor.indexOf("decor_paysage.jpg") === -1 && decor.indexOf("decor_portrait.jpg") === -1 && decor.indexOf("repeating-linear-gradient") === -1, true);
+    expect("cadres ornés", pageJeu.indexOf("cadre.png?v=" + Version.VERSION) !== -1 && pageJeu.split("cadre-ouverture").length >= 3, true);
+    expect("torches posées", pageJeu.indexOf("torche_gauche.png?v=" + Version.VERSION) !== -1 && pageJeu.indexOf("torche_droite.png?v=" + Version.VERSION) !== -1 && pageJeu.indexOf('aria-hidden="true"') !== -1, true);
+    expect("affiche sans ancien cadre", pageJeu.indexOf("portrait.jpg?v=" + Version.VERSION) !== -1 && pageJeu.indexOf("idle.jpg") === -1, true);
+    expect("flamme immobile si demandé", decor.indexOf("prefers-reduced-motion") !== -1 && decor.indexOf(".flamme, .flamme::before { animation: none; }") !== -1, true);
+    var fichiers = [
+      "assets/decor/mur_pierre.jpg", "assets/decor/cadre.png",
+      "assets/decor/torche_gauche.png", "assets/decor/torche_droite.png",
+      "assets/claudia/portrait.jpg", "assets/claudia/arrivee.mp4",
+      "assets/claudia/depart.mp4", "assets/claudia/idle.mp4",
+      "assets/claudia/bon.mp4", "assets/claudia/refus.mp4", "assets/claudia/taquin.mp4"
+    ];
+    var presents = true;
+    for (var fi = 0; fi < fichiers.length; fi++) {
+      if (!require("fs").existsSync(require("path").join(__dirname, "..", fichiers[fi]))) presents = false;
+    }
+    expect("nouveaux décors présents", presents, true);
+    expect("anciens murs retirés", !require("fs").existsSync(require("path").join(__dirname, "../assets/decor/decor_paysage.jpg")) && !require("fs").existsSync(require("path").join(__dirname, "../assets/decor/decor_portrait.jpg")), true);
+    var sources = pageJeu + pageEssais + decor;
+    expect("plus de référence aux anciens murs", sources.indexOf("decor_paysage") === -1 && sources.indexOf("decor_portrait") === -1, true);
   }
 
   function finishTests() {
