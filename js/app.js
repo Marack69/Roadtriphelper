@@ -1245,10 +1245,12 @@
       var points = game.scores[player.id] || 0;
       var li = document.createElement("li");
       if (game.started && i === game.turn) li.className = "current";
-      addText(li, "span", "", player.name);
-      var label = window.Noms.formatPoints(points);
-      if (leaders === 1 && points === best && best > 0) label += " · en tête";
-      addText(li, "strong", "", label);
+      addText(li, "span", "score-name", player.name);
+      var pts = document.createElement("strong");
+      pts.className = "score-points";
+      addText(pts, "span", "score-figure", window.Noms.formatPoints(points));
+      if (leaders === 1 && points === best && best > 0) addText(pts, "span", "score-lead", "en tête");
+      li.appendChild(pts);
       list.appendChild(li);
     }
   }
@@ -2180,7 +2182,11 @@
   var tracesNouvelles = false;
   var dernierEnvoiTraces = 0;
   var traceTimer = 0;
+  var traceEcriture = 0;
+  var traceSale = false;
   var relaisFroidJusqua = 0;
+  var ecouteVerrou = 0;
+  var rafales = {};
 
   function heureTrace(date) {
     if (window.Rapport && window.Rapport.heureMs) return window.Rapport.heureMs(date || new Date());
@@ -2228,12 +2234,33 @@
     box.scrollTop = box.scrollHeight;
   }
 
+  function noterRafale(cle) {
+    if (!window.Voix || !window.Voix.rafale) return false;
+    var resultat = window.Voix.rafale(rafales, cle, Date.now());
+    rafales = resultat.memoire;
+    if (resultat.detectee) {
+      debugLines.push(heureTrace() + " boucle détectée · " + cle);
+      traceSale = true;
+    }
+    return resultat.bloque;
+  }
+
   function pousserTrace(line) {
     debugLines.push(line);
     tracesNouvelles = true;
     while (debugLines.length > TRACE_CAP) debugLines.shift();
-    garderTraces();
-    peindreJournal();
+    traceSale = true;
+    if (!traceEcriture) {
+      traceEcriture = setTimeout(function () {
+        traceEcriture = 0;
+        if (traceSale) {
+          traceSale = false;
+          garderTraces();
+        }
+        var dock = $("debug-dock");
+        if (dock && !dock.hidden) peindreJournal();
+      }, 250);
+    }
     planifierTraces();
   }
 
@@ -2241,7 +2268,7 @@
     pousserTrace(heureTrace() + " " + msg);
   }
 
-  function journal(step, detail) {
+  function journalVoix(step, detail) {
     pousserTrace(heureTrace() + " " + step + (detail ? "  " + detail : ""));
   }
 
@@ -2259,7 +2286,7 @@
   }
 
   function noterMilieu() {
-    journal("milieu", rapportTexte().split("\n").slice(0, 7).join(" | "));
+    journalVoix("milieu", rapportTexte().split("\n").slice(0, 7).join(" | "));
   }
 
   var rapportDejaEnvoye = false;
@@ -2273,7 +2300,7 @@
 
   function posterRapport(etapes) {
     if (!window.Rapport || !window.Config || !window.Config.RAPPORT_URL) {
-      journal("rapport", "envoi impossible  adresse absente");
+      journalVoix("rapport", "envoi impossible  adresse absente");
       etatRapport(false);
       return Promise.resolve({ ok: false });
     }
@@ -2306,10 +2333,10 @@
     return chaine.then(function (result) {
       if (result.ok) {
         etatRapport(true);
-        journal("rapport", "envoyé");
+        journalVoix("rapport", "envoyé");
       } else {
         etatRapport(false);
-        journal("rapport", "envoi impossible  " + (result.erreur || ""));
+        journalVoix("rapport", "envoi impossible  " + (result.erreur || ""));
       }
       return result;
     });
@@ -2351,6 +2378,7 @@
     var box = $("debug-dock") || $("debug-log");
     if (!box) return;
     box.hidden = false;
+    peindreJournal();
     noterMilieu();
     planifierRapportAuto();
   }
@@ -2895,6 +2923,7 @@
   }
 
   function listen(purpose, onFinal, attempt, lang, waited, settled, gesture) {
+    var verrou = ++ecouteVerrou;
     if (gesture === undefined) gesture = !!listenFromGesture;
     if (userPaused && !gesture) return false;
     if (gesture) userPaused = false;
@@ -2949,9 +2978,17 @@
       }, gap);
       return false;
     }
+    if (speechListening) {
+      debug("voix · ouverture ignorée · déjà ouverte · but=" + purpose);
+      return false;
+    }
+    if (noterRafale("écoute " + purpose)) {
+      debug("voix · ouverture arrêtée · boucle · but=" + purpose);
+      return false;
+    }
     stopListening();
     listenPaused = null;
-    function alive() { return token === hearToken; }
+    function alive() { return token === hearToken && verrou === ecouteVerrou; }
     function follow(plan, nextLang) {
       if (!alive() || !plan) return;
       if (plan.action === "hold" || plan.action === "done") return;
@@ -2970,7 +3007,7 @@
           }
           listen(purpose, onFinal, plan.attempt, nextLang || lang, 0, false, false, true);
         }
-        setTimeout(retryLater, plan.delay);
+        setTimeout(retryLater, Math.max(200, plan.delay || 0));
         return;
       }
       listenPaused = { purpose: purpose, onFinal: onFinal, lang: nextLang || lang };
@@ -3072,7 +3109,7 @@
       if (!alive() || rec._settled) return;
       var code = event && event.error ? event.error : "inconnu";
       var message = event && event.message ? event.message : "";
-      journal("voix", "error · " + code + (message ? " · " + message : "") + " · but=" + purpose + " · enLigne=" + (navigator.onLine ? "oui" : "non"));
+      journalVoix("voix", "error · " + code + (message ? " · " + message : "") + " · but=" + purpose + " · enLigne=" + (navigator.onLine ? "oui" : "non"));
       rec._settled = true;
       if (code === "aborted" && speechRec !== rec) return;
       if (code === "language-not-supported" && lang === "en-CA") {
@@ -3144,6 +3181,7 @@
       follow(planFin, lang);
     };
     try {
+      if (!alive()) return false;
       rec.start();
       speechListening = true;
       return true;
@@ -4526,7 +4564,7 @@
     function show(line) {
       lines.push(line);
       if (out) out.textContent = lines.join("\n");
-      try { journal("essai", line); } catch (error) { /* le texte reste visible */ }
+      try { journalVoix("essai", line); } catch (error) { /* le texte reste visible */ }
     }
     try {
     show("Test démarré");
@@ -4587,11 +4625,11 @@
       area.hidden = false;
       area.value = text;
       try { area.focus(); area.select(); } catch (error) { /* privé */ }
-      journal("rapport", "affiché, le presse-papier a refusé");
+      journalVoix("rapport", "affiché, le presse-papier a refusé");
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(function () {
-        journal("rapport", "copié");
+        journalVoix("rapport", "copié");
       }, montrer);
       return;
     }
@@ -4911,7 +4949,7 @@
         fetch: function (url, init) { return window.fetch.call(window, url, init); },
         timeout: window.Config.DELAIS ? window.Config.DELAIS.grokMs : 2200,
         onLog: function (ev) {
-          journal("relais", ev.path + "  HTTP " + ev.status + "  " + ev.ms + " ms" + (ev.erreur ? "  " + ev.erreur : ""));
+          journalVoix("relais", ev.path + "  HTTP " + ev.status + "  " + ev.ms + " ms" + (ev.erreur ? "  " + ev.erreur : ""));
         }
       });
       relaisClient.lireNoms().then(function (data) {
@@ -5176,7 +5214,7 @@
       prefer: (function () { try { return localStorage.getItem("rth-courtier") || ""; } catch (error) { return ""; } })(),
       timeout: 6000,
       onEvent: function (ev) {
-        journal("mqtt", [ev.broker || "", ev.step || "", ev.url || "", ev.code ? "code=" + ev.code : "", ev.raison || "", typeof ev.readyState === "number" ? "readyState=" + ev.readyState : "", ev.ms ? ev.ms + " ms" : ""].join(" ").replace(/\s+/g, " ").trim());
+        journalVoix("mqtt", [ev.broker || "", ev.step || "", ev.url || "", ev.code ? "code=" + ev.code : "", ev.raison || "", typeof ev.readyState === "number" ? "readyState=" + ev.readyState : "", ev.ms ? ev.ms + " ms" : ""].join(" ").replace(/\s+/g, " ").trim());
       }
     }).then(function (result) {
       var link = result.link;
@@ -5186,7 +5224,7 @@
       }
       roomBroker = result.broker.id;
       try { localStorage.setItem("rth-courtier", roomBroker); } catch (error) { /* privé */ }
-      journal("mqtt", "retenu " + result.broker.id + " " + result.broker.url);
+      journalVoix("mqtt", "retenu " + result.broker.id + " " + result.broker.url);
       roomLink = link;
       link.subscribe(hostReceive);
       if ($("room-hint")) $("room-hint").textContent = "Un ami ouvre le lien et entre son prénom.";
@@ -5213,7 +5251,7 @@
       if ($("room-card")) $("room-card").hidden = true;
       if ($("room-hint")) $("room-hint").textContent = "";
       var cause = error && error.message ? error.message : "Courtier injoignable";
-      journal("mqtt", "multijoueur indisponible. Le jeu solo et le relais continuent. " + cause);
+      journalVoix("mqtt", "multijoueur indisponible. Le jeu solo et le relais continuent. " + cause);
       montrerEchecConnexion(cause + ". Le jeu continue en solo.");
       renderRoom();
     });
@@ -5303,12 +5341,12 @@
       only: courtier,
       timeout: 6000,
       onEvent: function (ev) {
-        journal("mqtt", [ev.broker || "", ev.step || "", ev.url || "", ev.code ? "code=" + ev.code : "", typeof ev.readyState === "number" ? "readyState=" + ev.readyState : "", ev.ms ? ev.ms + " ms" : ""].join(" ").replace(/\s+/g, " ").trim());
+        journalVoix("mqtt", [ev.broker || "", ev.step || "", ev.url || "", ev.code ? "code=" + ev.code : "", typeof ev.readyState === "number" ? "readyState=" + ev.readyState : "", ev.ms ? ev.ms + " ms" : ""].join(" ").replace(/\s+/g, " ").trim());
       }
     }).then(function (result) {
       var link = result.link;
       roomBroker = result.broker.id;
-      journal("mqtt", "retenu " + result.broker.id + " " + result.broker.url);
+      journalVoix("mqtt", "retenu " + result.broker.id + " " + result.broker.url);
       roomLink = link;
       link.subscribe(function (message) {
         if (!message || message.from === guestId) return;
@@ -5334,7 +5372,7 @@
       });
     }).catch(function (error) {
       var cause = error && error.message ? error.message : "Courtier injoignable";
-      journal("mqtt", "invitation impossible. Le jeu solo et le relais continuent. " + cause);
+      journalVoix("mqtt", "invitation impossible. Le jeu solo et le relais continuent. " + cause);
       montrerEchecConnexion(cause + ". Réessaie avec le lien de l'hôte.");
     });
   }

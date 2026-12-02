@@ -632,7 +632,28 @@ input[type="text"] {
 #play #mode-label { display: none; }
 #play .stack { gap: 8px; }
 .scores { font-size: 1.35rem; }
-.scores strong { color: #FFD700; }
+.scores li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.scores .score-name { min-width: 0; }
+.scores .score-points {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  white-space: nowrap;
+}
+.scores .score-figure { white-space: nowrap; }
+.scores .score-lead {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  opacity: 0.9;
+}
+.scores strong { color: #FFD700; white-space: nowrap; }
 .msg.ok { color: var(--ok); }
 .msg.bad { color: var(--bad); }
 
@@ -1082,7 +1103,8 @@ h1 span, .title-accent { color: #D97757; }
   .inline { flex-direction: column; align-items: stretch; }
   .inline .btn { width: 100%; }
   .modes { grid-template-columns: 1fr; }
-  .status-list div, .cap-row, .scores li { grid-template-columns: 1fr; }
+  .status-list div, .cap-row { grid-template-columns: 1fr; }
+  .scores li { grid-template-columns: minmax(0, 1fr) auto; }
   .btn-hero { min-height: 112px; font-size: 1.6rem; }
 }
 
@@ -1102,10 +1124,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2026-12-02-17 */
+/* mur-pierre 2026-12-02-18 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-02-17");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-02-18");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;

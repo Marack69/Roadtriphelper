@@ -1209,6 +1209,54 @@
         });
       }
     });
+    if (typeof window === "undefined") {
+      var fsScan = require("fs");
+      var pathScan = require("path");
+      var dossier = pathScan.join(__dirname);
+      var sources = fsScan.readdirSync(dossier).filter(function (nom) { return /\.js$/.test(nom); });
+      var collision = "";
+      function collisions(texte) {
+        var sans = texte.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+        var depth = 0;
+        var vars = {};
+        var fns = {};
+        var i = 0;
+        var trouves = [];
+        while (i < sans.length) {
+          var ch = sans.charAt(i);
+          if (ch === "{") { depth++; i++; continue; }
+          if (ch === "}") { depth--; if (depth < 0) depth = 0; i++; continue; }
+          if (depth === 1 && sans.slice(i, i + 4) === "var ") {
+            var vm = sans.slice(i).match(/^var\s+([A-Za-z_$][\w$]*)\s*=/);
+            if (vm) { vars[vm[1]] = 1; i += vm[0].length; continue; }
+          }
+          if (depth === 1 && sans.slice(i, i + 9) === "function ") {
+            var fm = sans.slice(i).match(/^function\s+([A-Za-z_$][\w$]*)\s*\(/);
+            if (fm) { fns[fm[1]] = 1; i += fm[0].length; continue; }
+          }
+          i++;
+        }
+        var nomId;
+        for (nomId in vars) if (fns[nomId]) trouves.push(nomId);
+        return trouves;
+      }
+      var si;
+      for (si = 0; si < sources.length; si++) {
+        var trouves = collisions(fsScan.readFileSync(pathScan.join(dossier, sources[si]), "utf8"));
+        if (trouves.length) collision = sources[si] + " " + trouves.join(",");
+      }
+      expect("pas de collision var/fonction", collision, "");
+    }
+  var memoireRafale = {};
+  var rf;
+  var detectee = false;
+  for (rf = 0; rf < 21; rf++) {
+    var etatRafale = Voix.rafale(memoireRafale, "écoute tour", 1000 + rf);
+    memoireRafale = etatRafale.memoire;
+    if (etatRafale.detectee) detectee = true;
+  }
+  expect("boucle détectée au 21e", detectee, true);
+  expect("la 21e bloque", Voix.rafale(memoireRafale, "écoute tour", 1022).bloque, true);
     return casse.comprendre({ texte: "maria carey", mode: "nom", langue: "fr" }).then(function () {
       expect("json qui jette aurait dû échouer", false, true);
     }, function (error) {
