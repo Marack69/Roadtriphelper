@@ -646,6 +646,58 @@
     expect("interim retenu à la fin", Ecoute.takeInterim(partiel.interim), "Éric");
     var finalNom = Ecoute.readTranscript([{ isFinal: true, 0: { transcript: "Sam" } }]);
     expect("nom final", finalNom.finalText, "Sam");
+    var hypotheses = [
+      "enfin une preuve",
+      "enfin une preuve concrète",
+      "enfin une preuve concrète qu'on peut",
+      "enfin une preuve concrète qu'on peut le faire"
+    ];
+    var doublons = hypotheses.join(" ");
+    expect("doublons repliés", Ecoute.collapseHeard(doublons), hypotheses[hypotheses.length - 1]);
+    expect("écoute-moi replié", Ecoute.collapseHeard("écoute-moi écoute-moi il faut arrêter écoute-moi il faut arrêter de s'en"), "écoute-moi il faut arrêter de s'en");
+    var session = null;
+    var h;
+    for (h = 0; h < hypotheses.length; h++) {
+      session = Ecoute.absorbSpeech(session, {
+        type: "result",
+        resultIndex: 0,
+        results: [{ isFinal: false, 0: { transcript: hypotheses[h] } }]
+      });
+    }
+    expect("session sans doublon", session.text, hypotheses[hypotheses.length - 1]);
+    expect("pas de preuve enfin", session.text.indexOf("preuve enfin") === -1, true);
+    var cumul = Ecoute.readTranscript([
+      { isFinal: false, 0: { transcript: "enfin une preuve" } },
+      { isFinal: false, 0: { transcript: "enfin une preuve concrète" } },
+      { isFinal: false, 0: { transcript: "enfin une preuve concrète qu'on peut" } }
+    ], { resultIndex: 0 });
+    expect("résultats cumulés", cumul.text, "enfin une preuve concrète qu'on peut");
+    expect("interim cumulé sans doublon", cumul.interim.indexOf("preuve enfin") === -1, true);
+    session = Ecoute.absorbSpeech(session, { type: "start" });
+    expect("nouveau départ vide", session.text, "");
+    session = Ecoute.absorbSpeech(session, {
+      type: "result",
+      resultIndex: 0,
+      results: [{ isFinal: false, 0: { transcript: "enfin une preuve" } }]
+    });
+    expect("redémarrage sans l'ancien", session.text, "enfin une preuve");
+    var vu = Ecoute.previewHeard(doublons);
+    expect("aperçu court", vu.split(" ").length <= Ecoute.PREVIEW_WORDS, true);
+    expect("aperçu sans doublon", vu.indexOf("preuve enfin") === -1, true);
+    var erAttente = Ecoute.judgeName("Er", { isFinal: false, alternatives: ["Er"] });
+    expect("Er intermédiaire attend", erAttente.action, "wait");
+    var erFinal = Ecoute.judgeName("Er", { isFinal: true, alternatives: ["Er"] });
+    expect("Er devient Eric", erFinal.action === "correct" && erFinal.text === "Eric", true);
+    var erChoix = Ecoute.judgeName("Er", { isFinal: false, alternatives: ["Er", "Eric", "Air"] });
+    expect("alternative Eric", erChoix.action === "accept" && erChoix.text === "Eric", true);
+    var jo = Ecoute.judgeName("Jo", { isFinal: true, alternatives: ["Jo"] });
+    expect("prénom court accepté", jo.action === "accept" && jo.text === "Jo", true);
+    var erFlou = Ecoute.judgeName("Er", { names: ["Erin"], isFinal: true, alternatives: ["Er"] });
+    expect("Er ambigu redemandé", erFlou.action, "again");
+    var reprise0 = Ecoute.planListenResume({ code: "ended", restart: true, attempt: 0 });
+    var reprise1 = Ecoute.planListenResume({ code: "ended", restart: true, attempt: 1 });
+    expect("reprise avec recul", reprise0.action === "again" && reprise1.delay > reprise0.delay && reprise0.delay >= 400, true);
+    expect("réseau dit clairement", Ecoute.planListenResume({ code: "network", attempt: 4 }).message.indexOf("n'a plus le réseau") !== -1, true);
     expect("nom de joueur sans filtre de lettre", Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Éric").names[0], "Éric");
     expect("résultat acquis", Ecoute.planListenResume({ code: "no-speech", gotFinal: true }).action, "done");
     expect("pas d'écoute pendant la voix", Ecoute.planListenResume({ code: "no-speech", speaking: true }).action, "hold");
