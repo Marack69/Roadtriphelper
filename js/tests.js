@@ -1053,7 +1053,8 @@
     var etroit = feuille.split("@media (max-width: 700px)")[1] || "";
     expect("portrait statique en étroit", etroit.indexOf("position: static") !== -1, true);
     expect("phrase sous le portrait", etroit.indexOf("flex-direction: column") !== -1, true);
-    expect("bords nets en étroit", etroit.indexOf("mask-image: none") !== -1, true);
+    expect("fondu léger des bords", feuille.indexOf("mask-composite: intersect") !== -1, true);
+    expect("pas de coins arrondis sur le portrait", /\.portrait\s*\{[^}]*border-radius:\s*0/.test(feuille), true);
   }
   Phrases.setLang("fr");
   expect("retour au français", Noms.turnCue("Zoé", "M"), "Zoé, un nom en M !");

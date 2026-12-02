@@ -827,25 +827,11 @@ h1 span, .title-accent { color: #D97757; }
   gap: 18px;
   align-items: start;
   margin-bottom: 16px;
-  padding: 12px;
-  border-radius: 28px;
-  background:
-    radial-gradient(160px 120px at 18% 30%, rgba(255, 176, 70, 0.22), transparent 72%),
-    linear-gradient(160deg, rgba(36, 24, 16, 0.88), rgba(14, 10, 8, 0.9) 70%);
-  border: 1px solid rgba(201, 162, 74, 0.35);
-  transition: background 0.4s ease;
-}
-.claudia-hero[data-etat="ecoute"],
-.claudia-hero[data-etat="reflechit"],
-.claudia-hero[data-etat="content"] {
-  background:
-    radial-gradient(160px 120px at 18% 30%, rgba(255, 186, 80, 0.28), transparent 72%),
-    linear-gradient(160deg, rgba(42, 28, 16, 0.9), rgba(14, 10, 8, 0.92) 70%);
-}
-.claudia-hero[data-etat="decu"] {
-  background:
-    radial-gradient(160px 120px at 18% 30%, rgba(180, 70, 40, 0.22), transparent 72%),
-    linear-gradient(160deg, rgba(36, 18, 14, 0.9), rgba(14, 10, 8, 0.92) 70%);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 .claudia { width: 100%; height: auto; animation: breathe 3.6s ease-in-out infinite; }
 .claudia-side { min-width: 0; }
@@ -1064,17 +1050,28 @@ h1, .turn, .letter, .billboard-line { font-family: Georgia, Palatino, serif; }
   margin: 0;
   padding: 0;
   background: transparent;
-  border-radius: 6px;
+  border: 0;
+  border-radius: 0;
   overflow: hidden;
-  box-shadow: 0 0 28px rgba(255, 170, 60, 0.28), 0 12px 24px rgba(0, 0, 0, 0.35);
-  -webkit-mask-image: none;
-  mask-image: none;
+  box-shadow: 0 0 36px rgba(255, 168, 64, 0.18);
+  -webkit-mask-image:
+    linear-gradient(to right, transparent, #000 2%, #000 98%, transparent),
+    linear-gradient(to bottom, transparent, #000 5%, #000 90%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent, #000 2%, #000 98%, transparent),
+    linear-gradient(to bottom, transparent, #000 5%, #000 90%, transparent);
+  mask-composite: intersect;
 }
 .portrait video, .portrait-empty {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  background: #1a120c;
+  object-position: center 46%;
+  transform: scale(1.02, 1.06);
+  transform-origin: center 40%;
+  filter: brightness(1.05) contrast(1.04) sepia(0.12) saturate(0.92);
+  background: transparent;
   display: block;
 }
 .portrait.is-away video { opacity: 0; }
@@ -1092,8 +1089,6 @@ h1, .turn, .letter, .billboard-line { font-family: Georgia, Palatino, serif; }
     height: min(28vh, 240px);
     max-width: 70vw;
     aspect-ratio: 3 / 4;
-    mask-image: none;
-    -webkit-mask-image: none;
   }
   .claudia-side { width: 100%; }
 }
