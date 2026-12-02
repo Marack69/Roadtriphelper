@@ -2180,11 +2180,65 @@
     journal("milieu", rapportTexte().split("\n").slice(0, 7).join(" | "));
   }
 
+  var rapportDejaEnvoye = false;
+  var rapportTestLance = false;
+  var rapportAuto = 0;
+
+  function etatRapport(ok) {
+    var node = $("rapport-etat");
+    if (node) node.textContent = ok ? "Rapport envoyé ✓" : "Envoi impossible";
+  }
+
+  function posterRapport(etapes) {
+    if (!window.Rapport || !window.Config || !window.Config.RAPPORT_URL) {
+      journal("rapport", "envoi impossible  adresse absente");
+      etatRapport(false);
+      return Promise.resolve({ ok: false });
+    }
+    var body = window.Rapport.composer({
+      version: window.Version ? window.Version.VERSION : "",
+      date: new Date(),
+      agent: navigator.userAgent || "",
+      ecran: window.screen ? screen.width + "x" + screen.height : "",
+      enLigne: !!navigator.onLine,
+      websocket: typeof WebSocket === "function",
+      speechRecognition: !!(window.SpeechRecognition || window.webkitSpeechRecognition),
+      speechSynthesis: !!window.speechSynthesis,
+      etapes: etapes || [],
+      journal: debugLines.slice()
+    });
+    return window.Rapport.envoyer(window.Config.RAPPORT_URL, body, { fetch: fetch, timeout: 5000 }).then(function (result) {
+      if (result.ok) {
+        etatRapport(true);
+        journal("rapport", "envoyé");
+      } else {
+        etatRapport(false);
+        journal("rapport", "envoi impossible  " + (result.erreur || ""));
+      }
+      return result;
+    });
+  }
+
+  function planifierRapportAuto() {
+    var plan = window.Rapport ? window.Rapport.planAutoEnvoi({
+      deja: rapportDejaEnvoye,
+      testLance: rapportTestLance
+    }) : { envoyer: false };
+    if (!plan.envoyer || rapportAuto) return;
+    rapportAuto = setTimeout(function () {
+      rapportAuto = 0;
+      if (rapportTestLance || rapportDejaEnvoye) return;
+      rapportDejaEnvoye = true;
+      posterRapport([]);
+    }, plan.delai || 8000);
+  }
+
   function ouvrirJournal() {
     var box = $("debug-dock") || $("debug-log");
     if (!box) return;
     box.hidden = false;
     noterMilieu();
+    planifierRapportAuto();
   }
 
   function montrerEchecConnexion(message) {
@@ -4102,7 +4156,16 @@
     var out = $("test-connexion");
     var button = $("btn-test-connexion");
     if (button) button.disabled = true;
+    rapportTestLance = true;
+    if (rapportAuto) {
+      clearTimeout(rapportAuto);
+      rapportAuto = 0;
+    }
     var lines = [];
+    var etapes = [];
+    function noter(ok, label, ms, code, erreur) {
+      etapes.push({ ok: ok, label: label, ms: ms, code: code, erreur: erreur || "" });
+    }
     function show(line) {
       lines.push(line);
       if (out) out.textContent = lines.join("\n");
@@ -4118,26 +4181,38 @@
       index += 1;
       var started = Date.now();
       return window.Transport.essaiConnexion(broker.url, { timeout: 6000 }).then(function (result) {
+        noter(true, broker.id, result.ms, "", broker.url);
         show(ligneTest(true, broker.id, result.ms, broker.url));
         return nextBroker();
       }, function (error) {
-        var code = error && error.code ? "code " + error.code : (error && error.message ? error.message : "échec");
-        show(ligneTest(false, broker.id, Date.now() - started, code + "  " + broker.url));
+        var code = error && (error.code || error.code === 0) ? error.code : "";
+        var detail = error && error.message ? error.message : "échec";
+        noter(false, broker.id, Date.now() - started, code, detail);
+        show(ligneTest(false, broker.id, Date.now() - started, (code !== "" ? "code " + code + "  " : "") + detail));
         return nextBroker();
       });
     }
     probeRelais("/").then(function (res) {
+      noter(res.ok, "Relais GET /", res.ms, "", res.detail);
       show(ligneTest(res.ok, "Relais GET /", res.ms, res.detail));
       return probeRelais("/noms");
     }).then(function (res) {
+      noter(res.ok, "Relais GET /noms", res.ms, "", res.detail);
       show(ligneTest(res.ok, "Relais GET /noms", res.ms, res.detail));
       return nextBroker();
     }).then(function (res) {
-      if (res) show(ligneTest(res.ok, "Micro", res.ms, res.detail));
+      if (res) {
+        noter(res.ok, "Micro", res.ms, "", res.detail);
+        show(ligneTest(res.ok, "Micro", res.ms, res.detail));
+      }
       if (button) button.disabled = false;
+      rapportDejaEnvoye = true;
+      return posterRapport(etapes);
     }, function (error) {
       show(ligneTest(false, "Test", 0, error && error.message ? error.message : "échec"));
       if (button) button.disabled = false;
+      rapportDejaEnvoye = true;
+      return posterRapport(etapes);
     });
     } catch (error) {
       show(ligneTest(false, "Test", 0, error && error.message ? error.message : "échec"));

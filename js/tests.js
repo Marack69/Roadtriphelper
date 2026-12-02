@@ -15,6 +15,7 @@
   var Phrases = typeof window !== "undefined" ? window.Phrases : require("./phrases.js");
   var Portrait = typeof window !== "undefined" ? window.Portrait : require("./portrait.js");
   var Version = typeof window !== "undefined" ? window.Version : require("./version.js");
+  var Rapport = typeof window !== "undefined" ? window.Rapport : require("./rapport.js");
   if (typeof globalThis !== "undefined") globalThis.Phrases = Phrases;
   var results = [];
   var pending = Promise.resolve();
@@ -1041,6 +1042,55 @@
   expect("courtiers dans l'ordre", Transport.BROKERS.map(function (item) { return item.id; }).join(","), "hivemq,emqx,mosquitto");
   expect("mosquitto sans chemin /mqtt", Transport.BROKERS[2].url, "wss://test.mosquitto.org:8081");
   expect("erreur de fetch nommée", Relais.nameFetchError({ name: "TypeError", message: "Failed to fetch" }), "TypeError: Failed to fetch");
+  expect("adresse du rapport", Config.RAPPORT_URL, "https://ntfy.sh/rth-c55f69109864b479");
+  var rapportHeure = new Date("2026-12-02T18:00:00Z");
+  expect("heure HNE", Rapport.heureHNE(rapportHeure).indexOf("2026-12-02 13:") === 0, true);
+  var rapportCorps = Rapport.composer({
+    version: "2026-12-02-12",
+    date: rapportHeure,
+    agent: "Tesla",
+    ecran: "1280x800",
+    enLigne: true,
+    websocket: true,
+    etapes: [{ ok: false, label: "hivemq", ms: 6000, code: 1006, erreur: "Courtier injoignable (code 1006)" }],
+    journal: [
+      "mqtt hivemq fermeture code=1006",
+      "fragment · Céline Dion",
+      "accepté · Eric",
+      "reco network enLigne=oui"
+    ]
+  });
+  expect("rapport version", rapportCorps.indexOf("version=2026-12-02-12") !== -1, true);
+  expect("rapport étape", rapportCorps.indexOf("✗  hivemq  6000 ms  code=1006") !== -1, true);
+  expect("rapport sans dictée", rapportCorps.indexOf("Céline") === -1 && rapportCorps.indexOf("Eric") === -1, true);
+  expect("rapport sans position", rapportCorps.indexOf("latitude") === -1, true);
+  expect("journal technique gardé", rapportCorps.indexOf("code=1006") !== -1 && rapportCorps.indexOf("reco network") !== -1, true);
+  expect("auto si le panneau s'ouvre", Rapport.planAutoEnvoi({ deja: false, testLance: false }).delai, 8000);
+  expect("pas d'auto si le test part", Rapport.planAutoEnvoi({ deja: false, testLance: true }).envoyer, false);
+  pending = pending.then(function () {
+    var recu = null;
+    return Rapport.envoyer("https://ntfy.sh/rth-c55f69109864b479", rapportCorps, {
+      fetch: function (url, init) {
+        recu = { url: url, title: init.headers.Title, body: init.body };
+        return Promise.resolve({ ok: true, status: 200 });
+      }
+    }).then(function (result) {
+      expect("envoi réussi", result.ok, true);
+      expect("titre ntfy", recu.title, "Rapport jeu des noms");
+      expect("corps sans nom", recu.body.indexOf("Eric") === -1 && recu.body.indexOf("Céline") === -1, true);
+      return Rapport.envoyer("https://ntfy.sh/rth-c55f69109864b479", "version=1", {
+        fetch: function () { return Promise.resolve({ ok: false, status: 500 }); }
+      });
+    }).then(function (result) {
+      expect("envoi refusé", result.ok === false && result.erreur === "HTTP 500", true);
+      return Rapport.envoyer("https://ntfy.sh/rth-c55f69109864b479", "version=1", {
+        timeout: 30,
+        fetch: function () { return new Promise(function () {}); }
+      });
+    }).then(function (result) {
+      expect("envoi délai", result.ok === false && result.erreur === "timeout", true);
+    });
+  });
   pending = pending.then(function () {
     function FakeSocket(url) {
       this.url = url;
