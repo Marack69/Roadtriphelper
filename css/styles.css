@@ -33,9 +33,7 @@ html { font-size: 18px; }
 body {
   margin: 0;
   min-height: 100vh;
-  background:
-    linear-gradient(180deg, #05070b, #0b0c10 40%, #05070b),
-    repeating-linear-gradient(90deg, rgba(0, 229, 255, 0.05) 0 1px, transparent 1px 80px);
+  background-color: #14110f;
   color: #fff;
   font-family: Inter, Montserrat, "Segoe UI", system-ui, sans-serif;
 }
@@ -823,20 +821,46 @@ h1 span, .title-accent { color: #D97757; }
   align-items: start;
 }
 .claudia { width: 100%; height: auto; animation: breathe 3.6s ease-in-out infinite; }
+.cadre {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 763 / 933;
+}
+.cadre-ouverture {
+  position: absolute;
+  left: 14.727%;
+  top: 11.755%;
+  width: 70.414%;
+  height: 76.598%;
+  overflow: hidden;
+  background: #100e12;
+}
+.cadre-png {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+.cadre::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  background: linear-gradient(115deg, rgba(255, 196, 110, 0.34), transparent 38%, transparent 62%, rgba(255, 150, 50, 0.16));
+  mix-blend-mode: soft-light;
+}
 .portrait, .found-frame {
   width: 100%;
-  aspect-ratio: 3 / 4;
+  height: 100%;
   margin: 0;
   padding: 0;
+  border: 0;
   border-radius: 0;
   overflow: hidden;
-  background: #1a120c;
-  border: 8px solid #c4a15a;
-  box-shadow:
-    inset 0 0 0 2px #6a451c,
-    inset 0 0 0 5px #f3e0b0,
-    0 0 28px rgba(255, 168, 64, 0.28),
-    0 12px 22px rgba(0, 0, 0, 0.4);
+  background: #100e12;
 }
 .found-frame { position: relative; }
 .found-frame img {
@@ -886,11 +910,12 @@ h1 span, .title-accent { color: #D97757; }
   left: 0;
   right: 0;
   bottom: 0;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 28px 8px 8px;
-  background: linear-gradient(transparent, rgba(12, 8, 6, 0.92));
+  padding: 22% 8% 8%;
+  background: linear-gradient(transparent, rgba(8, 6, 5, 0.94));
 }
 #found-kicker {
   color: #f0d48a;
@@ -1061,7 +1086,9 @@ h1 span, .title-accent { color: #D97757; }
 @media (prefers-reduced-motion: reduce) {
   .meter > span { transition: none; }
   .claudia, .claudia .eye, .claudia.etat-parle .mouth, .search-pill, .billboard-in, .billboard-drift,
-  .claudia-hero[data-etat="ecoute"] .mic-wrap::after, .letter-pop, .history-in, .choice-btn, .person-card, .spark, .claudia-hero.is-shake { animation: none; }
+  .claudia-hero[data-etat="ecoute"] .mic-wrap::after, .letter-pop, .history-in, .choice-btn, .person-card, .spark, .claudia-hero.is-shake,
+  .flamme, .flamme::before { animation: none; }
+  .lueur { animation: none; }
 }
 @media (max-width: 640px) {
   .claudia-hero { grid-template-columns: 1fr; justify-items: center; }
@@ -1072,37 +1099,98 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-droit 2026-12-02-13 */
+/* mur-pierre 2026-12-02-15 */
 body {
-  background-color: #4a3228;
-  background-image:
-    linear-gradient(180deg, rgba(255, 176, 80, 0.2), transparent 28%, rgba(0, 0, 0, 0.48)),
-    repeating-linear-gradient(to bottom, transparent 0 62px, rgba(18, 10, 8, 0.8) 62px 66px),
-    repeating-linear-gradient(to right, transparent 0 108px, rgba(18, 10, 8, 0.72) 108px 112px);
-  background-size: auto;
-  background-attachment: fixed;
+  background-color: #14110f;
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-02-15");
+  background-repeat: repeat;
+  background-position: center top;
+  background-size: 384px 384px;
   font-family: Georgia, "Palatino Linotype", Palatino, "Times New Roman", serif;
 }
 body::before {
   content: "";
   position: fixed;
   inset: 0;
+  height: auto;
+  width: auto;
   pointer-events: none;
-  background: radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 0, 0.58) 100%);
+  background:
+    radial-gradient(ellipse at 50% 68%, rgba(8, 12, 20, 0.72) 0%, rgba(8, 12, 20, 0.28) 46%, transparent 70%),
+    linear-gradient(180deg, rgba(120, 58, 16, 0.34), rgba(70, 34, 12, 0.22) 38%, rgba(10, 12, 18, 0.55));
   z-index: 0;
 }
-body::after {
+.lueurs { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+.lueur {
+  position: absolute;
+  width: 82vw;
+  height: 82vw;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 168, 64, 0.92) 0%, rgba(255, 110, 24, 0.55) 28%, rgba(180, 60, 8, 0.22) 52%, transparent 72%);
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+.lueur-gauche {
+  left: 6vw;
+  top: 16vh;
+  animation: souffle-gauche 5.2s ease-in-out infinite;
+}
+.lueur-droite {
+  right: 6vw;
+  top: 16vh;
+  animation: souffle-droite 5.6s ease-in-out infinite;
+}
+@keyframes souffle-gauche {
+  0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 0.72; }
+  50% { transform: translate(-50%, -50%) scale(1.07); opacity: 1; }
+}
+@keyframes souffle-droite {
+  0%, 100% { transform: translate(50%, -50%) scale(1.05); opacity: 0.95; }
+  50% { transform: translate(50%, -50%) scale(0.94); opacity: 0.62; }
+}
+.torches { position: fixed; inset: 0; z-index: 1; pointer-events: none; }
+.torche { position: absolute; top: 12vh; width: 128px; }
+.torche img { display: block; width: 100%; height: auto; }
+.torche-gauche { left: 8px; }
+.torche-droite { right: 8px; }
+.flamme {
+  position: absolute;
+  top: 7.5%;
+  width: 18%;
+  height: 15%;
+  transform: translate(-50%, -88%);
+  border-radius: 50% 50% 46% 46%;
+  background: radial-gradient(ellipse at 50% 78%, #fff4c4 0%, #ffb01a 32%, #ff5a00 62%, rgba(255, 40, 0, 0) 74%);
+  animation: flamme-danse 0.85s ease-in-out infinite;
+}
+.torche-gauche .flamme { left: 49%; }
+.torche-droite .flamme { left: 51%; }
+.flamme::before {
   content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(ellipse at 78% 72%, rgba(255, 170, 60, 0.22), transparent 46%);
-  animation: candle 4.6s ease-in-out infinite;
-  z-index: 0;
+  position: absolute;
+  left: 50%;
+  top: 80%;
+  width: 280%;
+  height: 220%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, rgba(255, 150, 40, 0.55), rgba(255, 90, 10, 0.12) 46%, transparent 70%);
+  animation: lueur 3.4s ease-in-out infinite;
+  z-index: -1;
 }
-.wrap { position: relative; z-index: 1; }
-@keyframes candle {
-  50% { opacity: 0.55; }
+@keyframes flamme-danse {
+  0%, 100% { transform: translate(-50%, -88%) scale(1, 1); opacity: 0.9; }
+  50% { transform: translate(-48%, -96%) scale(0.9, 1.08); opacity: 1; }
+}
+@keyframes lueur {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.9; }
+}
+.wrap { position: relative; z-index: 2; }
+@media (min-width: 1100px) {
+  .wrap { padding-left: 152px; padding-right: 152px; }
+}
+@media (max-width: 1099px) {
+  .torches { display: none; }
 }
 h1, .turn, .letter, .billboard-line { font-family: Georgia, Palatino, serif; }
 .card, .billboard, .claudia-bubble, .game-menu {
@@ -1117,40 +1205,36 @@ h1, .turn, .letter, .billboard-line { font-family: Georgia, Palatino, serif; }
 .lang-switch { display: flex; gap: 8px; }
 .claudia-svg { display: none; }
 .portrait { position: static; }
+.found-frame { position: relative; }
 .portrait video, .portrait-empty {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: center;
-  background: #1a120c;
+  background: #100e12;
   display: block;
 }
 .portrait.is-away video { opacity: 0; }
-.portrait.is-away .portrait-empty { display: block; background: #1a120c; }
+.portrait.is-away .portrait-empty { display: block; background: #100e12; }
 @media (max-width: 700px) {
   .claudia-hero {
     display: flex;
     flex-direction: column;
     align-items: center;
   }
-  .claudia { width: auto; height: auto; max-width: 100%; }
+  .claudia { width: 100%; height: auto; max-width: 100%; }
   .frame-row { width: min(100%, 440px); }
   .portrait {
     position: static;
-    width: auto;
-    height: min(24vh, 200px);
-    max-width: 46vw;
-    aspect-ratio: 3 / 4;
+    width: 100%;
+    height: 100%;
   }
   .found-frame {
     position: relative;
-    width: auto;
-    height: min(24vh, 200px);
-    max-width: 46vw;
-    aspect-ratio: 3 / 4;
+    width: 100%;
+    height: 100%;
   }
   .claudia-side { width: 100%; }
-}
-@media (prefers-reduced-motion: reduce) {
-  body::after { animation: none; }
 }
