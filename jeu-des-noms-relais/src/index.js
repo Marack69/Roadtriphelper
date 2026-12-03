@@ -1,0 +1,26 @@
+/* Point d'entrée du module ajouté.
+   Le Worker en ligne a déjà GET /, GET /noms et POST /comprendre.
+   Ce fichier ne les réécrit pas : il ne répond qu'à POST /ecouter
+   et au prévol OPTIONS. Pour le déployer sans retirer les autres
+   routes, ajoute dans le fetch existant, avant la réponse 404 :
+
+     if (request.method === "OPTIONS") return preflight(request);
+     if (path === "/ecouter" && request.method === "POST") return gererEcouter(request, env);
+
+   La clé XAI_API_KEY est déjà un secret du Worker. */
+import { gererEcouter, preflight } from "./ecouter.js";
+
+export default {
+  async fetch(request, env) {
+    var url = new URL(request.url);
+    if (request.method === "OPTIONS") return preflight(request);
+    if (url.pathname === "/ecouter" && request.method === "POST") return gererEcouter(request, env);
+    return new Response(JSON.stringify({
+      erreur: "route laissée au Worker existant",
+      route: url.pathname
+    }), {
+      status: 404,
+      headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+    });
+  }
+};
