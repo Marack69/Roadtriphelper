@@ -640,7 +640,7 @@
     expect("fin trop courte attend plus", Ecoute.planListenResume({ code: "", elapsed: 80, speaking: false }).delay, Config.DELAIS.silenceCourt);
     expect("silence réel relance vite", Ecoute.planListenResume({ code: "no-speech", elapsed: 2000 }).delay, Config.DELAIS.silenceVite);
     expect("délai de silence réglable", Ecoute.planListenResume({ code: "", elapsed: 80, silenceCourt: 50 }).delay, 50);
-    expect("relance du nom", Noms.turnCue("Zoé Tremblay", "M"), "Zoé, un nom en M !");
+    expect("relance du nom", Noms.turnCue("Zoé Tremblay", "M"), "Zoé, en M !");
     expect("premier tour sans lettre", Noms.turnCue("Zoé Tremblay", null), "Zoé, à toi !");
     expect("consigne sur demande", Noms.isExplainPhrase("Explique-moi le jeu"), true);
     expect("un nom n'est pas une consigne", Noms.isExplainPhrase("Céline Dion"), false);
@@ -653,6 +653,9 @@
     expect("grâce sous une seconde", Config.DELAIS.gracePlusieurs < 1000 && Config.DELAIS.graceUnMot < 1000, true);
     expect("anti-écho 250", Config.DELAIS.apresVoix, 250);
     expect("grâce simulée", Ecoute.graceFor("Céline", { graceUnMot: 100, gracePlusieurs: 40 }), 100);
+    expect("grâce finale courte", Ecoute.graceApres("Anthony", Config.DELAIS, true) <= 60, true);
+    expect("grâce finale sous l'ancienne", Ecoute.graceApres("Anthony", Config.DELAIS, true) < Ecoute.graceFor("Anthony", Config.DELAIS), true);
+    expect("grâce encore longue avant la fin", Ecoute.graceApres("Anthony", Config.DELAIS, false), Config.DELAIS.graceUnMot);
     var bout = Ecoute.noteFragment(null, "Céline", 1000);
     expect("prénom gardé pendant la pause", Ecoute.fragmentReady(bout, 1000 + 400), false);
     bout = Ecoute.noteFragment(bout, "Dion", 1500);
@@ -1525,7 +1528,7 @@
   expect("langue française", Phrases.detect("fr-CA"), "fr");
   expect("langue anglaise", Phrases.detect("en-US"), "en");
   Phrases.setLang("en");
-  expect("tour anglais", Phrases.fill(Phrases.lines("tour")[0], { prenom: "Mario", lettre: "C" }), "Mario, a name with C!");
+  expect("tour anglais", Phrases.fill(Phrases.lines("tour")[0], { prenom: "Mario", lettre: "C" }), "Mario, with C!");
   expect("qui anglais", Phrases.t("quiMore"), "Hmm, more details?");
   expect("bienvenue anglaise", Phrases.t("welcome", { prenom: "Sophie" }), "Welcome, Sophie.");
   expect("pas de phrase Grok en anglais", Phrases.usePhraseRelay("en"), false);
@@ -1567,7 +1570,7 @@
     expect("coins droits", feuille.indexOf("border-radius: 0") !== -1, true);
   }
   Phrases.setLang("fr");
-  expect("retour au français", Noms.turnCue("Zoé", "M"), "Zoé, un nom en M !");
+  expect("retour au français", Noms.turnCue("Zoé", "M"), "Zoé, en M !");
   Phrases.setLang("fr");
   expect("titre français", Phrases.t("appTitle"), "Le jeu des noms");
   expect("dernier nom en français", Phrases.t("lastFound"), "Dernier nom trouvé");
@@ -1780,6 +1783,19 @@
   expect("message récent d'abord", messages[0].indexOf("FIN-DU-JOURNAL") !== -1, true);
   expect("événement envoyé tout de suite", Rapport.planEnvoi({ important: true, maintenant: 5000, dernier: 4000, nouvelles: true }).envoyer, true);
   expect("pas d'envoi pendant le 429", Rapport.planEnvoi({ important: true, maintenant: 1000, backoffJusqua: 9000, nouvelles: true }).envoyer, false);
+  expect("final et local prêt", Voix.suiteRecherche({ final: true, local: "ok" }).action, "local");
+  expect("final sans attendre le relais", Voix.suiteRecherche({ final: true, local: "ok" }).grace <= 60, true);
+  expect("fragment pas encore final", Voix.suiteRecherche({ final: false, local: "attente", grace: 160 }).action, "attendre");
+  expect("local encore en cours", Voix.suiteRecherche({ final: true, local: "attente" }).action, "attendre-local");
+  expect("trop court sans relais", Voix.suiteRecherche({ final: true, tropCourt: true }).action, "ignorer");
+  expect("claudia n'est pas un nom", Voix.peutRelais("claudia"), false);
+  expect("adresse claudia", Voix.estAdresse("Claudia"), true);
+  expect("vide sans relais", Voix.peutRelais(""), false);
+  expect("un nom peut aller au relais", Voix.peutRelais("anthony"), true);
+  var phraseBloquee = "Weonere, ça ne compte pas Mario.";
+  expect("durée estimée", Claudia.dureeParole(phraseBloquee), 1200 + phraseBloquee.length * 90);
+  expect("durée sous le plafond", Claudia.dureeParole(phraseBloquee) <= 8000, true);
+  expect("durée plafonnée", Claudia.dureeParole(new Array(200).join("a")), 8000);
 
   function finishTests() {
     var failed = [];

@@ -9,7 +9,7 @@
   var BANKS = {
     fr: {
       tour: [
-        "{prenom}, un nom en {lettre} !",
+        "{prenom}, en {lettre} !",
         "{prenom}, trouve en {lettre} !",
         "{prenom}, la lettre {lettre} !",
         "À toi {prenom}, en {lettre} !",
@@ -53,7 +53,7 @@
     },
     en: {
       tour: [
-        "{name}, a name with {letter}!",
+        "{name}, with {letter}!",
         "{name}, find one with {letter}!",
         "{name}, the letter {letter}!",
         "Your turn {name}, with {letter}!",

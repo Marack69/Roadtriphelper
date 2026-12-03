@@ -2016,12 +2016,12 @@
     } else {
       celebrate();
       if (portraitHere) playPortraitClip("bon", true, null);
-      announceTurn();
       maybePhrase("bon_nom", {
         nom: played,
         joueur: player.name,
         lettre: info.letter || ""
       });
+      announceTurn();
     }
     return true;
   }
@@ -2220,6 +2220,9 @@
   var traceEcriture = 0;
   var traceSale = false;
   var relaisFroidJusqua = 0;
+  var relaisEchecs = 0;
+  var finPhraseJoueur = 0;
+  var specul = { cle: "", token: 0, promise: null };
   var ecouteVerrou = 0;
   var rafales = {};
   var appelsRecherche = {};
@@ -2557,9 +2560,9 @@
     var text = window.Phrases ? window.Phrases.t("talk") : "Je parle";
     var labels, i, btn, phone;
     if (etat === "pause") text = window.Phrases ? window.Phrases.t("talk") : "Je parle";
-    else if (etat === "ecoute") text = window.Phrases ? window.Phrases.t("pause") : "Pause";
+    else if (etat === "ecoute") text = "À TOI DE PARLER";
     else if (etat === "reflechit") text = window.Phrases ? window.Phrases.t("thinking") : "Je cherche";
-    else if (etat === "parle") text = window.Phrases ? window.Phrases.t("speaking") : "Je parle";
+    else if (etat === "parle") text = "CLAUDIA PARLE…";
     labels = document.querySelectorAll(".mic-label");
     for (i = 0; i < labels.length; i++) labels[i].textContent = text;
     btn = $("btn-mic-game");
@@ -2681,6 +2684,10 @@
   var paroleEnCours = false;
 
   function speak(text, done) {
+    if (finPhraseJoueur) {
+      debug("fin de phrase joueur → début de voix de Claudia · " + (Date.now() - finPhraseJoueur) + " ms");
+      finPhraseJoueur = 0;
+    }
     fileParole.push({ text: text, done: done });
     if (!paroleEnCours) direMaintenant();
   }
@@ -2768,30 +2775,13 @@
   }
 
   function peindreBandeau(mode) {
-    var bandeau = $("tour-bandeau");
-    if (!bandeau) return;
-    var texte = $("tour-bandeau-texte");
-    document.body.classList.remove("cadre-vert", "cadre-rouge");
     if (mode === "ecoute") {
-      bandeau.hidden = false;
-      bandeau.className = "tour-bandeau a-toi";
-      if (texte) texte.textContent = "À TOI DE PARLER";
-      document.body.classList.add("cadre-vert");
       if (!bipDeja) {
         bipDeja = true;
         bipMicro();
       }
-    } else if (mode === "parle") {
-      bipDeja = false;
-      bandeau.hidden = false;
-      bandeau.className = "tour-bandeau claudia";
-      if (texte) texte.textContent = "CLAUDIA PARLE…";
-      document.body.classList.add("cadre-rouge");
     } else {
       bipDeja = false;
-      bandeau.hidden = true;
-      bandeau.className = "tour-bandeau";
-      if (texte) texte.textContent = "";
     }
   }
 
@@ -3027,6 +3017,15 @@
         if (window.speechSynthesis && window.speechSynthesis.paused) window.speechSynthesis.resume();
       } catch (error) {}
     }, 4000);
+    var estimee = window.Claudia && window.Claudia.dureeParole
+      ? window.Claudia.dureeParole(text)
+      : Math.min(8000, 1200 + String(text).length * 90);
+    setTimeout(function () {
+      if (token !== speakToken || called || basculeRelais) return;
+      debug("parole · onend manquant · durée estimée " + estimee + " ms");
+      try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (error) {}
+      goListen("onend manquant");
+    }, estimee);
     setTimeout(function () {
       if (token !== speakToken) return;
       try {
@@ -3119,9 +3118,21 @@
     var now = Date.now();
     answerState = window.Ecoute.noteFragment(answerState, text, now);
     var grew = window.Noms.normalizeName(answerState.text) !== window.Noms.normalizeName(before);
-    debug("fragment · " + answerState.text + " · grâce " + window.Ecoute.graceFor(answerState.text, window.Config && window.Config.DELAIS) + " ms");
+    var graceMontree = window.Ecoute.graceApres
+      ? window.Ecoute.graceApres(answerState.text, window.Config && window.Config.DELAIS, !!isFinal)
+      : window.Ecoute.graceFor(answerState.text, window.Config && window.Config.DELAIS);
+    debug("fragment · " + answerState.text + " · grâce " + graceMontree + " ms");
     clearNudges();
     showTranscript(answerState.text, !isFinal);
+    if (purpose === "tour") speculerNom(answerState.text);
+    if (isFinal && purpose === "tour") {
+      setTimeout(function () {
+        if (!answerState || !sinkAlive()) return;
+        answerState.at = Date.now() - 100000;
+        commitAnswer();
+      }, graceMontree);
+      return;
+    }
     if (purpose === "joueur") {
       if (isFinal) {
         answerState.at = Date.now() - 100000;
@@ -4038,6 +4049,7 @@
 
   function onTurnHeard(heard) {
     if (!game.started) return;
+    finPhraseJoueur = Date.now();
     if (roomRole === "guest") {
       if (!guestOwnsTurn() || !roomLink) return;
       var asking = pendingQui || (game.remoteAsk && String(game.remoteAsk).indexOf("qui:") === 0);
@@ -4620,31 +4632,78 @@
     });
   }
 
+  function speculerNom(texte) {
+    if (!window.Personnes || !window.Noms || !game.started) return;
+    var cleaned = window.Noms.extractSpokenName(texte) || texte;
+    cleaned = String(cleaned || "").replace(/\s+/g, " ").trim();
+    if (cleaned.length < 4) return;
+    var cle = window.Noms.normalizeName(cleaned);
+    if (!cle || specul.cle === cle) return;
+    var token = specul.token + 1;
+    var promesse = window.Personnes.lookup(cleaned, personOptions(personToken));
+    specul = { cle: cle, token: token, promise: promesse, texte: cleaned };
+    promesse.then(function () {}, function () {});
+  }
+
+  function noterEchecRelais(detail) {
+    relaisEchecs += 1;
+    if (relaisEchecs >= 2) {
+      relaisFroidJusqua = Date.now() + 15000;
+      debug("relais · pause 15 s · " + relaisEchecs + " échecs" + (detail ? " · " + detail : ""));
+    }
+  }
+
   function askGrok(raw) {
     var text = String(raw || "").replace(/\s+/g, " ").trim();
     if (!text || rejectEcho(text)) return;
+    var verdict = window.Voix ? window.Voix.comprendre(text, { noms: playerNames() }) : null;
+    if (window.Voix && window.Voix.peutRelais && !window.Voix.peutRelais(verdict || text)) {
+      if (window.Voix.estAdresse && window.Voix.estAdresse(text)) {
+        debug("adresse · " + text);
+        finPhraseJoueur = 0;
+        if (game.started) listenTurn();
+        return;
+      }
+      commitCelebrity(text, false);
+      return;
+    }
     if (!relaisClient) {
       commitCelebrity(text, false);
       return;
     }
     personToken += 1;
     var token = personToken;
-    showSearchNow(text);
+    if (!finPhraseJoueur) finPhraseJoueur = Date.now();
     if (Date.now() < relaisFroidJusqua) {
       debug("relais · sauté · échec récent, repli local sans nouvel appel · " + text);
       commitCelebrity(text, false);
       return;
     }
     var relaisDepuis = Date.now();
-    debug("relais · comprendre · " + text);
-    relaisClient.comprendre({
-      texte: text,
-      lettre: game.required,
-      mode: "nom",
-      joueurs: playerNames(),
-      langue: relayLang()
-    }).then(function (data) {
-      if (token !== personToken || !game.started) return;
+    var repondu = false;
+    var localEtat = "attente";
+    var relaisData = null;
+    var relaisErreur = null;
+    function uneFois(fn) {
+      if (repondu || token !== personToken || !game.started) return;
+      repondu = true;
+      fn();
+    }
+    function conclure() {
+      if (repondu || token !== personToken || !game.started) return;
+      if (localEtat === "ok") return;
+      if (localEtat === "attente") return;
+      if (!relaisData && !relaisErreur) return;
+      uneFois(function () {
+        if (relaisErreur) {
+          commitCelebrity(text, false);
+          envoyerRapportImportant();
+          return;
+        }
+        traiterRelais(relaisData);
+      });
+    }
+    function traiterRelais(data) {
       hideSearch();
       if (data && data.type === "commande") {
         var id = window.Claudia.mapCommand(data.commande);
@@ -4681,14 +4740,56 @@
       setClaudia("decu");
       if (RecognitionCtor()) listenTurn();
       maybePhrase("refus", { nom: text, joueur: scoringPlayer().name, lettre: game.required || "" });
+    }
+    var cle = window.Noms.normalizeName(window.Noms.extractSpokenName(text) || text);
+    var localP = specul.cle === cle && specul.promise
+      ? specul.promise
+      : window.Personnes.lookup(window.Noms.extractSpokenName(text) || text, personOptions(token));
+    localP.then(function (person) {
+      if (token !== personToken || !game.started) return;
+      if (person && person.ok && person.source !== "choix") {
+        var name = person.name || text;
+        var info = window.Noms.chainInfo(name);
+        if (info && (!game.required || window.Noms.firstNameMatches(name, game.required))) {
+          localEtat = "ok";
+          uneFois(function () {
+            debug("réponse locale sans attendre le relais · " + name);
+            setClaudia("content");
+            acceptPlayed(name, info, person, scoringPlayer());
+          });
+          return;
+        }
+      }
+      localEtat = "manque";
+      conclure();
+    }, function () {
+      localEtat = "manque";
+      conclure();
+    });
+    debug("relais · comprendre · " + text);
+    relaisClient.comprendre({
+      texte: text,
+      lettre: game.required,
+      mode: "nom",
+      joueurs: playerNames(),
+      langue: relayLang()
+    }, 3000).then(function (data) {
+      relaisEchecs = 0;
+      relaisData = data;
+      if (localEtat === "ok" || repondu) return;
+      if (localEtat === "attente") return;
+      conclure();
     }, function (error) {
       if (token !== personToken || !game.started) return;
-      hideSearch();
       var detail = window.Relais && window.Relais.decrireErreur ? window.Relais.decrireErreur(error) : { erreur: error && error.erreur ? error.erreur : "rejet", status: "", nom: "", message: "", stack: "" };
       debug("relais · échec · " + detail.erreur + " · HTTP " + detail.status + " · nom=" + (detail.nom || "") + " · " + (Date.now() - relaisDepuis) + " ms · repli local");
-      if (detail.erreur === "timeout" || detail.erreur.indexOf("Failed to fetch") !== -1 || detail.erreur === "json") relaisFroidJusqua = Date.now() + 30000;
-      commitCelebrity(text, false);
-      envoyerRapportImportant();
+      if (detail.erreur === "timeout" || detail.erreur.indexOf("Failed to fetch") !== -1 || detail.erreur === "json" || detail.status === 504) {
+        noterEchecRelais(detail.erreur);
+      }
+      relaisErreur = detail;
+      if (repondu || localEtat === "ok") return;
+      if (localEtat === "attente") return;
+      conclure();
     });
   }
 
@@ -5457,7 +5558,7 @@
       "claudia-bubble", "heard-line", "claudia-parle", "btn-mic-game",
       "found-frame", "found-photo", "found-name", "found-desc", "found-kicker",
       "btn-menu", "game-menu", "invite-code", "billboard", "billboard-track", "debug-dock",
-      "btn-test-connexion", "btn-copy-journal", "btn-voir-journal", "test-connexion", "ecoute-mode", "bip-micro", "tour-bandeau", "tour-bandeau-texte",
+      "btn-test-connexion", "btn-copy-journal", "btn-voir-journal", "test-connexion", "ecoute-mode", "bip-micro",
       "chrome-actions", "btn-copy-link", "chrome-intent",
       "game-msg",
       "score-list", "history", "btn-reset",

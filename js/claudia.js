@@ -95,6 +95,18 @@
     return { action: "listen", delay: state.ended ? 250 : 0 };
   }
 
+  function dureeParole(text, options) {
+    options = options || {};
+    var base = typeof options.base === "number" ? options.base : 1200;
+    var par = typeof options.par === "number" ? options.par : 90;
+    var plafond = typeof options.plafond === "number" ? options.plafond : 8000;
+    var n = String(text || "").length;
+    var duree = base + n * par;
+    if (duree > plafond) return plafond;
+    if (duree < base) return base;
+    return duree;
+  }
+
   function speechGuard(text, delais) {
     var d = delais || {};
     var wait = typeof d.paroleAttente === "number" ? d.paroleAttente : 2500;
@@ -295,6 +307,7 @@
     planAfterSpeech: planAfterSpeech,
     speechBudget: speechBudget,
     speechGuard: speechGuard,
+    dureeParole: dureeParole,
     speechCut: speechCut,
     mapCommand: mapCommand,
     nextLine: nextLine,

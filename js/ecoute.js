@@ -404,6 +404,14 @@
     return many;
   }
 
+  function graceApres(text, delais, isFinal) {
+    if (!isFinal) return graceFor(text, delais);
+    var fin = delais && typeof delais.graceFinale === "number" ? delais.graceFinale : 40;
+    if (fin < 0) fin = 0;
+    if (fin > 60) fin = 60;
+    return fin;
+  }
+
   function mergeUtterance(previous, next) {
     var prev = takeInterim(previous);
     var add = takeInterim(next);
@@ -571,6 +579,7 @@
     INTERIM_STABLE_MS: INTERIM_STABLE_MS,
     interimReady: interimReady,
     graceFor: graceFor,
+    graceApres: graceApres,
     mergeUtterance: mergeUtterance,
     noteFragment: noteFragment,
     fragmentReady: fragmentReady,

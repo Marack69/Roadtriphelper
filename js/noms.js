@@ -527,7 +527,7 @@
       return globalThis.Phrases.fill(globalThis.Phrases.lines("tour")[0], { prenom: first, lettre: letter });
     }
     if (!letter) return first + ", à toi !";
-    return first + ", un nom en " + letter + " !";
+    return first + ", en " + letter + " !";
   }
 
   function spokenPolarity(phrase) {
