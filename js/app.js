@@ -3087,17 +3087,28 @@
         });
       }).then(function (rep) {
         if (!vivant()) return;
-        var lu = window.Enregistre.lireReponse(rep.status, rep.corps);
+        var suite = window.Enregistre.suiteApresReponse(rep.status, rep.corps);
         var ms = Date.now() - debutHttp;
-        if (!lu.ok) {
-          debug("enreg · erreur · " + lu.erreur + " · HTTP " + rep.status);
+        if (suite.action !== "entendre") {
+          debug(suite.journal + " · " + ms + " ms · HTTP " + rep.status);
           setVoiceState("");
-          setHearStatus(lu.erreur);
+          var avis = $("voice-state");
+          if (avis) {
+            avis.hidden = false;
+            avis.className = "voice-state";
+            avis.textContent = suite.dit;
+          }
+          var ligne = $("heard-line");
+          if (ligne) ligne.textContent = suite.dit;
+          setTimeout(function () {
+            if (!vivant()) return;
+            listen(purpose, onFinal, 1, lang, 0, false, false);
+          }, 600);
           return;
         }
-        debug("enreg · transcription · " + lu.texte + " · " + ms + " ms · HTTP " + rep.status);
+        debug(suite.journal + " · " + ms + " ms");
         setVoiceState("");
-        hearFragment(lu.texte, true, [lu.texte]);
+        hearFragment(suite.texte, true, [suite.texte]);
       }, function (error) {
         if (!vivant()) return;
         var message = window.Enregistre.erreurMessage(error);
