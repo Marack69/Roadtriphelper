@@ -10,7 +10,7 @@
   <meta property="og:title" content="Le jeu des noms">
   <meta name="apple-mobile-web-app-title" content="Le jeu des noms">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%23f0b429' width='16' height='16' rx='3'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/styles.css?v=2026-12-03-29">
+  <link rel="stylesheet" href="css/styles.css?v=2026-12-03-31">
 </head>
 <body>
   <div class="lueurs" aria-hidden="true">
@@ -19,11 +19,11 @@
   </div>
   <div class="torches" aria-hidden="true">
     <div class="torche torche-gauche">
-      <img src="assets/decor/torche_gauche.png?v=2026-12-03-29" alt="">
+      <img src="assets/decor/torche_gauche.png?v=2026-12-03-31" alt="">
       <span class="flamme"></span>
     </div>
     <div class="torche torche-droite">
-      <img src="assets/decor/torche_droite.png?v=2026-12-03-29" alt="">
+      <img src="assets/decor/torche_droite.png?v=2026-12-03-31" alt="">
       <span class="flamme"></span>
     </div>
   </div>
@@ -53,6 +53,10 @@
             <summary id="menu-history">Historique</summary>
             <ul id="history" class="history"></ul>
           </details>
+          <details id="commandes-fold">
+            <summary id="menu-commandes">Commandes vocales</summary>
+            <ul id="commandes-liste" class="commandes"></ul>
+          </details>
           <button type="button" class="btn secondary block" id="btn-back-game" hidden>Retour au jeu</button>
           <button type="button" class="btn secondary block" id="btn-about">À propos</button>
         </div>
@@ -81,11 +85,11 @@
           <div class="cadre">
             <div class="cadre-ouverture">
               <div id="portrait" class="portrait">
-                <video id="portrait-video" playsinline preload="metadata" poster="assets/claudia/portrait.jpg?v=2026-12-03-29"></video>
+                <video id="portrait-video" playsinline preload="metadata" poster="assets/claudia/portrait.jpg?v=2026-12-03-31"></video>
                 <div class="portrait-empty" hidden></div>
               </div>
             </div>
-            <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-03-29" alt="">
+            <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-03-31" alt="">
           </div>
           <svg viewBox="0 0 220 280" class="claudia-svg">
             <defs>
@@ -148,7 +152,7 @@
               </figcaption>
             </figure>
           </div>
-          <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-03-29" alt="">
+          <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-03-31" alt="">
         </div>
         </div>
         <div class="claudia-side stack">
@@ -167,14 +171,18 @@
       </div>
       <p id="voice-state" class="voice-state" hidden aria-live="polite"></p>
       <button type="button" class="btn secondary block" id="btn-reessayer" hidden>Réessayer</button>
+      <div id="pause-bandeau" class="pause-bandeau stack" hidden>
+        <p id="pause-titre" class="pause-titre">En pause</p>
+        <p id="pause-consigne">Dis « reprise » pour continuer</p>
+        <button type="button" class="btn block btn-hero" id="btn-reprendre">Reprendre</button>
+      </div>
       <p id="open-chrome" class="banner" hidden></p>
       <p id="chrome-actions" class="btn-row" hidden>
         <button type="button" class="btn secondary" id="btn-copy-link">Copier le lien</button>
         <a id="chrome-intent" class="btn secondary" hidden>Ouvrir dans Chrome</a>
       </p>
+      <button type="button" class="btn block btn-hero" id="btn-new-game">Commencer</button>
       <section id="setup" class="card stack setup-home">
-        <button type="button" class="btn block btn-hero" id="btn-commencer">Commencer</button>
-        <button type="button" class="btn block btn-hero" id="btn-new-game">Nouvelle partie</button>
         <div id="room-card" class="room-card" hidden>
           <p class="eyebrow">Code de la partie</p>
           <p id="room-code" class="room-code"></p>
@@ -286,22 +294,22 @@
       <p>Passager seulement. Le vumètre ne quitte pas l'appareil.</p>
     </footer>
   </div>
-  <script src="js/version.js?v=2026-12-03-29" defer></script>
-  <script src="js/config.js?v=2026-12-03-29" defer></script>
-  <script src="js/rapport.js?v=2026-12-03-29" defer></script>
-  <script src="js/phrases.js?v=2026-12-03-29" defer></script>
-  <script src="js/portrait.js?v=2026-12-03-29" defer></script>
-  <script src="js/relais.js?v=2026-12-03-29" defer></script>
-  <script src="js/claudia.js?v=2026-12-03-29" defer></script>
-  <script src="js/noms.js?v=2026-12-03-29" defer></script>
-  <script src="js/personnes.js?v=2026-12-03-29" defer></script>
-  <script src="js/ecoute.js?v=2026-12-03-29" defer></script>
-  <script src="js/enregistre.js?v=2026-12-03-29" defer></script>
-  <script src="js/voix.js?v=2026-12-03-29" defer></script>
-  <script src="js/locuteur.js?v=2026-12-03-29" defer></script>
-  <script src="js/salon.js?v=2026-12-03-29" defer></script>
-  <script src="js/transport.js?v=2026-12-03-29" defer></script>
-  <script src="js/memoire.js?v=2026-12-03-29" defer></script>
-  <script src="js/app.js?v=2026-12-03-29" defer></script>
+  <script src="js/version.js?v=2026-12-03-31" defer></script>
+  <script src="js/config.js?v=2026-12-03-31" defer></script>
+  <script src="js/rapport.js?v=2026-12-03-31" defer></script>
+  <script src="js/phrases.js?v=2026-12-03-31" defer></script>
+  <script src="js/portrait.js?v=2026-12-03-31" defer></script>
+  <script src="js/relais.js?v=2026-12-03-31" defer></script>
+  <script src="js/claudia.js?v=2026-12-03-31" defer></script>
+  <script src="js/noms.js?v=2026-12-03-31" defer></script>
+  <script src="js/personnes.js?v=2026-12-03-31" defer></script>
+  <script src="js/ecoute.js?v=2026-12-03-31" defer></script>
+  <script src="js/enregistre.js?v=2026-12-03-31" defer></script>
+  <script src="js/voix.js?v=2026-12-03-31" defer></script>
+  <script src="js/locuteur.js?v=2026-12-03-31" defer></script>
+  <script src="js/salon.js?v=2026-12-03-31" defer></script>
+  <script src="js/transport.js?v=2026-12-03-31" defer></script>
+  <script src="js/memoire.js?v=2026-12-03-31" defer></script>
+  <script src="js/app.js?v=2026-12-03-31" defer></script>
 </body>
 </html>

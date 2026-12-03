@@ -25,6 +25,22 @@
     return count > 0 && count % 3 === 0;
   }
 
+  function libellePartie(state) {
+    state = state || {};
+    if (state.started || state.finished) return "nouvelle";
+    return "commencer";
+  }
+
+  function direBonNom(doubled) {
+    return !!doubled;
+  }
+
+  function planDouble(state) {
+    state = state || {};
+    if (state.reduit) return { animer: false, son: false, duree: 0, bloque: false };
+    return { animer: true, son: state.son !== false, duree: 2000, bloque: false };
+  }
+
   function foldPhrase(text) {
     var value = String(text || "")
       .replace(/\u0153/g, "oe")
@@ -315,6 +331,9 @@
   return {
     expressionClass: expressionClass,
     shouldSayBonNom: shouldSayBonNom,
+    libellePartie: libellePartie,
+    direBonNom: direBonNom,
+    planDouble: planDouble,
     localLine: localLine,
     noteSaid: noteSaid,
     echoApresParole: echoApresParole,

@@ -80,12 +80,28 @@ header.site-head { flex-direction: column; align-items: stretch; }
   top: calc(100% + 8px);
   right: 0;
   z-index: 8;
-  width: min(360px, calc(100vw - 32px));
+  width: min(420px, calc(100vw - 24px));
+  max-height: min(70vh, 640px);
+  overflow: auto;
   padding: 14px;
   display: grid;
   gap: 10px;
   background: rgba(18, 12, 8, 0.98);
 }
+.commandes { margin: 8px 0 0; padding-left: 1.1rem; display: grid; gap: 8px; }
+.commandes li { font-size: 1.15rem; line-height: 1.35; }
+#menu-commandes, #menu-history { font-size: 1.15rem; font-weight: 700; cursor: pointer; }
+.pause-bandeau {
+  margin-top: 12px;
+  padding: 16px;
+  text-align: center;
+  background: #f0d48a;
+  color: #1a120c;
+  border-radius: 18px;
+}
+.pause-bandeau .pause-titre { margin: 0; font-size: 1.8rem; font-weight: 800; }
+.pause-bandeau p { margin: 0; font-size: 1.2rem; line-height: 1.35; }
+.pause-bandeau .btn-hero { min-height: 96px; font-size: 1.7rem; color: #1a120c; }
 .lang-switch .btn { min-width: 64px; min-height: 44px; }
 .lang-on {
   background: #f0d48a;
@@ -1038,6 +1054,13 @@ h1 span, .title-accent { color: #D97757; }
 .letter-pop { animation: letter-pop 0.45s ease; }
 .history-in { animation: history-in 0.35s ease; }
 .choice-btn, .person-card { animation: card-in 0.35s ease; }
+.double-glow { animation: double-glow 2s ease; }
+.spark-double { animation: spark-up 2s ease forwards; }
+@keyframes double-glow {
+  0% { box-shadow: 0 0 0 0 rgba(255, 215, 0, 0.2); }
+  35% { box-shadow: 0 0 28px 10px rgba(255, 215, 0, 0.9); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 215, 0, 0); }
+}
 .spark-gold { background: #FFD700; }
 .billboard.is-double { box-shadow: 0 0 0 2px #FFD700; }
 .spark {
@@ -1131,6 +1154,7 @@ h1 span, .title-accent { color: #D97757; }
   .claudia-hero[data-etat="ecoute"] .mic-wrap::after, .letter-pop, .history-in, .choice-btn, .person-card, .spark, .claudia-hero.is-shake,
   .flamme, .flamme::before { animation: none; }
   .btn-mic[data-etat="cherche"] { animation: none; }
+  .double-glow, .spark-double { animation: none; }
   .lueur { animation: none; }
 }
 @media (max-width: 640px) {
@@ -1142,10 +1166,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2026-12-03-29 */
+/* mur-pierre 2026-12-03-31 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-03-29");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-03-31");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;
