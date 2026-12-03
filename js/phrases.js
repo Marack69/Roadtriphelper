@@ -43,6 +43,11 @@
         "Beau nom, bravo !",
         "Oui, bien joué !"
       ],
+      inconnu: [
+        "Je ne connais pas, essaie un autre.",
+        "Inconnu, un autre nom.",
+        "Pas celui-là, essaie encore."
+      ],
       refus: [
         "Pas celui-là !",
         "Hmm, réessaie !",
@@ -87,6 +92,11 @@
         "Nice name, well done!",
         "Yes, well played!"
       ],
+      inconnu: [
+        "I don't know that one, try another.",
+        "Unknown, another name.",
+        "Not that one, try again."
+      ],
       refus: [
         "Not that one!",
         "Hmm, try again!",
@@ -106,6 +116,7 @@
       quiFail: "Pas trouvé, on passe !",
       quiTell: "Dis-moi qui c'est.",
       already: "Déjà dit, {prenom}.",
+      verif: "Je ne peux pas vérifier pour l'instant, essaie un autre nom.",
       doubles: "Lettres doubles, points doubles !",
       gameOver: "Fin de la partie.",
       left: "{prenom} est parti.",
@@ -196,6 +207,7 @@
       quiFail: "Couldn't find it, moving on!",
       quiTell: "Tell me who it is.",
       already: "Already said, {name}.",
+      verif: "I can't check right now, try another name.",
       doubles: "Double letters, double points!",
       gameOver: "Game over.",
       left: "{name} has left.",
