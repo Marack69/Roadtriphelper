@@ -519,6 +519,17 @@
     return "fr";
   }
 
+  function delaiTour(nomsDits, options) {
+    options = options || {};
+    var base = typeof options.base === "number" ? options.base : 8000;
+    var pas = typeof options.pas === "number" ? options.pas : 500;
+    var plafond = typeof options.plafond === "number" ? options.plafond : 25000;
+    var n = typeof nomsDits === "number" && nomsDits > 0 ? nomsDits : 0;
+    var delai = base + n * pas;
+    if (delai > plafond) return plafond;
+    return delai;
+  }
+
   function turnCue(playerName, letter) {
     var first = givenName(playerName);
     if (!first) return "";
@@ -925,6 +936,7 @@
     rememberName: rememberName,
     givenName: givenName,
     turnCue: turnCue,
+    delaiTour: delaiTour,
     spokenPolarity: spokenPolarity,
     playerMax: function () { return PLAYER_MAX; },
     partyTypes: partyTypes,

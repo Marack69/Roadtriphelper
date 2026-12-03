@@ -1205,10 +1205,13 @@
   expect("maria carey devient mariah carey", aMaria, true);
   expect("qui ignore un final trop court", Ecoute.planIndice({ purpose: "qui", text: "Run.", isFinal: true }).action, "attendre");
   expect("qui accepte un indice final", Ecoute.planIndice({ purpose: "qui", text: "Carmen Electra", isFinal: true }).action, "accepter");
-  expect("ajout attend sans oui", Voix.planAjout({ elapsed: 2000, essai: 0, isFinal: true, polarite: "" }).action, "attendre");
-  expect("ajout relance une fois", Voix.planAjout({ elapsed: 7000, essai: 0, isFinal: false, polarite: "" }).action, "relancer");
-  expect("ajout refuse après la relance", Voix.planAjout({ elapsed: 7000, essai: 1, isFinal: false, polarite: "" }).raison, "silence après relance, nom non ajouté");
-  expect("ajout seulement sur un oui", Voix.planAjout({ elapsed: 1000, essai: 0, isFinal: true, polarite: "oui" }).action, "ajouter");
+  expect("Grok connu et sûr", Voix.decisionGrok({ connu: true, nom_officiel: "Phillip Danault", description: "joueur de hockey, Canadiens de Montréal", confiance: 0.9 }).action, "accepter");
+  expect("Grok trop peu sûr", Voix.decisionGrok({ connu: true, nom_officiel: "Phillip Danault", description: "joueur", confiance: 0.4 }).action, "refuser");
+  expect("Grok sans description", Voix.decisionGrok({ connu: true, nom_officiel: "Phillip Danault", description: "", confiance: 0.9 }).raison, "inconnu");
+  expect("Grok incertain", Voix.decisionGrok({ connu: "incertain", nom_officiel: "X", description: "y", confiance: 0.9 }).raison, "peu sûr");
+  expect("attente au départ", Noms.delaiTour(0), 8000);
+  expect("attente après 4 noms", Noms.delaiTour(4), 10000);
+  expect("attente plafonnée", Noms.delaiTour(80), 25000);
   pending = pending.then(function () {
     var journaux = [];
     var casse = Relais.createClient({

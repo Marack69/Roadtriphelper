@@ -270,17 +270,18 @@
     return { bloque: sac.n > 20, detectee: sac.n === 21, memoire: memoire };
   }
 
-  function planAjout(state) {
-    state = state || {};
-    var ecoule = typeof state.elapsed === "number" ? state.elapsed : 0;
-    var essai = typeof state.essai === "number" ? state.essai : 0;
-    if (state.polarite === "oui" && state.isFinal) return { action: "ajouter", raison: "oui clair" };
-    if (state.polarite === "non" && state.isFinal) return { action: "refuser", raison: "non clair" };
-    if (ecoule >= 7000) {
-      if (essai < 1) return { action: "relancer", raison: "silence, une relance" };
-      return { action: "refuser", raison: "silence après relance, nom non ajouté" };
+  function decisionGrok(data) {
+    data = data || {};
+    var confiance = typeof data.confiance === "number" ? data.confiance : 0;
+    var description = String(data.description || "").replace(/\s+/g, " ").trim();
+    var nom = String(data.nom_officiel || "").replace(/\s+/g, " ").trim();
+    if (data.connu === true && confiance >= 0.7 && description && nom) {
+      return { action: "accepter", nom: nom, description: description, confiance: confiance, source: "grok" };
     }
-    return { action: "attendre", raison: "on attend oui ou non" };
+    if (data.connu === "incertain" || (data.connu === true && confiance < 0.7)) {
+      return { action: "refuser", raison: "peu sûr" };
+    }
+    return { action: "refuser", raison: "inconnu" };
   }
 
   function estAdresse(phrase) {
@@ -439,7 +440,7 @@
     cleSerree: cleSerree,
     planRecherche: planRecherche,
     budget: budget,
-    planAjout: planAjout,
+    decisionGrok: decisionGrok,
     rafale: rafale,
     ligneDecision: ligneDecision
   };
