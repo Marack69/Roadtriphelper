@@ -283,6 +283,32 @@
     return { action: "attendre", raison: "on attend oui ou non" };
   }
 
+  function estAdresse(phrase) {
+    var brut = plier(phrase).replace(/'/g, "");
+    return brut === "claudia";
+  }
+
+  function peutRelais(phrase) {
+    var verdict = phrase && typeof phrase === "object" && phrase.raison ? phrase : comprendre(phrase);
+    if (!verdict) return false;
+    if (estAdresse(verdict.brut || "")) return false;
+    if (verdict.raison === "trop court") return false;
+    if (!verdict.normalise || String(verdict.normalise).length <= 2) return false;
+    return true;
+  }
+
+  function suiteRecherche(state) {
+    state = state || {};
+    var grace = state.final ? 40 : (typeof state.grace === "number" ? state.grace : 160);
+    if (grace < 0) grace = 0;
+    if (state.final && grace > 60) grace = 60;
+    if (!state.final) return { action: "attendre", grace: grace };
+    if (state.adresse || state.tropCourt) return { action: "ignorer", grace: 0 };
+    if (state.local === "ok") return { action: "local", grace: grace };
+    if (state.local === "attente") return { action: "attendre-local", grace: grace };
+    return { action: "relais", grace: grace };
+  }
+
   function comprendre(phrase, options) {
     options = options || {};
     var brut = String(phrase || "").replace(/\s+/g, " ").trim();
@@ -404,6 +430,9 @@
     phonetique: phonetique,
     distance: distance,
     comprendre: comprendre,
+    estAdresse: estAdresse,
+    peutRelais: peutRelais,
+    suiteRecherche: suiteRecherche,
     choisir: choisir,
     variantes: variantes,
     graphies: graphies,
