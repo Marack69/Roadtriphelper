@@ -171,6 +171,59 @@
     return out;
   }
 
+  var FINALES = [
+    ["aud", "ault", "aut", "ot", "eau", "o", "aux"],
+    ["ault", "aud", "aut", "ot", "eau", "o"],
+    ["ot", "aud", "ault", "eau", "o"],
+    ["eau", "aud", "ault", "ot", "o"]
+  ];
+  var PRENOMS_VOIX = [
+    ["philippe", "phillip", "philip"],
+    ["eric", "erik"]
+  ];
+
+  function graphies(phrase) {
+    var base = plier(phrase).replace(/'/g, "");
+    var mots = base.split(" ").filter(Boolean);
+    var out = [];
+    var nom, prenom, groupe, autres, i, j, k, suf, racine, variante, p, n;
+    function ajouter(texte) {
+      if (!texte || out.length >= 8) return;
+      if (out.indexOf(texte) === -1) out.push(texte);
+    }
+    if (mots.length < 2) {
+      if (base) ajouter(base);
+      return out;
+    }
+    prenom = mots[0];
+    nom = mots[mots.length - 1];
+    autres = [prenom];
+    for (i = 0; i < PRENOMS_VOIX.length; i++) {
+      groupe = PRENOMS_VOIX[i];
+      if (groupe.indexOf(prenom) === -1) continue;
+      for (j = 0; j < groupe.length; j++) if (autres.indexOf(groupe[j]) === -1) autres.push(groupe[j]);
+    }
+    var noms = [nom];
+    for (i = 0; i < FINALES.length && noms.length < 6; i++) {
+      for (j = 0; j < FINALES[i].length; j++) {
+        suf = FINALES[i][j];
+        if (nom.length <= suf.length + 2) continue;
+        if (nom.slice(nom.length - suf.length) !== suf) continue;
+        racine = nom.slice(0, nom.length - suf.length);
+        for (k = 0; k < FINALES[i].length; k++) {
+          variante = racine + FINALES[i][k];
+          if (noms.indexOf(variante) === -1) noms.push(variante);
+        }
+        break;
+      }
+    }
+    for (j = 0; j < noms.length; j++) ajouter(prenom + " " + noms[j]);
+    for (i = 0; i < autres.length; i++) {
+      for (j = 0; j < noms.length; j++) ajouter(autres[i] + " " + noms[j]);
+    }
+    return out;
+  }
+
   function cleSerree(texte) {
     return String(texte || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
   }
@@ -353,6 +406,7 @@
     comprendre: comprendre,
     choisir: choisir,
     variantes: variantes,
+    graphies: graphies,
     cleSerree: cleSerree,
     planRecherche: planRecherche,
     budget: budget,

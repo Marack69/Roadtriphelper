@@ -363,6 +363,35 @@ textarea.report {
   line-height: 1.2;
 }
 
+.tour-bandeau {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  min-height: 22vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  padding: 12px 16px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  text-align: center;
+  line-height: 0.95;
+  font-size: clamp(2rem, 7vw, 4.4rem);
+}
+.tour-bandeau[hidden] { display: none; }
+.tour-bandeau.a-toi { background: #00c853; color: #041208; }
+.tour-bandeau.claudia { background: #e10600; color: #fff8f6; }
+.tour-icone { display: none; width: 0.85em; height: 0.85em; fill: currentColor; flex: 0 0 auto; }
+.tour-bandeau.a-toi .tour-icone-actif { display: block; }
+.tour-bandeau.claudia .tour-icone-barre { display: block; }
+body.cadre-vert { box-shadow: inset 0 0 0 12px #00c853; }
+body.cadre-rouge { box-shadow: inset 0 0 0 12px #e10600; }
+body.cadre-vert .wrap, body.cadre-rouge .wrap { padding-top: 22vh; }
+
 .voice-state {
   margin: 12px 0 0;
   padding: 12px 14px;
@@ -1125,10 +1154,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2026-12-02-22 */
+/* mur-pierre 2026-12-02-23 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-02-22");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-02-23");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;

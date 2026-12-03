@@ -1759,6 +1759,27 @@
   expect("Éric accepté", Ecoute.jugerEntendu("joueur", "Éric").action, "accepter");
   expect("nom composé accepté", Ecoute.jugerEntendu("joueur", "Éric Massicotte").action, "accepter");
   expect("phrase à redire", Ecoute.PHRASE_RECOMMENCE, "Je n'ai pas compris, redis-le");
+  expect("Danaud proche de Danault", Personnes.nomsProches("philippe danaud", "Phillip Danault"), true);
+  expect("Danault proche de Phillip", Personnes.nomsProches("Philippe Danault", "Phillip Danault"), true);
+  expect("Éric proche d'Erik", Personnes.nomsProches("eric massicotte", "Erik Massicotte"), true);
+  expect("Daudet n'est pas Danault", Personnes.nomsProches("philippe danaud", "Philippe Daudet"), false);
+  var graphiesDanaud = Voix.graphies("philippe danaud");
+  expect("graphie Danault", graphiesDanaud.indexOf("philippe danault") !== -1, true);
+  expect("graphie Daneau", graphiesDanaud.indexOf("philippe daneau") !== -1, true);
+  expect("pas de relance si le joueur vient de parler", Claudia.nudgeAllowed({ sonRecent: true }), false);
+  var journalLong = [];
+  for (var jl = 0; jl < 130; jl++) journalLong.push("voix · " + jl);
+  var journalCourt = Rapport.filtrerJournal(journalLong, { complet: true });
+  expect("rapport sur 120 lignes", journalCourt.length, 120);
+  expect("rapport garde la fin", journalCourt[119], "voix · 129");
+  var texteLong = "";
+  while (texteLong.length < 20000) texteLong += "voix · ancienne. ";
+  texteLong += "FIN-DU-JOURNAL";
+  var messages = Rapport.decouper(texteLong, 3800);
+  expect("au plus 3 messages", messages.length <= 3, true);
+  expect("message récent d'abord", messages[0].indexOf("FIN-DU-JOURNAL") !== -1, true);
+  expect("événement envoyé tout de suite", Rapport.planEnvoi({ important: true, maintenant: 5000, dernier: 4000, nouvelles: true }).envoyer, true);
+  expect("pas d'envoi pendant le 429", Rapport.planEnvoi({ important: true, maintenant: 1000, backoffJusqua: 9000, nouvelles: true }).envoyer, false);
 
   function finishTests() {
     var failed = [];
@@ -1806,6 +1827,37 @@
     }
   }
 
+  pending = pending.then(function () {
+    function joueur(nom, qid) {
+      return {
+        labels: { fr: { value: nom }, en: { value: nom } },
+        claims: { P31: [{ mainsnak: { datavalue: { value: { id: "Q5" } } } }] },
+        sitelinks: { frwiki: {}, enwiki: {} }
+      };
+    }
+    return Personnes.lookup("philippe danaud", {
+      fetch: function (url) {
+        if (url.indexOf("wbsearchentities") !== -1) return Promise.resolve({ search: [] });
+        if (url.indexOf("fr.wikipedia.org") !== -1 && url.indexOf("philippe%20danaud") !== -1) {
+          return Promise.resolve({ query: { pages: {
+            "20": { index: 1, title: "Phillip Danault", pageprops: { wikibase_item: "Q55221100" } }
+          } } });
+        }
+        if (url.indexOf("wbgetentities") !== -1 && url.indexOf("Q55221100") !== -1) {
+          return Promise.resolve({ entities: { Q55221100: joueur("Phillip Danault", "Q55221100") } });
+        }
+        if (url.indexOf("wikipedia.org") !== -1) return Promise.resolve({ query: { pages: {} } });
+        return Promise.resolve({ search: [] });
+      },
+      normalize: function (value) { return Noms.normalizeName(value); },
+      cache: Personnes.memoryCache(),
+      timeout: 80
+    }).then(function (found) {
+      expect("Danaud devient Danault", found.ok, true);
+      expect("nom Wikipédia", found.name, "Phillip Danault");
+      expect("source Wikipédia", found.source, "wikipedia");
+    });
+  });
   pending.then(finishTests, function (error) {
     results.push({
       name: "promesse",

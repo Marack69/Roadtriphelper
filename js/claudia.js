@@ -224,7 +224,7 @@
 
   function nudgeAllowed(state) {
     state = state || {};
-    if (state.searching || state.speaking || state.heard) return false;
+    if (state.searching || state.speaking || state.heard || state.sonRecent) return false;
     return true;
   }
 
