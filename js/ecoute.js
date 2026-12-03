@@ -14,8 +14,18 @@
   var TRANSIENT_MAX = 4;
   var PERMISSION_GAP = 30000;
 
+  function nomIntegre(ua) {
+    var text = String(ua || "");
+    if (/Tesla/i.test(text)) return "";
+    if (/Instagram/i.test(text)) return "Instagram";
+    if (/Messenger/i.test(text)) return "Messenger";
+    if (/FB_IAB|FBAN|FBAV|FB4A/i.test(text)) return "Facebook";
+    if (/;\s*wv\)|WebView/i.test(text)) return "WebView";
+    return "";
+  }
+
   function embeddedBrowser(ua) {
-    return /FB_IAB|FBAN|FBAV|Messenger|Instagram|\bLine\b|;\s*wv\)|WebView/i.test(String(ua || ""));
+    return nomIntegre(ua) !== "";
   }
 
   function isAndroid(ua) {
@@ -25,6 +35,32 @@
   function chromeIntent(href) {
     var bare = String(href || "").replace(/^https?:\/\//i, "");
     return "intent://" + bare + "#Intent;scheme=https;package=com.android.chrome;end";
+  }
+
+  function planAccueil(state) {
+    state = state || {};
+    return { parler: !state.deja, demarrer: true };
+  }
+
+  function repriseAuto(state) {
+    state = state || {};
+    if (state.paused) return false;
+    if (state.cause !== "aborted") return false;
+    if (!state.visible) return false;
+    var essais = typeof state.essais === "number" ? state.essais : 0;
+    return essais < 2;
+  }
+
+  function texteMicro(code, lang) {
+    var en = lang === "en";
+    if (code === "not-allowed" || code === "service-not-allowed") {
+      return en
+        ? "The mic is blocked. Tap the lock by the address, allow the mic, then tap Retry."
+        : "Le micro est bloqué. Touche le cadenas à côté de l'adresse, autorise le micro, puis touche « Réessayer »";
+    }
+    if (code === "audio-capture") return en ? "No microphone found." : "Aucun micro trouvé";
+    if (code === "aborted") return en ? "The mic stopped. Tap the button to continue." : "Le micro s'est arrêté. Touche le bouton pour reprendre";
+    return "";
   }
 
   function mayStartListen(state) {
@@ -571,7 +607,11 @@
 
   return {
     planListenResume: planListenResume,
+    nomIntegre: nomIntegre,
     embeddedBrowser: embeddedBrowser,
+    planAccueil: planAccueil,
+    repriseAuto: repriseAuto,
+    texteMicro: texteMicro,
     isAndroid: isAndroid,
     chromeIntent: chromeIntent,
     mayStartListen: mayStartListen,
