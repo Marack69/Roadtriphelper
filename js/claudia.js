@@ -37,6 +37,11 @@
 
   var CUE_BITS = ["la lettre", "un nom en", "on commence", "au tour", "a toi", "c est parti", "je cherche", "fin de la partie", "qui ca", "plus de details"];
 
+  function echoApresParole(list, texte, now, issue) {
+    if (issue !== "jouee") return { list: list || [], noter: false };
+    return { list: noteSaid(list, texte, now), noter: true };
+  }
+
   function noteSaid(list, text, now) {
     var next = [];
     var i;
@@ -285,6 +290,7 @@
     shouldSayBonNom: shouldSayBonNom,
     localLine: localLine,
     noteSaid: noteSaid,
+    echoApresParole: echoApresParole,
     isEcho: isEcho,
     planAfterSpeech: planAfterSpeech,
     speechBudget: speechBudget,

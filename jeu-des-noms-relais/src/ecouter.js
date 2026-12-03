@@ -125,6 +125,8 @@ async function gererEcouter(request, env) {
 export {
   LIMITE_OCTETS,
   autoriserOrigine,
+  entetesCors,
+  json,
   langueDemandee,
   gererEcouter,
   preflight
