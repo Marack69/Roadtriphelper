@@ -124,7 +124,6 @@
   var roomLang = "fr";
   var taquinClipPlayed = false;
   var personToken = 0;
-  var pendingWho = null;
   var stageTimer = 0;
   var personMemory = {};
   var homeNeedsGesture = false;
@@ -151,7 +150,6 @@
   var answerTimer = 0;
   var answerHeld = false;
   var listenSink = null;
-  var pendingAdd = null;
   var pendingConfirm = null;
   var pendingChoices = null;
   var addingName = false;
@@ -2660,12 +2658,9 @@
     answerHeld = false;
     if (answerTimer) clearTimeout(answerTimer);
     answerTimer = 0;
-    if (addTimer) clearTimeout(addTimer);
-    addTimer = 0;
     listenSink = null;
     fileParole = [];
     paroleEnCours = false;
-    pendingAdd = null;
     pendingChoices = null;
     pendingConfirm = null;
     pendingQui = null;

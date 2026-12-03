@@ -1,14 +1,17 @@
 /* POST /valider — un nom est-il une personne connue ?
-   À coller dans le Worker déjà en ligne, à côté de /ecouter et /parler.
-   Ne remplace pas GET /, GET /noms ni POST /comprendre.
-   Même appel que le relais texte : POST https://api.x.ai/v1/chat/completions,
-   Authorization Bearer du secret XAI_API_KEY. La clé n'est pas dans ce fichier.
-   Le source de /comprendre n'est pas dans ce dépôt ; le modèle est grok-4. */
+   Aligné sur le Worker déjà en ligne : appelGrok fait un POST
+   https://api.x.ai/v1/responses (modèle grok-4.3, reasoning effort none,
+   sortie JSON dans output[].content[].output_text), délai 8 s, 200 tokens.
+   La réponse ajoute usage { entree, sortie, cout_usd }.
+   La fonction est locale : ce fichier n'importe pas un module que le Worker
+   n'a pas. La clé reste le secret XAI_API_KEY. Elle n'est pas dans ce fichier.
+   Ne remplace pas GET /, GET /noms ni POST /comprendre. */
 import { autoriserOrigine, entetesCors, json, langueDemandee } from "./ecouter.js";
 
-var MODELE = "grok-4";
-var DELAI_MS = 6000;
-var SYSTEME = [
+var MODELE = "grok-4.3";
+var DELAI_MS = 8000;
+var JETONS = 200;
+var SYSTEME_VALIDER = [
   "Tu vérifies si un nom prononcé à voix haute désigne une personne ou un personnage réel et connu.",
   "Réponds uniquement par un objet JSON avec les clés connu, nom_officiel, description et confiance.",
   "connu vaut true seulement si tu es sûr, false si la personne est inconnue, ou \"incertain\" si tu hésites.",
@@ -24,82 +27,100 @@ function normaliserConnu(valeur) {
   return false;
 }
 
-function lireJsonModele(data) {
-  var choix = data && data.choices && data.choices[0] && data.choices[0].message;
-  var brut = choix && choix.content ? choix.content : "";
-  if (typeof brut !== "string") brut = "";
-  var debut = brut.indexOf("{");
-  var fin = brut.lastIndexOf("}");
-  if (debut === -1 || fin <= debut) return null;
-  try { return JSON.parse(brut.slice(debut, fin + 1)); } catch (error) { return null; }
+function texteSortie(data) {
+  var sortie = data && data.output ? data.output : [];
+  var morceau = "";
+  var i, j, parts, part;
+  for (i = 0; i < sortie.length; i++) {
+    parts = sortie[i] && sortie[i].content ? sortie[i].content : [];
+    for (j = 0; j < parts.length; j++) {
+      part = parts[j] || {};
+      if (typeof part.output_text === "string") morceau += part.output_text;
+      else if (part.type === "output_text" && typeof part.text === "string") morceau += part.text;
+    }
+  }
+  return morceau;
+}
+
+function usageGrok(data) {
+  var usage = data && data.usage ? data.usage : {};
+  var cout = 0;
+  if (typeof usage.cost_in_usd === "number") cout = usage.cost_in_usd;
+  else if (typeof usage.cost_in_usd_ticks === "number") cout = usage.cost_in_usd_ticks / 10000000000;
+  return {
+    entree: usage.input_tokens || 0,
+    sortie: usage.output_tokens || 0,
+    cout_usd: cout
+  };
+}
+
+async function appelGrok(env, systeme, utilisateur, jetons) {
+  var controleur = typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(DELAI_MS) : null;
+  var res = await fetch("https://api.x.ai/v1/responses", {
+    method: "POST",
+    headers: {
+      "Authorization": "Bearer " + env.XAI_API_KEY,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      model: MODELE,
+      input: [
+        { role: "system", content: systeme },
+        { role: "user", content: utilisateur }
+      ],
+      reasoning: { effort: "none" },
+      text: { format: { type: "json_object" } },
+      max_output_tokens: jetons || JETONS
+    }),
+    signal: controleur
+  });
+  if (!res.ok) {
+    var echec = new Error("HTTP " + res.status);
+    echec.status = res.status;
+    throw echec;
+  }
+  var data = await res.json();
+  var brut = texteSortie(data);
+  var lu = {};
+  try { lu = JSON.parse(brut); } catch (error) { lu = {}; }
+  return { json: lu, usage: usageGrok(data) };
 }
 
 async function gererValider(request, env) {
-  var origin = request.headers.get("Origin") || "";
-  if (!autoriserOrigine(origin)) return json({ erreur: "origine refusée" }, 403, origin);
-  var url = new URL(request.url);
-  var langue = langueDemandee(url, "");
-  if (!langue) langue = "fr";
+  var origine = request.headers.get("Origin") || "";
+  if (!autoriserOrigine(origine)) return json({ erreur: "origine refusée" }, 403, origine);
+  var langue = langueDemandee(new URL(request.url), "") || "fr";
   var corps = {};
   try { corps = await request.json(); } catch (error) {
-    return json({ erreur: "texte illisible" }, 400, origin);
+    return json({ erreur: "texte illisible" }, 400, origine);
   }
   var nom = String((corps && (corps.nom || corps.texte)) || "").replace(/\s+/g, " ").trim();
-  if (!nom) return json({ erreur: "nom manquant" }, 400, origin);
-  if (nom.length > 80) return json({ erreur: "nom trop long" }, 400, origin);
+  if (!nom) return json({ erreur: "nom manquant" }, 400, origine);
+  if (nom.length > 80) return json({ erreur: "nom trop long" }, 400, origine);
   var lettre = String((corps && corps.lettre) || "").trim().slice(0, 4);
   if (corps && corps.langue) {
     var demandee = String(corps.langue).toLowerCase();
     if (demandee.indexOf("en") === 0) langue = "en";
     else if (demandee.indexOf("fr") === 0) langue = "fr";
   }
-  if (!env || !env.XAI_API_KEY) return json({ erreur: "validation indisponible" }, 500, origin);
-  var controleur = typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(DELAI_MS) : null;
-  var res;
-  try {
-    res = await fetch("https://api.x.ai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Authorization": "Bearer " + env.XAI_API_KEY,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        model: MODELE,
-        temperature: 0,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: SYSTEME },
-          { role: "user", content: JSON.stringify({ nom: nom, lettre: lettre, langue: langue }) }
-        ]
-      }),
-      signal: controleur
-    });
-  } catch (error) {
-    return json({ erreur: "validation expirée" }, 504, origin);
+  if (!env || !env.XAI_API_KEY) return json({ erreur: "validation indisponible" }, 500, origine);
+  var r;
+  try { r = await appelGrok(env, SYSTEME_VALIDER, JSON.stringify({ nom: nom, lettre: lettre, langue: langue }), JETONS); }
+  catch (error) {
+    return json({ erreur: error && error.message ? error.message : "validation indisponible" }, (error && error.status) || 502, origine);
   }
-  if (res.status === 402 || res.status === 429) {
-    return json({ erreur: "limite xAI", status: res.status }, res.status, origin);
-  }
-  if (!res.ok) {
-    var dataErreur = {};
-    try { dataErreur = await res.json(); } catch (error) { dataErreur = {}; }
-    var message = (dataErreur.error && dataErreur.error.message) || dataErreur.error || ("HTTP " + res.status);
-    if (message && typeof message !== "string") message = message.message || "validation refusée";
-    return json({ erreur: String(message) }, 502, origin);
-  }
-  var data = {};
-  try { data = await res.json(); } catch (error) { data = {}; }
-  var lu = lireJsonModele(data) || {};
+  var lu = r.json || {};
   var confiance = Number(lu.confiance);
   if (!isFinite(confiance)) confiance = 0;
   if (confiance < 0) confiance = 0;
   if (confiance > 1) confiance = 1;
   return json({
     connu: normaliserConnu(lu.connu),
-    nom_officiel: String(lu.nom_officiel || "").replace(/\s+/g, " ").trim(),
-    description: String(lu.description || "").replace(/\s+/g, " ").trim(),
-    confiance: confiance
-  }, 200, origin);
+    nom_officiel: String(lu.nom_officiel || "").replace(/\s+/g, " ").trim().slice(0, 80),
+    description: String(lu.description || "").replace(/\s+/g, " ").trim().slice(0, 140),
+    confiance: confiance,
+    usage: r.usage
+  }, 200, origine);
 }
 
-export { MODELE, DELAI_MS, normaliserConnu, gererValider };
+export { MODELE, DELAI_MS, SYSTEME_VALIDER, normaliserConnu, gererValider };

@@ -1005,22 +1005,9 @@ h1 span, .title-accent { color: #D97757; }
 }
 .heard-line { margin: 0; color: #ffd78a; font-size: 1.15rem; }
 .ai-note { margin: 0; color: #9aa6b4; font-size: 0.85rem; }
-.mic-wrap { position: relative; display: block; width: 100%; }
-.btn-mic {
-  width: 100%;
-  min-height: 20vh;
-  font-size: clamp(0.85rem, 2.8vw, 1.65rem);
-  font-weight: 900;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  line-height: 0.95;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35em;
-  transition: none;
-}
-.btn-mic .ico { width: 0.85em; height: 0.85em; fill: currentColor; flex: 0 0 auto; }
+.mic-wrap { position: relative; display: inline-block; }
+.btn-mic { min-height: 84px; font-size: 1.4rem; display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+.btn-mic .ico { width: 28px; height: 28px; fill: currentColor; flex: 0 0 auto; }
 .btn-mic .ico-barre { display: none; }
 .btn-mic[data-etat="ecoute"] { background: #00c853; color: #041208; border-color: #00c853; }
 .btn-mic[data-etat="parle"] { background: #e10600; color: #fff8f6; border-color: #e10600; }
@@ -1154,10 +1141,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2026-12-02-25 */
+/* mur-pierre 2026-12-02-26 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-02-25");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-02-26");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;
