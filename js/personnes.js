@@ -98,6 +98,55 @@
     return editDistance(a, b, max) <= max;
   }
 
+  var PRENOMS = [
+    ["philippe", "phillip", "philip", "filippe"],
+    ["eric", "erik", "erick"],
+    ["catherine", "katherine", "kathryn", "katharine"],
+    ["stephen", "steven"],
+    ["marc", "mark"],
+    ["sara", "sarah"]
+  ];
+
+  function prenomCanon(mot) {
+    var i, j;
+    for (i = 0; i < PRENOMS.length; i++) {
+      for (j = 0; j < PRENOMS[i].length; j++) {
+        if (PRENOMS[i][j] === mot) return PRENOMS[i][0];
+      }
+    }
+    return mot;
+  }
+
+  function motProche(a, b) {
+    if (!a || !b) return false;
+    if (a === b) return true;
+    if (prenomCanon(a) === prenomCanon(b)) return true;
+    var long = Math.max(a.length, b.length);
+    var max = long >= 6 ? 2 : (long >= 4 ? 1 : 0);
+    if (!max) return false;
+    return editDistance(a, b, max) <= max;
+  }
+
+  function nomsProches(query, label) {
+    var q = foldKey(query).split(" ").filter(Boolean);
+    var l = foldKey(label).split(" ").filter(Boolean);
+    var i, j, found;
+    if (q.length < 2 || l.length < 2) return false;
+    if (Math.abs(q.length - l.length) > 1) return false;
+    if (!motProche(q[0], l[0]) || !motProche(q[q.length - 1], l[l.length - 1])) return false;
+    for (i = 0; i < q.length; i++) {
+      found = false;
+      for (j = 0; j < l.length; j++) {
+        if (motProche(q[i], l[j])) {
+          found = true;
+          break;
+        }
+      }
+      if (!found) return false;
+    }
+    return true;
+  }
+
   function namesMatch(query, label, normalize) {
     var q = keyOf(query, normalize);
     var l = keyOf(label, normalize);
@@ -212,7 +261,8 @@
       if (!ent || ent.missing || !isPerson(ent)) continue;
       label = entityLabel(ent, hit.label || "");
       alt = hit.label || "";
-      if (!namesMatch(query, label, normalize) && !namesMatch(query, alt, normalize)) continue;
+      if (!namesMatch(query, label, normalize) && !namesMatch(query, alt, normalize) &&
+          !nomsProches(query, label) && !nomsProches(query, alt)) continue;
       distance = nameDistance(query, label, normalize);
       if (alt) {
         var altDistance = nameDistance(query, alt, normalize);
@@ -439,6 +489,30 @@
     });
   }
 
+  function wikipediaNom(name, fetchFn, normalize) {
+    function une(lang) {
+      return fetchFn(wikiSearchUrl(lang, name)).then(function (data) {
+        var pages = pagesFromWiki(data);
+        var matched = [];
+        var i;
+        for (i = 0; i < pages.length; i++) {
+          if (namesMatch(name, pages[i].title, normalize) || nomsProches(name, pages[i].title)) {
+            matched.push(pages[i]);
+          }
+        }
+        if (!matched.length) return null;
+        return finishWikiPages(name, matched, fetchFn, normalize).then(function (found) {
+          if (found && found.ok) found.source = "wikipedia";
+          return found;
+        });
+      }, function () { return null; });
+    }
+    return une("fr").then(function (found) {
+      if (found && found.ok) return found;
+      return une("en");
+    });
+  }
+
   function network(name, options) {
     var fetchFn = options && options.fetch ? options.fetch : defaultFetch;
     var normalize = options && options.normalize;
@@ -454,7 +528,11 @@
       });
     }).then(function (found) {
       if (found && found.ok) return found;
-      return gatherNear(name, options);
+      return wikipediaNom(name, fetchFn, normalize).then(function (wiki) {
+        if (wiki && wiki.ok) return wiki;
+        if (found && found.source === "choix") return found;
+        return gatherNear(name, options);
+      });
     });
   }
 
@@ -641,6 +719,7 @@
 
   return {
     namesMatch: namesMatch,
+    nomsProches: nomsProches,
     rankNear: rankNear,
     isPerson: isPerson,
     choosePerson: choosePerson,

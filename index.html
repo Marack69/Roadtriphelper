@@ -10,20 +10,25 @@
   <meta property="og:title" content="Le jeu des noms">
   <meta name="apple-mobile-web-app-title" content="Le jeu des noms">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%23f0b429' width='16' height='16' rx='3'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/styles.css?v=2026-12-02-22">
+  <link rel="stylesheet" href="css/styles.css?v=2026-12-02-23">
 </head>
 <body>
+  <div id="tour-bandeau" class="tour-bandeau" hidden>
+    <svg class="tour-icone tour-icone-actif" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+    <svg class="tour-icone tour-icone-barre" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/><path fill="none" stroke="currentColor" stroke-width="2.4" d="M5 5l14 14"/></svg>
+    <span id="tour-bandeau-texte"></span>
+  </div>
   <div class="lueurs" aria-hidden="true">
     <div class="lueur lueur-gauche"></div>
     <div class="lueur lueur-droite"></div>
   </div>
   <div class="torches" aria-hidden="true">
     <div class="torche torche-gauche">
-      <img src="assets/decor/torche_gauche.png?v=2026-12-02-22" alt="">
+      <img src="assets/decor/torche_gauche.png?v=2026-12-02-23" alt="">
       <span class="flamme"></span>
     </div>
     <div class="torche torche-droite">
-      <img src="assets/decor/torche_droite.png?v=2026-12-02-22" alt="">
+      <img src="assets/decor/torche_droite.png?v=2026-12-02-23" alt="">
       <span class="flamme"></span>
     </div>
   </div>
@@ -81,11 +86,11 @@
           <div class="cadre">
             <div class="cadre-ouverture">
               <div id="portrait" class="portrait">
-                <video id="portrait-video" playsinline preload="metadata" poster="assets/claudia/portrait.jpg?v=2026-12-02-22"></video>
+                <video id="portrait-video" playsinline preload="metadata" poster="assets/claudia/portrait.jpg?v=2026-12-02-23"></video>
                 <div class="portrait-empty" hidden></div>
               </div>
             </div>
-            <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-02-22" alt="">
+            <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-02-23" alt="">
           </div>
           <svg viewBox="0 0 220 280" class="claudia-svg">
             <defs>
@@ -148,7 +153,7 @@
               </figcaption>
             </figure>
           </div>
-          <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-02-22" alt="">
+          <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-02-23" alt="">
         </div>
         </div>
         <div class="claudia-side stack">
@@ -261,6 +266,7 @@
           <button type="button" class="btn secondary" id="btn-copy-journal">Copier le rapport</button>
           <button type="button" class="btn secondary" id="btn-envoyer-rapport">Envoyer le rapport</button>
         </div>
+        <label class="switch" for="bip-micro"><input type="checkbox" id="bip-micro" checked> Bip du micro</label>
         <label class="switch ecoute-mode" for="ecoute-mode">Écoute
           <select id="ecoute-mode">
             <option value="auto">auto</option>
@@ -288,22 +294,22 @@
       <p>Passager seulement. Le vumètre ne quitte pas l'appareil.</p>
     </footer>
   </div>
-  <script src="js/version.js?v=2026-12-02-22" defer></script>
-  <script src="js/config.js?v=2026-12-02-22" defer></script>
-  <script src="js/rapport.js?v=2026-12-02-22" defer></script>
-  <script src="js/phrases.js?v=2026-12-02-22" defer></script>
-  <script src="js/portrait.js?v=2026-12-02-22" defer></script>
-  <script src="js/relais.js?v=2026-12-02-22" defer></script>
-  <script src="js/claudia.js?v=2026-12-02-22" defer></script>
-  <script src="js/noms.js?v=2026-12-02-22" defer></script>
-  <script src="js/personnes.js?v=2026-12-02-22" defer></script>
-  <script src="js/ecoute.js?v=2026-12-02-22" defer></script>
-  <script src="js/enregistre.js?v=2026-12-02-22" defer></script>
-  <script src="js/voix.js?v=2026-12-02-22" defer></script>
-  <script src="js/locuteur.js?v=2026-12-02-22" defer></script>
-  <script src="js/salon.js?v=2026-12-02-22" defer></script>
-  <script src="js/transport.js?v=2026-12-02-22" defer></script>
-  <script src="js/memoire.js?v=2026-12-02-22" defer></script>
-  <script src="js/app.js?v=2026-12-02-22" defer></script>
+  <script src="js/version.js?v=2026-12-02-23" defer></script>
+  <script src="js/config.js?v=2026-12-02-23" defer></script>
+  <script src="js/rapport.js?v=2026-12-02-23" defer></script>
+  <script src="js/phrases.js?v=2026-12-02-23" defer></script>
+  <script src="js/portrait.js?v=2026-12-02-23" defer></script>
+  <script src="js/relais.js?v=2026-12-02-23" defer></script>
+  <script src="js/claudia.js?v=2026-12-02-23" defer></script>
+  <script src="js/noms.js?v=2026-12-02-23" defer></script>
+  <script src="js/personnes.js?v=2026-12-02-23" defer></script>
+  <script src="js/ecoute.js?v=2026-12-02-23" defer></script>
+  <script src="js/enregistre.js?v=2026-12-02-23" defer></script>
+  <script src="js/voix.js?v=2026-12-02-23" defer></script>
+  <script src="js/locuteur.js?v=2026-12-02-23" defer></script>
+  <script src="js/salon.js?v=2026-12-02-23" defer></script>
+  <script src="js/transport.js?v=2026-12-02-23" defer></script>
+  <script src="js/memoire.js?v=2026-12-02-23" defer></script>
+  <script src="js/app.js?v=2026-12-02-23" defer></script>
 </body>
 </html>

@@ -8,6 +8,8 @@
 
   var TITRE = "Rapport jeu des noms";
   var JOURNAL_MAX = 60;
+  var JOURNAL_ENVOI = 120;
+  var MESSAGES_MAX = 3;
   var PERSONNEL = /fragment ·|accepté ·|parle ·|écho ignoré|recherche |nom ajouté|nom envoyé|relais comprendre ·|commande ·|position|latitude|longitude/i;
 
   function heureHNE(date) {
@@ -56,7 +58,8 @@
       if (!options.complet && PERSONNEL.test(line)) continue;
       kept.push(line);
     }
-    if (!options.complet && kept.length > JOURNAL_MAX) kept = kept.slice(kept.length - JOURNAL_MAX);
+    var plafond = options.complet ? JOURNAL_ENVOI : JOURNAL_MAX;
+    if (kept.length > plafond) kept = kept.slice(kept.length - plafond);
     return kept;
   }
 
@@ -70,8 +73,22 @@
     if (room < 40) room = 40;
     if (body.length <= limit) return ["1/1\n" + body];
     for (i = 0; i < body.length; i += room) morceaux.push(body.slice(i, i + room));
-    for (i = 0; i < morceaux.length; i++) out.push((i + 1) + "/" + morceaux.length + "\n" + morceaux[i]);
+    if (morceaux.length > MESSAGES_MAX) morceaux = morceaux.slice(morceaux.length - MESSAGES_MAX);
+    var total = morceaux.length;
+    for (i = total - 1; i >= 0; i--) out.push((total - i) + "/" + total + "\n" + morceaux[i]);
     return out;
+  }
+
+  function planEnvoi(state) {
+    state = state || {};
+    var now = state.maintenant || 0;
+    if (state.backoffJusqua && now < state.backoffJusqua) {
+      return { envoyer: false, delai: state.backoffJusqua - now, raison: "429" };
+    }
+    if (state.important) return { envoyer: true, delai: 0, raison: "important" };
+    var plan = planTraces(state);
+    plan.raison = plan.envoyer ? "periode" : "attente";
+    return plan;
   }
 
   function planTraces(state) {
@@ -168,6 +185,8 @@
     filtrerJournal: filtrerJournal,
     decouper: decouper,
     planTraces: planTraces,
+    planEnvoi: planEnvoi,
+    JOURNAL_ENVOI: JOURNAL_ENVOI,
     composer: composer,
     planAutoEnvoi: planAutoEnvoi,
     envoyer: envoyer
