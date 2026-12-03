@@ -171,6 +171,42 @@
     return out;
   }
 
+  function cleSerree(texte) {
+    return String(texte || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+  }
+
+  function planRecherche(state) {
+    state = state || {};
+    var origine = state.origine || state.cleaned || "";
+    var cleaned = state.cleaned || "";
+    var longer = String(state.longer || "");
+    var variante = state.variante || "";
+    if (!state.personOk && !state.elargiFait && longer &&
+        cleSerree(longer) !== cleSerree(origine) &&
+        cleSerree(longer) !== cleSerree(cleaned) &&
+        longer.length > String(origine).length) {
+      return { action: "elargir", suivant: longer, raison: "texte plus long" };
+    }
+    if (!state.personOk && !state.varianteFaite && variante &&
+        String(variante).toLowerCase() !== String(cleaned).toLowerCase()) {
+      return { action: "variante", suivant: variante, raison: "variante" };
+    }
+    if (!state.personOk && state.source === "miss") return { action: "qui", raison: "introuvable" };
+    if (!state.personOk) return { action: "ajouter", raison: "introuvable" };
+    return { action: "accepter", raison: "trouvé" };
+  }
+
+  function budget(memoire, cle, maintenant, plafond) {
+    memoire = memoire || {};
+    var limite = typeof plafond === "number" ? plafond : 6;
+    var now = typeof maintenant === "number" ? maintenant : 0;
+    var sac = memoire[cle];
+    if (!sac || now - sac.depuis > 1000) sac = { depuis: now, n: 0 };
+    sac.n += 1;
+    memoire[cle] = sac;
+    return { bloque: sac.n >= limite, detectee: sac.n === limite, n: sac.n, memoire: memoire };
+  }
+
   function rafale(memoire, cle, maintenant) {
     memoire = memoire || {};
     var now = typeof maintenant === "number" ? maintenant : 0;
@@ -317,6 +353,9 @@
     comprendre: comprendre,
     choisir: choisir,
     variantes: variantes,
+    cleSerree: cleSerree,
+    planRecherche: planRecherche,
+    budget: budget,
     planAjout: planAjout,
     rafale: rafale,
     ligneDecision: ligneDecision

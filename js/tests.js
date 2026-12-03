@@ -1257,6 +1257,68 @@
   }
   expect("boucle détectée au 21e", detectee, true);
   expect("la 21e bloque", Voix.rafale(memoireRafale, "écoute tour", 1022).bloque, true);
+  function tourWilly() {
+    var entendu = "Willy Wanka";
+    var longer = "Willy Wanka.";
+    var origine = entendu;
+    var cleaned = entendu;
+    var elargiFait = false;
+    var varianteFaite = false;
+    var recherches = [];
+    var garde = 0;
+    var fin = "boucle";
+    while (garde < 8) {
+      garde++;
+      recherches.push(cleaned);
+      var key = Noms.normalizeName(cleaned);
+      var vars = Voix.variantes(cleaned, { lettre: "W" });
+      var variante = "";
+      var i;
+      for (i = 0; i < vars.length; i++) {
+        if (!varianteFaite && vars[i].score >= 0.7 && Noms.normalizeName(vars[i].texte) !== key) {
+          variante = vars[i].texte;
+          break;
+        }
+      }
+      var plan = Voix.planRecherche({
+        origine: origine,
+        cleaned: cleaned,
+        longer: longer,
+        elargiFait: elargiFait,
+        varianteFaite: varianteFaite,
+        personOk: false,
+        source: "miss",
+        variante: variante
+      });
+      if (plan.action === "elargir") {
+        elargiFait = true;
+        cleaned = plan.suivant;
+        varianteFaite = false;
+        continue;
+      }
+      if (plan.action === "variante") {
+        varianteFaite = true;
+        cleaned = plan.suivant;
+        continue;
+      }
+      fin = plan.action;
+      break;
+    }
+    return { n: recherches.length, fin: fin, recherches: recherches };
+  }
+  var willy = tourWilly();
+  expect("Willy Wanka au plus deux recherches", willy.n <= 2, true);
+  expect("Willy Wanka se termine", willy.fin === "qui" || willy.fin === "ajouter", true);
+  expect("la variante willywanka est essayée", willy.recherches.join("|").indexOf("willywanka") !== -1, true);
+  var memoireBudget = {};
+  var coupBudget;
+  var bi;
+  for (bi = 0; bi < 5; bi++) coupBudget = Voix.budget(memoireBudget, "commitCelebrity", 8000, 6);
+  expect("cinq recherches encore permises", coupBudget.bloque, false);
+  coupBudget = Voix.budget(memoireBudget, "commitCelebrity", 8000, 6);
+  expect("sixième appel bloqué", coupBudget.bloque && coupBudget.detectee, true);
+  expect("le suivant reste bloqué", Voix.budget(memoireBudget, "commitCelebrity", 8500, 6).bloque, true);
+  expect("le compteur repart après une seconde", Voix.budget(memoireBudget, "commitCelebrity", 9001, 6).bloque, false);
     return casse.comprendre({ texte: "maria carey", mode: "nom", langue: "fr" }).then(function () {
       expect("json qui jette aurait dû échouer", false, true);
     }, function (error) {
