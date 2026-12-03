@@ -18,8 +18,27 @@ var SYSTEME_VALIDER = [
   "Si tu n'es pas sûr, réponds inconnu : connu=false. N'invente jamais une personne ni une description.",
   "Accepte les prononciations et les orthographes approximatives : Philippe/Phillip/Philip, Éric/Eric/Erik.",
   "description est courte et précise, par exemple « joueur de hockey, Canadiens de Montréal », ou une chaîne vide si inconnu.",
-  "confiance est un nombre de 0 à 1."
+  "confiance est un nombre de 0 à 1.",
+  "Si le message contient alternatives, ce sont d'autres lectures possibles du micro ; si l'une est une personne connue, réponds avec elle dans nom_officiel."
 ].join(" ");
+
+function lireAlternatives(corps) {
+  var brut = corps && corps.alternatives;
+  var out = [];
+  var vu = {};
+  var i, texte;
+  if (!Array.isArray(brut)) return out;
+  for (i = 0; i < brut.length && out.length < 4; i++) {
+    if (typeof brut[i] !== "string") continue;
+    texte = brut[i].replace(/\s+/g, " ").trim();
+    if (!texte) continue;
+    if (texte.length > 60) texte = texte.slice(0, 60).replace(/\s+$/, "");
+    if (!texte || vu[texte]) continue;
+    vu[texte] = 1;
+    out.push(texte);
+  }
+  return out;
+}
 
 function normaliserConnu(valeur) {
   if (valeur === true || valeur === "true" || valeur === "vrai" || valeur === "oui") return true;
@@ -98,6 +117,7 @@ async function gererValider(request, env) {
   if (!nom) return json({ erreur: "nom manquant" }, 400, origine);
   if (nom.length > 80) return json({ erreur: "nom trop long" }, 400, origine);
   var lettre = String((corps && corps.lettre) || "").trim().slice(0, 4);
+  var alternatives = lireAlternatives(corps);
   if (corps && corps.langue) {
     var demandee = String(corps.langue).toLowerCase();
     if (demandee.indexOf("en") === 0) langue = "en";
@@ -105,7 +125,14 @@ async function gererValider(request, env) {
   }
   if (!env || !env.XAI_API_KEY) return json({ erreur: "validation indisponible" }, 500, origine);
   var r;
-  try { r = await appelGrok(env, SYSTEME_VALIDER, JSON.stringify({ nom: nom, lettre: lettre, langue: langue }), JETONS); }
+  try {
+    r = await appelGrok(env, SYSTEME_VALIDER, JSON.stringify({
+      nom: nom,
+      lettre: lettre,
+      langue: langue,
+      alternatives: alternatives
+    }), JETONS);
+  }
   catch (error) {
     return json({ erreur: error && error.message ? error.message : "validation indisponible" }, (error && error.status) || 502, origine);
   }
@@ -123,4 +150,4 @@ async function gererValider(request, env) {
   }, 200, origine);
 }
 
-export { MODELE, DELAI_MS, SYSTEME_VALIDER, normaliserConnu, gererValider };
+export { MODELE, DELAI_MS, SYSTEME_VALIDER, normaliserConnu, lireAlternatives, gererValider };

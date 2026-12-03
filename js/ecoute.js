@@ -404,8 +404,17 @@
     return many;
   }
 
+  function graceInterim(text, delais) {
+    var folded = foldKey(text);
+    var mots = folded ? folded.split(" ") : [];
+    var dernier = mots.length ? mots[mots.length - 1] : "";
+    if (mots.length >= 2 && dernier.length <= 3) return 900;
+    if (mots.length >= 2) return 600;
+    return graceFor(text, delais);
+  }
+
   function graceApres(text, delais, isFinal) {
-    if (!isFinal) return graceFor(text, delais);
+    if (!isFinal) return graceInterim(text, delais);
     var fin = delais && typeof delais.graceFinale === "number" ? delais.graceFinale : 40;
     if (fin < 0) fin = 0;
     if (fin > 60) fin = 60;
@@ -580,6 +589,7 @@
     interimReady: interimReady,
     graceFor: graceFor,
     graceApres: graceApres,
+    graceInterim: graceInterim,
     mergeUtterance: mergeUtterance,
     noteFragment: noteFragment,
     fragmentReady: fragmentReady,

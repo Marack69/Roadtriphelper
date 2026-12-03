@@ -79,6 +79,98 @@
     return out;
   }
 
+  var GPS = /position|latitude|longitude|\bgps\b/i;
+
+  function planJournal(state) {
+    state = state || {};
+    var now = state.maintenant || 0;
+    if (state.backoffJusqua && now < state.backoffJusqua) {
+      return { envoyer: false, delai: state.backoffJusqua - now, raison: "429" };
+    }
+    if (state.fin && state.nouvelles) return { envoyer: true, delai: 0, raison: "fin" };
+    if (!state.nouvelles) return { envoyer: false, delai: 20000, raison: "attente" };
+    var dernier = state.dernier || 0;
+    if (!dernier) return { envoyer: false, delai: 20000, raison: "attente" };
+    var ecoule = now - dernier;
+    if (ecoule >= 20000) return { envoyer: true, delai: 0, raison: "periode" };
+    return { envoyer: false, delai: Math.max(0, 20000 - ecoule), raison: "attente" };
+  }
+
+  function preparerLot(lignes, deja, options) {
+    options = options || {};
+    var maxLignes = typeof options.maxLignes === "number" ? options.maxLignes : 200;
+    var maxOctets = typeof options.maxOctets === "number" ? options.maxOctets : 58000;
+    var source = lignes || [];
+    var debut = typeof deja === "number" && deja > 0 ? deja : 0;
+    if (debut > source.length) debut = source.length;
+    var choisis = [];
+    var octets = 2;
+    var i, ligne, ajout;
+    for (i = debut; i < source.length && choisis.length < maxLignes; i++) {
+      ligne = String(source[i] || "");
+      if (GPS.test(ligne)) continue;
+      ajout = JSON.stringify(ligne).length + (choisis.length ? 1 : 0);
+      if (choisis.length && octets + ajout > maxOctets) break;
+      if (!choisis.length && ajout > maxOctets) {
+        ligne = ligne.slice(0, 400);
+        ajout = JSON.stringify(ligne).length;
+      }
+      choisis.push(ligne);
+      octets += ajout;
+    }
+    return { lignes: choisis, prochain: i, octets: octets };
+  }
+
+  function suiteJournal(resultat) {
+    resultat = resultat || {};
+    if (resultat.beacon) return { avance: false, backoff: 0, raison: "beacon" };
+    var status = typeof resultat.status === "number" ? resultat.status : 0;
+    if (status >= 200 && status < 300) return { avance: true, backoff: 0, raison: "ok" };
+    if (status === 429 || status >= 500 || status === 0) return { avance: false, backoff: 60000, raison: "429" };
+    return { avance: false, backoff: 60000, raison: "erreur" };
+  }
+
+  function envoyerJournal(url, corps, options) {
+    options = options || {};
+    var texte = "";
+    try { texte = JSON.stringify(corps || {}); } catch (error) {
+      return Promise.resolve({ ok: false, status: 0, erreur: "json" });
+    }
+    if (options.beacon && options.beaconFn) {
+      try {
+        if (options.beaconFn(url, texte)) return Promise.resolve({ ok: true, status: 0, beacon: true });
+      } catch (error) { /* repli fetch */ }
+    }
+    var fetchFn = options.fetch;
+    if (!url || !fetchFn) return Promise.resolve({ ok: false, status: 0, erreur: "fetch absent" });
+    return new Promise(function (resolve) {
+      var fini = false;
+      function finir(valeur) {
+        if (fini) return;
+        fini = true;
+        resolve(valeur);
+      }
+      var promesse;
+      try {
+        promesse = fetchFn(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: texte,
+          keepalive: true
+        });
+      } catch (error) {
+        finir({ ok: false, status: 0, erreur: error && error.message ? error.message : "échec" });
+        return;
+      }
+      Promise.resolve(promesse).then(function (res) {
+        var status = res && typeof res.status === "number" ? res.status : 0;
+        finir({ ok: status >= 200 && status < 300, status: status, beacon: false });
+      }, function () {
+        finir({ ok: false, status: 0, erreur: "échec" });
+      });
+    });
+  }
+
   function planEnvoi(state) {
     state = state || {};
     var now = state.maintenant || 0;
@@ -186,6 +278,10 @@
     decouper: decouper,
     planTraces: planTraces,
     planEnvoi: planEnvoi,
+    planJournal: planJournal,
+    preparerLot: preparerLot,
+    suiteJournal: suiteJournal,
+    envoyerJournal: envoyerJournal,
     JOURNAL_ENVOI: JOURNAL_ENVOI,
     composer: composer,
     planAutoEnvoi: planAutoEnvoi,

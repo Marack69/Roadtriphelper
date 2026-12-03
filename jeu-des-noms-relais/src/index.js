@@ -8,11 +8,15 @@
      if (path === "/ecouter" && request.method === "POST") return gererEcouter(request, env);
      if (path === "/parler" && request.method === "POST") return gererParler(request, env);
      if (path === "/valider" && request.method === "POST") return gererValider(request, env);
+     if (path === "/journal" && request.method === "POST") return gererJournal(request, env);
+     if (path === "/journal/sessions" && request.method === "GET") return lireSessions(request, env);
+     if (path.indexOf("/journal/session/") === 0 && request.method === "GET") return lireSession(request, env, decodeURIComponent(path.slice(17)));
 
    La clé XAI_API_KEY est déjà un secret du Worker. */
 import { gererEcouter, preflight } from "./ecouter.js";
 import { gererParler } from "./parler.js";
 import { gererValider } from "./valider.js";
+import { gererJournal, lireSessions, lireSession } from "./journal.js";
 
 export default {
   async fetch(request, env) {
@@ -21,6 +25,11 @@ export default {
     if (url.pathname === "/ecouter" && request.method === "POST") return gererEcouter(request, env);
     if (url.pathname === "/parler" && request.method === "POST") return gererParler(request, env);
     if (url.pathname === "/valider" && request.method === "POST") return gererValider(request, env);
+    if (url.pathname === "/journal" && request.method === "POST") return gererJournal(request, env);
+    if (url.pathname === "/journal/sessions" && request.method === "GET") return lireSessions(request, env);
+    if (url.pathname.indexOf("/journal/session/") === 0 && request.method === "GET") {
+      return lireSession(request, env, decodeURIComponent(url.pathname.slice("/journal/session/".length)));
+    }
     return new Response(JSON.stringify({
       erreur: "route laissée au Worker existant",
       route: url.pathname

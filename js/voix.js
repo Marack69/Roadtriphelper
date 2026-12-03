@@ -14,6 +14,8 @@
   };
 
   var CATALOGUE = [
+    { id: "pause", etiquette: "pause", phrases: ["pause", "mets en pause", "mettre en pause", "on fait une pause", "stop", "attends", "wait", "hold on", "pause the game"] },
+    { id: "reprise", etiquette: "reprends", phrases: ["reprends", "reprendre", "on reprend", "continue", "resume", "c est reparti"] },
     { id: "passe", etiquette: "passe", phrases: ["passe", "je passe", "on passe", "passer", "passez", "paise", "pace", "pase", "jpasse", "suivant", "prochain", "au suivant", "le suivant", "skip", "pass", "skip turn"] },
     { id: "fin", etiquette: "on arrête", phrases: ["fin de la partie", "fin de partie", "on arrete", "arrete", "terminer", "quitter", "game over", "end the game"] },
     { id: "nouvelle", etiquette: "nouvelle partie", phrases: ["nouvelle partie", "recommence", "recommencer", "on recommence", "new game"] },
@@ -105,7 +107,7 @@
     if (!texte || !phrase) return 0;
     if (texte === phrase) return 1;
     if (contient(texte, phrase)) return 0.96;
-    if (phrase.length < 4) return 0;
+    if (phrase.length <= 5) return 0;
     return similarite(texte, phrase);
   }
 
@@ -268,6 +270,24 @@
     sac.n += 1;
     memoire[cle] = sac;
     return { bloque: sac.n > 20, detectee: sac.n === 21, memoire: memoire };
+  }
+
+  function alternativesGrok(nom, liste) {
+    var out = [];
+    var vu = {};
+    var base = String(nom || "").replace(/\s+/g, " ").trim().toLowerCase();
+    var i, texte, cle;
+    liste = liste || [];
+    for (i = 0; i < liste.length && out.length < 4; i++) {
+      texte = String(liste[i] && liste[i].transcript ? liste[i].transcript : liste[i] || "").replace(/\s+/g, " ").trim();
+      if (!texte) continue;
+      if (texte.length > 60) texte = texte.slice(0, 60).replace(/\s+$/, "");
+      cle = texte.toLowerCase();
+      if (!texte || cle === base || vu[cle]) continue;
+      vu[cle] = 1;
+      out.push(texte);
+    }
+    return out;
   }
 
   function decisionGrok(data) {
@@ -440,6 +460,7 @@
     cleSerree: cleSerree,
     planRecherche: planRecherche,
     budget: budget,
+    alternativesGrok: alternativesGrok,
     decisionGrok: decisionGrok,
     rafale: rafale,
     ligneDecision: ligneDecision
