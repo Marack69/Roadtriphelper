@@ -1670,6 +1670,48 @@
   expect("silence pendant Claudia", Enregistre.peutEnregistrer({ claudia: true, cachee: false }), false);
   expect("silence page cachée", Enregistre.peutEnregistrer({ claudia: false, cachee: true }), false);
   expect("prise autorisée", Enregistre.peutEnregistrer({ claudia: false, cachee: false }), true);
+  var flux = { morceaux: [], octets: 0, parole: false, plafond: 5000 };
+  var garde = Enregistre.recevoirMorceau(flux, { id: "entete", taille: 180, entete: true });
+  var vieuxMorceaux = [
+    { id: "s1", taille: 120 },
+    { id: "s2", taille: 120 },
+    { id: "s3", taille: 120 }
+  ];
+  var km;
+  for (km = 0; km < vieuxMorceaux.length; km++) {
+    garde = Enregistre.recevoirMorceau({
+      morceaux: garde.morceaux,
+      octets: garde.octets,
+      parole: false,
+      plafond: 5000
+    }, vieuxMorceaux[km]);
+  }
+  garde = Enregistre.recevoirMorceau({
+    morceaux: garde.morceaux,
+    octets: garde.octets,
+    parole: true,
+    plafond: 5000
+  }, { id: "voix", taille: 240 });
+  expect("en-tête dans le fichier", garde.morceaux[0].entete === true && garde.premier.id === "entete", true);
+  expect("silence de début conservé", garde.morceaux.length, 5);
+  var etroit = Enregistre.recevoirMorceau({ morceaux: [], octets: 0, parole: false, plafond: 250 }, { id: "entete", taille: 100, entete: true });
+  etroit = Enregistre.recevoirMorceau({ morceaux: etroit.morceaux, octets: etroit.octets, parole: false, plafond: 250 }, { id: "suite", taille: 100 });
+  var debordement = Enregistre.recevoirMorceau({ morceaux: etroit.morceaux, octets: etroit.octets, parole: false, plafond: 250 }, { id: "trop", taille: 100 });
+  expect("plafond relance l'enregistreur", debordement.relancer === true && debordement.ajoute === false, true);
+  expect("plafond ne jette pas l'en-tête", debordement.morceaux[0].id, "entete");
+  expect("plafond n'insère pas le morceau en trop", debordement.morceaux.length, 2);
+  var decodeRate = Enregistre.suiteApresReponse(502, {
+    erreur: "Failed to decode audio: BadFormat(\"Failed to decode audio (format=\\\"webm\\\"). Check that the file is a valid audio file.\")"
+  });
+  expect("erreur du relais non entendue", decodeRate.action, "repeter");
+  expect("erreur sans texte à jouer", decodeRate.texte, "");
+  expect("on redemande la phrase", decodeRate.dit, "Je n'ai pas compris, répète.");
+  expect("journal de l'erreur", decodeRate.journal.indexOf("enreg · transcription · erreur · Failed to decode audio") === 0, true);
+  var celinedion = Enregistre.suiteApresReponse(200, { texte: "Céline Dion", ms: 80 });
+  expect("transcription acceptée", celinedion.action, "entendre");
+  expect("texte de Céline", celinedion.texte, "Céline Dion");
+  var piege = Enregistre.suiteApresReponse(200, { texte: "Failed to decode audio", erreur: "Failed to decode audio" });
+  expect("champ erreur jamais entendu", piege.action === "repeter" && piege.texte === "", true);
 
   function finishTests() {
     var failed = [];

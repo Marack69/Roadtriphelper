@@ -13,6 +13,8 @@
   var MAX_MS = 8000;
   var PREROLL_MS = 300;
   var ATTENTE_MS = 8000;
+  var PLAFOND_OCTETS = 900 * 1024;
+  var PHRASE_REPETE = "Je n'ai pas compris, répète.";
 
   function tesla(ua) {
     return /Tesla/i.test(String(ua || ""));
@@ -113,6 +115,61 @@
     };
   }
 
+  function recevoirMorceau(etat, morceau) {
+    etat = etat || {};
+    var source = etat.morceaux || [];
+    var octets = etat.octets || 0;
+    var plafond = typeof etat.plafond === "number" ? etat.plafond : PLAFOND_OCTETS;
+    var taille = 0;
+    if (morceau && typeof morceau.taille === "number") taille = morceau.taille;
+    else if (morceau && typeof morceau.size === "number") taille = morceau.size;
+    var premier = source.length ? source[0] : morceau;
+    if (source.length > 0 && octets + taille > plafond) {
+      return {
+        morceaux: source,
+        octets: octets,
+        relancer: !etat.parole,
+        envoyer: !!etat.parole,
+        premier: premier,
+        ajoute: false
+      };
+    }
+    var suite = [];
+    var i;
+    for (i = 0; i < source.length; i++) suite.push(source[i]);
+    suite.push(morceau);
+    return {
+      morceaux: suite,
+      octets: octets + taille,
+      relancer: false,
+      envoyer: false,
+      premier: suite[0],
+      ajoute: true
+    };
+  }
+
+  function suiteApresReponse(status, corps) {
+    corps = corps || {};
+    var lu = lireReponse(status, corps);
+    var champ = corps.erreur || corps.error || "";
+    if (champ && typeof champ !== "string") champ = champ.message || "transcription refusée";
+    if (status !== 200 || champ || !lu.ok) {
+      var message = champ || lu.erreur || ("HTTP " + status);
+      return {
+        action: "repeter",
+        texte: "",
+        dit: PHRASE_REPETE,
+        journal: "enreg · transcription · erreur · " + message
+      };
+    }
+    return {
+      action: "entendre",
+      texte: lu.texte,
+      dit: "",
+      journal: "enreg · transcription · " + lu.texte + " · HTTP " + status
+    };
+  }
+
   function lireReponse(status, corps) {
     corps = corps || {};
     if (status === 200 && typeof corps.texte === "string" && corps.texte.replace(/\s+/g, " ").trim()) {
@@ -188,27 +245,50 @@
           return;
         }
         var chunks = [];
-        var ring = [];
+        var octets = 0;
         var recording = false;
         var speechAt = 0;
         var silentSince = 0;
         var debut = Date.now();
         var fini = false;
-        rec.ondataavailable = function (event) {
-          if (!event.data || !event.data.size) return;
-          if (!recording) {
-            ring.push({ t: Date.now(), data: event.data });
-            var coupe = Date.now() - PREROLL_MS;
-            var garde = [];
-            var i;
-            for (i = 0; i < ring.length; i++) if (ring[i].t >= coupe) garde.push(ring[i]);
-            ring = garde;
-          } else {
-            chunks.push(event.data);
-          }
-        };
+        var sessionGen = 0;
+        function creerEnregistreur() {
+          return mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+        }
+        function brancher(nouveau) {
+          sessionGen += 1;
+          var gen = sessionGen;
+          rec = nouveau;
+          chunks = [];
+          octets = 0;
+          nouveau.ondataavailable = function (event) {
+            if (gen !== sessionGen || !event.data || !event.data.size) return;
+            if (fini) {
+              chunks.push({ data: event.data, taille: event.data.size });
+              return;
+            }
+            var decision = recevoirMorceau({
+              morceaux: chunks,
+              octets: octets,
+              parole: recording
+            }, { data: event.data, taille: event.data.size });
+            if (decision.relancer) {
+              sessionGen += 1;
+              try { nouveau.stop(); } catch (error) {}
+              try { brancher(creerEnregistreur()); } catch (error) { finir(false, "start"); }
+              return;
+            }
+            chunks = decision.morceaux;
+            octets = decision.octets;
+            if (decision.envoyer) finir(true, "plafond");
+          };
+          try { nouveau.start(100); } catch (error) { finir(false, "start"); }
+        }
         function cloture(garder, pourquoi) {
-          var blob = garder ? new Blob(chunks, { type: rec.mimeType || mime || "audio/webm" }) : null;
+          var parties = [];
+          var i;
+          for (i = 0; i < chunks.length; i++) parties.push(chunks[i].data || chunks[i]);
+          var blob = garder && parties.length ? new Blob(parties, { type: (rec && rec.mimeType) || mime || "audio/webm" }) : null;
           var ms = speechAt ? Date.now() - speechAt : Date.now() - debut;
           try { stream.getTracks().forEach(function (piste) { piste.stop(); }); } catch (error) {}
           try { if (ctx && ctx.close) ctx.close(); } catch (error) {}
@@ -218,9 +298,10 @@
           if (fini) return;
           fini = true;
           clearInterval(timer);
-          if (rec.state !== "inactive") {
-            rec.onstop = function () { cloture(garder, pourquoi); };
-            try { rec.stop(); } catch (error) { cloture(garder, pourquoi); }
+          var courant = rec;
+          if (courant && courant.state !== "inactive") {
+            courant.onstop = function () { cloture(garder, pourquoi); };
+            try { courant.stop(); } catch (error) { cloture(garder, pourquoi); }
           } else cloture(garder, pourquoi);
         }
         poignee.stop = function () { finir(false, "coupe"); };
@@ -237,28 +318,25 @@
             finir(false, "attente");
             return;
           }
-          var decision = avancer({
+          var decisionNiveau = avancer({
             recording: recording,
             niveau: analyser ? niveauAnalyseur(analyser, tampon) : 0,
             maintenant: maintenant,
             speechAt: speechAt,
             silentSince: silentSince
           });
-          if (decision.action === "commencer") {
+          if (decisionNiveau.action === "commencer") {
             recording = true;
             speechAt = maintenant;
             silentSince = 0;
-            var j;
-            for (j = 0; j < ring.length; j++) chunks.push(ring[j].data);
-            ring = [];
             if (options.onDebut) options.onDebut();
-          } else if (decision.action === "continuer") {
-            silentSince = decision.silentSince;
-          } else if (decision.action === "finir") {
-            finir(true, decision.raison);
+          } else if (decisionNiveau.action === "continuer") {
+            silentSince = decisionNiveau.silentSince;
+          } else if (decisionNiveau.action === "finir") {
+            finir(true, decisionNiveau.raison);
           }
         }, 80);
-        try { rec.start(100); } catch (error) { finir(false, "start"); }
+        try { brancher(rec); } catch (error) { finir(false, "start"); }
       }, reject);
     });
     return poignee;
@@ -269,6 +347,10 @@
     SILENCE_MS: SILENCE_MS,
     MAX_MS: MAX_MS,
     PREROLL_MS: PREROLL_MS,
+    PLAFOND_OCTETS: PLAFOND_OCTETS,
+    PHRASE_REPETE: PHRASE_REPETE,
+    recevoirMorceau: recevoirMorceau,
+    suiteApresReponse: suiteApresReponse,
     tesla: tesla,
     choisirMode: choisirMode,
     peutEnregistrer: peutEnregistrer,
