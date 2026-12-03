@@ -726,11 +726,16 @@
         (folded.indexOf("explain") !== -1 && folded.indexOf("game") !== -1)) return { id: "explique", rest: "" };
     if (folded === "repete" || folded === "repete la question" || folded === "repetez" ||
         folded === "repeat" || folded === "say again") return { id: "repete", rest: "" };
+    if ((folded === "pose" || folded === "pauze" || folded === "paus" || folded === "pos") && !knownLabel(folded)) {
+      return { id: "pause", rest: "" };
+    }
     if (folded === "pause" || folded === "stop" || folded === "attends" || folded === "wait" ||
         folded === "hold on" || folded === "mets en pause" || folded === "mettre en pause" ||
         folded === "on fait une pause" || folded === "pause the game") return { id: "pause", rest: "" };
-    if (folded === "reprends" || folded === "reprendre" || folded === "on reprend" ||
-        folded === "continue" || folded === "resume" || folded === "c est reparti") return { id: "reprise", rest: "" };
+    if (folded === "reprends" || folded === "reprendre" || folded === "reprise" || folded === "reprenons" ||
+        folded === "on reprend" || folded === "continue" || folded === "on continue" || folded === "continuons" ||
+        folded === "resume" || folded === "c est reparti" || folded === "cest reparti" ||
+        folded === "repars" || folded === "on repart") return { id: "reprise", rest: "" };
     if (folded === "passe" || folded === "je passe" || folded === "passer" || folded === "on passe" ||
         folded === "pass" || folded === "skip" || folded === "skip turn" ||
         folded === "paise" || folded === "pace" || folded === "pase") return { id: "passe", rest: "" };

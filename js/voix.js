@@ -15,7 +15,7 @@
 
   var CATALOGUE = [
     { id: "pause", etiquette: "pause", phrases: ["pause", "mets en pause", "mettre en pause", "on fait une pause", "stop", "attends", "wait", "hold on", "pause the game"] },
-    { id: "reprise", etiquette: "reprends", phrases: ["reprends", "reprendre", "on reprend", "continue", "resume", "c est reparti"] },
+    { id: "reprise", etiquette: "reprends", phrases: ["reprends", "reprendre", "reprise", "reprenons", "on reprend", "continue", "on continue", "continuons", "resume", "c est reparti", "repars", "on repart"] },
     { id: "passe", etiquette: "passe", phrases: ["passe", "je passe", "on passe", "passer", "passez", "paise", "pace", "pase", "jpasse", "suivant", "prochain", "au suivant", "le suivant", "skip", "pass", "skip turn"] },
     { id: "fin", etiquette: "on arrête", phrases: ["fin de la partie", "fin de partie", "on arrete", "arrete", "terminer", "quitter", "game over", "end the game"] },
     { id: "nouvelle", etiquette: "nouvelle partie", phrases: ["nouvelle partie", "recommence", "recommencer", "on recommence", "new game"] },
@@ -101,6 +101,67 @@
   function contient(texte, phrase) {
     if (!texte || !phrase) return false;
     return (" " + texte + " ").indexOf(" " + phrase + " ") !== -1;
+  }
+
+  var ALIAS_PAUSE = { pose: 1, pauze: 1, paus: 1, pos: 1 };
+  var REPRISES = [
+    "on recommence", "recommence", "recommencer", "on reprend", "reprends", "reprendre",
+    "reprise", "reprenons", "continue", "on continue", "continuons", "cest reparti",
+    "c est reparti", "repars", "on repart", "go", "allez", "vas y", "on y va",
+    "resume", "lets go"
+  ];
+
+  function aliasPause(texte) {
+    var mot = retirerRemplissage(texte);
+    if (!mot || mot.indexOf(" ") !== -1) return false;
+    return !!ALIAS_PAUSE[mot];
+  }
+
+  function scoreSouple(texte, phrase) {
+    if (!texte || !phrase) return 0;
+    if (texte === phrase) return 1;
+    if (phrase.length <= 2) return 0;
+    if (contient(texte, phrase) && phrase.length >= 4) return 0.96;
+    if (phrase.length <= 3) return 0;
+    return similarite(texte, phrase);
+  }
+
+  function meilleur(texte, phrases, souple) {
+    var best = 0;
+    var i, score;
+    for (i = 0; i < phrases.length; i++) {
+      score = souple ? scoreSouple(texte, phrases[i]) : noterPhrase(texte, phrases[i]);
+      if (score > best) best = score;
+    }
+    return best;
+  }
+
+  function jugerReprise(phrase) {
+    var normalise = retirerRemplissage(phrase);
+    var mots = normalise ? normalise.split(" ").filter(Boolean) : [];
+    var passe = [];
+    var i;
+    if (!normalise || mots.length > 4) return { reprise: false, score: 0 };
+    for (i = 0; i < CATALOGUE.length; i++) {
+      if (CATALOGUE[i].id === "passe") passe = CATALOGUE[i].phrases;
+    }
+    var score = meilleur(normalise, REPRISES, true);
+    var autre = meilleur(normalise, passe, false);
+    var ok = score >= 0.84 && score - autre >= 0.12;
+    return { reprise: ok, score: Math.round(score * 1000) / 1000 };
+  }
+
+  function apercuCommandes() {
+    var out = [];
+    var i;
+    for (i = 0; i < CATALOGUE.length; i++) {
+      out.push({
+        id: CATALOGUE[i].id,
+        etiquette: CATALOGUE[i].etiquette,
+        exemple: CATALOGUE[i].phrases[0] || ""
+      });
+    }
+    return out;
   }
 
   function noterPhrase(texte, phrase) {
@@ -354,6 +415,16 @@
       verdict.raison = "trop court";
       return verdict;
     }
+    if (aliasPause(normalise) && !(options.estConnu && options.estConnu(normalise))) {
+      verdict.intention = "commande";
+      verdict.action = "commande";
+      verdict.id = "pause";
+      verdict.etiquette = "pause";
+      verdict.texte = "pause";
+      verdict.score = 1;
+      verdict.raison = "commande exacte";
+      return verdict;
+    }
     if (premier.score >= 0.78 && premier.score - second.score >= 0.12 && premier.score >= nom.score) {
       verdict.intention = "commande";
       verdict.action = "commande";
@@ -451,6 +522,9 @@
     phonetique: phonetique,
     distance: distance,
     comprendre: comprendre,
+    aliasPause: aliasPause,
+    jugerReprise: jugerReprise,
+    apercuCommandes: apercuCommandes,
     estAdresse: estAdresse,
     peutRelais: peutRelais,
     suiteRecherche: suiteRecherche,

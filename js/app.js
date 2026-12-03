@@ -2560,6 +2560,7 @@
 
   function setVoiceState(kind) {
     if (userPaused) kind = "pause";
+    montrerBandeauPause(kind === "pause");
     var node = $("voice-state");
     if (!node) return;
     if (kind === "parle") {
@@ -2602,6 +2603,7 @@
       node.textContent = window.Phrases ? window.Phrases.t("paused") : "En pause";
       paintMic("pause");
       peindreBandeau("");
+      montrerBandeauPause(true);
     } else {
       node.hidden = true;
       node.textContent = "";
@@ -2610,6 +2612,32 @@
       var current = hero ? hero.getAttribute("data-etat") : "";
       paintMic(current === "reflechit" ? "reflechit" : "neutre");
       if (current !== "parle") peindreBandeau("");
+      montrerBandeauPause(false);
+    }
+  }
+
+  function montrerBandeauPause(oui) {
+    var bandeau = $("pause-bandeau");
+    if (bandeau) bandeau.hidden = !oui;
+  }
+
+  function peindreCommandes() {
+    var liste = $("commandes-liste");
+    if (!liste || !window.Voix || !window.Voix.apercuCommandes || !window.Phrases) return;
+    var apercu = window.Voix.apercuCommandes();
+    var i, item, ligne, li, fort, dit;
+    while (liste.firstChild) liste.removeChild(liste.firstChild);
+    for (i = 0; i < apercu.length; i++) {
+      item = apercu[i];
+      ligne = window.Phrases.commande ? window.Phrases.commande(item.id) : null;
+      li = document.createElement("li");
+      fort = document.createElement("strong");
+      fort.textContent = ligne && ligne.titre ? ligne.titre : item.etiquette;
+      dit = document.createElement("span");
+      dit.textContent = " " + (ligne && ligne.dit ? ligne.dit : "« " + item.exemple + " »");
+      li.appendChild(fort);
+      li.appendChild(dit);
+      liste.appendChild(li);
     }
   }
 
@@ -4486,22 +4514,31 @@
   function mettreEnPause() {
     if (userPaused) return;
     var phrase = window.Phrases ? window.Phrases.t("pauseOk") : "D'accord, on fait une pause.";
+    var suite = window.Phrases ? window.Phrases.t("pauseSuite") : "Dis reprise pour continuer.";
     speak(phrase, function () {
-      pauseListening();
-      if (userPaused) listen("pause", onPauseHeard);
+      speak(suite, function () {
+        pauseListening();
+        if (userPaused) listen("pause", onPauseHeard);
+      });
     });
   }
 
   function onPauseHeard(heard) {
     if (!userPaused) return;
-    var lu = window.Voix ? window.Voix.comprendre(heard) : null;
-    var cmd = window.Noms.commandOf(heard);
+    var dit = String(heard || "").replace(/\s+/g, " ").trim();
+    var juge = window.Voix && window.Voix.jugerReprise ? window.Voix.jugerReprise(dit) : { reprise: false, score: 0 };
+    var lu = window.Voix ? window.Voix.comprendre(dit, {
+      noms: playerNames(),
+      estConnu: function (nom) { return !!(window.Noms && window.Noms.knownLabel(nom)); }
+    }) : null;
+    var cmd = window.Noms.commandOf(dit);
     var id = lu && lu.action === "commande" ? lu.id : (cmd && cmd.id);
-    if (id === "reprise") {
+    if (juge.reprise || id === "reprise") {
+      debug("pause · reprise par · " + dit.slice(0, 80));
       reprendreJeu();
       return;
     }
-    debug("pause · ignoré · " + String(heard || "").slice(0, 40));
+    debug("pause · ignoré · " + dit.slice(0, 80) + " · score " + juge.score);
     if (userPaused) listen("pause", onPauseHeard);
   }
 
@@ -4618,7 +4655,10 @@
 
   function lireUtterance(raw) {
     if (!window.Voix) return null;
-    var verdict = window.Voix.comprendre(raw, { noms: playerNames() });
+    var verdict = window.Voix.comprendre(raw, {
+      noms: playerNames(),
+      estConnu: function (nom) { return !!(window.Noms && window.Noms.knownLabel(nom)); }
+    });
     debug(window.Voix.ligneDecision(verdict));
     return verdict;
   }
@@ -5504,6 +5544,10 @@
     $("btn-other").addEventListener("click", backToSetup);
     $("btn-new-game").addEventListener("click", beginNewGame);
     if ($("btn-commencer")) $("btn-commencer").addEventListener("click", commencer);
+    if ($("btn-reprendre")) $("btn-reprendre").addEventListener("click", function () {
+      unlockAudio();
+      reprendreJeu();
+    });
     if ($("btn-reessayer")) $("btn-reessayer").addEventListener("click", function () {
       cacherMicro();
       var node = $("voice-state");
@@ -5750,11 +5794,11 @@
       "guest-send", "guest-error", "guest-wait", "room-status",
       "play", "mode-label", "speaker-pills", "turn-name", "next-name",
       "letter-caption", "letter", "letter-why",
-      "voice-state", "btn-reessayer", "open-chrome", "debug-log",
+      "voice-state", "btn-reessayer", "pause-bandeau", "pause-titre", "pause-consigne", "btn-reprendre", "open-chrome", "debug-log",
       "claudia", "portrait", "portrait-video", "btn-lang-fr", "btn-lang-en", "claudia-son",
       "claudia-bubble", "heard-line", "claudia-parle", "btn-mic-game",
       "found-frame", "found-photo", "found-name", "found-desc", "found-kicker",
-      "btn-menu", "game-menu", "invite-code", "billboard", "billboard-track", "debug-dock",
+      "btn-menu", "game-menu", "commandes-fold", "menu-commandes", "commandes-liste", "invite-code", "billboard", "billboard-track", "debug-dock",
       "btn-test-connexion", "btn-copy-journal", "btn-voir-journal", "test-connexion", "ecoute-mode", "bip-micro",
       "chrome-actions", "btn-copy-link", "chrome-intent",
       "game-msg",
@@ -5906,6 +5950,10 @@
       "site-lede": "lede",
       "menu-players": "players",
       "menu-history": "history",
+      "menu-commandes": "voiceCommands",
+      "btn-reprendre": "reprendre",
+      "pause-titre": "paused",
+      "pause-consigne": "pauseHint",
       "found-kicker": "lastFound",
       "btn-test-connexion": "testConnexion",
       "btn-copy-journal": "copyReport",
@@ -5924,6 +5972,7 @@
     var sound = document.querySelector("label[for='claudia-son']");
     if (sound) sound.lastChild.nodeValue = " " + window.Phrases.t("claudiaSound");
     document.documentElement.lang = window.Phrases.lang() === "en" ? "en-CA" : "fr-CA";
+    peindreCommandes();
     var title = window.Phrases.t("appTitle");
     var og = document.querySelector('meta[property="og:title"]');
     var apple = document.querySelector('meta[name="apple-mobile-web-app-title"]');

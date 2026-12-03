@@ -191,6 +191,10 @@
       pause: "Pause",
       paused: "En pause",
       pauseOk: "D'accord, on fait une pause.",
+      pauseSuite: "Dis reprise pour continuer.",
+      pauseHint: "Dis « reprise » pour continuer",
+      reprendre: "Reprendre",
+      voiceCommands: "Commandes vocales",
       resumeOk: "On reprend.",
       ecoute: "J'écoute",
       thinking: "Je cherche",
@@ -287,6 +291,10 @@
       pause: "Pause",
       paused: "Paused",
       pauseOk: "Okay, paused.",
+      pauseSuite: "Say resume to continue.",
+      pauseHint: "Say « resume » to continue",
+      reprendre: "Resume",
+      voiceCommands: "Voice commands",
       resumeOk: "Let's go.",
       ecoute: "Listening",
       thinking: "Looking",
@@ -351,6 +359,34 @@
     return fill(raw, vars);
   }
 
+  var COMMANDES = {
+    fr: {
+      pause: { titre: "Pause", dit: "« pause »" },
+      reprise: { titre: "Reprendre", dit: "« reprise », « on continue »" },
+      passe: { titre: "Passer", dit: "« passe »" },
+      nouvelle: { titre: "Nouvelle partie", dit: "« nouvelle partie »" },
+      explique: { titre: "Expliquer le jeu", dit: "« explique »" },
+      repete: { titre: "Répéter", dit: "« répète »" },
+      fin: { titre: "Arrêter", dit: "« fin de la partie »" },
+      pointage: { titre: "Le pointage", dit: "« pointage »" }
+    },
+    en: {
+      pause: { titre: "Pause", dit: "« pause »" },
+      reprise: { titre: "Resume", dit: "« resume », « let's go »" },
+      passe: { titre: "Skip", dit: "« pass »" },
+      nouvelle: { titre: "New game", dit: "« new game »" },
+      explique: { titre: "Explain the game", dit: "« explain »" },
+      repete: { titre: "Repeat", dit: "« repeat »" },
+      fin: { titre: "Stop the game", dit: "« end the game »" },
+      pointage: { titre: "Score", dit: "« score »" }
+    }
+  };
+
+  function commande(id, langCode) {
+    var table = COMMANDES[norm(langCode || current)] || COMMANDES.fr;
+    return table[id] || COMMANDES.fr[id] || null;
+  }
+
   function lines(kind, langCode) {
     var bank = BANKS[norm(langCode || current)] || BANKS.fr;
     return (bank[kind] || BANKS.fr[kind] || []).slice();
@@ -377,6 +413,7 @@
     setLang: setLang,
     lang: lang,
     t: t,
+    commande: commande,
     fill: fill,
     lines: lines,
     usePhraseRelay: usePhraseRelay,
