@@ -17,6 +17,7 @@
   var Version = typeof window !== "undefined" ? window.Version : require("./version.js");
   var Rapport = typeof window !== "undefined" ? window.Rapport : require("./rapport.js");
   var Voix = typeof window !== "undefined" ? window.Voix : require("./voix.js");
+  var Enregistre = typeof window !== "undefined" ? window.Enregistre : require("./enregistre.js");
   if (typeof globalThis !== "undefined") globalThis.Phrases = Phrases;
   var results = [];
   var pending = Promise.resolve();
@@ -1624,7 +1625,51 @@
     expect("anciens murs retirés", !require("fs").existsSync(require("path").join(__dirname, "../assets/decor/decor_paysage.jpg")) && !require("fs").existsSync(require("path").join(__dirname, "../assets/decor/decor_portrait.jpg")), true);
     var sources = pageJeu + pageEssais + decor;
     expect("plus de référence aux anciens murs", sources.indexOf("decor_paysage") === -1 && sources.indexOf("decor_portrait") === -1, true);
+    expect("module d'enregistrement chargé", pageJeu.indexOf("js/enregistre.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/enregistre.js?v=" + Version.VERSION) !== -1, true);
+    var jeu = require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8");
+    expect("repli de parole avant l'écoute", jeu.indexOf("repliParole") !== -1 && jeu.indexOf("Math.max(gap, 600)") !== -1, true);
+    var relais = require("fs").readFileSync(require("path").join(__dirname, "../jeu-des-noms-relais/src/ecouter.js"), "utf8");
+    expect("transcription xAI", relais.indexOf("https://api.x.ai/v1/stt") !== -1 && relais.indexOf("grok-voice-transcribe-2.0") !== -1, true);
+    expect("limite d'une prise", relais.indexOf("1048576") !== -1, true);
+    expect("clé absente du relais", /xai-[A-Za-z0-9]{8,}/.test(relais), false);
+    expect("routes existantes non réécrites", relais.indexOf("POST /comprendre") !== -1 && require("fs").readFileSync(require("path").join(__dirname, "../jeu-des-noms-relais/src/index.js"), "utf8").indexOf('pathname === "/ecouter"') !== -1, true);
+    expect("réglage visible", pageJeu.indexOf('id="ecoute-mode"') !== -1 && pageJeu.indexOf("enregistrement Grok") !== -1, true);
   }
+
+  var prise = Enregistre.decouper([
+    { t: 0, niveau: 0.01 },
+    { t: 200, niveau: 0.2 },
+    { t: 500, niveau: 0.2 },
+    { t: 1000, niveau: 0.01 },
+    { t: 2000, niveau: 0.01 }
+  ], {});
+  expect("découpe au silence", prise.length, 1);
+  expect("début avec pré-enregistrement", prise[0].debut, 200 - Enregistre.PREROLL_MS);
+  expect("fin après le silence", prise[0].fin, 2000);
+  expect("raison du silence", prise[0].raison, "silence");
+  var plafond = Enregistre.decouper([
+    { t: 0, niveau: 0.2 },
+    { t: 8000, niveau: 0.2 }
+  ], {});
+  expect("prise coupée à 8 s", plafond.length === 1 && plafond[0].raison === "max", true);
+  expect("mode auto sur ordinateur", Enregistre.choisirMode({ reglage: "auto", reseauSuite: 0, tesla: false }), "navigateur");
+  expect("mode auto après deux network", Enregistre.choisirMode({ reglage: "auto", reseauSuite: 2, tesla: false }), "grok");
+  expect("un seul network ne bascule pas", Enregistre.choisirMode({ reglage: "auto", reseauSuite: 1, tesla: false }), "navigateur");
+  expect("Tesla en auto", Enregistre.choisirMode({ reglage: "auto", reseauSuite: 0, tesla: true }), "grok");
+  expect("réglage navigateur gardé", Enregistre.choisirMode({ reglage: "navigateur", reseauSuite: 5, tesla: true }), "navigateur");
+  expect("réglage Grok gardé", Enregistre.choisirMode({ reglage: "grok", reseauSuite: 0, tesla: false }), "grok");
+  expect("Tesla reconnue", Enregistre.tesla("Mozilla/5.0 (X11; Linux x86_64) Tesla/2024 Chrome/120"), true);
+  var envoi = Enregistre.formaterEnvoi({ langue: "fr-CA", type: "audio/webm;codecs=opus", octets: 12000 });
+  expect("envoi français", envoi.url, "/ecouter?langue=fr");
+  expect("type sans codec", envoi.headers["Content-Type"], "audio/webm");
+  expect("envoi anglais", Enregistre.formaterEnvoi({ langue: "en-CA" }).url, "/ecouter?langue=en");
+  expect("texte transcrit", Enregistre.lireReponse(200, { texte: "Carmen Electra", ms: 40 }).texte, "Carmen Electra");
+  expect("erreur HTTP lisible", Enregistre.lireReponse(502, { erreur: "transcription refusée" }).erreur, "transcription refusée");
+  expect("erreur sans corps", Enregistre.lireReponse(500, {}).erreur, "HTTP 500");
+  expect("message réel", Enregistre.erreurMessage({ name: "TypeError", message: "Failed to fetch" }), "TypeError: Failed to fetch");
+  expect("silence pendant Claudia", Enregistre.peutEnregistrer({ claudia: true, cachee: false }), false);
+  expect("silence page cachée", Enregistre.peutEnregistrer({ claudia: false, cachee: true }), false);
+  expect("prise autorisée", Enregistre.peutEnregistrer({ claudia: false, cachee: false }), true);
 
   function finishTests() {
     var failed = [];

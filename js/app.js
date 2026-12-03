@@ -136,6 +136,10 @@
   var speakingNow = false;
   var speechTail = false;
   var speechEndedAt = 0;
+  var repliParole = false;
+  var reseauSuite = 0;
+  var enregistrement = null;
+  var enregGeneration = 0;
   var echoUntil = 0;
   var lastSpoken = "";
   var saidLog = [];
@@ -2436,6 +2440,16 @@
       node.className = "voice-state listen";
       node.textContent = "";
       paintMic("ecoute");
+    } else if (kind === "j-ecoute") {
+      node.hidden = false;
+      node.className = "voice-state listen";
+      node.textContent = "J'écoute";
+      paintMic("ecoute");
+    } else if (kind === "transcrit") {
+      node.hidden = false;
+      node.className = "voice-state";
+      node.textContent = "Je transcris";
+      paintMic("reflechit");
     } else if (kind === "geste") {
       node.hidden = false;
       node.className = "voice-state";
@@ -2497,7 +2511,7 @@
 
   function showTranscript(text, interim) {
     var shown = text || "";
-    if (interim && shown && shown !== "J'écoute…" && window.Ecoute) shown = window.Ecoute.previewHeard(shown);
+    if (interim && shown && shown !== "J'écoute…" && shown !== "J'écoute" && shown !== "Je transcris" && window.Ecoute) shown = window.Ecoute.previewHeard(shown);
     var node = setup ? $("enroll-transcript") : $("live-transcript");
     if (node) {
       node.textContent = shown;
@@ -2560,6 +2574,11 @@
   }
 
     function stopListening() {
+    enregGeneration += 1;
+    if (enregistrement && enregistrement.stop) {
+      try { enregistrement.stop(); } catch (error) {}
+    }
+    enregistrement = null;
     var rec = speechRec;
     speechRec = null;
     speechListening = false;
@@ -2735,8 +2754,17 @@
         return;
       }
       debug("parole erreur" + (raison ? " · " + raison : ""));
+      debug("parole repli · texte à l'écran");
       speechTail = false;
-      goListen("erreur");
+      repliParole = true;
+      goListen("repli");
+      var dit = $("voice-state");
+      if (dit) {
+        dit.hidden = false;
+        dit.className = "voice-state";
+        dit.textContent = text;
+      }
+      showTranscript(text, false);
     };
     setTimeout(function () {
       if (token !== speakToken || called || began) return;
@@ -2950,6 +2978,144 @@
     }
   }
 
+  function reglageEcoute() {
+    try {
+      var valeur = localStorage.getItem("rth-ecoute-mode");
+      if (valeur === "navigateur" || valeur === "grok" || valeur === "auto") return valeur;
+    } catch (error) {}
+    return "auto";
+  }
+
+  function peindreModeEcoute() {
+    var select = $("ecoute-mode");
+    if (!select) return;
+    select.value = reglageEcoute();
+  }
+
+  function memoriserBascule(pourquoi) {
+    if (reglageEcoute() === "grok") return;
+    try { localStorage.setItem("rth-ecoute-mode", "grok"); } catch (error) {}
+    peindreModeEcoute();
+    debug("enreg · bascule · " + pourquoi);
+  }
+
+  function modeEffectif() {
+    if (!window.Enregistre) return "navigateur";
+    var mode = window.Enregistre.choisirMode({
+      reglage: reglageEcoute(),
+      reseauSuite: reseauSuite,
+      tesla: window.Enregistre.tesla(navigator.userAgent || "")
+    });
+    if (mode === "grok" && reglageEcoute() === "auto" && window.Enregistre.tesla(navigator.userAgent || "")) {
+      memoriserBascule("tesla");
+    }
+    return mode;
+  }
+
+  function ecouterParEnregistrement(purpose, onFinal, token, lang, verrou) {
+    var gen = enregGeneration;
+    function vivant() {
+      return token === hearToken && verrou === ecouteVerrou && gen === enregGeneration;
+    }
+    if (!window.Enregistre.peutEnregistrer({ claudia: speakingNow || speechOutputBusy(), cachee: !!document.hidden })) {
+      debug("enreg · retenue · " + (document.hidden ? "page cachée" : "Claudia parle"));
+      setTimeout(function () {
+        if (!vivant()) return;
+        listen(purpose, onFinal, 0, lang, 0, false, false);
+      }, 400);
+      return false;
+    }
+    listenSink = { token: token, onFinal: onFinal, purpose: purpose };
+    speechListening = true;
+    setVoiceState("j-ecoute");
+    showTranscript("J'écoute", true);
+    var session = window.Enregistre.demarrer({
+      peut: function () {
+        return vivant() && window.Enregistre.peutEnregistrer({
+          claudia: speakingNow || speechOutputBusy(),
+          cachee: !!document.hidden
+        });
+      },
+      onDebut: function () { debug("enreg · début"); }
+    });
+    enregistrement = session;
+    session.promesse.then(function (prise) {
+      if (enregistrement === session) enregistrement = null;
+      if (gen === enregGeneration) speechListening = false;
+      if (!vivant()) return;
+      if (!prise || !prise.blob || !prise.blob.size) {
+        debug("enreg · fin · " + (prise && prise.ms ? prise.ms : 0) + " ms · 0 Ko");
+        setTimeout(function () {
+          if (!vivant()) return;
+          listen(purpose, onFinal, 1, lang, 0, false, false);
+        }, 200);
+        return;
+      }
+      var ko = prise.blob.size / 1024;
+      var koTexte = ko >= 10 ? String(Math.round(ko)) : String(Math.round(ko * 10) / 10);
+      debug("enreg · fin · " + prise.ms + " ms · " + koTexte + " Ko");
+      setVoiceState("transcrit");
+      showTranscript("Je transcris", true);
+      var envoi = window.Enregistre.formaterEnvoi({
+        langue: lang,
+        type: prise.blob.type,
+        octets: prise.blob.size
+      });
+      var debutHttp = Date.now();
+      var url = String(window.Config.RELAIS_URL || "").replace(/\/$/, "") + envoi.url;
+      var requete;
+      try {
+        requete = window.fetch.call(window, url, {
+          method: "POST",
+          headers: {
+            "Content-Type": envoi.headers["Content-Type"],
+            "Accept": "application/json"
+          },
+          body: prise.blob
+        });
+      } catch (error) {
+        debug("enreg · erreur · " + window.Enregistre.erreurMessage(error));
+        setVoiceState("");
+        setHearStatus(window.Enregistre.erreurMessage(error));
+        return;
+      }
+      Promise.resolve(requete).then(function (res) {
+        return res.json().then(function (corps) {
+          return { status: res.status, corps: corps };
+        }, function () {
+          return { status: res.status, corps: {} };
+        });
+      }).then(function (rep) {
+        if (!vivant()) return;
+        var lu = window.Enregistre.lireReponse(rep.status, rep.corps);
+        var ms = Date.now() - debutHttp;
+        if (!lu.ok) {
+          debug("enreg · erreur · " + lu.erreur + " · HTTP " + rep.status);
+          setVoiceState("");
+          setHearStatus(lu.erreur);
+          return;
+        }
+        debug("enreg · transcription · " + lu.texte + " · " + ms + " ms · HTTP " + rep.status);
+        setVoiceState("");
+        hearFragment(lu.texte, true, [lu.texte]);
+      }, function (error) {
+        if (!vivant()) return;
+        var message = window.Enregistre.erreurMessage(error);
+        debug("enreg · erreur · " + message);
+        setVoiceState("");
+        setHearStatus(message);
+      });
+    }, function (error) {
+      if (gen === enregGeneration) speechListening = false;
+      if (!vivant()) return;
+      var message = window.Enregistre.erreurMessage(error);
+      debug("enreg · erreur · " + message);
+      setVoiceState("");
+      setHearStatus(message);
+    });
+    return true;
+  }
+
   function listen(purpose, onFinal, attempt, lang, waited, settled, gesture) {
     var verrou = ++ecouteVerrou;
     if (gesture === undefined) gesture = !!listenFromGesture;
@@ -2992,6 +3158,10 @@
         gap = Math.max(gap, 160);
         debug("micro du test libéré avant l'écoute");
       }
+      if (repliParole) {
+        gap = Math.max(gap, 600);
+        repliParole = false;
+      }
       if (gap === 0) {
         listen(purpose, onFinal, attempt, lang, waited, true, gesture);
         return false;
@@ -3016,6 +3186,9 @@
     }
     stopListening();
     listenPaused = null;
+    if (window.Enregistre && modeEffectif() === "grok") {
+      return ecouterParEnregistrement(purpose, onFinal, token, lang, verrou);
+    }
     function alive() { return token === hearToken && verrou === ecouteVerrou; }
     function follow(plan, nextLang) {
       if (!alive() || !plan) return;
@@ -3131,6 +3304,7 @@
       if (!bit) return;
       rec._interim = bit;
       rec._alts = heard.alternatives || [];
+      if (heard.isFinal) reseauSuite = 0;
       hearFragment(bit, heard.isFinal, heard.alternatives);
     };
     rec.onerror = function (event) {
@@ -3138,6 +3312,12 @@
       var code = event && event.error ? event.error : "inconnu";
       var message = event && event.message ? event.message : "";
       journalVoix("voix", "error · " + code + (message ? " · " + message : "") + " · but=" + purpose + " · enLigne=" + (navigator.onLine ? "oui" : "non"));
+      if (code === "network") {
+        reseauSuite += 1;
+        if (reseauSuite >= 2 && reglageEcoute() === "auto") memoriserBascule("network " + reseauSuite);
+      } else if (code !== "aborted" && code !== "no-speech") {
+        reseauSuite = 0;
+      }
       rec._settled = true;
       if (code === "aborted" && speechRec !== rec) return;
       if (code === "language-not-supported" && lang === "en-CA") {
@@ -4786,6 +4966,16 @@
       dernierEnvoiTraces = Date.now();
       posterRapport([]);
     });
+    if ($("ecoute-mode")) {
+      peindreModeEcoute();
+      $("ecoute-mode").addEventListener("change", function () {
+        var choix = $("ecoute-mode").value;
+        if (choix !== "auto" && choix !== "navigateur" && choix !== "grok") choix = "auto";
+        try { localStorage.setItem("rth-ecoute-mode", choix); } catch (error) {}
+        reseauSuite = 0;
+        debug("enreg · mode · " + choix);
+      });
+    }
     if ($("traces-completes")) {
       $("traces-completes").checked = tracesCompletes;
       $("traces-completes").addEventListener("change", function () {
@@ -4901,7 +5091,7 @@
       "claudia-bubble", "heard-line", "claudia-parle", "btn-mic-game",
       "found-frame", "found-photo", "found-name", "found-desc", "found-kicker",
       "btn-menu", "game-menu", "invite-code", "billboard", "billboard-track", "debug-dock",
-      "btn-test-connexion", "btn-copy-journal", "btn-voir-journal", "test-connexion",
+      "btn-test-connexion", "btn-copy-journal", "btn-voir-journal", "test-connexion", "ecoute-mode",
       "chrome-actions", "btn-copy-link", "chrome-intent",
       "game-msg",
       "score-list", "history", "btn-reset",

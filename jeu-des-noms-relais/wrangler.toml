@@ -1,0 +1,8 @@
+name = "jeu-des-noms-relais"
+main = "src/index.js"
+compatibility_date = "2024-12-01"
+
+# XAI_API_KEY est déjà un secret du Worker.
+# Ne pas l'écrire ici. Le poser avec : wrangler secret put XAI_API_KEY
+# Pas de binding AI : la transcription utilise POST https://api.x.ai/v1/stt
+# (modèle grok-voice-transcribe-2.0), qui accepte le WebM/Opus du navigateur.
