@@ -722,8 +722,14 @@
         (folded.indexOf("explain") !== -1 && folded.indexOf("game") !== -1)) return { id: "explique", rest: "" };
     if (folded === "repete" || folded === "repete la question" || folded === "repetez" ||
         folded === "repeat" || folded === "say again") return { id: "repete", rest: "" };
+    if (folded === "pause" || folded === "stop" || folded === "attends" || folded === "wait" ||
+        folded === "hold on" || folded === "mets en pause" || folded === "mettre en pause" ||
+        folded === "on fait une pause" || folded === "pause the game") return { id: "pause", rest: "" };
+    if (folded === "reprends" || folded === "reprendre" || folded === "on reprend" ||
+        folded === "continue" || folded === "resume" || folded === "c est reparti") return { id: "reprise", rest: "" };
     if (folded === "passe" || folded === "je passe" || folded === "passer" || folded === "on passe" ||
-        folded === "pass" || folded === "skip" || folded === "skip turn") return { id: "passe", rest: "" };
+        folded === "pass" || folded === "skip" || folded === "skip turn" ||
+        folded === "paise" || folded === "pace" || folded === "pase") return { id: "passe", rest: "" };
     if (folded === "pointage" || folded === "le pointage" || folded === "les points" || folded === "le score" ||
         folded === "score" || folded === "the score") {
       return { id: "pointage", rest: "" };

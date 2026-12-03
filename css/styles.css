@@ -1141,10 +1141,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2026-12-02-26 */
+/* mur-pierre 2026-12-02-27 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-02-26");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-02-27");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;

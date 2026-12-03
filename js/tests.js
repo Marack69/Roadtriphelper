@@ -1820,6 +1820,34 @@
   expect("durée estimée", Claudia.dureeParole(phraseBloquee), 1200 + phraseBloquee.length * 90);
   expect("durée sous le plafond", Claudia.dureeParole(phraseBloquee) <= 8000, true);
   expect("durée plafonnée", Claudia.dureeParole(new Array(200).join("a")), 8000);
+  expect("pause n'est pas passe", Voix.comprendre("pause").id, "pause");
+  expect("passe reste passe", Voix.comprendre("passe").id, "passe");
+  expect("paise reste passe", Voix.comprendre("paise").id, "passe");
+  expect("pace reste passe", Voix.comprendre("pace").id, "passe");
+  expect("commande pause", Noms.commandOf("pause").id, "pause");
+  expect("commande reprise", Noms.commandOf("reprends").id, "reprise");
+  expect("pause anglaise", Voix.comprendre("hold on").id, "pause");
+  expect("reprise anglaise", Voix.comprendre("resume").id, "reprise");
+  expect("grâce deux mots non finale", Ecoute.graceApres("Céline Dion", Config.DELAIS, false), 600);
+  expect("grâce mot court non finale", Ecoute.graceApres("éric lap", Config.DELAIS, false), 900);
+  expect("grâce finale inchangée", Ecoute.graceApres("éric lap", Config.DELAIS, true) <= 60, true);
+  var lectures = Voix.alternativesGrok("Lucy Lou", ["Lucy Lou", "Lucy Liu", "Lucy Liu", "Lucy"]);
+  expect("autres lectures", lectures.join(","), "Lucy Liu,Lucy");
+  expect("au plus quatre lectures", Voix.alternativesGrok("a", ["b", "c", "d", "e", "f"]).length, 4);
+  expect("phrase suivante non annulée", Claudia.paroleSuivante({ maintenant: 1000, annuleA: 1000, calme: 250 }).annulee, false);
+  expect("phrase suivante attend la fin estimée", Claudia.paroleSuivante({ maintenant: 1000, annuleA: 1000, calme: 250 }).attente, 250);
+  expect("repli d'estimation gardé", Claudia.finEstimee().repli, true);
+  expect("journal dans 20 s", Rapport.planJournal({ nouvelles: true, maintenant: 1000, dernier: 0 }).delai, 20000);
+  expect("journal prêt après 20 s", Rapport.planJournal({ nouvelles: true, maintenant: 21000, dernier: 1000 }).envoyer, true);
+  expect("journal 429", Rapport.planJournal({ nouvelles: true, maintenant: 1000, dernier: 0, backoffJusqua: 9000 }).raison, "429");
+  expect("429 ne avance pas", Rapport.suiteJournal({ status: 429 }).avance, false);
+  expect("429 attend 60 s", Rapport.suiteJournal({ status: 429 }).backoff, 60000);
+  expect("lot sans les anciennes", Rapport.preparerLot(["a", "b", "c"], 1).lignes.join(","), "b,c");
+  expect("lot sans gps", Rapport.preparerLot(["latitude 45", "voix · ok"], 0).lignes.join(","), "voix · ok");
+  expect("ntfy éteint", Config.NTFY, false);
+  var lotPlein = [];
+  for (var lp = 0; lp < 210; lp++) lotPlein.push("ligne " + lp);
+  expect("lot de 200 lignes", Rapport.preparerLot(lotPlein, 0).lignes.length, 200);
 
   function finishTests() {
     var failed = [];
@@ -1867,6 +1895,38 @@
     }
   }
 
+  pending = pending.then(function () {
+    if (typeof window !== "undefined") return;
+    return import("../jeu-des-noms-relais/src/journal.js").then(function (Journal) {
+      var bon = {
+        session: "abc",
+        seq: 1,
+        debut: 0,
+        fin: false,
+        lignes: ["validation · grok · Lucy · 100 ms · connu"],
+        version: "v",
+        agent: "a",
+        ecran: "1x1",
+        langue: "fr"
+      };
+      expect("lot valide", Journal.validerLot(bon, 100).ok, true);
+      expect("lot sans lignes", Journal.validerLot({ session: "abc", seq: 1, debut: 0, fin: false }, 20).ok, false);
+      expect("lot trop gros", Journal.validerLot(bon, 70000).status, 413);
+      expect("doublon session seq", Journal.decider({ forme: { ok: true }, doublon: true }).doublon, true);
+      expect("nouveau lot inséré", Journal.decider({ forme: { ok: true }, doublon: false }).inserer, true);
+      var memoire = {};
+      var tour = { bloque: false, memoire: memoire };
+      var n;
+      for (n = 0; n < 120; n++) tour = Journal.limiteIp(tour.memoire, "1.2.3.4", 1000);
+      expect("120e requête acceptée", tour.bloque, false);
+      tour = Journal.limiteIp(tour.memoire, "1.2.3.4", 1000);
+      expect("121e requête refusée", tour.bloque, true);
+      expect("secret égal", Journal.comparerSecret("secret-test", "secret-test"), true);
+      expect("secret différent", Journal.comparerSecret("secret-test", "secret-xxxx"), false);
+      expect("lecture sans secret", Journal.autoriserLecture("Bearer secret-test", ""), false);
+      expect("lecture bonne", Journal.autoriserLecture("Bearer secret-test", "secret-test"), true);
+    });
+  });
   pending = pending.then(function () {
     function joueur(nom, qid) {
       return {

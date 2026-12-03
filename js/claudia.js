@@ -121,6 +121,24 @@
     return speechGuard(text, delais).hard;
   }
 
+  function finEstimee() {
+    return { annuler: true, calme: 250, repli: true };
+  }
+
+  function calmeApresAnnulation(maintenant, annuleA, delai) {
+    var d = typeof delai === "number" ? delai : 250;
+    var depuis = typeof annuleA === "number" ? annuleA : 0;
+    if (!depuis) return 0;
+    var reste = depuis + d - (typeof maintenant === "number" ? maintenant : 0);
+    return reste > 0 ? reste : 0;
+  }
+
+  function paroleSuivante(state) {
+    state = state || {};
+    var attente = calmeApresAnnulation(state.maintenant, state.annuleA, state.calme);
+    return { parler: true, attente: attente, annulee: false };
+  }
+
   function speechCut(state) {
     state = state || {};
     var wait = typeof state.wait === "number" ? state.wait : 2500;
@@ -308,6 +326,9 @@
     speechBudget: speechBudget,
     speechGuard: speechGuard,
     dureeParole: dureeParole,
+    finEstimee: finEstimee,
+    calmeApresAnnulation: calmeApresAnnulation,
+    paroleSuivante: paroleSuivante,
     speechCut: speechCut,
     mapCommand: mapCommand,
     nextLine: nextLine,

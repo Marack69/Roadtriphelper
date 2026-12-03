@@ -6,3 +6,11 @@ compatibility_date = "2024-12-01"
 # Ne pas l'écrire ici. Le poser avec : wrangler secret put XAI_API_KEY
 # Pas de binding AI : la transcription utilise POST https://api.x.ai/v1/stt
 # (modèle grok-voice-transcribe-2.0), qui accepte le WebM/Opus du navigateur.
+#
+# Journal des parties (D1). Créer la base, appliquer schema-journal.sql,
+# puis remplacer l'id. Ne pas écrire LECTURE_JOURNAL ici :
+#   wrangler secret put LECTURE_JOURNAL
+[[d1_databases]]
+binding = "JOURNAL"
+database_name = "jeu-des-noms-journal"
+database_id = "00000000-0000-0000-0000-000000000000"
