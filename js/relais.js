@@ -156,7 +156,7 @@
 
     return {
       comprendre: function (body, limit) { return call("/comprendre", "POST", body, 0, limit); },
-      valider: function (body) { return call("/valider", "POST", body, 0, 7000); },
+      valider: function (body) { return call("/valider", "POST", body, 0, 9000); },
       phrase: function (body) { return call("/phrase", "POST", body); },
       lireNoms: function () { return call("/noms", "GET", null, 0, 2000); },
       ajouterNom: function (nom) { return call("/noms", "POST", { nom: nom }); }

@@ -1644,6 +1644,23 @@
     expect("module d'enregistrement chargé", pageJeu.indexOf("js/enregistre.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/enregistre.js?v=" + Version.VERSION) !== -1, true);
     var jeu = require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8");
     expect("repli de parole avant l'écoute", jeu.indexOf("repliParole") !== -1 && jeu.indexOf("Math.max(gap, 600)") !== -1, true);
+    expect("hush ne cite plus addTimer", jeu.indexOf("addTimer") === -1, true);
+    var corpsHush = jeu.slice(jeu.indexOf("function hush"), jeu.indexOf("function pauseProbeForSpeech"));
+    var declaresJeu = {};
+    var declJ, declJRe = /\b(?:var|let|const)\s+([^;]+)/g;
+    while ((declJ = declJRe.exec(jeu))) {
+      declJ[1].split(",").forEach(function (part) {
+        var nom = part.trim().split(/[\s=]/)[0];
+        if (/^[A-Za-z_$]/.test(nom)) declaresJeu[nom] = true;
+      });
+    }
+    var trouHush = [];
+    var affH, affHRe = /(^|[^.\w$])([A-Za-z_$][\w$]*)\s*=/g;
+    while ((affH = affHRe.exec(corpsHush))) {
+      if (!declaresJeu[affH[2]] && trouHush.indexOf(affH[2]) === -1) trouHush.push(affH[2]);
+    }
+    expect("hush n'assigne rien d'inconnu", trouHush.join(","), "");
+    expect("bouton à la taille d'avant", /\.btn-mic \{[^}]*min-height: 84px/.test(decor) && decor.indexOf("min-height: 20vh") === -1, true);
     var relais = require("fs").readFileSync(require("path").join(__dirname, "../jeu-des-noms-relais/src/ecouter.js"), "utf8");
     expect("transcription xAI", relais.indexOf("https://api.x.ai/v1/stt") !== -1 && relais.indexOf("grok-voice-transcribe-2.0") !== -1, true);
     expect("limite d'une prise", relais.indexOf("1048576") !== -1, true);
@@ -1655,6 +1672,10 @@
     expect("texte limité", parlerSrc.indexOf("300") !== -1 && parlerSrc.indexOf("audio/mpeg") !== -1, true);
     expect("clé absente de parler", /xai-[A-Za-z0-9]{8,}/.test(parlerSrc), false);
     expect("route parler branchée", routeur.indexOf('pathname === "/parler"') !== -1, true);
+    var validerSrc = require("fs").readFileSync(require("path").join(__dirname, "../jeu-des-noms-relais/src/valider.js"), "utf8");
+    expect("validation responses", validerSrc.indexOf("https://api.x.ai/v1/responses") !== -1 && validerSrc.indexOf("grok-4.3") !== -1 && validerSrc.indexOf("effort: \"none\"") !== -1, true);
+    expect("validation usage", validerSrc.indexOf("cout_usd") !== -1 && validerSrc.indexOf("output_text") !== -1, true);
+    expect("clé absente de valider", /xai-[A-Za-z0-9]{8,}/.test(validerSrc), false);
     var jeuVoix = require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8");
     expect("journal du relais vocal", jeuVoix.indexOf("parole · relais · début") !== -1 && jeuVoix.indexOf("parole · relais · fin") !== -1 && jeuVoix.indexOf("parole · relais · erreur · ") !== -1, true);
     expect("réglage visible", pageJeu.indexOf('id="ecoute-mode"') !== -1 && pageJeu.indexOf("enregistrement Grok") !== -1, true);
