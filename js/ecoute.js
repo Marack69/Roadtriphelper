@@ -484,21 +484,22 @@
   function planIndice(state) {
     state = state || {};
     var text = takeInterim(state.text);
-    var letters = foldKey(text).replace(/ /g, "").length;
-    var words = wordCount(text);
-    var court = words < 2 || letters < 4;
     if (state.purpose === "ajout") {
       if (!state.isFinal) return { action: "attendre", raison: "oui ou non pas encore final" };
       return { action: "accepter", raison: "réponse finale" };
     }
     if (state.purpose === "qui") {
-      if (!text) return { action: "attendre", raison: "vide", delai: 8000 };
-      if (court && !state.isFinal) return { action: "attendre", raison: "fragment trop court", delai: 8000 };
-      if (court && state.isFinal) return { action: "attendre", raison: "final trop court, on continue", delai: 8000 };
-      if (!state.isFinal) return { action: "attendre", raison: "on attend la fin", delai: 8000 };
-      return { action: "accepter", raison: "indice final" };
+      if (!text) return { action: "relancer", raison: "vide", delai: 0 };
+      if (!state.isFinal) return { action: "attendre", raison: "on attend la fin", delai: 1500 };
+      return { action: "accepter", raison: "nom dit" };
     }
     return { action: "accepter", raison: "" };
+  }
+
+  function suiteMinuteur(state) {
+    state = state || {};
+    if (state.action === "accepter") return { action: "accepter" };
+    return { action: "relancer" };
   }
 
   function plierEntendu(texte) {
@@ -637,6 +638,7 @@
     jugerEntendu: jugerEntendu,
     PHRASE_RECOMMENCE: "Je n'ai pas compris, redis-le",
     planIndice: planIndice,
+    suiteMinuteur: suiteMinuteur,
     planMicButton: planMicButton,
     shouldRestartListen: shouldRestartListen
   };

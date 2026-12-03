@@ -282,6 +282,10 @@
     return String(value);
   }
 
+  function nomDit(texte) {
+    return String(texte || "").replace(/\s+/g, " ").replace(/[.!?…]+$/g, "").trim();
+  }
+
   function extractSpokenName(phrase) {
     var tokens = tokenize(phrase);
     if (!tokens.length) return "";
@@ -931,6 +935,7 @@
     formatFr: formatFr,
     parseSpokenCount: parseSpokenCount,
     numberWord: numberWord,
+    nomDit: nomDit,
     extractSpokenName: extractSpokenName,
     isNewGamePhrase: isNewGamePhrase,
     isExplainPhrase: isExplainPhrase,

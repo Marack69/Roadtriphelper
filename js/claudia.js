@@ -121,8 +121,9 @@
     return speechGuard(text, delais).hard;
   }
 
-  function finEstimee() {
-    return { annuler: true, calme: 250, repli: true };
+  function finEstimee(state) {
+    state = state || {};
+    return { annuler: !state.suite, calme: 250, repli: true };
   }
 
   function calmeApresAnnulation(maintenant, annuleA, delai) {
@@ -264,22 +265,18 @@
     if (choix.length === 1 && typeof choix[0].confiance === "number" && choix[0].confiance >= 0.85) {
       return { action: "accepter", nom: choix[0].nom, confiance: choix[0].confiance };
     }
-    if (choix.length >= 1) return { action: "qui" };
     return { action: "refus" };
   }
 
-  function quiApres(attempt, heard) {
-    var P = typeof globalThis !== "undefined" ? globalThis.Phrases : null;
-    var qui = P ? P.t("qui") : "Qui ça ?";
-    var more = P ? P.t("quiMore") : "Hmm, plus de détails ?";
-    var fail = P ? P.t("quiFail") : "Pas trouvé, on passe !";
-    if (attempt <= 0) {
-      var phrase = heard ? (P ? P.t("quiHeard", { heard: heard }) : "C'est qui, " + heard + " ?") : qui;
-      if (wordCountLine(phrase) > 8) phrase = qui;
-      return { action: "question", phrase: phrase };
-    }
-    if (attempt === 1) return { action: "question", phrase: more };
-    return { action: "refus", phrase: fail };
+  function refusLettre(lettre) {
+    var L = String(lettre || "").replace(/[^A-Za-zÀ-ÿ]/g, "").slice(0, 1).toUpperCase();
+    var en = typeof globalThis !== "undefined" && globalThis.Phrases && globalThis.Phrases.lang && globalThis.Phrases.lang() === "en";
+    if (!L) return en ? "Not that one, try again." : "Pas celui-là, essaie encore.";
+    return en ? "Not that one, a name with " + L + "!" : "Pas celui-là, un nom en " + L + " !";
+  }
+
+  function quiApres() {
+    return { action: "refus", phrase: refusLettre("") };
   }
 
   function localLine(event, detail) {
@@ -336,6 +333,7 @@
     nudgeAllowed: nudgeAllowed,
     quiDecision: quiDecision,
     quiApres: quiApres,
+    refusLettre: refusLettre,
     LIGNES: LIGNES
   };
 });

@@ -366,8 +366,8 @@
           expect("personne trouvée", Claudia.quiDecision(found).nom, "Keanu Reeves");
           return qui.comprendre({ texte: "Neo", indice: "insuffisant", lettre: "N", mode: "nom", joueurs: [] });
         }).then(function (weak) {
-          expect("description insuffisante", Claudia.quiDecision(weak).action, "qui");
-          expect("second essai", Claudia.quiApres(1, "Neo").action, "question");
+          expect("description insuffisante", Claudia.quiDecision(weak).action, "refus");
+          expect("plus de question après un doute", Claudia.quiApres(1, "Neo").action, "refus");
         });
       }).then(function () {
         var tries = 0;
@@ -450,10 +450,10 @@
     var ligneB = Claudia.nextLine("relance", curseur, { prenom: "Mario", lettre: "C" });
     expect("phrases différentes", ligneA !== ligneB, true);
     expect("phrase courte", ligneA.split(/\s+/).length <= 8, true);
-    expect("qui si ambigu", Claudia.quiDecision({ choix: [{ nom: "Ada", confiance: 0.4 }, { nom: "Adele", confiance: 0.3 }] }).action, "qui");
+    expect("ambigu n'ouvre pas de question", Claudia.quiDecision({ choix: [{ nom: "Ada", confiance: 0.4 }, { nom: "Adele", confiance: 0.3 }] }).action, "refus");
     expect("qui accepte net", Claudia.quiDecision({ choix: [{ nom: "Keanu Reeves", confiance: 0.93 }] }).nom, "Keanu Reeves");
-    expect("qui première question", Claudia.quiApres(0, "Neo").action, "question");
-    expect("qui second essai", Claudia.quiApres(1, "Neo").phrase, "Hmm, plus de détails ?");
+    expect("plus de question ouverte", Claudia.quiApres(0, "Neo").action, "refus");
+    expect("refus sans c'est qui", Claudia.quiApres(1, "Pharrell Williams.").phrase.indexOf("C'est qui") === -1, true);
     expect("qui échec ensuite", Claudia.quiApres(2, "Neo").action, "refus");
     expect("qui repli sans réponse", Claudia.quiDecision(null).action, "repli");
     expect("commande explique toujours là", Noms.commandOf("explique-moi le jeu").id, "explique");
@@ -622,7 +622,7 @@
     expect("album ignoré", Personnes.isPerson(album), false);
     expect("ville ignorée", Personnes.isPerson(city), false);
     expect("personnage reconnu", Personnes.isPerson(hero), true);
-    expect("question si inconnu", Personnes.shouldAskWho({ ok: false, source: "miss" }), true);
+    expect("inconnu ne pose pas de question", Personnes.shouldAskWho({ ok: false, source: "miss" }), false);
     expect("pas de question hors ligne", Personnes.shouldAskWho({ ok: false, source: "offline" }), false);
     expect("pas de question si trouvé", Personnes.shouldAskWho({ ok: true, source: "wikidata" }), false);
     var proches = Personnes.rankNear("Lucy Lou", [
@@ -1230,8 +1230,19 @@
   var aMaria = false;
   for (pv = 0; pv < varsMaria.length; pv++) if (varsMaria[pv].texte === "mariah carey") aMaria = true;
   expect("maria carey devient mariah carey", aMaria, true);
-  expect("qui ignore un final trop court", Ecoute.planIndice({ purpose: "qui", text: "Run.", isFinal: true }).action, "attendre");
+  expect("un mot final n'est pas ignoré", Ecoute.planIndice({ purpose: "qui", text: "Fergie", isFinal: true }).action, "accepter");
   expect("qui accepte un indice final", Ecoute.planIndice({ purpose: "qui", text: "Carmen Electra", isFinal: true }).action, "accepter");
+  expect("minuteur sans décision relance", Ecoute.suiteMinuteur({ action: "attendre" }).action, "relancer");
+  expect("Pharrell n'est pas un F", Noms.firstNameMatches("Pharrell Williams", "F"), false);
+  expect("Fergie est un F", Noms.firstNameMatches("Fergie", "F"), true);
+  expect("Cher est un C", Noms.firstNameMatches("Cher", "C"), true);
+  expect("Prince est un P", Noms.firstNameMatches("Prince", "P"), true);
+  expect("point final retiré", Noms.nomDit("Pharrell Williams."), "Pharrell Williams");
+  expect("refus court", Claudia.refusLettre("F").split(/\s+/).length <= 8, true);
+  expect("refus cite la lettre", Claudia.refusLettre("F").indexOf("F") !== -1, true);
+  expect("Fergie dit seul", Ecoute.judgeName("Fergie", { isFinal: true }).action, "accept");
+  expect("Madonna dite seule", Ecoute.judgeName("Madonna", { isFinal: true }).action, "accept");
+  expect("suite non coupée", Claudia.finEstimee({ suite: true }).annuler, false);
   expect("Grok connu et sûr", Voix.decisionGrok({ connu: true, nom_officiel: "Phillip Danault", description: "joueur de hockey, Canadiens de Montréal", confiance: 0.9 }).action, "accepter");
   expect("Grok trop peu sûr", Voix.decisionGrok({ connu: true, nom_officiel: "Phillip Danault", description: "joueur", confiance: 0.4 }).action, "refuser");
   expect("Grok sans description", Voix.decisionGrok({ connu: true, nom_officiel: "Phillip Danault", description: "", confiance: 0.9 }).raison, "inconnu");
