@@ -908,10 +908,10 @@
 
   function voiceHint(ua, hasRecognition) {
     var text = String(ua || "");
-    var messenger = /Messenger|FBAN|FBAV|FB_IAB|FB4A/i.test(text);
-    var webview = /;\s*wv\)|WebView/i.test(text);
-    if (messenger || webview) {
-      return uiLang() === "en" && globalThis.Phrases ? globalThis.Phrases.t("chrome") : "Ouvre dans Chrome pour utiliser la voix.";
+    if (/Tesla/i.test(text)) return "";
+    var integre = /Messenger|Instagram|FBAN|FBAV|FB_IAB|FB4A|;\s*wv\)|WebView/i.test(text);
+    if (integre) {
+      return uiLang() === "en" && globalThis.Phrases ? globalThis.Phrases.t("chrome") : "Pour jouer avec ta voix, ouvre ce jeu dans Chrome";
     }
     if (!hasRecognition) {
       return "Ce navigateur n'a pas la reconnaissance vocale. Ouvre la page dans Chrome, ou joue avec les boutons et le clavier.";

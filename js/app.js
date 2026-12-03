@@ -133,6 +133,10 @@
   var stageTimer = 0;
   var personMemory = {};
   var homeNeedsGesture = false;
+  var explicationDite = false;
+  var explicationJusqua = 0;
+  var microCoupe = false;
+  var reprisesAuto = 0;
   var homeKeepListening = false;
   var homeTimer = 0;
   var speakToken = 0;
@@ -2222,7 +2226,8 @@
   function renderVoiceBanner() {
     var node = $("open-chrome");
     if (!node || !window.Noms || typeof window.Noms.voiceHint !== "function") return;
-    var hint = window.Noms.voiceHint(navigator.userAgent || "", !!RecognitionCtor());
+    var ua = navigator.userAgent || "";
+    var hint = window.Enregistre && window.Enregistre.tesla(ua) ? "" : window.Noms.voiceHint(ua, !!RecognitionCtor());
     if (micDenied && !hint) hint = "Ouvre dans Chrome pour utiliser la voix.";
     node.textContent = hint;
     node.hidden = !hint;
@@ -2232,7 +2237,7 @@
     if (intent && window.Ecoute) {
       var android = window.Ecoute.isAndroid(navigator.userAgent || "");
       intent.hidden = !hint || !android;
-      if (android) intent.href = window.Ecoute.chromeIntent(location.href);
+      if (android) intent.href = "intent://marack69.github.io/Roadtriphelper/#Intent;scheme=https;package=com.android.chrome;end";
     }
   }
 
@@ -2623,6 +2628,25 @@
     pickVoice();
   }
 
+  function montrerMicro(code) {
+    var lang = window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr";
+    var texte = window.Ecoute && window.Ecoute.texteMicro ? window.Ecoute.texteMicro(code, lang) : speechErrorText(code);
+    var node = $("voice-state");
+    if (node) {
+      node.hidden = !texte;
+      node.className = "voice-state";
+      node.textContent = texte || "";
+    }
+    var btn = $("btn-reessayer");
+    if (btn) btn.hidden = !texte;
+    if (texte) paintMic("neutre");
+  }
+
+  function cacherMicro() {
+    var btn = $("btn-reessayer");
+    if (btn) btn.hidden = true;
+  }
+
   function speechErrorText(code) {
     if (code === "not-allowed" || code === "service-not-allowed") {
       return "Micro de reconnaissance bloqué. Autorise-le, puis réessaie.";
@@ -2799,7 +2823,9 @@
     paroleEnCours = true;
     var item = fileParole.shift();
     prononcer(item.text, function () {
+      var avant = speakToken;
       if (item.done) item.done();
+      if (speakToken !== avant) return;
       paroleEnCours = false;
       direMaintenant();
     });
@@ -3723,6 +3749,9 @@
     rec.onstart = function () {
       if (!alive()) return;
       speechListening = true;
+      reprisesAuto = 0;
+      microCoupe = false;
+      cacherMicro();
       setVoiceState("ecoute");
       debug("voix · start · but=" + purpose + " · langue=" + lang + " · claudia=" + (speakingNow ? "parle" : "silence"));
     };
@@ -3768,9 +3797,17 @@
         follow({ action: "again", delay: 200, attempt: 0, message: "" }, "fr-FR");
         return;
       }
-      if (code === "not-allowed" || code === "service-not-allowed") {
-        micDenied = true;
-        showVoiceFallback();
+      if (code === "not-allowed" || code === "service-not-allowed" || code === "audio-capture") {
+        if (code === "not-allowed" || code === "service-not-allowed") micDenied = true;
+        debug("micro · refusé · " + code);
+        montrerMicro(code);
+        return;
+      }
+      if (code === "aborted" && document.visibilityState === "hidden") {
+        microCoupe = true;
+        debug("micro · refusé · aborted");
+        montrerMicro("aborted");
+        return;
       }
       var plan = window.Ecoute.planListenResume({
         code: code,
@@ -3858,8 +3895,12 @@
   }
 
   function explainGame() {
-    var party = window.Noms.partyType(game.typeId) || window.Noms.partyTypes()[0];
-    var text = window.Phrases && window.Phrases.lang() === "en" ? window.Phrases.t("rules") : (party && party.rules ? party.rules : "");
+    if (Date.now() < explicationJusqua) {
+      debug("accueil · explication déjà dite");
+      return;
+    }
+    explicationJusqua = Date.now() + 25000;
+    var text = window.Phrases ? window.Phrases.t("rules") : "";
     if (!text) return;
     hush();
     speak(text, function () {
@@ -3885,7 +3926,7 @@
   }
 
   function armHomeListen() {
-    if (userPaused) return;
+    if (userPaused || speakingNow || speechOutputBusy()) return;
     if (micEmbedded || micDenied) return;
     if (!atHome() || speechListening || homeNeedsGesture) return;
     if (!RecognitionCtor()) return;
@@ -3894,6 +3935,15 @@
 
   function onHomeHeard(heard) {
     if (!atHome()) return;
+    if (echoOfPrompt(heard) || (window.Claudia && window.Claudia.isEcho(saidLog, heard, Date.now()))) {
+      debug("accueil · ignoré · écho");
+      return;
+    }
+    var motsAccueil = String(heard || "").replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+    if (motsAccueil.length > 6) {
+      debug("accueil · ignoré · trop long");
+      return;
+    }
     var luAccueil = lireUtterance(heard);
     if (luAccueil && luAccueil.action === "confirmer") {
       demanderConfirmation(luAccueil);
@@ -5022,9 +5072,11 @@
   function renderEnroll() {
     var panel = $("enroll-panel");
     var button = $("btn-new-game");
+    var commencerBtn = $("btn-commencer");
     if (!panel || !button) return;
     var active = !!setup && !game.started;
     button.hidden = active;
+    if (commencerBtn) commencerBtn.hidden = active;
     panel.hidden = !active;
     $("enroll-numpad").hidden = !active || setup.phase !== "ask-count";
     if (!active) return;
@@ -5098,6 +5150,22 @@
     showTranscript("", false);
     startGame();
     publishRoom();
+  }
+
+  function commencer() {
+    debug("accueil · bouton commencer");
+    unlockAudio();
+    var plan = window.Ecoute && window.Ecoute.planAccueil ? window.Ecoute.planAccueil({ deja: explicationDite }) : { parler: !explicationDite, demarrer: true };
+    if (!plan.parler) {
+      beginNewGame();
+      return;
+    }
+    explicationDite = true;
+    try { sessionStorage.setItem("rth-explication", "1"); } catch (error) {}
+    var courte = window.Phrases ? window.Phrases.t("reglesCourtes") : "Le prénom suivant commence par la dernière lettre du nom.";
+    speak(courte, function () {
+      beginNewGame();
+    });
   }
 
   function beginNewGame() {
@@ -5183,7 +5251,25 @@
   function bindPageLife() {
     document.addEventListener("visibilitychange", function () {
       log("VISIBILITÉ " + document.visibilityState);
-      if (document.visibilityState === "hidden") posterJournal(true, true);
+      if (document.visibilityState === "hidden") {
+        posterJournal(true, true);
+        return;
+      }
+      var plan = window.Ecoute && window.Ecoute.repriseAuto ? window.Ecoute.repriseAuto({
+        cause: microCoupe ? "aborted" : "",
+        visible: true,
+        paused: userPaused,
+        essais: reprisesAuto
+      }) : { };
+      if (plan === true) {
+        reprisesAuto += 1;
+        microCoupe = false;
+        debug("micro · reprise auto");
+        cacherMicro();
+        if (game.started) listenTurn();
+        else if (setup) listen(listenPurpose(setup.phase), onSetupHeard);
+        else if (atHome()) armHomeListen();
+      }
     });
     document.addEventListener("freeze", function () {
       log("PAGE freeze");
@@ -5381,6 +5467,20 @@
     $("btn-replay-same").addEventListener("click", replaySame);
     $("btn-other").addEventListener("click", backToSetup);
     $("btn-new-game").addEventListener("click", beginNewGame);
+    if ($("btn-commencer")) $("btn-commencer").addEventListener("click", commencer);
+    if ($("btn-reessayer")) $("btn-reessayer").addEventListener("click", function () {
+      cacherMicro();
+      var node = $("voice-state");
+      if (node) node.hidden = true;
+      microCoupe = false;
+      reprisesAuto = 0;
+      micDenied = false;
+      listenFromGesture = true;
+      unlockAudio();
+      if (game.started) listenTurn();
+      else if (setup) listen(listenPurpose(setup.phase), onSetupHeard);
+      else if (atHome()) listen("accueil", onHomeHeard);
+    });
     if ($("btn-explain")) $("btn-explain").addEventListener("click", explainGame);
     if ($("btn-explain-play")) $("btn-explain-play").addEventListener("click", explainGame);
     if ($("btn-invite")) $("btn-invite").addEventListener("click", invitePhones);
@@ -5609,12 +5709,12 @@
     });
     var ids = [
       "panel-jeu", "panel-propos", "btn-about", "btn-back-game",
-      "setup", "setup-msg", "btn-new-game", "btn-explain", "btn-invite", "room-card", "room-code", "room-link",
+      "setup", "setup-msg", "btn-commencer", "btn-new-game", "btn-explain", "btn-invite", "room-card", "room-code", "room-link",
       "room-people", "room-hint", "guest-join", "guest-code", "guest-form", "guest-name",
       "guest-send", "guest-error", "guest-wait", "room-status",
       "play", "mode-label", "speaker-pills", "turn-name", "next-name",
       "letter-caption", "letter", "letter-why",
-      "voice-state", "open-chrome", "debug-log",
+      "voice-state", "btn-reessayer", "open-chrome", "debug-log",
       "claudia", "portrait", "portrait-video", "btn-lang-fr", "btn-lang-en", "claudia-son",
       "claudia-bubble", "heard-line", "claudia-parle", "btn-mic-game",
       "found-frame", "found-photo", "found-name", "found-desc", "found-kicker",
@@ -5671,6 +5771,9 @@
     renderSpeechStatus();
     micEmbedded = window.Ecoute.embeddedBrowser(navigator.userAgent || "");
     debug("page · reco=" + (RecognitionCtor() ? "oui" : "non") + " · intégré=" + (micEmbedded ? "oui" : "non") + " · " + (navigator.userAgent || ""));
+    var nomNav = window.Ecoute.nomIntegre ? window.Ecoute.nomIntegre(navigator.userAgent || "") : "";
+    if (nomNav) debug("navigateur intégré · détecté · " + nomNav);
+    try { explicationDite = sessionStorage.getItem("rth-explication") === "1"; } catch (error) { explicationDite = false; }
     if (window.Memoire) {
       nameStore = window.Memoire.openLocal();
       var stored = nameStore.read();
@@ -5753,6 +5856,8 @@
     var map = {
       "site-name": "appTitle",
       "btn-new-game": "newGame",
+      "btn-commencer": "commencer",
+      "btn-reessayer": "retry",
       "btn-explain": "explain",
       "btn-explain-play": "repeatHelp",
       "btn-replay": "replay",
