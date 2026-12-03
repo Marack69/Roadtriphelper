@@ -1604,6 +1604,22 @@
     }, window.Config && window.Config.DELAIS ? window.Config.DELAIS.animationMs : 420);
   }
 
+  function refuserLettre() {
+    var phrase = window.Claudia && window.Claudia.refusLettre
+      ? window.Claudia.refusLettre(game.required || "")
+      : "Pas celui-là, un nom en " + (game.required || "") + " !";
+    debug("lettre · refus · " + (game.required || ""));
+    setGameMsg(phrase, "bad");
+    retryTurn(phrase);
+  }
+
+  function lettreRefusee(nom) {
+    var propre = window.Noms && window.Noms.nomDit ? window.Noms.nomDit(nom) : String(nom || "");
+    if (!game.required || !propre) return false;
+    if (!window.Noms.firstNameLetter(propre)) return false;
+    return !window.Noms.firstNameMatches(propre, game.required);
+  }
+
   function retryTurn(sentence) {
     if (portraitHere) playPortraitClip("refus", true, null);
     setClaudia("decu");
@@ -1648,13 +1664,10 @@
       retryTurn("Pas de lettre.");
       return;
     }
-    if (game.required && !window.Noms.firstNameMatches(cleaned, game.required)) {
-      var mismatch = "Pas cette fois. Le prénom doit commencer par " + game.required +
-        ". « " + firstToken(cleaned) + " » commence par " + initial + ".";
-      setGameMsg(mismatch, "bad");
+    if (lettreRefusee(cleaned)) {
       if ($("celebrity")) $("celebrity").value = cleaned;
       showTranscript(cleaned, false);
-      retryTurn("Lettre " + game.required + ".");
+      refuserLettre();
       return;
     }
     var key = window.Noms.normalizeName(cleaned);
@@ -1703,7 +1716,7 @@
       }
       hideSearch();
       if (person && person.source === "choix" && person.choices && person.choices.length) {
-        startQui(cleaned, token, 0);
+        refuserNom();
         return;
       }
       if (plan.action === "variante" && window.Personnes) {
@@ -1996,12 +2009,8 @@
       retryTurn(window.Phrases ? window.Phrases.t("already", { prenom: scoringPlayer() ? scoringPlayer().name : "" }) : "Déjà dit, " + (scoringPlayer() ? scoringPlayer().name : "toi") + ".");
       return false;
     }
-    if (game.required && !window.Noms.firstNameMatches(played, game.required)) {
-      var initial = window.Noms.firstNameLetter(played);
-      var mismatch = "Pas cette fois. Le prénom doit commencer par " + game.required +
-        ". « " + firstToken(played) + " » commence par " + initial + ".";
-      setGameMsg(mismatch, "bad");
-      retryTurn("Lettre " + game.required + ".");
+    if (lettreRefusee(played)) {
+      refuserLettre();
       return false;
     }
     var award = window.Noms.awardedPoints(played);
@@ -2664,7 +2673,7 @@
   }
 
   function showTranscript(text, interim) {
-    var shown = text || "";
+    var shown = window.Noms && window.Noms.nomDit ? window.Noms.nomDit(text) : (text || "");
     if (interim && shown && shown !== "J'écoute…" && shown !== "J'écoute" && shown !== "Je transcris" && window.Ecoute) shown = window.Ecoute.previewHeard(shown);
     var node = setup ? $("enroll-transcript") : $("live-transcript");
     if (node) {
@@ -3084,6 +3093,24 @@
       voiceStartedAt = Date.now();
       marquerEcho(text);
       debug("parole commencée");
+      var estimee = window.Claudia && window.Claudia.dureeParole
+        ? window.Claudia.dureeParole(text)
+        : Math.min(8000, 1200 + String(text).length * 90);
+      setTimeout(function () {
+        if (token !== speakToken || called || basculeRelais) return;
+        debug("parole · onend manquant · durée estimée " + estimee + " ms");
+        var planFin = window.Claudia && window.Claudia.finEstimee
+          ? window.Claudia.finEstimee({ suite: fileParole.length > 0 })
+          : { annuler: fileParole.length === 0 };
+        if (planFin.annuler) {
+          essaiParole = 1;
+          try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (error) {}
+          annulationSynth = Date.now();
+        } else {
+          debug("parole · suite en file · sans couper");
+        }
+        goListen("onend manquant");
+      }, estimee);
       setTimeout(function () {
         if (token !== speakToken || called) return;
         var cut = window.Claudia.speechCut({
@@ -3146,9 +3173,6 @@
         if (window.speechSynthesis && window.speechSynthesis.paused) window.speechSynthesis.resume();
       } catch (error) {}
     }, 4000);
-    var estimee = window.Claudia && window.Claudia.dureeParole
-      ? window.Claudia.dureeParole(text)
-      : Math.min(8000, 1200 + String(text).length * 90);
     var essaiParole = 0;
     function lancerParole() {
       var attente = 20;
@@ -3167,17 +3191,6 @@
         } catch (error) { goListen("erreur"); }
       }, attente);
     }
-    setTimeout(function () {
-      if (token !== speakToken || called || basculeRelais) return;
-      debug("parole · onend manquant · durée estimée " + estimee + " ms");
-      var planFin = window.Claudia && window.Claudia.finEstimee ? window.Claudia.finEstimee() : { annuler: true };
-      if (planFin.annuler) {
-        essaiParole = 1;
-        try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (error) {}
-        annulationSynth = Date.now();
-      }
-      goListen("onend manquant");
-    }, estimee);
     lancerParole();
   }
 
@@ -3306,7 +3319,15 @@
             if (!answerState || !sinkAlive()) return;
             var encore = window.Ecoute.planIndice({ purpose: "qui", text: answerState.text, isFinal: true });
             debug("comprehension · qui · " + encore.raison);
-            if (encore.action !== "accepter") return;
+            if (encore.action !== "accepter") {
+              var suite = window.Ecoute.suiteMinuteur ? window.Ecoute.suiteMinuteur(encore) : { action: "relancer" };
+              debug("écoute · minuteur sans décision · " + suite.action);
+              answerState = null;
+              answerTimer = 0;
+              if (suite.action === "relancer" && game.started) fireNudge("relance");
+              else if (sinkAlive() && listenSink) listen(purpose, listenSink.onFinal);
+              return;
+            }
             commitAnswer();
           }, indice.delai);
         }
@@ -3642,8 +3663,12 @@
       return false;
     }
     if (speechListening) {
-      debug("voix · ouverture ignorée · déjà ouverte · but=" + purpose);
-      return false;
+      if (speakingNow || speechOutputBusy()) {
+        debug("voix · ouverture ignorée · déjà ouverte · but=" + purpose);
+        return false;
+      }
+      debug("voix · réouverture · déjà ouverte · but=" + purpose);
+      stopListening();
     }
     if (noterRafale("écoute " + purpose)) {
       debug("voix · ouverture arrêtée · boucle · but=" + purpose);
@@ -4031,19 +4056,39 @@
       plafond: d.attentePlafond
     });
     var turnAt = game.turn;
-    nudgeTimers.push(setTimeout(function () {
-      if (!game.started || game.turn !== turnAt) return;
-      if (!window.Claudia.nudgeAllowed({
-        searching: searchingNow(),
-        speaking: speakingNow || speechOutputBusy(),
-        heard: false,
-        sonRecent: Date.now() - dernierSonJoueur < 4000
-      })) return;
-      fireNudge("relance");
-    }, delai));
+    debug("relance · armée · dans " + delai + " ms");
+    function programmer(attente, essai) {
+      nudgeTimers.push(setTimeout(function () {
+        if (!game.started || game.turn !== turnAt) {
+          debug("relance · annulée · tour changé");
+          return;
+        }
+        if (userPaused) {
+          debug("relance · annulée · pause");
+          return;
+        }
+        var raison = "";
+        if (searchingNow()) raison = "recherche";
+        else if (speakingNow || speechOutputBusy()) raison = "parle";
+        else if (Date.now() - dernierSonJoueur < 4000) raison = "son récent";
+        if (raison) {
+          debug("relance · reportée · " + raison);
+          if (essai < 8) programmer(1200, essai + 1);
+          else {
+            debug("relance · forcée");
+            fireNudge("relance");
+          }
+          return;
+        }
+        debug("relance · partie");
+        fireNudge("relance");
+      }, attente));
+    }
+    programmer(delai, 0);
   }
 
   function fireNudge(kind) {
+    debug("relance · voix · " + kind);
     var player = game.players[game.turn];
     if (!player || !claudiaOn()) return;
     if (player.seat === "phone" && player.connected === false) return;
@@ -4072,25 +4117,12 @@
     });
   }
 
-  function startQui(spoken, token, attempt) {
-    clearNudges();
-    var step = window.Claudia.quiApres(attempt, spoken);
-    if (step.action !== "question") {
-      pendingQui = null;
-      setClaudia("taquin");
-      retryTurn(step.phrase);
-      return;
-    }
-    pendingQui = { spoken: spoken, attempt: attempt, token: token };
-    setClaudia("taquin");
-    setBubble(step.phrase);
-    publishRoom();
-    speak(step.phrase, function () {
-      if (!pendingQui || pendingQui.token !== token || !game.started) return;
-      renderGame();
-      if (remoteTurn()) holdHostMic(game.players[game.turn]);
-      else listen("qui", onQuiHeard);
-    });
+  function startQui(spoken) {
+    pendingQui = null;
+    var nom = window.Noms && window.Noms.nomDit ? window.Noms.nomDit(spoken) : String(spoken || "");
+    debug("qui · retiré · " + nom);
+    if (lettreRefusee(nom)) refuserLettre();
+    else refuserNom();
   }
 
   function onQuiHeard(text) {
@@ -4765,8 +4797,12 @@
   }
 
   function askGrok(raw) {
-    var text = String(raw || "").replace(/\s+/g, " ").trim();
+    var text = window.Noms && window.Noms.nomDit ? window.Noms.nomDit(raw) : String(raw || "").replace(/\s+/g, " ").trim();
     if (!text || rejectEcho(text)) return;
+    if (lettreRefusee(text)) {
+      refuserLettre();
+      return;
+    }
     var verdict = window.Voix ? window.Voix.comprendre(text, { noms: playerNames() }) : null;
     if (window.Voix && window.Voix.peutRelais && !window.Voix.peutRelais(verdict || text)) {
       if (window.Voix.estAdresse && window.Voix.estAdresse(text)) {

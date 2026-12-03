@@ -575,8 +575,8 @@
     });
   }
 
-  function shouldAskWho(person) {
-    return !!(person && person.ok === false && person.source === "miss");
+  function shouldAskWho() {
+    return false;
   }
 
   function wikiSearchUrl(lang, query) {
