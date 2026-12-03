@@ -1424,6 +1424,7 @@
   }
 
   function renderGame() {
+    peindreBoutonPartie();
     var started = !!game.started;
     var finished = !!game.finished && !started;
     $("setup").hidden = started || finished || roomRole === "guest" || pendingJoin;
@@ -1567,6 +1568,76 @@
     }
     hush();
     takeTurnUtterance(raw);
+  }
+
+  function carillon() {
+    if (!portraitSound) return;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    var ctx = audioCtxUnlock;
+    if (!ctx) {
+      ctx = new AC();
+      audioCtxUnlock = ctx;
+    }
+    if (ctx.state === "suspended" && ctx.resume) ctx.resume();
+    var maintenant = ctx.currentTime;
+    var notes = [880, 1174, 1568];
+    var i, osc, gain;
+    for (i = 0; i < notes.length; i++) {
+      osc = ctx.createOscillator();
+      gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = notes[i];
+      gain.gain.setValueAtTime(0.0001, maintenant);
+      gain.gain.exponentialRampToValueAtTime(0.05, maintenant + 0.02 + i * 0.07);
+      gain.gain.exponentialRampToValueAtTime(0.0001, maintenant + 0.4 + i * 0.07);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(maintenant + i * 0.07);
+      osc.stop(maintenant + 0.5 + i * 0.07);
+    }
+  }
+
+  function animerDouble(nom) {
+    var plan = window.Claudia && window.Claudia.planDouble ? window.Claudia.planDouble({
+      reduit: !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches),
+      son: portraitSound
+    }) : { animer: true, son: portraitSound, duree: 2000, bloque: false };
+    debug("doublé · animation début · " + nom);
+    if (!plan.animer) {
+      debug("doublé · animation fin · " + nom);
+      return;
+    }
+    var cadre = $("found-frame") || document.querySelector(".cadre");
+    if (cadre) {
+      cadre.classList.remove("double-glow");
+      void cadre.offsetWidth;
+      cadre.classList.add("double-glow");
+    }
+    var host = document.querySelector(".claudia-hero");
+    var i, star;
+    if (host) {
+      for (i = 0; i < 8; i++) {
+        star = document.createElement("span");
+        star.className = "spark spark-gold spark-double";
+        star.style.left = (12 + i * 10) + "%";
+        host.appendChild(star);
+      }
+    }
+    if (plan.son) {
+      try { carillon(); } catch (error) {}
+    }
+    setTimeout(function () {
+      if (cadre) cadre.classList.remove("double-glow");
+      if (host) {
+        var nodes = host.querySelectorAll(".spark-double");
+        var n;
+        for (n = 0; n < nodes.length; n++) {
+          if (nodes[n].parentNode) nodes[n].parentNode.removeChild(nodes[n]);
+        }
+      }
+      debug("doublé · animation fin · " + nom);
+    }, plan.duree || 2000);
   }
 
   function celebrateDouble() {
@@ -2015,7 +2086,7 @@
     }
     var award = window.Noms.awardedPoints(played);
     var points = award.total;
-    var doubled = !!(award.doubled && window.Noms.claimCelebration(game.celebrated, window.Noms.identityKey(played)));
+    if (award.doubled) window.Noms.claimCelebration(game.celebrated, window.Noms.identityKey(played));
     game.counts[window.Noms.identityKey(played)] = 1;
     game.scores[player.id] = (game.scores[player.id] || 0) + points;
     game.history.push({
@@ -2046,20 +2117,18 @@
     billboardIndex = 0;
     publishRoom();
     setClaudia("content");
-    if (doubled) {
-      celebrateDouble();
-      setBubble(window.Phrases ? window.Phrases.t("doubles") : "Lettres doubles, points doubles !");
-      if (portraitHere) playPortraitClip("bon", true, null);
-      setGameMsg(message + " " + (window.Phrases ? window.Phrases.t("doubles") : "Lettres doubles, points doubles !"), "ok");
-      announceTurn();
-    } else {
-      celebrate();
-      if (portraitHere) playPortraitClip("bon", true, null);
-      maybePhrase("bon_nom", {
-        nom: played,
-        joueur: player.name,
-        lettre: info.letter || ""
+    if (award.doubled && window.Claudia && window.Claudia.direBonNom && window.Claudia.direBonNom(true)) {
+      var phrase = window.Phrases ? window.Phrases.t("doubles") : "Lettres doubles, points doubles !";
+      debug("félicitation · doublé · " + phrase);
+      setBubble(phrase);
+      setGameMsg(message + " " + phrase, "ok");
+      speak(phrase, function () {
+        announceTurn();
       });
+      try { animerDouble(played); } catch (error) {
+        debug("doublé · animation fin · " + played);
+      }
+    } else {
       announceTurn();
     }
     return true;
@@ -5145,14 +5214,24 @@
     }
   }
 
+  function peindreBoutonPartie() {
+    var button = $("btn-new-game");
+    if (!button) return;
+    var cle = window.Claudia && window.Claudia.libellePartie
+      ? window.Claudia.libellePartie({ started: !!(game && game.started), finished: !!(game && game.finished) })
+      : "commencer";
+    button.textContent = window.Phrases
+      ? window.Phrases.t(cle === "nouvelle" ? "newGame" : "commencer")
+      : (cle === "nouvelle" ? "Nouvelle partie" : "Commencer");
+  }
+
   function renderEnroll() {
     var panel = $("enroll-panel");
     var button = $("btn-new-game");
-    var commencerBtn = $("btn-commencer");
     if (!panel || !button) return;
     var active = !!setup && !game.started;
     button.hidden = active;
-    if (commencerBtn) commencerBtn.hidden = active;
+    peindreBoutonPartie();
     panel.hidden = !active;
     $("enroll-numpad").hidden = !active || setup.phase !== "ask-count";
     if (!active) return;
@@ -5542,8 +5621,7 @@
     $("btn-reset").addEventListener("click", endGame);
     $("btn-replay-same").addEventListener("click", replaySame);
     $("btn-other").addEventListener("click", backToSetup);
-    $("btn-new-game").addEventListener("click", beginNewGame);
-    if ($("btn-commencer")) $("btn-commencer").addEventListener("click", commencer);
+    $("btn-new-game").addEventListener("click", commencer);
     if ($("btn-reprendre")) $("btn-reprendre").addEventListener("click", function () {
       unlockAudio();
       reprendreJeu();
@@ -5789,7 +5867,7 @@
     });
     var ids = [
       "panel-jeu", "panel-propos", "btn-about", "btn-back-game",
-      "setup", "setup-msg", "btn-commencer", "btn-new-game", "btn-explain", "btn-invite", "room-card", "room-code", "room-link",
+      "setup", "setup-msg", "btn-new-game", "btn-explain", "btn-invite", "room-card", "room-code", "room-link",
       "room-people", "room-hint", "guest-join", "guest-code", "guest-form", "guest-name",
       "guest-send", "guest-error", "guest-wait", "room-status",
       "play", "mode-label", "speaker-pills", "turn-name", "next-name",
@@ -5935,8 +6013,6 @@
     if (!window.Phrases) return;
     var map = {
       "site-name": "appTitle",
-      "btn-new-game": "newGame",
-      "btn-commencer": "commencer",
       "btn-reessayer": "retry",
       "btn-explain": "explain",
       "btn-explain-play": "repeatHelp",

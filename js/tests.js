@@ -248,8 +248,15 @@
     expect("relais configuré", Config.RELAIS_URL.indexOf("https://jeu-des-noms-relais.marack.workers.dev") === 0, true);
     expect("expression écoute", Claudia.expressionClass("ecoute"), "etat-ecoute");
     expect("expression inconnue", Claudia.expressionClass("autre"), "etat-neutre");
-    expect("bon nom un tour sur trois", Claudia.shouldSayBonNom(3), true);
-    expect("pas à chaque bon nom", Claudia.shouldSayBonNom(1) || Claudia.shouldSayBonNom(2), false);
+    expect("pas de félicitation pour un nom normal", Claudia.direBonNom(false), false);
+    expect("félicitation pour un doublé", Claudia.direBonNom(true), true);
+    expect("bouton commencer au départ", Claudia.libellePartie({}), "commencer");
+    expect("bouton nouvelle partie en cours", Claudia.libellePartie({ started: true }), "nouvelle");
+    expect("bouton nouvelle partie finie", Claudia.libellePartie({ finished: true }), "nouvelle");
+    expect("animation non bloquante", Claudia.planDouble({}).bloque, false);
+    expect("animation entre 1,5 et 2,5 s", Claudia.planDouble({}).duree >= 1500 && Claudia.planDouble({}).duree <= 2500, true);
+    expect("pas d'animation si mouvement réduit", Claudia.planDouble({ reduit: true }).animer, false);
+    expect("pas de carillon si silence", Claudia.planDouble({ son: false }).son, false);
     expect("phrase locale de refus", Claudia.localLine("refus"), "Pas celui-là.");
     expect("début court", Claudia.localLine("debut", { joueur: "Éric", lettre: "L" }), "Éric, la lettre L.");
     var dit = Claudia.noteSaid([], "Lucy Liu est là.", 1000);
