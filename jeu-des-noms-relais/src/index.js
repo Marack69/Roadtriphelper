@@ -6,15 +6,18 @@
 
      if (request.method === "OPTIONS") return preflight(request);
      if (path === "/ecouter" && request.method === "POST") return gererEcouter(request, env);
+     if (path === "/parler" && request.method === "POST") return gererParler(request, env);
 
    La clé XAI_API_KEY est déjà un secret du Worker. */
 import { gererEcouter, preflight } from "./ecouter.js";
+import { gererParler } from "./parler.js";
 
 export default {
   async fetch(request, env) {
     var url = new URL(request.url);
     if (request.method === "OPTIONS") return preflight(request);
     if (url.pathname === "/ecouter" && request.method === "POST") return gererEcouter(request, env);
+    if (url.pathname === "/parler" && request.method === "POST") return gererParler(request, env);
     return new Response(JSON.stringify({
       erreur: "route laissée au Worker existant",
       route: url.pathname

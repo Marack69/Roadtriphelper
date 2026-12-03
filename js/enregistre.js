@@ -15,6 +15,8 @@
   var ATTENTE_MS = 8000;
   var PLAFOND_OCTETS = 900 * 1024;
   var PHRASE_REPETE = "Je n'ai pas compris, répète.";
+  var DUREE_MIN_MS = 400;
+  var NIVEAU_MIN = 0.055;
 
   function tesla(ua) {
     return /Tesla/i.test(String(ua || ""));
@@ -101,6 +103,51 @@
     var texte = String(langue || "fr").toLowerCase();
     if (texte.indexOf("en") === 0) return "en";
     return "fr";
+  }
+
+  function priseValable(etat) {
+    etat = etat || {};
+    var ms = typeof etat.ms === "number" ? etat.ms : 0;
+    if (ms < DUREE_MIN_MS) return { envoyer: false, raison: "trop court" };
+    if (typeof etat.niveauMax === "number" && etat.niveauMax < NIVEAU_MIN) {
+      return { envoyer: false, raison: "silencieux" };
+    }
+    return { envoyer: true, raison: "" };
+  }
+
+  function formaterParler(demande) {
+    demande = demande || {};
+    var langue = langueCourte(demande.langue);
+    var texte = String(demande.texte || "").replace(/\s+/g, " ").trim();
+    if (texte.length > 300) texte = texte.slice(0, 300);
+    return {
+      url: "/parler?langue=" + langue,
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "audio/mpeg" },
+      corps: { texte: texte },
+      cle: langue + "\n" + texte,
+      xai: { text: texte, voice_id: "eve", language: langue }
+    };
+  }
+
+  function cacheParole(cache, cle, audio, max) {
+    cache = cache || {};
+    var table = {};
+    var ordre = [];
+    var source = cache.ordre || [];
+    var i, k;
+    max = max || 8;
+    for (i = 0; i < source.length; i++) {
+      k = source[i];
+      if (k !== cle && cache.table && cache.table[k]) {
+        table[k] = cache.table[k];
+        ordre.push(k);
+      }
+    }
+    table[cle] = audio;
+    ordre.push(cle);
+    while (ordre.length > max) delete table[ordre.shift()];
+    return { table: table, ordre: ordre };
   }
 
   function formaterEnvoi(audio) {
@@ -247,6 +294,7 @@
         var chunks = [];
         var octets = 0;
         var recording = false;
+        var niveauMax = 0;
         var speechAt = 0;
         var silentSince = 0;
         var debut = Date.now();
@@ -318,9 +366,11 @@
             finir(false, "attente");
             return;
           }
+          var niveau = analyser ? niveauAnalyseur(analyser, tampon) : 0;
+          if (recording && niveau > niveauMax) niveauMax = niveau;
           var decisionNiveau = avancer({
             recording: recording,
-            niveau: analyser ? niveauAnalyseur(analyser, tampon) : 0,
+            niveau: niveau,
             maintenant: maintenant,
             speechAt: speechAt,
             silentSince: silentSince
@@ -329,11 +379,15 @@
             recording = true;
             speechAt = maintenant;
             silentSince = 0;
+            niveauMax = niveau;
             if (options.onDebut) options.onDebut();
           } else if (decisionNiveau.action === "continuer") {
             silentSince = decisionNiveau.silentSince;
           } else if (decisionNiveau.action === "finir") {
-            finir(true, decisionNiveau.raison);
+            var duree = speechAt ? maintenant - speechAt : 0;
+            var valable = priseValable({ ms: duree, niveauMax: niveauMax });
+            if (!valable.envoyer) finir(false, valable.raison);
+            else finir(true, decisionNiveau.raison);
           }
         }, 80);
         try { brancher(rec); } catch (error) { finir(false, "start"); }
@@ -349,6 +403,11 @@
     PREROLL_MS: PREROLL_MS,
     PLAFOND_OCTETS: PLAFOND_OCTETS,
     PHRASE_REPETE: PHRASE_REPETE,
+    DUREE_MIN_MS: DUREE_MIN_MS,
+    NIVEAU_MIN: NIVEAU_MIN,
+    priseValable: priseValable,
+    formaterParler: formaterParler,
+    cacheParole: cacheParole,
     recevoirMorceau: recevoirMorceau,
     suiteApresReponse: suiteApresReponse,
     tesla: tesla,

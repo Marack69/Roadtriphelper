@@ -448,6 +448,58 @@
     return { action: "accepter", raison: "" };
   }
 
+  function plierEntendu(texte) {
+    var value = String(texte || "").replace(/\u0153/g, "oe").replace(/\u00e6/g, "ae");
+    if (typeof value.normalize === "function") {
+      value = value.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    }
+    return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  var NOMBRES_COURTS = {
+    un: 1, une: 1, deux: 2, deu: 2, deuz: 2, de: 2,
+    trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8,
+    one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8
+  };
+  var MOTS_NOMBRE = {
+    joueur: 1, joueurs: 1, player: 1, players: 1,
+    on: 1, est: 1, sommes: 1, there: 1, are: 1, we: 1
+  };
+
+  function jugerEntendu(purpose, texte) {
+    var mots = plierEntendu(texte).split(" ").filter(Boolean);
+    var brut = String(texte || "").replace(/\s+/g, " ").trim();
+    var i, mot, nombre, valeur;
+    if (purpose === "nombre") {
+      if (!mots.length || mots.length > 4) return { action: "ignorer", raison: "pas un nombre", texte: "" };
+      nombre = null;
+      for (i = 0; i < mots.length; i++) {
+        mot = mots[i];
+        if (Object.prototype.hasOwnProperty.call(NOMBRES_COURTS, mot)) {
+          if (nombre !== null) return { action: "ignorer", raison: "pas un nombre", texte: "" };
+          nombre = NOMBRES_COURTS[mot];
+        } else if (/^\d{1,2}$/.test(mot)) {
+          valeur = parseInt(mot, 10);
+          if (valeur < 1 || valeur > 8) return { action: "ignorer", raison: "pas un nombre", texte: "" };
+          if (nombre !== null) return { action: "ignorer", raison: "pas un nombre", texte: "" };
+          nombre = valeur;
+        } else if (!MOTS_NOMBRE[mot]) {
+          return { action: "ignorer", raison: "pas un nombre", texte: "" };
+        }
+      }
+      if (nombre === null || nombre < 1 || nombre > 8) return { action: "ignorer", raison: "pas un nombre", texte: "" };
+      return { action: "accepter", raison: "nombre", texte: String(nombre) };
+    }
+    if (purpose === "joueur") {
+      if (mots.length < 1 || mots.length > 3) return { action: "ignorer", raison: "phrase trop longue", texte: "" };
+      for (i = 0; i < mots.length; i++) {
+        if (mots[i].length > 16) return { action: "ignorer", raison: "phrase trop longue", texte: "" };
+      }
+      return { action: "accepter", raison: "nom", texte: brut };
+    }
+    return { action: "accepter", raison: "libre", texte: brut };
+  }
+
   function answerComplete(purpose, text, ask) {
     ask = ask || {};
     text = takeInterim(text);
@@ -523,6 +575,8 @@
     noteFragment: noteFragment,
     fragmentReady: fragmentReady,
     answerComplete: answerComplete,
+    jugerEntendu: jugerEntendu,
+    PHRASE_RECOMMENCE: "Je n'ai pas compris, redis-le",
     planIndice: planIndice,
     planMicButton: planMicButton,
     shouldRestartListen: shouldRestartListen

@@ -258,6 +258,16 @@
     expect("écho récent", Claudia.isEcho(dit, "Lucy Liu est là", 4000), true);
     expect("écho expiré", Claudia.isEcho(dit, "Lucy Liu est là", 20000), false);
     expect("un vrai nom n'est pas un écho", Claudia.isEcho(dit, "Lucy Liu", 2000), false);
+    var muet = Claudia.echoApresParole([], "Nouvelle partie", 1000, "echec");
+    expect("échec de parole sans écho", muet.noter, false);
+    expect("Nouvelle partie après un échec", Claudia.isEcho(muet.list, "Nouvelle partie", 2000), false);
+    var muetNom = Claudia.echoApresParole(muet.list, "Éric", 1100, "repli");
+    expect("Éric après un repli texte", Claudia.isEcho(muetNom.list, "Éric", 2000), false);
+    var voixJouee = Claudia.echoApresParole([], "Éric", 1000, "jouee");
+    expect("voix jouée notée", voixJouee.noter, true);
+    expect("Éric rejeté si Claudia l'a dit", Claudia.isEcho(voixJouee.list, "Éric", 2000), true);
+    var questionDite = Claudia.echoApresParole([], "Combien de joueurs?", 1000, "jouee");
+    expect("question rejetée si elle a été dite", Claudia.isEcho(questionDite.list, "Combien de joueurs", 3000), true);
     expect("écoute après la voix", Claudia.planAfterSpeech({ ended: true, elapsed: 800, budget: 2000 }).delay, 250);
     expect("écoute en attente pendant la voix", Claudia.planAfterSpeech({ ended: false, elapsed: 200, budget: 2000 }).action, "wait");
     expect("secours si la voix ne finit pas", Claudia.planAfterSpeech({ ended: false, elapsed: 2000, budget: 1200 }).action, "listen");
@@ -1633,6 +1643,14 @@
     expect("limite d'une prise", relais.indexOf("1048576") !== -1, true);
     expect("clé absente du relais", /xai-[A-Za-z0-9]{8,}/.test(relais), false);
     expect("routes existantes non réécrites", relais.indexOf("POST /comprendre") !== -1 && require("fs").readFileSync(require("path").join(__dirname, "../jeu-des-noms-relais/src/index.js"), "utf8").indexOf('pathname === "/ecouter"') !== -1, true);
+    var parlerSrc = require("fs").readFileSync(require("path").join(__dirname, "../jeu-des-noms-relais/src/parler.js"), "utf8");
+    var routeur = require("fs").readFileSync(require("path").join(__dirname, "../jeu-des-noms-relais/src/index.js"), "utf8");
+    expect("voix xAI", parlerSrc.indexOf("https://api.x.ai/v1/tts") !== -1 && parlerSrc.indexOf("voice_id: VOIX") !== -1 && parlerSrc.indexOf("eve") !== -1, true);
+    expect("texte limité", parlerSrc.indexOf("300") !== -1 && parlerSrc.indexOf("audio/mpeg") !== -1, true);
+    expect("clé absente de parler", /xai-[A-Za-z0-9]{8,}/.test(parlerSrc), false);
+    expect("route parler branchée", routeur.indexOf('pathname === "/parler"') !== -1, true);
+    var jeuVoix = require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8");
+    expect("journal du relais vocal", jeuVoix.indexOf("parole · relais · début") !== -1 && jeuVoix.indexOf("parole · relais · fin") !== -1 && jeuVoix.indexOf("parole · relais · erreur · ") !== -1, true);
     expect("réglage visible", pageJeu.indexOf('id="ecoute-mode"') !== -1 && pageJeu.indexOf("enregistrement Grok") !== -1, true);
   }
 
@@ -1712,6 +1730,35 @@
   expect("texte de Céline", celinedion.texte, "Céline Dion");
   var piege = Enregistre.suiteApresReponse(200, { texte: "Failed to decode audio", erreur: "Failed to decode audio" });
   expect("champ erreur jamais entendu", piege.action === "repeter" && piege.texte === "", true);
+  expect("bruit trop court", Enregistre.priseValable({ ms: 280, niveauMax: 0.2 }).envoyer, false);
+  expect("bruit presque silencieux", Enregistre.priseValable({ ms: 900, niveauMax: 0.04 }).raison, "silencieux");
+  expect("prise assez longue", Enregistre.priseValable({ ms: 700, niveauMax: 0.2 }).envoyer, true);
+  var parler = Enregistre.formaterParler({ texte: "Combien de joueurs?", langue: "fr-CA" });
+  expect("route parler", parler.url, "/parler?langue=fr");
+  expect("voix eve", parler.xai.voice_id, "eve");
+  expect("langue xAI", parler.xai.language, "fr");
+  expect("texte xAI", parler.xai.text, "Combien de joueurs?");
+  expect("audio mpeg", parler.headers.Accept, "audio/mpeg");
+  var longParler = Enregistre.formaterParler({ texte: new Array(400).join("a"), langue: "en" });
+  expect("texte coupé à 300", longParler.xai.text.length, 300);
+  var memoire = Enregistre.cacheParole(null, "fr\nSalut", "audio-1", 2);
+  memoire = Enregistre.cacheParole(memoire, "fr\nEncore", "audio-2", 2);
+  memoire = Enregistre.cacheParole(memoire, "fr\nTrois", "audio-3", 2);
+  expect("cache borné", memoire.ordre.length, 2);
+  expect("cache oublie le plus vieux", memoire.table["fr\nSalut"], undefined);
+  expect("cache garde le dernier", memoire.table["fr\nTrois"], "audio-3");
+  expect("plan de retraite ignoré", Ecoute.jugerEntendu("nombre", "C'est mon plan de retraite").action, "ignorer");
+  expect("riz ignoré comme nombre", Ecoute.jugerEntendu("nombre", "Il a taillé qu'un riz après cinq minutes").action, "ignorer");
+  expect("plan de retraite pas un nom", Ecoute.jugerEntendu("joueur", "C'est mon plan de retraite").action, "ignorer");
+  expect("riz pas un nom", Ecoute.jugerEntendu("joueur", "Il a taillé qu'un riz après cinq minutes").action, "ignorer");
+  expect("trois accepté", Ecoute.jugerEntendu("nombre", "trois").texte, "3");
+  expect("chiffre accepté", Ecoute.jugerEntendu("nombre", "3").action, "accepter");
+  expect("three accepté", Ecoute.jugerEntendu("nombre", "three").texte, "3");
+  expect("huit joueurs accepté", Ecoute.jugerEntendu("nombre", "huit joueurs").texte, "8");
+  expect("neuf refusé", Ecoute.jugerEntendu("nombre", "neuf").action, "ignorer");
+  expect("Éric accepté", Ecoute.jugerEntendu("joueur", "Éric").action, "accepter");
+  expect("nom composé accepté", Ecoute.jugerEntendu("joueur", "Éric Massicotte").action, "accepter");
+  expect("phrase à redire", Ecoute.PHRASE_RECOMMENCE, "Je n'ai pas compris, redis-le");
 
   function finishTests() {
     var failed = [];

@@ -137,6 +137,10 @@
   var speechTail = false;
   var speechEndedAt = 0;
   var repliParole = false;
+  var voixRelais = false;
+  var lectureRelais = false;
+  var cacheAudio = { table: {}, ordre: [] };
+  var audioRelais = null;
   var reseauSuite = 0;
   var enregistrement = null;
   var enregGeneration = 0;
@@ -2621,6 +2625,11 @@
     hideChoices();
     stopListening();
     setVoiceState("");
+    lectureRelais = false;
+    if (audioRelais) {
+      try { audioRelais.pause(); } catch (error) {}
+      audioRelais = null;
+    }
     if (window.speechSynthesis) {
       try { window.speechSynthesis.cancel(); } catch (error) {}
     }
@@ -2669,16 +2678,123 @@
     });
   }
 
+  function marquerEcho(text) {
+    lastSpoken = String(text || "");
+    echoUntil = Date.now() + 10000;
+    if (window.Claudia && window.Claudia.echoApresParole) {
+      saidLog = window.Claudia.echoApresParole(saidLog, text, Date.now(), "jouee").list;
+    }
+  }
+
+  function montrerRepli(text) {
+    var dit = $("voice-state");
+    if (dit) {
+      dit.hidden = false;
+      dit.className = "voice-state";
+      dit.textContent = text;
+    }
+    showTranscript(text, false);
+  }
+
+  function vouloirRelais() {
+    if (voixRelais) return true;
+    return !!(window.Enregistre && window.Enregistre.tesla(navigator.userAgent || ""));
+  }
+
+  function parlerParRelais(text, token, goListen) {
+    lectureRelais = true;
+    debug("parole · relais · début");
+    var langue = window.Phrases && window.Phrases.lang && window.Phrases.lang() === "en" ? "en" : "fr";
+    var demande = window.Enregistre.formaterParler({ texte: text, langue: langue });
+    var rate = false;
+    function echec(message) {
+      if (rate || token !== speakToken) return;
+      rate = true;
+      lectureRelais = false;
+      debug("parole · relais · erreur · " + message);
+      debug("parole repli · texte à l'écran");
+      repliParole = true;
+      montrerRepli(text);
+      goListen("repli");
+    }
+    function jouer(blob) {
+      if (token !== speakToken) return;
+      var url = URL.createObjectURL(blob);
+      var audio = new Audio(url);
+      audioRelais = audio;
+      audio.onplaying = function () {
+        if (token !== speakToken) return;
+        marquerEcho(text);
+      };
+      audio.onended = function () {
+        if (token !== speakToken) return;
+        rate = true;
+        debug("parole · relais · fin");
+        try { URL.revokeObjectURL(url); } catch (error) {}
+        audioRelais = null;
+        setTimeout(function () {
+          lectureRelais = false;
+          goListen("relais");
+        }, 600);
+      };
+      audio.onerror = function () {
+        try { URL.revokeObjectURL(url); } catch (error) {}
+        echec("lecture");
+      };
+      var promesse = audio.play();
+      if (promesse && promesse.then) {
+        promesse.then(function () {}, function (error) {
+          echec(window.Enregistre.erreurMessage(error));
+        });
+      }
+    }
+    if (cacheAudio.table[demande.cle]) {
+      jouer(cacheAudio.table[demande.cle]);
+      return;
+    }
+    var url = String(window.Config.RELAIS_URL || "").replace(/\/$/, "") + demande.url;
+    var requete;
+    try {
+      requete = window.fetch.call(window, url, {
+        method: "POST",
+        headers: demande.headers,
+        body: JSON.stringify(demande.corps)
+      });
+    } catch (error) {
+      echec(window.Enregistre.erreurMessage(error));
+      return;
+    }
+    Promise.resolve(requete).then(function (res) {
+      if (!res.ok) {
+        return res.json().then(function (corps) {
+          var message = (corps && (corps.erreur || corps.error)) || ("HTTP " + res.status);
+          throw new Error(typeof message === "string" ? message : ("HTTP " + res.status));
+        }, function () {
+          throw new Error("HTTP " + res.status);
+        });
+      }
+      return res.blob();
+    }).then(function (blob) {
+      if (token !== speakToken) return;
+      if (!blob || !blob.size) throw new Error("audio vide");
+      cacheAudio = window.Enregistre.cacheParole(cacheAudio, demande.cle, blob, 8);
+      jouer(blob);
+    }).catch(function (error) {
+      if (token !== speakToken) return;
+      echec(window.Enregistre.erreurMessage(error));
+    });
+  }
+
   function prononcer(text, done) {
     var token = ++speakToken;
     var started = Date.now();
     var called = false;
+    var basculeRelais = false;
     resumeToken += 1;
     speakingNow = true;
     speechTail = false;
     echoUntil = 0;
-    lastSpoken = String(text || "");
-    if (window.Claudia) saidLog = window.Claudia.noteSaid(saidLog, text, Date.now());
+    lastSpoken = "";
     answerState = null;
     answerHeld = false;
     if (answerTimer) clearTimeout(answerTimer);
@@ -2695,8 +2811,26 @@
       if (done) done();
       else setVoiceState("");
     }
-    if (!text || !window.speechSynthesis || typeof SpeechSynthesisUtterance !== "function") {
-      debug("parole absente · " + (text || ""));
+    if (!text) {
+      debug("parole absente · ");
+      goListen("absente");
+      return;
+    }
+    if (vouloirRelais() && window.Enregistre && window.Enregistre.formaterParler) {
+      setVoiceState("parle");
+      debug("voix · parole début · " + text);
+      basculeRelais = true;
+      parlerParRelais(text, token, goListen);
+      return;
+    }
+    if (!window.speechSynthesis || typeof SpeechSynthesisUtterance !== "function") {
+      debug("parole absente · " + text);
+      if (window.Enregistre && window.Enregistre.formaterParler) {
+        voixRelais = true;
+        basculeRelais = true;
+        parlerParRelais(text, token, goListen);
+        return;
+      }
       goListen("absente");
       return;
     }
@@ -2723,6 +2857,7 @@
       if (token !== speakToken || called) return;
       began = true;
       voiceStartedAt = Date.now();
+      marquerEcho(text);
       debug("parole commencée");
       setTimeout(function () {
         if (token !== speakToken || called) return;
@@ -2754,20 +2889,20 @@
         return;
       }
       debug("parole erreur" + (raison ? " · " + raison : ""));
-      debug("parole repli · texte à l'écran");
       speechTail = false;
-      repliParole = true;
-      goListen("repli");
-      var dit = $("voice-state");
-      if (dit) {
-        dit.hidden = false;
-        dit.className = "voice-state";
-        dit.textContent = text;
+      if (!began && window.Enregistre && window.Enregistre.formaterParler) {
+        voixRelais = true;
+        basculeRelais = true;
+        parlerParRelais(text, token, goListen);
+        return;
       }
-      showTranscript(text, false);
+      debug("parole repli · texte à l'écran");
+      repliParole = true;
+      montrerRepli(text);
+      goListen("repli");
     };
     setTimeout(function () {
-      if (token !== speakToken || called || began) return;
+      if (token !== speakToken || called || began || basculeRelais) return;
       var cut = window.Claudia.speechCut({ began: false, sinceSpeak: Date.now() - started, wait: guard.wait });
       if (!cut.cut) return;
       debug("parole jamais commencée");
@@ -2792,7 +2927,7 @@
   }
 
   function speechOutputBusy() {
-    if (speakingNow) return true;
+    if (speakingNow || lectureRelais) return true;
     var synth = window.speechSynthesis;
     return !!(synth && (synth.speaking || synth.pending));
   }
@@ -2830,6 +2965,20 @@
       return;
     }
     var purpose = listenSink ? listenSink.purpose : "";
+    if ((purpose === "nombre" || purpose === "joueur") && window.Ecoute.jugerEntendu) {
+      var juge = window.Ecoute.jugerEntendu(purpose, text);
+      if (juge.action === "ignorer") {
+        var motsEntendus = String(text || "").replace(/\s+/g, " ").trim().split(" ").filter(Boolean).length;
+        var tropLong = motsEntendus > 4 || (purpose === "joueur" && motsEntendus > 3);
+        if (isFinal || tropLong) {
+          debug("comprehension · rejeté · " + juge.raison + " · " + text);
+          refuserEntendu();
+          return;
+        }
+        showTranscript(text, true);
+        return;
+      }
+    }
     if (purpose === "joueur" && window.Ecoute.judgeName) {
       var judged = window.Ecoute.judgeName(text, {
         names: nameHints(),
@@ -2906,6 +3055,30 @@
     if (answerHeld) debug("nom allongé pendant la recherche · " + answerState.text);
     answerHeld = false;
     armAnswer();
+  }
+
+  function refuserEntendu() {
+    var purpose = listenSink ? listenSink.purpose : "";
+    var suite = listenSink ? listenSink.onFinal : null;
+    answerState = null;
+    answerHeld = false;
+    if (answerTimer) clearTimeout(answerTimer);
+    answerTimer = 0;
+    var phrase = window.Ecoute.PHRASE_RECOMMENCE || "Je n'ai pas compris, redis-le";
+    var avis = $("voice-state");
+    if (avis) {
+      avis.hidden = false;
+      avis.className = "voice-state";
+      avis.textContent = phrase;
+    }
+    var ligne = $("heard-line");
+    if (ligne) ligne.textContent = phrase;
+    stopListening();
+    if (!suite) return;
+    setTimeout(function () {
+      if (!sinkAlive()) return;
+      listen(purpose, suite, 0, "", 0, false, false);
+    }, 400);
   }
 
   function shortAnswerAsk() {
@@ -3044,7 +3217,11 @@
       if (gen === enregGeneration) speechListening = false;
       if (!vivant()) return;
       if (!prise || !prise.blob || !prise.blob.size) {
-        debug("enreg · fin · " + (prise && prise.ms ? prise.ms : 0) + " ms · 0 Ko");
+        if (prise && (prise.pourquoi === "trop court" || prise.pourquoi === "silencieux")) {
+          debug("enreg · ignoré · " + prise.pourquoi + " · " + (prise.ms || 0) + " ms");
+        } else {
+          debug("enreg · fin · " + (prise && prise.ms ? prise.ms : 0) + " ms · 0 Ko");
+        }
         setTimeout(function () {
           if (!vivant()) return;
           listen(purpose, onFinal, 1, lang, 0, false, false);
