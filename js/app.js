@@ -2488,6 +2488,9 @@
   var dernierSonJoueur = 0;
   var bipActif = true;
   var bipDeja = false;
+  var inscription = { voixFinie: 0, ecouteDepuis: 0, ecouteMs: 0, relances: 0, silence: false };
+  var creditsEchecs = 0;
+  var creditsCoupes = false;
 
   function etatRapport(ok) {
     var node = $("rapport-etat");
@@ -2964,12 +2967,22 @@
 
   var fileParole = [];
   var paroleEnCours = false;
+  var paroleVerrou = "";
+  var paroleVerrouAt = 0;
 
   function speak(text, done) {
     if (finPhraseJoueur) {
       debug("fin de phrase joueur → début de voix de Claudia · " + (Date.now() - finPhraseJoueur) + " ms");
       finPhraseJoueur = 0;
     }
+    var propre = String(text || "").replace(/\s+/g, " ").trim();
+    var maintenant = Date.now();
+    if (window.Ecoute && window.Ecoute.paroleDoublon && window.Ecoute.paroleDoublon(paroleVerrou, propre, maintenant - paroleVerrouAt)) {
+      debug("parole · doublon ignoré · " + propre);
+      return;
+    }
+    paroleVerrou = propre;
+    paroleVerrouAt = maintenant;
     fileParole.push({ text: text, done: done });
     if (!paroleEnCours) direMaintenant();
   }
@@ -3080,6 +3093,7 @@
       rate = true;
       lectureRelais = false;
       debug("parole · relais · erreur · " + message);
+      if (noterCredits(message)) return;
       debug("parole repli · texte à l'écran");
       repliParole = true;
       montrerRepli(text);
@@ -3508,6 +3522,11 @@
     answerHeld = false;
     if (answerTimer) clearTimeout(answerTimer);
     answerTimer = 0;
+    if (purpose === "nombre" || purpose === "joueur") {
+      stopListening();
+      if (suite) suite("");
+      return;
+    }
     var phrase = window.Ecoute.PHRASE_RECOMMENCE || "Je n'ai pas compris, redis-le";
     var avis = $("voice-state");
     if (avis) {
@@ -3644,6 +3663,7 @@
       return false;
     }
     listenSink = { token: token, onFinal: onFinal, purpose: purpose };
+    if (purpose === "nombre" || purpose === "joueur") inscription.ecouteDepuis = Date.now();
     speechListening = true;
     setVoiceState("j-ecoute");
     showTranscript("J'écoute", true);
@@ -3670,8 +3690,12 @@
         } else {
           debug("enreg · fin · " + (prise && prise.ms ? prise.ms : 0) + " ms · 0 Ko");
         }
+        if (purpose === "nombre" || purpose === "joueur") {
+          suiteSilenceInscription(purpose, onFinal, lang);
+          return;
+        }
         setTimeout(function () {
-          if (!vivant()) return;
+          if (!vivant() || creditsCoupes) return;
           listen(purpose, onFinal, 1, lang, 0, false, false);
         }, 200);
         return;
@@ -3688,6 +3712,10 @@
       });
       var debutHttp = Date.now();
       var url = String(window.Config.RELAIS_URL || "").replace(/\/$/, "") + envoi.url;
+      var controle = typeof AbortController === "function" ? new AbortController() : null;
+      var coupeHttp = setTimeout(function () {
+        if (controle) controle.abort();
+      }, 8000);
       var requete;
       try {
         requete = window.fetch.call(window, url, {
@@ -3696,9 +3724,11 @@
             "Content-Type": envoi.headers["Content-Type"],
             "Accept": "application/json"
           },
-          body: prise.blob
+          body: prise.blob,
+          signal: controle ? controle.signal : undefined
         });
       } catch (error) {
+        clearTimeout(coupeHttp);
         debug("enreg · erreur · " + window.Enregistre.erreurMessage(error));
         setVoiceState("");
         setHearStatus(window.Enregistre.erreurMessage(error));
@@ -3711,11 +3741,14 @@
           return { status: res.status, corps: {} };
         });
       }).then(function (rep) {
+        clearTimeout(coupeHttp);
         if (!vivant()) return;
         var suite = window.Enregistre.suiteApresReponse(rep.status, rep.corps);
         var ms = Date.now() - debutHttp;
         if (suite.action !== "entendre") {
-          debug(suite.journal + " · " + ms + " ms · HTTP " + rep.status);
+          var resume = window.Ecoute && window.Ecoute.resumeCorps ? window.Ecoute.resumeCorps(rep.corps) : "";
+          debug(suite.journal + " · " + ms + " ms · HTTP " + rep.status + (resume ? " · " + resume : ""));
+          if (noterCredits(suite.journal)) return;
           setVoiceState("");
           var avis = $("voice-state");
           if (avis) {
@@ -3726,20 +3759,28 @@
           var ligne = $("heard-line");
           if (ligne) ligne.textContent = suite.dit;
           setTimeout(function () {
-            if (!vivant()) return;
+            if (!vivant() || creditsCoupes) return;
             listen(purpose, onFinal, 1, lang, 0, false, false);
           }, 600);
           return;
         }
         debug(suite.journal + " · " + ms + " ms");
+        creditsEchecs = 0;
         setVoiceState("");
         hearFragment(suite.texte, true, [suite.texte]);
       }, function (error) {
+        clearTimeout(coupeHttp);
         if (!vivant()) return;
         var message = window.Enregistre.erreurMessage(error);
+        if (error && error.name === "AbortError") message = "délai 8 s";
         debug("enreg · erreur · " + message);
+        if (noterCredits(message)) return;
         setVoiceState("");
         setHearStatus(message);
+        setTimeout(function () {
+          if (!vivant() || creditsCoupes) return;
+          listen(purpose, onFinal, 1, lang, 0, false, false);
+        }, 600);
       });
     }, function (error) {
       if (gen === enregGeneration) speechListening = false;
@@ -4691,11 +4732,20 @@
     if (!cmd || !cmd.id) return false;
     debug("commande · " + cmd.id);
     if (cmd.id === "nouvelle") {
-      var suite = window.Claudia && window.Claudia.suiteNouvelle
-        ? window.Claudia.suiteNouvelle(!!game.started)
-        : (game.started ? "terminer" : "commencer");
-      if (suite === "terminer") terminerPartie();
-      else beginNewGame();
+      var decision = window.Claudia && window.Claudia.decisionNouvelle
+        ? window.Claudia.decisionNouvelle(cmd.brut || "", !!game.started)
+        : (game.started ? "ignorer" : "commencer");
+      if (decision === "ignorer") {
+        debug("commande · nouvelle ignorée · " + (cmd.brut || ""));
+        if (game.started) listenTurn();
+        else if (setup) listen(listenPurpose(setup.phase), onSetupHeard);
+        return true;
+      }
+      if (decision === "terminer") {
+        terminerPartie();
+        return true;
+      }
+      beginNewGame();
       return true;
     }
     if (cmd.id === "fin") {
@@ -4792,11 +4842,12 @@
       return;
     }
     if (lu && lu.action === "commande") {
-      runCommand({ id: lu.id, rest: "" });
+      runCommand({ id: lu.id, rest: "", brut: raw });
       return;
     }
     var cmd = window.Noms.commandOf(raw);
     if (cmd) {
+      cmd.brut = raw;
       runCommand(cmd);
       return;
     }
@@ -5016,7 +5067,7 @@
       if (data && data.type === "commande") {
         var id = window.Claudia.mapCommand(data.commande);
         if (id && id !== "inconnu") {
-          runCommand({ id: id, rest: data.parametre || "" });
+          runCommand({ id: id, rest: data.parametre || "", brut: text });
           return;
         }
       }
@@ -5300,12 +5351,77 @@
     renderTypeChoices();
   }
 
+  function montrerMessageBloquant(texte) {
+    var avis = $("voice-state");
+    if (avis) {
+      avis.hidden = false;
+      avis.className = "voice-state";
+      avis.textContent = texte;
+    }
+    var ligne = $("heard-line");
+    if (ligne) ligne.textContent = texte;
+    var btn = $("btn-reessayer");
+    if (btn) btn.hidden = false;
+    stopListening();
+    setVoiceState("");
+  }
+
+  function noterCredits(message) {
+    if (!window.Ecoute || !window.Ecoute.creditsEpuises || !window.Ecoute.creditsEpuises(message)) return false;
+    creditsEchecs += 1;
+    debug("credits · " + String(message || "").slice(0, 160));
+    if (creditsEchecs >= 2) {
+      creditsCoupes = true;
+      debug("credits · épuisés · arrêt");
+      montrerMessageBloquant(window.Ecoute.MESSAGE_CREDITS);
+      return true;
+    }
+    return false;
+  }
+
+  function marquerFenetreInscription() {
+    if (!inscription.ecouteDepuis) return;
+    inscription.ecouteMs += Date.now() - inscription.ecouteDepuis;
+    inscription.ecouteDepuis = 0;
+  }
+
+  function suiteSilenceInscription(purpose, onFinal, lang) {
+    marquerFenetreInscription();
+    if (creditsCoupes || inscription.silence) return;
+    var plan = window.Ecoute && window.Ecoute.planInscription ? window.Ecoute.planInscription({
+      voixFinie: inscription.voixFinie > 0,
+      ecouteMs: inscription.ecouteMs,
+      relances: inscription.relances
+    }) : { action: "relancer" };
+    if (plan.action === "silence") {
+      inscription.silence = true;
+      debug("inscription · silence · " + inscription.relances);
+      montrerMessageBloquant(plan.message || window.Ecoute.MESSAGE_SOURD);
+      return;
+    }
+    if (plan.action === "relancer") {
+      inscription.relances += 1;
+      inscription.ecouteMs = 0;
+      debug("inscription · relance · " + inscription.relances);
+      speakStep();
+      return;
+    }
+    setTimeout(function () {
+      if (!setup || creditsCoupes || inscription.silence) return;
+      listen(purpose || listenPurpose(setup.phase), onFinal || onSetupHeard, 1, lang || "", 0, false, false);
+    }, 200);
+  }
+
   function speakStep() {
-    if (!setup || setup.phase === "done") return;
+    if (!setup || setup.phase === "done" || inscription.silence || creditsCoupes) return;
     var phase = setup.phase;
+    inscription.voixFinie = 0;
+    inscription.ecouteDepuis = 0;
     renderGame();
     speak(setup.prompt, function () {
-      if (!setup || setup.phase !== phase) return;
+      if (!setup || setup.phase !== phase || inscription.silence || creditsCoupes) return;
+      inscription.voixFinie = Date.now();
+      inscription.ecouteMs = 0;
       if (micEmbedded || micDenied) return;
       listen(listenPurpose(phase), onSetupHeard);
     });
@@ -5313,8 +5429,15 @@
 
   function onSetupHeard(heard) {
     if (!setup) return;
+    if (!String(heard || "").replace(/\s+/g, " ").trim()) {
+      suiteSilenceInscription(listenPurpose(setup.phase), onSetupHeard, "");
+      return;
+    }
+    inscription.relances = 0;
+    inscription.ecouteMs = 0;
     var cmd = window.Noms.commandOf(heard);
     if (cmd && cmd.id !== "ajoute" && cmd.id !== "retire" && cmd.id !== "passe") {
+      cmd.brut = heard;
       runCommand(cmd);
       return;
     }
@@ -5383,6 +5506,7 @@
     }
     unlockAudio();
     hush();
+    inscription = { voixFinie: 0, ecouteDepuis: 0, ecouteMs: 0, relances: 0, silence: false };
     setup = window.Noms.blankSetup();
     preparerParole(setup.prompt);
     envoyerRapportImportant();
@@ -5688,6 +5812,11 @@
       microCoupe = false;
       reprisesAuto = 0;
       micDenied = false;
+      inscription.silence = false;
+      inscription.relances = 0;
+      inscription.ecouteMs = 0;
+      creditsCoupes = false;
+      creditsEchecs = 0;
       listenFromGesture = true;
       unlockAudio();
       if (game.started) listenTurn();
@@ -5849,6 +5978,20 @@
     });
     document.addEventListener("pointerdown", function () {
       unlockAudio();
+      if (inscription.silence || creditsCoupes) {
+        inscription.silence = false;
+        inscription.relances = 0;
+        inscription.ecouteMs = 0;
+        creditsCoupes = false;
+        creditsEchecs = 0;
+        var bloque = $("voice-state");
+        if (bloque) bloque.hidden = true;
+        cacherMicro();
+        if (setup) listen(listenPurpose(setup.phase), onSetupHeard);
+        else if (game.started) listenTurn();
+        else armHomeListen();
+        return;
+      }
       var blocked = homeNeedsGesture;
       var paused = listenPaused;
       homeNeedsGesture = false;
