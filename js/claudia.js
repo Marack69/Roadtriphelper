@@ -35,6 +35,13 @@
     return started ? "terminer" : "commencer";
   }
 
+  function decisionNouvelle(phrase, enPartie) {
+    var f = foldPhrase(phrase);
+    var explicite = f.indexOf("nouvelle partie") !== -1 || f.indexOf("new game") !== -1 || f.indexOf("terminer la partie") !== -1;
+    if (enPartie) return explicite ? "terminer" : "ignorer";
+    return "commencer";
+  }
+
   function direBonNom(doubled) {
     return !!doubled;
   }
@@ -337,6 +344,7 @@
     shouldSayBonNom: shouldSayBonNom,
     libellePartie: libellePartie,
     suiteNouvelle: suiteNouvelle,
+    decisionNouvelle: decisionNouvelle,
     direBonNom: direBonNom,
     planDouble: planDouble,
     localLine: localLine,

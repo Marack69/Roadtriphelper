@@ -496,6 +496,39 @@
     return { action: "accepter", raison: "" };
   }
 
+  var MESSAGE_SOURD = "Je ne t'entends pas. Touche l'écran ou le bouton micro pour réessayer.";
+  var MESSAGE_CREDITS = "Crédits Grok épuisés : la voix et l'écoute ne marchent pas pour l'instant.";
+
+  function planInscription(state) {
+    state = state || {};
+    if (!state.voixFinie) return { action: "attendre", raison: "voix", delai: 0, message: "" };
+    var ms = typeof state.ecouteMs === "number" ? state.ecouteMs : 0;
+    var relances = typeof state.relances === "number" ? state.relances : 0;
+    if (ms < 8000) return { action: "attendre", raison: "fenetre", delai: 8000 - ms, message: "" };
+    if (relances >= 3) return { action: "silence", raison: "trois relances", delai: 0, message: MESSAGE_SOURD };
+    return { action: "relancer", raison: "silence", delai: 0, message: "" };
+  }
+
+  function paroleDoublon(precedent, texte, ecart) {
+    var avant = String(precedent || "").replace(/\s+/g, " ").trim();
+    var apres = String(texte || "").replace(/\s+/g, " ").trim();
+    if (!avant || avant !== apres) return false;
+    var dt = typeof ecart === "number" ? ecart : 0;
+    return dt >= 0 && dt < 800;
+  }
+
+  function creditsEpuises(message) {
+    var texte = String(message || "").toLowerCase();
+    return texte.indexOf("run out of credits") !== -1 || texte.indexOf("spending-limit") !== -1 || texte.indexOf("spending limit") !== -1;
+  }
+
+  function resumeCorps(corps) {
+    var texte = "";
+    try { texte = JSON.stringify(corps || {}); } catch (error) { texte = ""; }
+    if (texte.length > 180) texte = texte.slice(0, 177) + "...";
+    return texte;
+  }
+
   function suiteMinuteur(state) {
     state = state || {};
     if (state.action === "accepter") return { action: "accepter" };
@@ -639,6 +672,12 @@
     PHRASE_RECOMMENCE: "Je n'ai pas compris, redis-le",
     planIndice: planIndice,
     suiteMinuteur: suiteMinuteur,
+    planInscription: planInscription,
+    paroleDoublon: paroleDoublon,
+    creditsEpuises: creditsEpuises,
+    resumeCorps: resumeCorps,
+    MESSAGE_SOURD: MESSAGE_SOURD,
+    MESSAGE_CREDITS: MESSAGE_CREDITS,
     planMicButton: planMicButton,
     shouldRestartListen: shouldRestartListen
   };

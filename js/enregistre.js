@@ -202,11 +202,14 @@
     if (champ && typeof champ !== "string") champ = champ.message || "transcription refusée";
     if (status !== 200 || champ || !lu.ok) {
       var message = champ || lu.erreur || ("HTTP " + status);
+      var resume = "";
+      try { resume = JSON.stringify(corps); } catch (error) { resume = ""; }
+      if (resume.length > 180) resume = resume.slice(0, 177) + "...";
       return {
         action: "repeter",
         texte: "",
         dit: PHRASE_REPETE,
-        journal: "enreg · transcription · erreur · " + message
+        journal: "enreg · transcription · erreur · " + message + (resume ? " · corps " + resume : "")
       };
     }
     return {
