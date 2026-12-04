@@ -251,8 +251,10 @@
     expect("pas de félicitation pour un nom normal", Claudia.direBonNom(false), false);
     expect("félicitation pour un doublé", Claudia.direBonNom(true), true);
     expect("bouton commencer au départ", Claudia.libellePartie({}), "commencer");
-    expect("bouton nouvelle partie en cours", Claudia.libellePartie({ started: true }), "nouvelle");
-    expect("bouton nouvelle partie finie", Claudia.libellePartie({ finished: true }), "nouvelle");
+    expect("bouton terminer pendant la partie", Claudia.libellePartie({ started: true }), "terminer");
+    expect("accueil après la fin", Claudia.libellePartie({ finished: true }), "commencer");
+    expect("voix nouvelle termine la partie", Claudia.suiteNouvelle(true), "terminer");
+    expect("voix nouvelle commence à l'accueil", Claudia.suiteNouvelle(false), "commencer");
     expect("animation non bloquante", Claudia.planDouble({}).bloque, false);
     expect("animation entre 1,5 et 2,5 s", Claudia.planDouble({}).duree >= 1500 && Claudia.planDouble({}).duree <= 2500, true);
     expect("pas d'animation si mouvement réduit", Claudia.planDouble({ reduit: true }).animer, false);
@@ -1647,6 +1649,8 @@
     expect("à propos en bas du menu", historique < propos && propos < panneau && propos > menuBox, true);
     expect("retour au jeu dans le menu", menuBox < retour && retour < propos, true);
     expect("barre d'onglets retirée", entete.indexOf('role="tablist"') === -1 && entete.indexOf('id="tab-jeu"') === -1, true);
+    expect("plus de terminer et classer", entete.indexOf("Terminer et classer") === -1 && entete.indexOf('id="btn-reset"') === -1, true);
+    expect("un seul bouton de partie", entete.indexOf('id="btn-new-game"') !== -1 && entete.indexOf('id="btn-commencer"') === -1, true);
     expect("plus de Banc Tesla", entete.indexOf("Banc Tesla") === -1, true);
     expect("un seul bouton d'écoute", entete.indexOf('id="btn-mic-game"') !== -1 && entete.indexOf('id="btn-mic-phone"') === -1, true);
     expect("plus de saisie du nom", entete.indexOf("Valider le nom") === -1 && entete.indexOf('id="phone-name"') === -1 && entete.indexOf('id="celebrity"') === -1, true);

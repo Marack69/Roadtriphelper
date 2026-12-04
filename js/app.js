@@ -1429,7 +1429,7 @@
     var finished = !!game.finished && !started;
     $("setup").hidden = started || finished || roomRole === "guest" || pendingJoin;
     $("play").hidden = !(started || finished);
-    if ($("btn-reset")) $("btn-reset").hidden = !started;
+    document.body.classList.toggle("partie-en-cours", started);
     if ($("btn-replay-same")) $("btn-replay-same").hidden = !finished;
     if ($("btn-other")) $("btn-other").hidden = !finished;
     if ($("game-form")) $("game-form").hidden = finished;
@@ -2170,6 +2170,59 @@
     hush();
     game.finished = false;
     startGame();
+  }
+
+  function quitterSalon() {
+    if (idleSweep) {
+      clearInterval(idleSweep);
+      idleSweep = 0;
+    }
+    if (guestPulse) {
+      clearInterval(guestPulse);
+      guestPulse = 0;
+    }
+    if (roomLink) {
+      try { roomLink.publish({ type: "bye", from: roomRole === "guest" ? guestId : "host", code: roomCode }); } catch (error) {}
+      try { roomLink.close(); } catch (error) {}
+      roomLink = null;
+    }
+    roomRole = "solo";
+    roomCode = "";
+    roomBroker = "";
+    pendingJoin = false;
+    try { sessionStorage.removeItem("rth-host"); } catch (error) {}
+    try { sessionStorage.removeItem("rth-guest"); } catch (error) {}
+    if ($("room-card")) $("room-card").hidden = true;
+    if ($("guest-join")) $("guest-join").hidden = true;
+    if ($("room-status")) $("room-status").hidden = true;
+    renderRoom();
+  }
+
+  function terminerPartie() {
+    debug("partie · terminée par le joueur");
+    hush();
+    userPaused = false;
+    montrerBandeauPause(false);
+    setup = null;
+    game.started = false;
+    game.finished = false;
+    game.players = [];
+    game.history = [];
+    game.scores = {};
+    game.required = null;
+    game.last = null;
+    game.turn = 0;
+    setGameMsg("", "");
+    showTranscript("", false);
+    setBubble("Dis un nom. Je m'occupe du reste.");
+    personToken += 1;
+    clearWho();
+    hidePerson();
+    quitterSalon();
+    saveGame();
+    renderGame();
+    selectTab("jeu");
+    armHomeListen();
   }
 
   function backToSetup() {
@@ -4638,12 +4691,11 @@
     if (!cmd || !cmd.id) return false;
     debug("commande · " + cmd.id);
     if (cmd.id === "nouvelle") {
-      if (game.started) {
-        hush();
-        game.started = false;
-        game.finished = false;
-      }
-      beginNewGame();
+      var suite = window.Claudia && window.Claudia.suiteNouvelle
+        ? window.Claudia.suiteNouvelle(!!game.started)
+        : (game.started ? "terminer" : "commencer");
+      if (suite === "terminer") terminerPartie();
+      else beginNewGame();
       return true;
     }
     if (cmd.id === "fin") {
@@ -5218,11 +5270,11 @@
     var button = $("btn-new-game");
     if (!button) return;
     var cle = window.Claudia && window.Claudia.libellePartie
-      ? window.Claudia.libellePartie({ started: !!(game && game.started), finished: !!(game && game.finished) })
+      ? window.Claudia.libellePartie({ started: !!(game && game.started) })
       : "commencer";
     button.textContent = window.Phrases
-      ? window.Phrases.t(cle === "nouvelle" ? "newGame" : "commencer")
-      : (cle === "nouvelle" ? "Nouvelle partie" : "Commencer");
+      ? window.Phrases.t(cle === "terminer" ? "terminer" : "commencer")
+      : (cle === "terminer" ? "Terminer la partie" : "Commencer");
   }
 
   function renderEnroll() {
@@ -5618,10 +5670,13 @@
       if ($("report-details").open) $("report-full").value = buildReport();
     });
     if ($("game-form")) $("game-form").addEventListener("submit", submitCelebrity);
-    $("btn-reset").addEventListener("click", endGame);
     $("btn-replay-same").addEventListener("click", replaySame);
     $("btn-other").addEventListener("click", backToSetup);
-    $("btn-new-game").addEventListener("click", commencer);
+    $("btn-new-game").addEventListener("click", function () {
+      unlockAudio();
+      if (game.started) terminerPartie();
+      else commencer();
+    });
     if ($("btn-reprendre")) $("btn-reprendre").addEventListener("click", function () {
       unlockAudio();
       reprendreJeu();
@@ -5880,7 +5935,7 @@
       "btn-test-connexion", "btn-copy-journal", "btn-voir-journal", "test-connexion", "ecoute-mode", "bip-micro",
       "chrome-actions", "btn-copy-link", "chrome-intent",
       "game-msg",
-      "score-list", "history", "btn-reset",
+      "score-list", "history",
       "btn-replay-same", "btn-other",
       "ranking", "ranking-list",
       "enroll-panel", "enroll-title", "enroll-heard", "enroll-transcript", "enroll-numpad",
@@ -6021,7 +6076,6 @@
       "guest-send": "join",
       "btn-about": "about",
       "btn-back-game": "backToGame",
-      "btn-reset": "endRank",
       "safety-line": "safety",
       "site-lede": "lede",
       "menu-players": "players",
