@@ -18,7 +18,7 @@
     { id: "reprise", etiquette: "reprends", phrases: ["reprends", "reprendre", "reprise", "reprenons", "on reprend", "continue", "on continue", "continuons", "resume", "c est reparti", "repars", "on repart"] },
     { id: "passe", etiquette: "passe", phrases: ["passe", "je passe", "on passe", "passer", "passez", "paise", "pace", "pase", "jpasse", "suivant", "prochain", "au suivant", "le suivant", "skip", "pass", "skip turn"] },
     { id: "fin", etiquette: "on arrête", phrases: ["fin de la partie", "fin de partie", "on arrete", "arrete", "terminer", "quitter", "game over", "end the game"] },
-    { id: "nouvelle", etiquette: "nouvelle partie", phrases: ["nouvelle partie", "recommence", "recommencer", "on recommence", "new game"] },
+    { id: "nouvelle", etiquette: "commencer", phrases: ["commencer", "nouvelle partie", "recommence", "recommencer", "on recommence", "new game", "start"] },
     { id: "repete", etiquette: "répète", phrases: ["repete", "repete la question", "repetez", "redis", "c est quoi le dernier", "quel est le dernier", "repasse", "repeat", "say again"] },
     { id: "pointage", etiquette: "le pointage", phrases: ["pointage", "le pointage", "les points", "le score", "score", "the score"] },
     { id: "explique", etiquette: "explique le jeu", phrases: ["explique le jeu", "explique moi le jeu", "explain the game"] }

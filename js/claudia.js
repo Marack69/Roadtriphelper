@@ -27,8 +27,12 @@
 
   function libellePartie(state) {
     state = state || {};
-    if (state.started || state.finished) return "nouvelle";
+    if (state.started) return "terminer";
     return "commencer";
+  }
+
+  function suiteNouvelle(started) {
+    return started ? "terminer" : "commencer";
   }
 
   function direBonNom(doubled) {
@@ -332,6 +336,7 @@
     expressionClass: expressionClass,
     shouldSayBonNom: shouldSayBonNom,
     libellePartie: libellePartie,
+    suiteNouvelle: suiteNouvelle,
     direBonNom: direBonNom,
     planDouble: planDouble,
     localLine: localLine,
