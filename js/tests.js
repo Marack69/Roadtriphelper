@@ -1734,6 +1734,7 @@
     var jeuVoix = require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8");
     expect("journal du relais vocal", jeuVoix.indexOf("parole · relais · début") !== -1 && jeuVoix.indexOf("parole · relais · fin") !== -1 && jeuVoix.indexOf("parole · relais · erreur · ") !== -1, true);
     expect("réglage visible", pageJeu.indexOf('id="ecoute-mode"') !== -1 && pageJeu.indexOf("enregistrement Grok") !== -1, true);
+    expect("micro garder ouvert par défaut", pageJeu.indexOf('id="micro-flux"') !== -1 && pageJeu.indexOf("garder ouvert") !== -1 && pageJeu.indexOf("rouvrir à chaque écoute") !== -1, true);
   }
 
   var prise = Enregistre.decouper([
@@ -1827,6 +1828,31 @@
   expect("crédits épuisés", Ecoute.creditsEpuises("run out of credits"), true);
   expect("limite de dépense", Ecoute.creditsEpuises("spending-limit"), true);
   expect("autre erreur n'est pas un crédit", Ecoute.creditsEpuises("HTTP 200"), false);
+  var micro = Enregistre.contraintesMicro();
+  expect("micro annule l'écho", micro.echoCancellation === true && micro.noiseSuppression === true && micro.autoGainControl === true, true);
+  expect("micro gardé pendant l'écoute", Enregistre.planMicro({ flux: true, ecoute: true }).action, "garder");
+  expect("micro fermé à l'accueil", Enregistre.planMicro({ flux: true, accueil: true, ecoute: false }).raison, "accueil");
+  expect("micro fermé en terminant", Enregistre.planMicro({ flux: true, terminer: true, ecoute: true }).raison, "terminer");
+  expect("micro fermé après 30 s", Enregistre.planMicro({ flux: true, ecoute: false, sansEcouteMs: 30000 }).raison, "30 s");
+  expect("micro encore ouvert à 20 s", Enregistre.planMicro({ flux: true, ecoute: false, sansEcouteMs: 20000 }).action, "garder");
+  expect("piste ended rouvre une fois", Enregistre.planMicro({ flux: true, ecoute: true, ended: true }).action, "rouvrir");
+  expect("piste ended ne rouvre pas deux fois", Enregistre.planMicro({ flux: true, ecoute: true, ended: true, reouvert: true }).action, "laisser");
+  expect("piste muette une seconde rouvre", Enregistre.planMicro({ flux: true, ecoute: true, muted: true, muetMs: 1000 }).raison, "muet");
+  expect("piste muette trop peu longtemps", Enregistre.planMicro({ flux: true, ecoute: true, muted: true, muetMs: 500 }).action, "garder");
+  expect("réglage rouvrir à chaque écoute", Enregistre.planMicro({ reglage: "rouvrir", flux: true, ecoute: true }).action, "rouvrir");
+  expect("onstop encore attendu", Enregistre.planOnstop({ onstop: false, delaiMs: 1499 }).action, "attendre");
+  expect("onstop tardif à 1,5 s", Enregistre.planOnstop({ onstop: false, delaiMs: 1500 }).journal, "enreg · onstop tardif");
+  expect("onstop arrivé n'est pas tardif", Enregistre.planOnstop({ onstop: true, delaiMs: 2000 }).tardif, false);
+  expect("reprise après plus de 5 s", Enregistre.planReprisePage({ evenement: "visible", cacheMs: 5001, inactifMs: 1000 }).action, "reprendre");
+  expect("cache courte ne relance pas", Enregistre.planReprisePage({ evenement: "visible", cacheMs: 4000, inactifMs: 1000 }).action, "rien");
+  expect("resume rouvre l'écoute", Enregistre.planReprisePage({ evenement: "resume", cacheMs: 0, inactifMs: 1000 }).ecouter, true);
+  var long = Enregistre.planReprisePage({ evenement: "resume", cacheMs: 0, inactifMs: 10 * 60 * 1000 });
+  expect("dix minutes demandent un toucher", long.action === "toucher" && long.message === "Touche pour reprendre" && long.parler === false, true);
+  expect("invitation vivante non reposée", Enregistre.planInvitation({ ecouteVivante: true, ecouteMs: 4000, repose: true, chemin: "silence" }).action, "garder");
+  var reposee = Enregistre.planInvitation({ ecouteVivante: false, ecouteMs: 1000, repose: true, chemin: "silence" });
+  expect("question reposée après l'écoute", reposee.action === "reposer" && reposee.journal.indexOf("silence") !== -1, true);
+  expect("pouls si la minuterie dérive", Enregistre.planPouls({ maintenant: 5000, attendu: 1000 }).journal.indexOf("dérive 4000 ms") !== -1, true);
+  expect("piste journalisée", Enregistre.lignePiste({ muted: false, readyState: "live", label: "Tesla" }, { state: "running" }), "enreg · piste · unmuted · live · Tesla · running");
   expect("bruit trop court", Enregistre.priseValable({ ms: 280, niveauMax: 0.2 }).envoyer, false);
   expect("bruit presque silencieux", Enregistre.priseValable({ ms: 900, niveauMax: 0.04 }).raison, "silencieux");
   expect("prise assez longue", Enregistre.priseValable({ ms: 700, niveauMax: 0.2 }).envoyer, true);

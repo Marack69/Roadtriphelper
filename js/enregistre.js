@@ -262,140 +262,397 @@
     return "";
   }
 
-  function demarrer(options) {
-    options = options || {};
-    var poignee = { stop: function () {} };
-    poignee.promesse = new Promise(function (resolve, reject) {
+  var flux = null;
+  var dejaRouvert = false;
+  var SANS_ECOUTE_MS = 30000;
+  var MUET_MS = 1000;
+  var ONSTOP_MS = 1500;
+  var REPRISE_VISIBLE_MS = 5000;
+  var INACTIF_MS = 10 * 60 * 1000;
+
+  function contraintesMicro() {
+    return { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  }
+
+  function planMicro(etat) {
+    etat = etat || {};
+    var reglage = etat.reglage === "rouvrir" ? "rouvrir" : "garder";
+    if (etat.terminer) return { action: "fermer", raison: "terminer", reglage: reglage };
+    if (etat.accueil && !etat.ecoute) return { action: "fermer", raison: "accueil", reglage: reglage };
+    var sans = typeof etat.sansEcouteMs === "number" ? etat.sansEcouteMs : 0;
+    if (!etat.ecoute && sans >= SANS_ECOUTE_MS) return { action: "fermer", raison: "30 s", reglage: reglage };
+    if (reglage === "rouvrir") return { action: "rouvrir", raison: "reglage", reglage: reglage };
+    if (etat.ended) {
+      if (etat.reouvert) return { action: "laisser", raison: "deja rouvert", reglage: reglage };
+      return { action: "rouvrir", raison: "ended", reglage: reglage };
+    }
+    var muet = typeof etat.muetMs === "number" ? etat.muetMs : 0;
+    if (etat.muted && muet >= MUET_MS) {
+      if (etat.reouvert) return { action: "laisser", raison: "deja rouvert", reglage: reglage };
+      return { action: "rouvrir", raison: "muet", reglage: reglage };
+    }
+    if (etat.flux) return { action: "garder", raison: "ouvert", reglage: reglage };
+    return { action: "ouvrir", raison: "absent", reglage: reglage };
+  }
+
+  function planOnstop(etat) {
+    etat = etat || {};
+    if (etat.onstop) return { action: "cloture", tardif: false, journal: "" };
+    var delai = typeof etat.delaiMs === "number" ? etat.delaiMs : 0;
+    if (delai >= ONSTOP_MS) return { action: "cloture", tardif: true, journal: "enreg · onstop tardif" };
+    return { action: "attendre", tardif: false, journal: "" };
+  }
+
+  function planReprisePage(etat) {
+    etat = etat || {};
+    var inactif = typeof etat.inactifMs === "number" ? etat.inactifMs : 0;
+    if (inactif >= INACTIF_MS) {
+      return {
+        action: "toucher",
+        parler: false,
+        message: etat.langue === "en" ? "Tap to resume" : "Touche pour reprendre",
+        rouvrir: false,
+        ecouter: false
+      };
+    }
+    var cache = typeof etat.cacheMs === "number" ? etat.cacheMs : 0;
+    var reprise = etat.evenement === "resume" || (etat.evenement === "visible" && cache > REPRISE_VISIBLE_MS);
+    if (!reprise) return { action: "rien", parler: false, message: "", rouvrir: false, ecouter: false };
+    return { action: "reprendre", parler: false, message: "", rouvrir: true, ecouter: true };
+  }
+
+  function planInvitation(etat) {
+    etat = etat || {};
+    var ms = typeof etat.ecouteMs === "number" ? etat.ecouteMs : 0;
+    if (etat.ecouteVivante && ms < 8000) return { action: "garder", journal: "" };
+    if (etat.repose) {
+      return { action: "reposer", journal: "inscription · question reposée · " + (etat.chemin || "inconnu") };
+    }
+    return { action: "poser", journal: "" };
+  }
+
+  function planPouls(etat) {
+    etat = etat || {};
+    var derive = (typeof etat.maintenant === "number" ? etat.maintenant : 0) - (typeof etat.attendu === "number" ? etat.attendu : 0);
+    if (derive > 2000) return { journal: "page · pouls · dérive " + derive + " ms", derive: derive };
+    return { journal: "", derive: derive };
+  }
+
+  function lignePiste(piste, ctx) {
+    var muted = piste && piste.muted ? "muted" : "unmuted";
+    var ready = piste && piste.readyState ? piste.readyState : "absent";
+    var label = piste && piste.label ? piste.label : "sans nom";
+    var etatCtx = ctx && ctx.state ? ctx.state : "absent";
+    return "enreg · piste · " + muted + " · " + ready + " · " + label + " · " + etatCtx;
+  }
+
+  function ligneCloture(etat) {
+    etat = etat || {};
+    var niveau = typeof etat.niveauMax === "number" ? etat.niveauMax : 0;
+    var n = typeof etat.morceaux === "number" ? etat.morceaux : 0;
+    var delai = typeof etat.delaiMs === "number" ? etat.delaiMs : 0;
+    return "enreg · clôture · niveauMax " + niveau + " · morceaux " + n + " · onstop " + delai + " ms";
+  }
+
+  function journaliser(options, ligne) {
+    var fn = options && options.journal;
+    if (typeof fn !== "function") return;
+    try { fn(ligne); } catch (error) {}
+  }
+
+  function pisteAudio(stream) {
+    if (!stream || !stream.getAudioTracks) return null;
+    var pistes = stream.getAudioTracks();
+    return pistes && pistes.length ? pistes[0] : null;
+  }
+
+  function couperFlux(ouvert) {
+    if (!ouvert) return;
+    try {
+      if (ouvert.stream && ouvert.stream.getTracks) {
+        ouvert.stream.getTracks().forEach(function (piste) { try { piste.stop(); } catch (error) {} });
+      }
+    } catch (error) {}
+    try { if (ouvert.ctx && ouvert.ctx.close) ouvert.ctx.close(); } catch (error) {}
+    if (flux === ouvert) flux = null;
+  }
+
+  function relacher() {
+    dejaRouvert = false;
+    if (!flux) return false;
+    couperFlux(flux);
+    return true;
+  }
+
+  function ouvrirFlux(options, ephemere) {
+    return new Promise(function (resolve, reject) {
       var media = typeof navigator !== "undefined" && navigator.mediaDevices;
       if (!media || typeof media.getUserMedia !== "function") {
         reject(new Error("getUserMedia absent"));
         return;
       }
-      media.getUserMedia({ audio: true }).then(function (stream) {
-        var AC = window.AudioContext || window.webkitAudioContext;
-        var ctx = AC ? new AC() : null;
+      media.getUserMedia({ audio: contraintesMicro() }).then(function (stream) {
+        var AC = typeof window !== "undefined" && (window.AudioContext || window.webkitAudioContext);
+        var ctx = null;
         var analyser = null;
         var tampon = null;
-        if (ctx) {
-          if (ctx.state === "suspended" && ctx.resume) ctx.resume();
-          var source = ctx.createMediaStreamSource(stream);
-          analyser = ctx.createAnalyser();
-          analyser.fftSize = 1024;
-          source.connect(analyser);
-          tampon = new Uint8Array(analyser.fftSize);
-        }
-        var mime = typeAudio();
-        var rec;
         try {
-          rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+          if (AC) {
+            ctx = new AC();
+            if (ctx.state === "suspended" && ctx.resume) ctx.resume();
+            var source = ctx.createMediaStreamSource(stream);
+            analyser = ctx.createAnalyser();
+            analyser.fftSize = 1024;
+            source.connect(analyser);
+            tampon = new Uint8Array(analyser.fftSize);
+          }
         } catch (error) {
-          stream.getTracks().forEach(function (piste) { piste.stop(); });
-          if (ctx && ctx.close) ctx.close();
-          reject(error);
-          return;
+          ctx = null;
+          analyser = null;
+          tampon = null;
         }
-        var chunks = [];
-        var octets = 0;
-        var recording = false;
-        var niveauMax = 0;
-        var speechAt = 0;
-        var silentSince = 0;
-        var debut = Date.now();
-        var fini = false;
-        var sessionGen = 0;
-        function creerEnregistreur() {
-          return mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
-        }
-        function brancher(nouveau) {
-          sessionGen += 1;
-          var gen = sessionGen;
-          rec = nouveau;
-          chunks = [];
-          octets = 0;
-          nouveau.ondataavailable = function (event) {
-            if (gen !== sessionGen || !event.data || !event.data.size) return;
-            if (fini) {
-              chunks.push({ data: event.data, taille: event.data.size });
-              return;
-            }
-            var decision = recevoirMorceau({
-              morceaux: chunks,
-              octets: octets,
-              parole: recording
-            }, { data: event.data, taille: event.data.size });
-            if (decision.relancer) {
-              sessionGen += 1;
-              try { nouveau.stop(); } catch (error) {}
-              try { brancher(creerEnregistreur()); } catch (error) { finir(false, "start"); }
-              return;
-            }
-            chunks = decision.morceaux;
-            octets = decision.octets;
-            if (decision.envoyer) finir(true, "plafond");
+        var ouvert = {
+          stream: stream,
+          ctx: ctx,
+          analyser: analyser,
+          tampon: tampon,
+          ephemere: !!ephemere,
+          muetDepuis: 0,
+          journal: options && options.journal
+        };
+        var piste = pisteAudio(stream);
+        journaliser(ouvert, lignePiste(piste, ctx));
+        if (piste) {
+          piste.onmute = function () {
+            ouvert.muetDepuis = Date.now();
+            journaliser(ouvert, "enreg · piste · onmute");
           };
-          try { nouveau.start(100); } catch (error) { finir(false, "start"); }
+          piste.onunmute = function () {
+            ouvert.muetDepuis = 0;
+            journaliser(ouvert, "enreg · piste · onunmute");
+          };
+          piste.onended = function () {
+            journaliser(ouvert, "enreg · piste · onended");
+          };
         }
-        function cloture(garder, pourquoi) {
-          var parties = [];
-          var i;
-          for (i = 0; i < chunks.length; i++) parties.push(chunks[i].data || chunks[i]);
-          var blob = garder && parties.length ? new Blob(parties, { type: (rec && rec.mimeType) || mime || "audio/webm" }) : null;
-          var ms = speechAt ? Date.now() - speechAt : Date.now() - debut;
-          try { stream.getTracks().forEach(function (piste) { piste.stop(); }); } catch (error) {}
-          try { if (ctx && ctx.close) ctx.close(); } catch (error) {}
-          resolve({ blob: blob, ms: ms, pourquoi: pourquoi });
+        if (ctx) {
+          ctx.onstatechange = function () {
+            journaliser(ouvert, "enreg · contexte · " + ctx.state);
+          };
         }
-        function finir(garder, pourquoi) {
-          if (fini) return;
-          fini = true;
-          clearInterval(timer);
-          var courant = rec;
-          if (courant && courant.state !== "inactive") {
-            courant.onstop = function () { cloture(garder, pourquoi); };
-            try { courant.stop(); } catch (error) { cloture(garder, pourquoi); }
-          } else cloture(garder, pourquoi);
-        }
-        poignee.stop = function () { finir(false, "coupe"); };
-        var timer = setInterval(function () {
-          if (fini) return;
-          var autorise = true;
-          try { if (options.peut) autorise = options.peut() !== false; } catch (error) { autorise = false; }
-          if (!autorise) {
-            finir(false, "retenu");
-            return;
-          }
-          var maintenant = Date.now();
-          if (!recording && maintenant - debut >= ATTENTE_MS) {
-            finir(false, "attente");
-            return;
-          }
-          var niveau = analyser ? niveauAnalyseur(analyser, tampon) : 0;
-          if (recording && niveau > niveauMax) niveauMax = niveau;
-          var decisionNiveau = avancer({
-            recording: recording,
-            niveau: niveau,
-            maintenant: maintenant,
-            speechAt: speechAt,
-            silentSince: silentSince
-          });
-          if (decisionNiveau.action === "commencer") {
-            recording = true;
-            speechAt = maintenant;
-            silentSince = 0;
-            niveauMax = niveau;
-            if (options.onDebut) options.onDebut();
-          } else if (decisionNiveau.action === "continuer") {
-            silentSince = decisionNiveau.silentSince;
-          } else if (decisionNiveau.action === "finir") {
-            var duree = speechAt ? maintenant - speechAt : 0;
-            var valable = priseValable({ ms: duree, niveauMax: niveauMax });
-            if (!valable.envoyer) finir(false, valable.raison);
-            else finir(true, decisionNiveau.raison);
-          }
-        }, 80);
-        try { brancher(rec); } catch (error) { finir(false, "start"); }
+        resolve(ouvert);
       }, reject);
     });
+  }
+
+  function assurerFlux(options, garder) {
+    if (!garder) {
+      if (flux) couperFlux(flux);
+      flux = null;
+      return ouvrirFlux(options, true);
+    }
+    if (flux && flux.stream) {
+      var piste = pisteAudio(flux.stream);
+      var muetMs = 0;
+      if (piste && piste.muted) {
+        if (!flux.muetDepuis) flux.muetDepuis = Date.now();
+        muetMs = Date.now() - flux.muetDepuis;
+      }
+      var plan = planMicro({
+        reglage: "garder",
+        flux: true,
+        ecoute: true,
+        ended: !piste || piste.readyState === "ended",
+        muted: !!(piste && piste.muted),
+        muetMs: muetMs,
+        reouvert: dejaRouvert
+      });
+      if (plan.action === "garder" || plan.action === "laisser") {
+        if (flux.ctx && flux.ctx.state === "suspended" && flux.ctx.resume) {
+          try { flux.ctx.resume(); } catch (error) {}
+        }
+        flux.journal = options && options.journal;
+        flux.ephemere = false;
+        return Promise.resolve(flux);
+      }
+      if (plan.action === "rouvrir") {
+        journaliser(options, "enreg · micro · rouvrir · " + plan.raison);
+        dejaRouvert = true;
+        couperFlux(flux);
+        flux = null;
+      }
+    }
+    return ouvrirFlux(options, false).then(function (ouvert) {
+      flux = ouvert;
+      return ouvert;
+    });
+  }
+
+  function lancerPrise(ouvert, options, resolve, reject) {
+    var stream = ouvert.stream;
+    var analyser = ouvert.analyser;
+    var tampon = ouvert.tampon;
+    var mime = typeAudio();
+    var rec;
+    try {
+      rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+    } catch (error) {
+      if (ouvert.ephemere) couperFlux(ouvert);
+      reject(error);
+      return function () {};
+    }
+    var chunks = [];
+    var octets = 0;
+    var recording = false;
+    var niveauMax = 0;
+    var speechAt = 0;
+    var silentSince = 0;
+    var debut = Date.now();
+    var fini = false;
+    var clos = false;
+    var sessionGen = 0;
+    var gardeOnstop = 0;
+    function creerEnregistreur() {
+      return mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+    }
+    function brancher(nouveau) {
+      sessionGen += 1;
+      var gen = sessionGen;
+      rec = nouveau;
+      chunks = [];
+      octets = 0;
+      nouveau.ondataavailable = function (event) {
+        if (gen !== sessionGen || !event.data || !event.data.size) return;
+        if (fini) {
+          chunks.push({ data: event.data, taille: event.data.size });
+          return;
+        }
+        var decision = recevoirMorceau({
+          morceaux: chunks,
+          octets: octets,
+          parole: recording
+        }, { data: event.data, taille: event.data.size });
+        if (decision.relancer) {
+          sessionGen += 1;
+          try { nouveau.stop(); } catch (error) {}
+          try { brancher(creerEnregistreur()); } catch (error) { finir(false, "start"); }
+          return;
+        }
+        chunks = decision.morceaux;
+        octets = decision.octets;
+        if (decision.envoyer) finir(true, "plafond");
+      };
+      try { nouveau.start(100); } catch (error) { finir(false, "start"); }
+    }
+    function cloture(conserver, pourquoi, tardif, delai) {
+      if (clos) return;
+      clos = true;
+      clearTimeout(gardeOnstop);
+      var parties = [];
+      var i;
+      for (i = 0; i < chunks.length; i++) parties.push(chunks[i].data || chunks[i]);
+      var blob = conserver && parties.length ? new Blob(parties, { type: (rec && rec.mimeType) || mime || "audio/webm" }) : null;
+      var ms = speechAt ? Date.now() - speechAt : Date.now() - debut;
+      journaliser(ouvert, ligneCloture({ niveauMax: niveauMax, morceaux: chunks.length, delaiMs: delai || 0 }));
+      if (tardif) journaliser(ouvert, "enreg · onstop tardif");
+      if (ouvert.ephemere) couperFlux(ouvert);
+      resolve({ blob: blob, ms: ms, pourquoi: pourquoi, niveauMax: niveauMax, morceaux: chunks.length });
+    }
+    function finir(conserver, pourquoi) {
+      if (fini) return;
+      fini = true;
+      clearInterval(timer);
+      var demande = Date.now();
+      var courant = rec;
+      function apres(venu) {
+        var delai = Date.now() - demande;
+        var plan = planOnstop({ onstop: venu !== "delai", delaiMs: delai });
+        cloture(conserver, pourquoi, !!plan.tardif, delai);
+      }
+      if (courant && courant.state !== "inactive") {
+        courant.onstop = function () { apres("onstop"); };
+        try { courant.stop(); } catch (error) { apres("erreur"); }
+        gardeOnstop = setTimeout(function () { apres("delai"); }, ONSTOP_MS);
+      } else apres("inactif");
+    }
+    var timer = setInterval(function () {
+      if (fini) return;
+      var autorise = true;
+      try { if (options.peut) autorise = options.peut() !== false; } catch (error) { autorise = false; }
+      if (!autorise) {
+        finir(false, "retenu");
+        return;
+      }
+      if (!ouvert.ephemere) {
+        var piste = pisteAudio(stream);
+        var muetMs = 0;
+        if (piste && piste.muted) {
+          if (!ouvert.muetDepuis) ouvert.muetDepuis = Date.now();
+          muetMs = Date.now() - ouvert.muetDepuis;
+        } else ouvert.muetDepuis = 0;
+        var planPiste = planMicro({
+          reglage: "garder",
+          flux: true,
+          ecoute: true,
+          ended: !piste || piste.readyState === "ended",
+          muted: !!(piste && piste.muted),
+          muetMs: muetMs,
+          reouvert: dejaRouvert
+        });
+        if (planPiste.action === "rouvrir") {
+          journaliser(ouvert, "enreg · micro · rouvrir · " + planPiste.raison);
+          dejaRouvert = true;
+          ouvert.ephemere = true;
+          finir(false, "piste");
+          return;
+        }
+      }
+      var maintenant = Date.now();
+      if (!recording && maintenant - debut >= ATTENTE_MS) {
+        finir(false, "attente");
+        return;
+      }
+      var niveau = analyser ? niveauAnalyseur(analyser, tampon) : 0;
+      if (recording && niveau > niveauMax) niveauMax = niveau;
+      var decisionNiveau = avancer({
+        recording: recording,
+        niveau: niveau,
+        maintenant: maintenant,
+        speechAt: speechAt,
+        silentSince: silentSince
+      });
+      if (decisionNiveau.action === "commencer") {
+        recording = true;
+        speechAt = maintenant;
+        silentSince = 0;
+        niveauMax = niveau;
+        if (options.onDebut) options.onDebut();
+      } else if (decisionNiveau.action === "continuer") {
+        silentSince = decisionNiveau.silentSince;
+      } else if (decisionNiveau.action === "finir") {
+        var duree = speechAt ? maintenant - speechAt : 0;
+        var valable = priseValable({ ms: duree, niveauMax: niveauMax });
+        if (!valable.envoyer) finir(false, valable.raison);
+        else finir(true, decisionNiveau.raison);
+      }
+    }, 80);
+    try { brancher(rec); } catch (error) { finir(false, "start"); }
+    return function () { finir(false, "coupe"); };
+  }
+
+  function demarrer(options) {
+    options = options || {};
+    var garder = options.reglage !== "rouvrir";
+    var poignee = { stop: function () {} };
+    var arreter = null;
+    journaliser(options, "enreg · micro · " + (garder ? "garder ouvert" : "rouvrir à chaque écoute"));
+    poignee.promesse = assurerFlux(options, garder).then(function (ouvert) {
+      return new Promise(function (resolve, reject) {
+        arreter = lancerPrise(ouvert, options, resolve, reject);
+        poignee.stop = function () { if (arreter) arreter(); };
+      });
+    });
+    poignee.stop = function () { if (arreter) arreter(); };
     return poignee;
   }
 
@@ -422,6 +679,15 @@
     formaterEnvoi: formaterEnvoi,
     lireReponse: lireReponse,
     erreurMessage: erreurMessage,
-    demarrer: demarrer
+    demarrer: demarrer,
+    relacher: relacher,
+    planMicro: planMicro,
+    planOnstop: planOnstop,
+    planReprisePage: planReprisePage,
+    planInvitation: planInvitation,
+    planPouls: planPouls,
+    contraintesMicro: contraintesMicro,
+    lignePiste: lignePiste,
+    ligneCloture: ligneCloture
   };
 });
