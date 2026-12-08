@@ -87,6 +87,7 @@
     if (state.backoffJusqua && now < state.backoffJusqua) {
       return { envoyer: false, delai: state.backoffJusqua - now, raison: "429" };
     }
+    if (state.depart && state.nouvelles) return { envoyer: true, delai: 0, raison: "depart" };
     if (state.fin && state.nouvelles) return { envoyer: true, delai: 0, raison: "fin" };
     if (!state.nouvelles) return { envoyer: false, delai: 20000, raison: "attente" };
     var dernier = state.dernier || 0;

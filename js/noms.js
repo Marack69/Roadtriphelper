@@ -718,7 +718,8 @@
     var folded = commandFold(phrase);
     if (!folded) return null;
     if (folded.indexOf("nouvelle partie") !== -1 || folded.indexOf("new game") !== -1) return { id: "nouvelle", rest: "" };
-    if (folded.indexOf("fin de la partie") !== -1 || folded === "fin de partie" || folded === "terminer" ||
+    if (folded.indexOf("terminer la partie") !== -1 || folded.indexOf("finir la partie") !== -1 ||
+        folded.indexOf("fin de la partie") !== -1 || folded === "fin de partie" ||
         folded === "quit" || folded.indexOf("end the game") !== -1 || folded === "game over") {
       return { id: "fin", rest: "" };
     }

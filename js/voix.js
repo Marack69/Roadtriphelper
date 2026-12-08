@@ -17,8 +17,8 @@
     { id: "pause", etiquette: "pause", phrases: ["pause", "mets en pause", "mettre en pause", "on fait une pause", "stop", "attends", "wait", "hold on", "pause the game"] },
     { id: "reprise", etiquette: "reprends", phrases: ["reprends", "reprendre", "reprise", "reprenons", "on reprend", "continue", "on continue", "continuons", "resume", "c est reparti", "repars", "on repart"] },
     { id: "passe", etiquette: "passe", phrases: ["passe", "je passe", "on passe", "passer", "passez", "paise", "pace", "pase", "jpasse", "suivant", "prochain", "au suivant", "le suivant", "skip", "pass", "skip turn"] },
-    { id: "fin", etiquette: "on arrête", phrases: ["fin de la partie", "fin de partie", "on arrete", "arrete", "terminer", "quitter", "game over", "end the game"] },
-    { id: "nouvelle", etiquette: "commencer", phrases: ["commencer", "nouvelle partie", "recommence", "recommencer", "on recommence", "new game", "start"] },
+    { id: "fin", etiquette: "on arrête", phrases: ["fin de la partie", "fin de partie", "finir la partie", "terminer la partie", "on arrete", "arrete", "quitter", "game over", "end the game"] },
+    { id: "nouvelle", etiquette: "nouvelle partie", phrases: ["nouvelle partie", "new game"] },
     { id: "repete", etiquette: "répète", phrases: ["repete", "repete la question", "repetez", "redis", "c est quoi le dernier", "quel est le dernier", "repasse", "repeat", "say again"] },
     { id: "pointage", etiquette: "le pointage", phrases: ["pointage", "le pointage", "les points", "le score", "score", "the score"] },
     { id: "explique", etiquette: "explique le jeu", phrases: ["explique le jeu", "explique moi le jeu", "explain the game"] }
@@ -45,7 +45,12 @@
       });
     text = text.replace(/'/g, "");
     text = text.replace(/\bs il te plait\b/g, " ").replace(/\bsil te plait\b/g, " ").replace(/\bsilteplait\b/g, " ");
-    var mots = text.split(" ").filter(function (mot) { return mot && !REMPLISSAGE[mot]; });
+    var motsBruts = text.split(" ").filter(Boolean);
+    var garderClaudia = motsBruts.length > 1;
+    var mots = motsBruts.filter(function (mot) {
+      if (mot === "claudia" && garderClaudia) return true;
+      return !REMPLISSAGE[mot];
+    });
     return mots.join(" ").replace(/\s+/g, " ").trim();
   }
 

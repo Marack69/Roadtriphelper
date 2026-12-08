@@ -38,6 +38,19 @@
     return true;
   }
 
+  function silencePour(but) {
+    if (but === "joueur" || but === "tour") return 1300;
+    return SILENCE_MS;
+  }
+
+  function raisonMode(options) {
+    options = options || {};
+    if (options.reglage === "navigateur" || options.reglage === "grok") return "réglage";
+    if (options.tesla) return "tesla";
+    if ((options.reseauSuite || 0) >= 2) return "réseau";
+    return "navigateur";
+  }
+
   function avancer(etat) {
     etat = etat || {};
     var seuil = typeof etat.seuil === "number" ? etat.seuil : SEUIL;
@@ -614,13 +627,14 @@
       }
       var niveau = analyser ? niveauAnalyseur(analyser, tampon) : 0;
       if (recording && niveau > niveauMax) niveauMax = niveau;
-      var decisionNiveau = avancer({
-        recording: recording,
-        niveau: niveau,
-        maintenant: maintenant,
-        speechAt: speechAt,
-        silentSince: silentSince
-      });
+          var decisionNiveau = avancer({
+            recording: recording,
+            niveau: niveau,
+            maintenant: maintenant,
+            speechAt: speechAt,
+            silentSince: silentSince,
+            silenceMs: options.silenceMs
+          });
       if (decisionNiveau.action === "commencer") {
         recording = true;
         speechAt = maintenant;
@@ -672,6 +686,8 @@
     suiteApresReponse: suiteApresReponse,
     tesla: tesla,
     choisirMode: choisirMode,
+    silencePour: silencePour,
+    raisonMode: raisonMode,
     peutEnregistrer: peutEnregistrer,
     avancer: avancer,
     decouper: decouper,

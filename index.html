@@ -10,7 +10,7 @@
   <meta property="og:title" content="Le jeu des noms">
   <meta name="apple-mobile-web-app-title" content="Le jeu des noms">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%23f0b429' width='16' height='16' rx='3'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/styles.css?v=2026-12-05-1">
+  <link rel="stylesheet" href="css/styles.css?v=2026-12-07-1">
 </head>
 <body>
   <div class="lueurs" aria-hidden="true">
@@ -19,11 +19,11 @@
   </div>
   <div class="torches" aria-hidden="true">
     <div class="torche torche-gauche">
-      <img src="assets/decor/torche_gauche.png?v=2026-12-05-1" alt="">
+      <img src="assets/decor/torche_gauche.png?v=2026-12-07-1" alt="">
       <span class="flamme"></span>
     </div>
     <div class="torche torche-droite">
-      <img src="assets/decor/torche_droite.png?v=2026-12-05-1" alt="">
+      <img src="assets/decor/torche_droite.png?v=2026-12-07-1" alt="">
       <span class="flamme"></span>
     </div>
   </div>
@@ -58,6 +58,14 @@
             <ul id="commandes-liste" class="commandes"></ul>
           </details>
           <button type="button" class="btn secondary block" id="btn-back-game" hidden>Retour au jeu</button>
+          <button type="button" class="btn secondary block btn-terminer" id="btn-terminer" hidden>Terminer la partie</button>
+          <div id="fin-confirm" class="fin-confirm" hidden>
+            <p id="fin-question">Terminer la partie ?</p>
+            <div class="btn-row">
+              <button type="button" class="btn secondary" id="btn-fin-oui">Oui</button>
+              <button type="button" class="btn secondary" id="btn-fin-non">Non</button>
+            </div>
+          </div>
           <button type="button" class="btn secondary block" id="btn-about">À propos</button>
         </div>
       </div>
@@ -85,11 +93,11 @@
           <div class="cadre">
             <div class="cadre-ouverture">
               <div id="portrait" class="portrait">
-                <video id="portrait-video" playsinline preload="metadata" poster="assets/claudia/portrait.jpg?v=2026-12-05-1"></video>
+                <video id="portrait-video" playsinline preload="metadata" poster="assets/claudia/portrait.jpg?v=2026-12-07-1"></video>
                 <div class="portrait-empty" hidden></div>
               </div>
             </div>
-            <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-05-1" alt="">
+            <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-07-1" alt="">
           </div>
           <svg viewBox="0 0 220 280" class="claudia-svg">
             <defs>
@@ -152,7 +160,7 @@
               </figcaption>
             </figure>
           </div>
-          <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-05-1" alt="">
+          <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-07-1" alt="">
         </div>
         </div>
         <div class="claudia-side stack">
@@ -196,13 +204,6 @@
           <p id="enroll-transcript" class="transcript" aria-live="polite" hidden></p>
           <div id="enroll-numpad" class="numpad"></div>
           <div id="enroll-choices" class="btn-row" hidden></div>
-          <form id="enroll-form" class="stack" autocomplete="off">
-            <div class="field">
-              <label id="enroll-label" for="enroll-input">Ou tape le nombre</label>
-              <input id="enroll-input" type="text" maxlength="80" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
-            </div>
-            <button type="submit" class="btn block" id="btn-enroll-send">Valider</button>
-          </form>
           <div class="btn-row">
             <button type="button" class="btn secondary block" id="btn-enroll-retry">Réécouter</button>
             <button type="button" class="btn secondary block" id="btn-enroll-cancel">Annuler</button>
@@ -299,22 +300,22 @@
       <p>Passager seulement. Le vumètre ne quitte pas l'appareil.</p>
     </footer>
   </div>
-  <script src="js/version.js?v=2026-12-05-1" defer></script>
-  <script src="js/config.js?v=2026-12-05-1" defer></script>
-  <script src="js/rapport.js?v=2026-12-05-1" defer></script>
-  <script src="js/phrases.js?v=2026-12-05-1" defer></script>
-  <script src="js/portrait.js?v=2026-12-05-1" defer></script>
-  <script src="js/relais.js?v=2026-12-05-1" defer></script>
-  <script src="js/claudia.js?v=2026-12-05-1" defer></script>
-  <script src="js/noms.js?v=2026-12-05-1" defer></script>
-  <script src="js/personnes.js?v=2026-12-05-1" defer></script>
-  <script src="js/ecoute.js?v=2026-12-05-1" defer></script>
-  <script src="js/enregistre.js?v=2026-12-05-1" defer></script>
-  <script src="js/voix.js?v=2026-12-05-1" defer></script>
-  <script src="js/locuteur.js?v=2026-12-05-1" defer></script>
-  <script src="js/salon.js?v=2026-12-05-1" defer></script>
-  <script src="js/transport.js?v=2026-12-05-1" defer></script>
-  <script src="js/memoire.js?v=2026-12-05-1" defer></script>
-  <script src="js/app.js?v=2026-12-05-1" defer></script>
+  <script src="js/version.js?v=2026-12-07-1" defer></script>
+  <script src="js/config.js?v=2026-12-07-1" defer></script>
+  <script src="js/rapport.js?v=2026-12-07-1" defer></script>
+  <script src="js/phrases.js?v=2026-12-07-1" defer></script>
+  <script src="js/portrait.js?v=2026-12-07-1" defer></script>
+  <script src="js/relais.js?v=2026-12-07-1" defer></script>
+  <script src="js/claudia.js?v=2026-12-07-1" defer></script>
+  <script src="js/noms.js?v=2026-12-07-1" defer></script>
+  <script src="js/personnes.js?v=2026-12-07-1" defer></script>
+  <script src="js/ecoute.js?v=2026-12-07-1" defer></script>
+  <script src="js/enregistre.js?v=2026-12-07-1" defer></script>
+  <script src="js/voix.js?v=2026-12-07-1" defer></script>
+  <script src="js/locuteur.js?v=2026-12-07-1" defer></script>
+  <script src="js/salon.js?v=2026-12-07-1" defer></script>
+  <script src="js/transport.js?v=2026-12-07-1" defer></script>
+  <script src="js/memoire.js?v=2026-12-07-1" defer></script>
+  <script src="js/app.js?v=2026-12-07-1" defer></script>
 </body>
 </html>

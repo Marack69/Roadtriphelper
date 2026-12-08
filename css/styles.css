@@ -362,17 +362,23 @@ textarea.report {
   font-size: 1.85rem;
   border-radius: 22px;
 }
-body.partie-en-cours { padding-bottom: 120px; }
-body.partie-en-cours #btn-new-game {
-  position: fixed;
-  left: 16px;
-  right: 16px;
-  bottom: 12px;
-  z-index: 7;
-  width: auto;
-  min-height: 84px;
-  margin: 0;
+.btn-terminer {
+  min-height: 40px;
+  margin-top: 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  background: transparent;
+  color: var(--faint);
+  border-color: var(--line);
 }
+.fin-confirm {
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--sunken);
+  text-align: center;
+}
+#fin-question { margin: 0 0 8px; font-weight: 700; }
 
 .numpad {
   display: grid;
@@ -1177,10 +1183,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2026-12-05-1 */
+/* mur-pierre 2026-12-07-1 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-05-1");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-07-1");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;

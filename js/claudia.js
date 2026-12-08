@@ -32,14 +32,30 @@
   }
 
   function suiteNouvelle(started) {
-    return started ? "terminer" : "commencer";
+    return started ? "terminer" : "ignorer";
+  }
+
+  function phraseDeFin(phrase) {
+    var f = foldPhrase(phrase);
+    return f.indexOf("nouvelle partie") !== -1 || f.indexOf("new game") !== -1 || f.indexOf("terminer la partie") !== -1 || f.indexOf("fin de la partie") !== -1 || f.indexOf("finir la partie") !== -1;
   }
 
   function decisionNouvelle(phrase, enPartie) {
-    var f = foldPhrase(phrase);
-    var explicite = f.indexOf("nouvelle partie") !== -1 || f.indexOf("new game") !== -1 || f.indexOf("terminer la partie") !== -1;
-    if (enPartie) return explicite ? "terminer" : "ignorer";
-    return "commencer";
+    if (phraseDeFin(phrase) && enPartie) return "terminer";
+    return "ignorer";
+  }
+
+  function planBoutons(etat) {
+    etat = etat || {};
+    var actif = !!(etat.inscription || etat.enPartie);
+    return { commencer: !actif, fin: actif };
+  }
+
+  function suiteConfirmationFin(choix, ms) {
+    if (choix === "oui") return { action: "terminer" };
+    if (choix === "non") return { action: "annuler" };
+    if (typeof ms === "number" && ms >= 6000) return { action: "annuler" };
+    return { action: "confirmer" };
   }
 
   function direBonNom(doubled) {
@@ -92,24 +108,25 @@
     return n / hw.length;
   }
 
+  function estEchoFin(heard, said, dt) {
+    var h = foldPhrase(heard);
+    var s = foldPhrase(said);
+    if (!h || !s || h.length < 2) return false;
+    if (h === s) return true;
+    if (typeof dt === "number" && dt < 700 && s.length > h.length && h.length >= 4 && s.slice(s.length - h.length) === h) return true;
+    return false;
+  }
+
   function isEcho(list, heard, now) {
     var h = foldPhrase(heard);
     var i;
-    if (!h) return false;
-    for (i = 0; i < CUE_BITS.length; i++) {
-      if (h.indexOf(CUE_BITS[i]) !== -1) return true;
-    }
-    var chunks = String(heard || "").split(/[.!?]/);
-    var filled = 0;
-    for (i = 0; i < chunks.length; i++) if (chunks[i].replace(/\s+/g, "")) filled++;
-    if (filled > 1) return true;
+    if (!h || h.length < 2) return false;
     list = list || [];
     now = typeof now === "number" ? now : 0;
     for (i = 0; i < list.length; i++) {
       if (now - list[i].at > 10000) continue;
       if (!list[i].text) continue;
-      if (h.indexOf(list[i].text) !== -1) return true;
-      if (h.split(" ").length >= 4 && wordShare(h, list[i].text) >= 0.6) return true;
+      if (estEchoFin(h, list[i].text, now - list[i].at)) return true;
     }
     return false;
   }
@@ -345,6 +362,10 @@
     libellePartie: libellePartie,
     suiteNouvelle: suiteNouvelle,
     decisionNouvelle: decisionNouvelle,
+    phraseDeFin: phraseDeFin,
+    planBoutons: planBoutons,
+    suiteConfirmationFin: suiteConfirmationFin,
+    estEchoFin: estEchoFin,
     direBonNom: direBonNom,
     planDouble: planDouble,
     localLine: localLine,
