@@ -449,22 +449,55 @@
     return graceFor(text, delais);
   }
 
-  function graceApres(text, delais, isFinal) {
-    if (!isFinal) return graceInterim(text, delais);
+  function graceApres(text, delais, isFinal, options) {
+    options = options || {};
+    if (!isFinal) {
+      var base = graceInterim(text, delais);
+      var folded = foldKey(text);
+      var mots = folded ? folded.split(" ") : [];
+      var dernier = mots.length ? mots[mots.length - 1] : "";
+      if (dernier.length < 5 || options.arrive) {
+        if (base < 700) base = 700;
+      }
+      return base;
+    }
     var fin = delais && typeof delais.graceFinale === "number" ? delais.graceFinale : 40;
     if (fin < 0) fin = 0;
     if (fin > 60) fin = 60;
     return fin;
   }
 
-  function mergeUtterance(previous, next) {
+  function syllabes(mot) {
+    var groupes = String(mot || "").match(/[aeiouy]+/g);
+    return groupes ? groupes.length : 0;
+  }
+
+  function tropCourt(text, options) {
+    options = options || {};
+    var folded = foldKey(text);
+    if (!folded) return false;
+    var letters = folded.replace(/ /g, "");
+    if (letters.length < 3) return true;
+    if (options.isFinal) return false;
+    if (folded.indexOf(" ") !== -1) return false;
+    return syllabes(letters) <= 1;
+  }
+
+  function mergeUtterance(previous, next, options) {
+    options = options || {};
     var prev = takeInterim(previous);
     var add = takeInterim(next);
     if (!add) return prev;
-    if (!prev) return add;
+    if (!prev) return collapseHeard(add);
     var pf = foldKey(prev);
     var af = foldKey(add);
     if (!af) return collapseHeard(prev);
+    var silence = typeof options.silenceMs === "number" ? options.silenceMs : 0;
+    var coller = !!options.isFinal || silence > 1200;
+    if (!coller) {
+      if (pf.indexOf(af) !== -1 && add.length <= prev.length) return collapseHeard(prev);
+      return collapseHeard(add);
+    }
     if (af === pf) return collapseHeard(prev.length >= add.length ? prev : add);
     if (af.indexOf(pf) === 0) return collapseHeard(add);
     if (pf.indexOf(af) === 0) return collapseHeard(prev);
@@ -473,12 +506,14 @@
     return collapseHeard((prev + " " + add).replace(/\s+/g, " ").trim());
   }
 
-  function noteFragment(state, text, now) {
+  function noteFragment(state, text, now, options) {
+    options = options || {};
     var prev = state && state.text ? state.text : "";
     var at = state && typeof state.at === "number" ? state.at : now;
-    var merged = mergeUtterance(prev, text);
+    var silence = prev && typeof now === "number" ? now - at : 0;
+    var merged = mergeUtterance(prev, text, { silenceMs: silence, isFinal: !!options.isFinal });
     var changed = foldKey(merged) !== foldKey(prev);
-    return { text: merged, at: changed ? now : at };
+    return { text: merged, at: changed ? now : at, final: !!options.isFinal };
   }
 
   function planIndice(state) {
@@ -666,6 +701,7 @@
     graceInterim: graceInterim,
     mergeUtterance: mergeUtterance,
     noteFragment: noteFragment,
+    tropCourt: tropCourt,
     fragmentReady: fragmentReady,
     answerComplete: answerComplete,
     jugerEntendu: jugerEntendu,

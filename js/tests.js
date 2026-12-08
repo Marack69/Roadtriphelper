@@ -254,13 +254,22 @@
     expect("bouton terminer pendant la partie", Claudia.libellePartie({ started: true }), "terminer");
     expect("accueil après la fin", Claudia.libellePartie({ finished: true }), "commencer");
     expect("voix nouvelle termine la partie", Claudia.suiteNouvelle(true), "terminer");
-    expect("voix nouvelle commence à l'accueil", Claudia.suiteNouvelle(false), "commencer");
+    expect("voix nouvelle ne commence pas à l'accueil", Claudia.suiteNouvelle(false), "ignorer");
     expect("commence seul ne termine pas", Claudia.decisionNouvelle("commence", true), "ignorer");
     expect("commence dans une phrase ne termine pas", Claudia.decisionNouvelle("Le prénom suivant commence par la dernière lettre du nom.", true), "ignorer");
     expect("start pendant la partie ne termine pas", Claudia.decisionNouvelle("start", true), "ignorer");
     expect("nouvelle partie termine", Claudia.decisionNouvelle("nouvelle partie", true), "terminer");
     expect("terminer la partie est explicite", Claudia.decisionNouvelle("terminer la partie", true), "terminer");
-    expect("commencer à l'accueil démarre", Claudia.decisionNouvelle("commencer", false), "commencer");
+    expect("commencer à l'accueil ne démarre pas", Claudia.decisionNouvelle("commencer", false), "ignorer");
+    expect("on commence ne termine rien", Claudia.decisionNouvelle("on commence", true), "ignorer");
+    expect("finir la partie termine", Claudia.decisionNouvelle("finir la partie", true), "terminer");
+    expect("fin de la partie pendant l'inscription", Claudia.decisionNouvelle("fin de la partie", true), "terminer");
+    expect("bouton fin visible en partie", Claudia.planBoutons({ enPartie: true }).fin, true);
+    expect("bouton fin caché à l'accueil", Claudia.planBoutons({}).fin, false);
+    expect("commencer visible seulement à l'accueil", Claudia.planBoutons({}).commencer, true);
+    expect("un toucher ne termine pas", Claudia.suiteConfirmationFin("", 0).action, "confirmer");
+    expect("oui termine la partie", Claudia.suiteConfirmationFin("oui", 0).action, "terminer");
+    expect("la confirmation s'annule à 6 s", Claudia.suiteConfirmationFin("", 6000).action, "annuler");
     expect("animation non bloquante", Claudia.planDouble({}).bloque, false);
     expect("animation entre 1,5 et 2,5 s", Claudia.planDouble({}).duree >= 1500 && Claudia.planDouble({}).duree <= 2500, true);
     expect("pas d'animation si mouvement réduit", Claudia.planDouble({ reduit: true }).animer, false);
@@ -269,7 +278,7 @@
     expect("début court", Claudia.localLine("debut", { joueur: "Éric", lettre: "L" }), "Éric, la lettre L.");
     var dit = Claudia.noteSaid([], "Lucy Liu est là.", 1000);
     var brut = "On commence lucilou à toi. la lettre T";
-    expect("écho des consignes", Claudia.isEcho([], brut, 2000), true);
+    expect("une consigne seule n'est pas un écho", Claudia.isEcho([], brut, 2000), false);
     expect("écho récent", Claudia.isEcho(dit, "Lucy Liu est là", 4000), true);
     expect("écho expiré", Claudia.isEcho(dit, "Lucy Liu est là", 20000), false);
     expect("un vrai nom n'est pas un écho", Claudia.isEcho(dit, "Lucy Liu", 2000), false);
@@ -283,6 +292,12 @@
     expect("Éric rejeté si Claudia l'a dit", Claudia.isEcho(voixJouee.list, "Éric", 2000), true);
     var questionDite = Claudia.echoApresParole([], "Combien de joueurs?", 1000, "jouee");
     expect("question rejetée si elle a été dite", Claudia.isEcho(questionDite.list, "Combien de joueurs", 3000), true);
+    var finie = Claudia.noteSaid([], "Le prénom suivant commence par la dernière lettre.", 1000);
+    expect("fin de phrase dans les 700 ms", Claudia.isEcho(finie, "dernière lettre", 1400), true);
+    expect("fin de phrase après 700 ms", Claudia.isEcho(finie, "dernière lettre", 2000), false);
+    expect("ma n'est pas un écho", Claudia.isEcho(finie, "ma", 1100), false);
+    expect("en n'est pas un écho", Claudia.isEcho(finie, "en", 1100), false);
+    expect("Claudia Scheffer n'est pas un écho", Claudia.isEcho(finie, "Claudia Scheffer", 1200), false);
     expect("écoute après la voix", Claudia.planAfterSpeech({ ended: true, elapsed: 800, budget: 2000 }).delay, 250);
     expect("écoute en attente pendant la voix", Claudia.planAfterSpeech({ ended: false, elapsed: 200, budget: 2000 }).action, "wait");
     expect("secours si la voix ne finit pas", Claudia.planAfterSpeech({ ended: false, elapsed: 2000, budget: 1200 }).action, "listen");
@@ -674,9 +689,19 @@
     var bout = Ecoute.noteFragment(null, "Céline", 1000);
     expect("prénom gardé pendant la pause", Ecoute.fragmentReady(bout, 1000 + 400), false);
     bout = Ecoute.noteFragment(bout, "Dion", 1500);
-    expect("prénom et nom recollés", bout.text, "Céline Dion");
+    expect("hypothèse remplace pendant la prise", bout.text, "Dion");
     expect("pas encore prêt juste après le nom", Ecoute.fragmentReady(bout, 1500 + 100), false);
-    expect("prêt après la grâce du nom complet", Ecoute.fragmentReady(bout, 1500 + Config.DELAIS.gracePlusieurs), true);
+    var colle = Ecoute.noteFragment(Ecoute.noteFragment(null, "Céline", 1000), "Dion", 2300);
+    expect("recolle après 1,2 s de silence", colle.text, "Céline Dion");
+    expect("prêt après la grâce du nom complet", Ecoute.fragmentReady(colle, 2300 + Config.DELAIS.gracePlusieurs), true);
+    var henri = Ecoute.noteFragment(null, "Henri cal", 1000);
+    henri = Ecoute.noteFragment(henri, "Henry CALV", 1100);
+    henri = Ecoute.noteFragment(henri, "Henry calvaire", 1300);
+    expect("révisions d'Henri", henri.text, "Henry calvaire");
+    var scheffer = Ecoute.noteFragment(null, "Claudia sche", 1000);
+    scheffer = Ecoute.noteFragment(scheffer, "Claudia Schiff", 1100);
+    scheffer = Ecoute.noteFragment(scheffer, "Claudia Scheffer", 1200);
+    expect("révisions de Claudia", scheffer.text, "Claudia Scheffer");
     var allonge = Ecoute.noteFragment(Ecoute.noteFragment(null, "Céline", 0), "Céline Dion", 200);
     expect("la suite remplace le morceau", allonge.text, "Céline Dion");
     expect("un morceau plus court ne l'efface pas", Ecoute.mergeUtterance("Céline Dion", "Dion"), "Céline Dion");
@@ -1159,11 +1184,12 @@
     ["on arrête", "commande", "fin"],
     ["fin de la partie", "commande", "fin"],
     ["euh on arrete", "commande", "fin"],
-    ["terminer", "commande", "fin"],
+    ["terminer la partie", "commande", "fin"],
+    ["finir la partie", "commande", "fin"],
     ["quitter le jeu", "commande", "fin"],
-    ["recommence", "commande", "nouvelle"],
+    ["recommence", "aucun", ""],
     ["nouvelle partie", "commande", "nouvelle"],
-    ["on recommence Claudia", "commande", "nouvelle"],
+    ["on recommence Claudia", "aucun", ""],
     ["new game", "commande", "nouvelle"],
     ["répète", "commande", "repete"],
     ["répète s'il te plaît", "commande", "repete"],
@@ -1191,7 +1217,7 @@
     ["prochain tour", "commande", "passe"],
     ["fin de partie", "commande", "fin"],
     ["game over", "commande", "fin"],
-    ["recommencer", "commande", "nouvelle"],
+    ["recommencer", "aucun", ""],
     ["repete la question", "commande", "repete"],
     ["quel est le dernier", "commande", "repete"],
     ["score", "commande", "pointage"],
@@ -1602,6 +1628,12 @@
   }
   expect("lignes anglaises courtes", motsOk, true);
   expect("commande new game", Noms.commandOf("new game").id, "nouvelle");
+  expect("terminer la partie", Noms.commandOf("terminer la partie").id, "fin");
+  expect("finir la partie", Noms.commandOf("finir la partie").id, "fin");
+  expect("terminer seul n'est pas une fin", Noms.commandOf("terminer"), null);
+  expect("on commence ne termine pas", Noms.commandOf("on commence"), null);
+  var claudiaGardee = Voix.comprendre("Claudia Scheffer");
+  expect("Claudia reste dans le nom", claudiaGardee.normalise.indexOf("claudia") !== -1 && claudiaGardee.normalise.indexOf("scheffer") !== -1, true);
   expect("commande skip", Noms.commandOf("skip").id, "passe");
   expect("nombre two players", Noms.parseSpokenCount("two players"), 2);
   expect("solo sans départ", Portrait.planTurn({ multi: false, mine: true, here: true }).clip, null);
@@ -1657,6 +1689,11 @@
     expect("barre d'onglets retirée", entete.indexOf('role="tablist"') === -1 && entete.indexOf('id="tab-jeu"') === -1, true);
     expect("plus de terminer et classer", entete.indexOf("Terminer et classer") === -1 && entete.indexOf('id="btn-reset"') === -1, true);
     expect("un seul bouton de partie", entete.indexOf('id="btn-new-game"') !== -1 && entete.indexOf('id="btn-commencer"') === -1, true);
+    expect("petit bouton terminer", entete.indexOf('id="btn-terminer"') !== -1 && entete.indexOf('id="btn-fin-oui"') !== -1 && entete.indexOf("Terminer la partie ?") !== -1, true);
+    var champs = entete.match(/<input[^>]*type="text"[^>]*>/g) || [];
+    var champNom = false;
+    for (var ci = 0; ci < champs.length; ci++) if (champs[ci].indexOf('id="guest-name"') === -1) champNom = true;
+    expect("plus de champ de nom sauf l'invité", champNom, false);
     expect("plus de Banc Tesla", entete.indexOf("Banc Tesla") === -1, true);
     expect("un seul bouton d'écoute", entete.indexOf('id="btn-mic-game"') !== -1 && entete.indexOf('id="btn-mic-phone"') === -1, true);
     expect("plus de saisie du nom", entete.indexOf("Valider le nom") === -1 && entete.indexOf('id="phone-name"') === -1 && entete.indexOf('id="celebrity"') === -1, true);
@@ -1734,6 +1771,8 @@
     var jeuVoix = require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8");
     expect("journal du relais vocal", jeuVoix.indexOf("parole · relais · début") !== -1 && jeuVoix.indexOf("parole · relais · fin") !== -1 && jeuVoix.indexOf("parole · relais · erreur · ") !== -1, true);
     expect("réglage visible", pageJeu.indexOf('id="ecoute-mode"') !== -1 && pageJeu.indexOf("enregistrement Grok") !== -1, true);
+    expect("plus de gros bouton fixe", decor.indexOf("padding-bottom: 120px") === -1 && decor.indexOf("body.partie-en-cours #btn-new-game") === -1, true);
+    expect("pas d'écoute à l'accueil", jeu.indexOf('listen("accueil"') === -1 && jeu.indexOf("function armHomeListen") === -1, true);
     expect("micro garder ouvert par défaut", pageJeu.indexOf('id="micro-flux"') !== -1 && pageJeu.indexOf("garder ouvert") !== -1 && pageJeu.indexOf("rouvrir à chaque écoute") !== -1, true);
   }
 
@@ -1835,6 +1874,10 @@
   expect("micro fermé en terminant", Enregistre.planMicro({ flux: true, terminer: true, ecoute: true }).raison, "terminer");
   expect("micro fermé après 30 s", Enregistre.planMicro({ flux: true, ecoute: false, sansEcouteMs: 30000 }).raison, "30 s");
   expect("micro encore ouvert à 20 s", Enregistre.planMicro({ flux: true, ecoute: false, sansEcouteMs: 20000 }).action, "garder");
+  expect("silence des noms à 1,3 s", Enregistre.silencePour("joueur"), 1300);
+  expect("silence inchangé hors des noms", Enregistre.silencePour("nombre"), 900);
+  expect("seuil inchangé", Enregistre.SEUIL, 0.04);
+  expect("niveau minimum inchangé", Enregistre.NIVEAU_MIN, 0.055);
   expect("piste ended rouvre une fois", Enregistre.planMicro({ flux: true, ecoute: true, ended: true }).action, "rouvrir");
   expect("piste ended ne rouvre pas deux fois", Enregistre.planMicro({ flux: true, ecoute: true, ended: true, reouvert: true }).action, "laisser");
   expect("piste muette une seconde rouvre", Enregistre.planMicro({ flux: true, ecoute: true, muted: true, muetMs: 1000 }).raison, "muet");
@@ -1952,7 +1995,11 @@
   expect("menu explique", menuIds.indexOf("explique") !== -1, true);
   expect("menu répète", menuIds.indexOf("repete") !== -1, true);
   expect("menu suit le catalogue", menuIds.length, 8);
-  expect("grâce deux mots non finale", Ecoute.graceApres("Céline Dion", Config.DELAIS, false), 600);
+    expect("grâce deux mots non finale", Ecoute.graceApres("Céline Dion", Config.DELAIS, false), 700);
+    expect("grâce si les résultats arrivent", Ecoute.graceApres("Anthony", Config.DELAIS, false, { arrive: true }) >= 700, true);
+    expect("en est trop court", Ecoute.tropCourt("en", { isFinal: true }), true);
+    expect("ma est trop court", Ecoute.tropCourt("ma", { isFinal: false }), true);
+    expect("Prince final n'est pas trop court", Ecoute.tropCourt("Prince", { isFinal: true }), false);
   expect("grâce mot court non finale", Ecoute.graceApres("éric lap", Config.DELAIS, false), 900);
   expect("grâce finale inchangée", Ecoute.graceApres("éric lap", Config.DELAIS, true) <= 60, true);
   var lectures = Voix.alternativesGrok("Lucy Lou", ["Lucy Lou", "Lucy Liu", "Lucy Liu", "Lucy"]);
@@ -1962,6 +2009,7 @@
   expect("phrase suivante attend la fin estimée", Claudia.paroleSuivante({ maintenant: 1000, annuleA: 1000, calme: 250 }).attente, 250);
   expect("repli d'estimation gardé", Claudia.finEstimee().repli, true);
   expect("journal dans 20 s", Rapport.planJournal({ nouvelles: true, maintenant: 1000, dernier: 0 }).delai, 20000);
+  expect("premier lot tout de suite", Rapport.planJournal({ nouvelles: true, maintenant: 1000, dernier: 0, depart: true }).envoyer, true);
   expect("journal prêt après 20 s", Rapport.planJournal({ nouvelles: true, maintenant: 21000, dernier: 1000 }).envoyer, true);
   expect("journal 429", Rapport.planJournal({ nouvelles: true, maintenant: 1000, dernier: 0, backoffJusqua: 9000 }).raison, "429");
   expect("429 ne avance pas", Rapport.suiteJournal({ status: 429 }).avance, false);
