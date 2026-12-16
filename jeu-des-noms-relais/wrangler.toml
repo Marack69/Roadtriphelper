@@ -14,3 +14,11 @@ compatibility_date = "2024-12-01"
 binding = "JOURNAL"
 database_name = "jeu-des-noms-journal"
 database_id = "00000000-0000-0000-0000-000000000000"
+
+# Prises de voix, le temps d'une partie. Créer le seau une fois :
+#   wrangler r2 bucket create jeu-des-noms-extraits
+# Puis déployer le Worker déjà en ligne, avec cette route en plus.
+# Ne pas y écrire le journal : les octets restent dans ce seau.
+[[r2_buckets]]
+binding = "EXTRAITS"
+bucket_name = "jeu-des-noms-extraits"

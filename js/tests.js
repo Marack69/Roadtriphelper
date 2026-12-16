@@ -19,6 +19,7 @@
   var Rapport = typeof window !== "undefined" ? window.Rapport : require("./rapport.js");
   var Voix = typeof window !== "undefined" ? window.Voix : require("./voix.js");
   var Enregistre = typeof window !== "undefined" ? window.Enregistre : require("./enregistre.js");
+  var Rejeu = typeof window !== "undefined" ? window.Rejeu : require("./rejeu.js");
   if (typeof globalThis !== "undefined") globalThis.Phrases = Phrases;
   var results = [];
   var pending = Promise.resolve();
@@ -1704,6 +1705,51 @@
   expect("reprise en boucle", Musique.plan({ evenement: "interrupteur", actif: true, enCours: true }).boucle, true);
   expect("interrupteur allumé à l'accueil", Musique.plan({ evenement: "interrupteur", actif: true, enCours: false }).action, "rien");
   expect("autre geste ne lance pas", Musique.plan({ evenement: "micro", actif: true, enCours: false }).action, "rien");
+
+  var voiture = [{ name: "Mario", seat: "car", connected: true }];
+  var avecSophie = voiture.concat([{ name: "Sophie", seat: "phone", clientId: "sophie", connected: true }]);
+  var idVoix = "abcdefghijklmnop";
+  expect("solo sans rejeu", Rejeu.aDistance({ role: "solo", joueurs: avecSophie }), false);
+  expect("hôte seul dans l'auto", Rejeu.aDistance({ role: "host", joueurs: voiture }), false);
+  expect("hôte avec un cellulaire", Rejeu.aDistance({ role: "host", joueurs: avecSophie }), true);
+  expect("cellulaire parti, plus de rejeu", Rejeu.aDistance({ role: "host", joueurs: [{ name: "Sophie", seat: "phone", clientId: "sophie", connected: false }] }), false);
+  expect("invité toujours à distance", Rejeu.aDistance({ role: "guest", joueurs: voiture }), true);
+  expect("inscription pas forcée", Rejeu.forcerEnregistrement({ role: "guest", joueurs: avecSophie, mode: "navigateur", but: "nombre" }), false);
+  expect("prénom d'inscription pas forcé", Rejeu.forcerEnregistrement({ role: "host", joueurs: avecSophie, mode: "navigateur", but: "joueur" }), false);
+  expect("accueil pas forcé", Rejeu.forcerEnregistrement({ role: "host", joueurs: avecSophie, mode: "navigateur", but: "accueil" }), false);
+  expect("tour distant enregistré", Rejeu.forcerEnregistrement({ role: "guest", joueurs: avecSophie, mode: "navigateur", but: "tour" }), true);
+  expect("Tesla déjà enregistrée", Rejeu.forcerEnregistrement({ role: "host", joueurs: avecSophie, mode: "grok", but: "tour" }), false);
+  expect("solo ne force pas l'enregistrement", Rejeu.forcerEnregistrement({ role: "solo", joueurs: voiture, mode: "navigateur", but: "tour" }), false);
+  expect("solo ne partage pas", Rejeu.doitPartager({ role: "solo", joueurs: voiture, octets: 1000 }), false);
+  expect("prise partagée aux autres", Rejeu.doitPartager({ role: "host", joueurs: avecSophie, octets: 1000 }), true);
+  expect("prise trop courte", Rejeu.doitPartager({ role: "guest", octets: 10 }), false);
+  expect("prise trop grosse", Rejeu.doitPartager({ role: "guest", octets: Rejeu.MAX_OCTETS + 1 }), false);
+  expect("file vide", Rejeu.planLecture({ enFile: false }).action, "rien");
+  expect("micro occupé, pas de lecture", Rejeu.planLecture({ enFile: true, ecoute: true }).action, "attendre");
+  expect("Claudia parle, pas de lecture", Rejeu.planLecture({ enFile: true, claudia: true }).action, "attendre");
+  expect("lecture quand le micro est libre", Rejeu.planLecture({ enFile: true }).action, "jouer");
+  expect("une lecture à la fois", Rejeu.planLecture({ enFile: true, lecture: true }).action, "rien");
+  expect("solo ignore l'extrait", Rejeu.planReception({ role: "solo", id: idVoix, partie: "AB3K7", code: "AB3K7", from: "sophie", moi: "host" }).action, "ignorer");
+  expect("on ne se réécoute pas", Rejeu.planReception({ role: "host", id: idVoix, partie: "AB3K7", code: "AB3K7", from: "host", moi: "host" }).action, "ignorer");
+  expect("l'hôte retient la voix du cellulaire", Rejeu.planReception({ role: "host", id: idVoix, partie: "AB3K7", code: "AB3K7", from: "sophie", moi: "host" }).action, "retenir");
+  expect("extrait déjà reçu", Rejeu.planReception({ role: "guest", id: idVoix, partie: "AB3K7", code: "AB3K7", from: "host", moi: "sophie", connu: true }).action, "ignorer");
+  expect("extrait d'une autre partie", Rejeu.planReception({ role: "guest", id: idVoix, partie: "ZZZZZ", code: "AB3K7", from: "host", moi: "sophie" }).action, "ignorer");
+  var msgVoix = Rejeu.messageVoix({ from: "sophie", id: idVoix, partie: "ab3k7", tour: 1 });
+  expect("message sans audio", msgVoix.type === "voix" && msgVoix.partie === "AB3K7" && msgVoix.tour === 1 && !msgVoix.texte && !msgVoix.audio && JSON.stringify(msgVoix).indexOf("blob") === -1, true);
+  expect("étiquette française", Rejeu.ligneLecture("Sophie", "fr"), "Voix de Sophie");
+  expect("étiquette anglaise", Rejeu.ligneLecture("Sophie", "en"), "Voice of Sophie");
+  expect("nom dit dans l'auto", Rejeu.nomLocuteur(avecSophie, "host", 0), "Mario");
+  expect("nom dit au cellulaire", Rejeu.nomLocuteur(avecSophie, "sophie", 1), "Sophie");
+  expect("musique en sourdine", Rejeu.niveauFond({ voix: true, fond: 1 }), 0);
+  expect("musique rendue", Rejeu.niveauFond({ voix: false, fond: 1 }), 1);
+  expect("musique déjà coupée", Rejeu.niveauFond({ voix: false, fond: 0 }), 0);
+  expect("voix à plein volume", Rejeu.niveauVoix(), 1);
+  var depotVoix = Rejeu.formaterDepot({ partie: "ab3k7", type: "audio/webm;codecs=opus", octets: 2000 });
+  expect("dépôt de la prise", depotVoix.ok === true && depotVoix.url === "/voix?partie=AB3K7" && depotVoix.headers["Content-Type"] === "audio/webm", true);
+  expect("dépôt refusé si trop court", Rejeu.formaterDepot({ partie: "AB3K7", type: "audio/webm", octets: 10 }).ok, false);
+  expect("adresse de lecture", Rejeu.formaterLecture({ partie: "AB3K7", id: idVoix }).url, "/voix/" + idVoix + "?partie=AB3K7");
+  expect("oubli de la partie", Rejeu.formaterOubli("ab3k7").method === "DELETE" && Rejeu.formaterOubli("ab3k7").url === "/voix?partie=AB3K7", true);
+  expect("micro peut se taire", typeof Enregistre.muet, "function");
   if (typeof window === "undefined") {
     var entete = require("fs").readFileSync(require("path").join(__dirname, "../index.html"), "utf8");
     var menuBtn = entete.indexOf('id="btn-menu"');
@@ -1826,6 +1872,19 @@
     expect("interrupteur dans à propos", pageJeu.indexOf('id="musique-fond"') > pageJeu.indexOf('id="claudia-son"') && pageJeu.indexOf('id="musique-fond"') < pageJeu.indexOf('id="panel-jeu"') && pageJeu.indexOf('id="panel-propos"') !== -1, true);
     expect("interrupteur coché", /id="musique-fond"[^>]*checked/.test(pageJeu), true);
     expect("module musique chargé", pageJeu.indexOf("js/musique.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/musique.js?v=" + Version.VERSION) !== -1, true);
+    expect("module rejeu chargé", pageJeu.indexOf("js/rejeu.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/rejeu.js?v=" + Version.VERSION) !== -1, true);
+    var corpsPartage = jeu.slice(jeu.indexOf("function partagerExtrait"), jeu.indexOf("function retenirVoix"));
+    expect("partage sans journal", corpsPartage.indexOf("posterJournal") === -1 && corpsPartage.indexOf("body: blob") !== -1 && corpsPartage.indexOf("texte:") === -1, true);
+    expect("pas de micro pendant le rejeu", jeu.indexOf("extrait à distance") !== -1 && jeu.indexOf("lectureVoix || fileVoix.length") !== -1, true);
+    expect("micro muet pendant le rejeu", jeu.indexOf("Enregistre.muet(true)") !== -1 && jeu.indexOf("Enregistre.muet(false)") !== -1, true);
+    expect("la voix passe avant la musique", jeu.indexOf("appliquerFond()") !== -1 && jeu.indexOf("niveauFond") !== -1 && jeu.indexOf("niveauVoix()") !== -1, true);
+    expect("oubli en quittant", jeu.indexOf("function quitterSalon") !== -1 && jeu.slice(jeu.indexOf("function quitterSalon"), jeu.indexOf("function terminerPartie")).indexOf("oublierExtraits()") !== -1, true);
+    var extraitsSrc = require("fs").readFileSync(require("path").join(__dirname, "../jeu-des-noms-relais/src/extraits.js"), "utf8");
+    var routeurVoix = require("fs").readFileSync(require("path").join(__dirname, "../jeu-des-noms-relais/src/index.js"), "utf8");
+    expect("route voix branchée", routeurVoix.indexOf('pathname === "/voix"') !== -1 && routeurVoix.indexOf("gererExtrait") !== -1, true);
+    expect("extraits hors du journal", extraitsSrc.indexOf("JOURNAL") === -1 && extraitsSrc.indexOf("/journal") === -1 && extraitsSrc.indexOf("console.") === -1, true);
+    var lisezmoi = require("fs").readFileSync(require("path").join(__dirname, "../README.md"), "utf8");
+    expect("mention conservée", lisezmoi.indexOf("© 2026 Eric Massicotte. Tous droits réservés. Aucune licence n'est accordée pour copier, modifier ou redistribuer ce code.") !== -1, true);
     var pisteMusique = require("fs").readFileSync(require("path").join(__dirname, "../assets/musique/fond-claudia-synthwave.ogg"));
     expect("piste OggS", pisteMusique.slice(0, 4).toString("ascii"), "OggS");
     expect("piste inchangée", require("crypto").createHash("sha256").update(pisteMusique).digest("hex"), "fde271785db13cb8391e239b9d4825334ce17f80b63b83343687552fee57e6e0");
@@ -2168,6 +2227,130 @@
       expect("secret différent", Journal.comparerSecret("secret-test", "secret-xxxx"), false);
       expect("lecture sans secret", Journal.autoriserLecture("Bearer secret-test", ""), false);
       expect("lecture bonne", Journal.autoriserLecture("Bearer secret-test", "secret-test"), true);
+    });
+  });
+  pending = pending.then(function () {
+    if (typeof window !== "undefined") return;
+    return import("../jeu-des-noms-relais/src/extraits.js").then(function (Extraits) {
+      return import("../jeu-des-noms-relais/src/ecouter.js").then(function (Ecouter) {
+        var origine = "http://localhost:8741";
+        var pre = Ecouter.preflight(new Request("https://jeu-des-noms-relais.marack.workers.dev/voix", {
+          method: "OPTIONS",
+          headers: { Origin: origine }
+        }));
+        expect("prévol autorise l'effacement", pre.headers.get("Access-Control-Allow-Methods").indexOf("DELETE") !== -1, true);
+        function seauMemoire() {
+          var objets = {};
+          return {
+            objets: objets,
+            put: function (key, body, opts) {
+              objets[key] = {
+                body: body,
+                type: opts && opts.httpMetadata && opts.httpMetadata.contentType,
+                meta: opts && opts.customMetadata ? opts.customMetadata : {}
+              };
+              return Promise.resolve();
+            },
+            get: function (key) {
+              var objet = objets[key];
+              if (!objet) return Promise.resolve(null);
+              return Promise.resolve({
+                arrayBuffer: function () { return Promise.resolve(objet.body); },
+                httpMetadata: { contentType: objet.type },
+                customMetadata: objet.meta
+              });
+            },
+            delete: function (key) {
+              delete objets[key];
+              return Promise.resolve();
+            },
+            list: function (opts) {
+              var prefix = opts && opts.prefix ? opts.prefix : "";
+              var keys = Object.keys(objets).filter(function (key) { return key.indexOf(prefix) === 0; });
+              return Promise.resolve({
+                objects: keys.map(function (key) { return { key: key }; }),
+                truncated: false
+              });
+            }
+          };
+        }
+        var curseur = 0;
+        function hasard() {
+          curseur += 1;
+          return (curseur % 36) / 36;
+        }
+        function appel(method, path, body, headers) {
+          var entetes = { Origin: origine };
+          var nom;
+          headers = headers || {};
+          for (nom in headers) entetes[nom] = headers[nom];
+          var init = { method: method, headers: entetes };
+          if (body != null) init.body = body;
+          return new Request("https://jeu-des-noms-relais.marack.workers.dev" + path, init);
+        }
+        var audio = new Uint8Array(300);
+        audio[0] = 7;
+        var seau = seauMemoire();
+        var garde = "";
+        return Extraits.gererExtrait(appel("POST", "/voix?partie=ab3k7", audio, { "Content-Type": "audio/webm" }), seau, 1000, { random: hasard }).then(function (res) {
+          expect("dépôt accepté", res.status, 200);
+          return res.json();
+        }).then(function (corps) {
+          garde = corps.id;
+          expect("identifiant seul", Object.keys(corps).join(","), "id");
+          expect("identifiant opaque", /^[a-z0-9]{16}$/.test(corps.id), true);
+          return Extraits.gererExtrait(appel("GET", "/voix/" + corps.id + "?partie=AB3K7"), seau, 1000);
+        }).then(function (res) {
+          expect("lecture audio", res.status, 200);
+          expect("type audio", res.headers.get("Content-Type"), "audio/webm");
+          expect("origine de la lecture", res.headers.get("Access-Control-Allow-Origin"), origine);
+          expect("pas de cache", res.headers.get("Cache-Control"), "no-store");
+          return res.arrayBuffer();
+        }).then(function (octets) {
+          var lu = new Uint8Array(octets);
+          expect("octets rendus", lu.length === 300 && lu[0] === 7, true);
+          return Extraits.gererExtrait(appel("GET", "/voix/" + garde + "?partie=ZZZZ9"), seau, 1000);
+        }).then(function (res) {
+          expect("autre partie muette", res.status, 404);
+          return Extraits.gererExtrait(appel("GET", "/voix/" + garde + "?partie=AB3K7"), seau, 1000 + Extraits.DUREE_MS + 1);
+        }).then(function (res) {
+          expect("extrait expiré", res.status, 404);
+          expect("extrait retiré", Object.keys(seau.objets).length, 0);
+          return Extraits.gererExtrait(appel("POST", "/voix?partie=AB3K7", audio, { "Content-Type": "audio/ogg" }), seau, 5000, { random: hasard });
+        }).then(function (res) {
+          return res.json().then(function () {
+            return Extraits.gererExtrait(appel("POST", "/voix?partie=AB3K7", audio, { "Content-Type": "audio/webm" }), seau, 5000, { random: hasard });
+          });
+        }).then(function () {
+          expect("deux prises gardées", Object.keys(seau.objets).length, 2);
+          return Extraits.gererExtrait(appel("DELETE", "/voix?partie=AB3K7"), seau, 5000);
+        }).then(function (res) {
+          return res.json().then(function (corps) {
+            expect("partie effacée", res.status === 200 && corps.ok === true && Object.keys(seau.objets).length === 0, true);
+          });
+        }).then(function () {
+          return Extraits.gererExtrait(appel("POST", "/voix?partie=AB3K7", new Uint8Array(10), { "Content-Type": "audio/webm" }), seau, 1000);
+        }).then(function (res) {
+          expect("trop court refusé", res.status, 400);
+          return Extraits.gererExtrait(appel("POST", "/voix?partie=AB3K7", new Uint8Array(Extraits.MAX_OCTETS + 1), { "Content-Type": "audio/webm" }), seau, 1000);
+        }).then(function (res) {
+          expect("trop gros refusé", res.status, 413);
+          return Extraits.gererExtrait(appel("POST", "/voix?partie=AB3K7", audio, { "Content-Type": "text/plain" }), seau, 1000);
+        }).then(function (res) {
+          expect("type refusé", res.status, 400);
+          return Extraits.gererExtrait(appel("POST", "/voix?partie=AB3K7", audio, { "Content-Type": "audio/webm" }), null, 1000);
+        }).then(function (res) {
+          expect("seau absent", res.status, 503);
+          return Extraits.gererExtrait(new Request("https://jeu-des-noms-relais.marack.workers.dev/voix?partie=AB3K7", {
+            method: "POST",
+            headers: { Origin: "https://evil.example", "Content-Type": "audio/webm" },
+            body: audio
+          }), seau, 1000);
+        }).then(function (res) {
+          expect("origine de l'extrait refusée", res.status, 403);
+          expect("le seau n'a pas gardé l'essai", Object.keys(seau.objets).length, 0);
+        });
+      });
     });
   });
   pending = pending.then(function () {

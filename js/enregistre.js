@@ -402,6 +402,16 @@
     return true;
   }
 
+  function muet(actif) {
+    if (!flux || !flux.stream || !flux.stream.getAudioTracks) return false;
+    var pistes = flux.stream.getAudioTracks();
+    var i;
+    for (i = 0; i < pistes.length; i++) {
+      try { pistes[i].enabled = !actif; } catch (error) {}
+    }
+    return true;
+  }
+
   function ouvrirFlux(options, ephemere) {
     return new Promise(function (resolve, reject) {
       var media = typeof navigator !== "undefined" && navigator.mediaDevices;
@@ -731,6 +741,7 @@
     erreurMessage: erreurMessage,
     demarrer: demarrer,
     relacher: relacher,
+    muet: muet,
     planMicro: planMicro,
     DERNIER_MORCEAU_MS: DERNIER_MORCEAU_MS,
     planOnstop: planOnstop,

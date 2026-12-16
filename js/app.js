@@ -157,6 +157,16 @@
   var repliParole = false;
   var voixRelais = false;
   var lectureRelais = false;
+  var lectureVoix = false;
+  var lectureEtiquette = "";
+  var fileVoix = [];
+  var voixConnues = {};
+  var voixOrdre = [];
+  var voixGeneration = 0;
+  var audioVoix = null;
+  var voixUrl = "";
+  var voixTimer = 0;
+  var voixCoupe = 0;
   var cacheAudio = { table: {}, ordre: [] };
   var audioRelais = null;
   var reseauSuite = 0;
@@ -2153,6 +2163,7 @@
       posterRapport([]);
     }
     posterJournal(true, false);
+    oublierExtraits();
   }
 
   function replaySame() {
@@ -2163,6 +2174,7 @@
   }
 
   function quitterSalon() {
+    oublierExtraits();
     if (idleSweep) {
       clearInterval(idleSweep);
       idleSweep = 0;
@@ -2724,6 +2736,12 @@
       node.className = "voice-state";
       node.textContent = "Touche l'écran, puis dis « Nouvelle partie ».";
       peindreBandeau("");
+    } else if (kind === "distance") {
+      node.hidden = false;
+      node.className = "voice-state listen";
+      node.textContent = lectureEtiquette || "Voix à distance";
+      paintMic("neutre");
+      peindreBandeau("");
     } else if (kind === "pause" || userPaused) {
       node.hidden = false;
       node.className = "voice-state pause";
@@ -2939,6 +2957,7 @@
     hideSearch();
     hideChoices();
     stopListening("hush");
+    couperLecture();
     paroleCoupee = true;
     setVoiceState("");
     lectureRelais = false;
@@ -2978,6 +2997,7 @@
   var paroleVerrou = "";
   var paroleVerrouAt = 0;
   var paroleCoupee = false;
+  var paroleAttenteVoix = 0;
 
   function speak(text, done, qui) {
     pageActiveA = Date.now();
@@ -3006,6 +3026,19 @@
       return;
     }
     paroleEnCours = true;
+    if (lectureVoix) {
+      if (!paroleAttenteVoix) {
+        paroleAttenteVoix = setTimeout(function () {
+          paroleAttenteVoix = 0;
+          direMaintenant();
+        }, 80);
+      }
+      return;
+    }
+    if (paroleAttenteVoix) {
+      clearTimeout(paroleAttenteVoix);
+      paroleAttenteVoix = 0;
+    }
     var item = fileParole.shift();
     prononcer(item.text, function () {
       var avant = speakToken;
@@ -3167,6 +3200,7 @@
       musiqueSource = source;
       musiqueGain = gain;
       musiqueEnDemande = false;
+      appliquerFond();
       debug("musique · lecture");
     } catch (error) {
       repliElement(generation, boucle);
@@ -3180,6 +3214,7 @@
     audio.volume = window.Musique.niveau();
     musiqueElement = audio;
     musiqueEnDemande = false;
+    appliquerFond();
     var joue = audio.play();
     if (joue && typeof joue.then === "function") joue.then(function () {}, function () {});
     debug("musique · lecture");
@@ -3521,7 +3556,7 @@
   }
 
   function speechOutputBusy() {
-    if (speakingNow || lectureRelais) return true;
+    if (speakingNow || lectureRelais || lectureVoix) return true;
     var synth = window.speechSynthesis;
     return !!(synth && (synth.speaking || synth.pending));
   }
@@ -3904,6 +3939,7 @@
       if (enregistrement === session) enregistrement = null;
       if (gen === enregGeneration) speechListening = false;
       suiteMicro(false);
+      essayerLecture();
       if (!vivant()) {
         debug("écoute · annulée · jeton périmé" + (prise && prise.pourquoi ? " · " + prise.pourquoi : ""));
         return;
@@ -3927,6 +3963,7 @@
       var ko = prise.blob.size / 1024;
       var koTexte = ko >= 10 ? String(Math.round(ko)) : String(Math.round(ko * 10) / 10);
       debug("enreg · fin · " + prise.ms + " ms · " + koTexte + " Ko · niveau " + (prise.niveauMax || 0));
+      partagerExtrait(prise.blob);
       setVoiceState("transcrit");
       showTranscript("Je transcris", true);
       var envoi = window.Enregistre.formaterEnvoi({
@@ -4009,6 +4046,7 @@
     }, function (error) {
       if (gen === enregGeneration) speechListening = false;
       suiteMicro(false);
+      essayerLecture();
       if (!vivant()) {
         debug("écoute · annulée · jeton périmé");
         return;
@@ -4056,6 +4094,15 @@
       }, 80);
       return false;
     }
+    if (purpose !== "pause" && !speechListening && !enregistrement && (lectureVoix || fileVoix.length)) {
+      if (!lectureVoix && !claudiaOccupe() && !userPaused) essayerLecture();
+      if (!waited) debug("voix · retenue · extrait à distance · but=" + purpose);
+      setTimeout(function () {
+        if (token !== hearToken) return;
+        listen(purpose, onFinal, attempt, lang, waited + 1, settled, gesture);
+      }, 80);
+      return false;
+    }
     if (!settled) {
       var gap = speechTail ? 0 : 50;
       if (mic.running || mic.pending || mic.stream) {
@@ -4097,11 +4144,18 @@
     listenPaused = null;
     if (window.Enregistre) {
       var modeChoisi = modeEffectif();
+      var forceDistance = !!(window.Rejeu && window.Rejeu.forcerEnregistrement({
+        role: roomRole,
+        joueurs: game.players,
+        mode: modeChoisi,
+        but: purpose
+      }));
+      if (forceDistance) modeChoisi = "grok";
       debug("écoute · mode · " + modeChoisi + " · " + window.Enregistre.raisonMode({
         reglage: reglageEcoute(),
         tesla: window.Enregistre.tesla(navigator.userAgent || ""),
         reseauSuite: reseauSuite
-      }));
+      }) + (forceDistance ? " · distance" : ""));
       if (modeChoisi === "grok") return ecouterParEnregistrement(purpose, onFinal, token, lang, verrou);
     }
     function alive() { return token === hearToken && verrou === ecouteVerrou; }
@@ -4278,6 +4332,7 @@
       if (speechRec !== rec) return;
       speechListening = false;
       speechRec = null;
+      essayerLecture();
       if (!alive() || rec._settled || rec._gotFinal) return;
       rec._settled = true;
       var kept = window.Ecoute.takeInterim(rec._interim);
@@ -6609,8 +6664,299 @@
     }
   }
 
+  function claudiaOccupe() {
+    if (speakingNow || lectureRelais) return true;
+    var synth = window.speechSynthesis;
+    return !!(synth && (synth.speaking || synth.pending));
+  }
+
+  function appliquerFond() {
+    var fond = 1;
+    if (window.Musique && typeof window.Musique.niveau === "function") fond = window.Musique.niveau();
+    var niveau = window.Rejeu ? window.Rejeu.niveauFond({ voix: lectureVoix, fond: fond }) : (lectureVoix ? 0 : fond);
+    if (musiqueGain && musiqueGain.gain) {
+      try { musiqueGain.gain.value = niveau; } catch (error) {}
+    }
+    if (musiqueElement) {
+      try { musiqueElement.volume = niveau; } catch (error) {}
+    }
+  }
+
+  function identiteVoix() {
+    return roomRole === "guest" ? (guestId || "") : "host";
+  }
+
+  function baseRelais() {
+    return String(window.Config && window.Config.RELAIS_URL || "").replace(/\/$/, "");
+  }
+
+  function partagerExtrait(blob) {
+    if (!window.Rejeu || !blob || !window.Config) return;
+    var etat = { role: roomRole, joueurs: game.players, octets: blob.size };
+    if (!window.Rejeu.doitPartager(etat)) return;
+    var demande = window.Rejeu.formaterDepot({
+      partie: roomCode,
+      type: blob.type || "audio/webm",
+      octets: blob.size
+    });
+    if (!demande.ok) {
+      debug("playback · ignoré · " + demande.raison);
+      return;
+    }
+    var url = baseRelais() + demande.url;
+    var tour = game.turn;
+    var from = identiteVoix();
+    var code = roomCode;
+    var requete;
+    try {
+      requete = window.fetch.call(window, url, {
+        method: "POST",
+        headers: demande.headers,
+        body: blob
+      });
+    } catch (error) {
+      debug("playback · relais · injoignable");
+      return;
+    }
+    Promise.resolve(requete).then(function (res) {
+      return res.json().then(function (corps) {
+        return { ok: !!(res && res.ok), corps: corps || {} };
+      }, function () {
+        return { ok: false, corps: {} };
+      });
+    }).then(function (rep) {
+      var erreur = rep.corps && rep.corps.erreur ? String(rep.corps.erreur).slice(0, 80) : "";
+      if (!rep.ok || !rep.corps.id || !roomLink || roomCode !== code) {
+        if (!rep.ok) debug("playback · relais · " + (erreur || "refus"));
+        return;
+      }
+      roomLink.publish(window.Rejeu.messageVoix({
+        from: from,
+        id: rep.corps.id,
+        partie: code,
+        tour: tour
+      }));
+      debug("playback · envoyé");
+    }, function () {
+      debug("playback · relais · injoignable");
+    });
+  }
+
+  function retenirVoix(id) {
+    if (!id || voixConnues[id]) return false;
+    voixConnues[id] = true;
+    voixOrdre.push(id);
+    while (voixOrdre.length > 40) delete voixConnues[voixOrdre.shift()];
+    return true;
+  }
+
+  function recevoirVoix(message) {
+    if (!window.Rejeu || !message) return;
+    var plan = window.Rejeu.planReception({
+      role: roomRole,
+      from: message.from,
+      moi: identiteVoix(),
+      id: message.id,
+      partie: message.partie,
+      code: roomCode,
+      connu: !!(message.id && voixConnues[message.id])
+    });
+    if (plan.action !== "retenir") return;
+    retenirVoix(message.id);
+    fileVoix.push({ id: message.id, from: message.from, tour: message.tour });
+    var max = window.Rejeu.MAX_FILE || 6;
+    while (fileVoix.length > max) fileVoix.shift();
+    essayerLecture();
+  }
+
+  function couperLecture() {
+    voixGeneration += 1;
+    lectureVoix = false;
+    lectureEtiquette = "";
+    if (voixCoupe) {
+      clearTimeout(voixCoupe);
+      voixCoupe = 0;
+    }
+    if (voixTimer) {
+      clearTimeout(voixTimer);
+      voixTimer = 0;
+    }
+    if (paroleAttenteVoix) {
+      clearTimeout(paroleAttenteVoix);
+      paroleAttenteVoix = 0;
+    }
+    if (audioVoix) {
+      try { audioVoix.onended = null; audioVoix.onerror = null; audioVoix.pause(); } catch (error) {}
+      audioVoix = null;
+    }
+    if (voixUrl) {
+      try { URL.revokeObjectURL(voixUrl); } catch (error) {}
+      voixUrl = "";
+    }
+    if (window.Enregistre && window.Enregistre.muet) window.Enregistre.muet(false);
+    appliquerFond();
+  }
+
+  function finLecture(rapide, gen) {
+    if (typeof gen === "number" && gen !== voixGeneration) return;
+    voixGeneration += 1;
+    if (voixCoupe) {
+      clearTimeout(voixCoupe);
+      voixCoupe = 0;
+    }
+    if (audioVoix) {
+      try { audioVoix.onended = null; audioVoix.onerror = null; audioVoix.pause(); } catch (error) {}
+      audioVoix = null;
+    }
+    if (voixUrl) {
+      try { URL.revokeObjectURL(voixUrl); } catch (error) {}
+      voixUrl = "";
+    }
+    if (voixTimer) {
+      clearTimeout(voixTimer);
+      voixTimer = 0;
+    }
+    var delai = rapide ? 0 : (window.Rejeu ? window.Rejeu.SILENCE_APRES_MS : 400);
+    function relacher() {
+      voixTimer = 0;
+      if (window.Enregistre && window.Enregistre.muet) window.Enregistre.muet(false);
+      lectureVoix = false;
+      lectureEtiquette = "";
+      appliquerFond();
+      if (!speechListening && !userPaused) setVoiceState("");
+      essayerLecture();
+    }
+    if (!delai) relacher();
+    else voixTimer = setTimeout(relacher, delai);
+  }
+
+  function jouerExtrait(blob, item, gen) {
+    if (gen !== voixGeneration || !lectureVoix) return;
+    if (speechListening || enregistrement) {
+      fileVoix.unshift(item);
+      lectureVoix = false;
+      if (window.Enregistre && window.Enregistre.muet) window.Enregistre.muet(false);
+      appliquerFond();
+      return;
+    }
+    var langue = window.Phrases && window.Phrases.lang && window.Phrases.lang() === "en" ? "en" : "fr";
+    var nom = window.Rejeu.nomLocuteur(game.players, item.from, item.tour);
+    lectureEtiquette = window.Rejeu.ligneLecture(nom, langue);
+    setVoiceState("distance");
+    var local;
+    try { local = URL.createObjectURL(blob); } catch (error) {
+      finLecture(true, gen);
+      return;
+    }
+    voixUrl = local;
+    var audio = new Audio(local);
+    audio.volume = window.Rejeu.niveauVoix();
+    audio.setAttribute("playsinline", "");
+    audioVoix = audio;
+    if (voixCoupe) clearTimeout(voixCoupe);
+    voixCoupe = setTimeout(function () {
+      if (gen !== voixGeneration) return;
+      finLecture(true, gen);
+    }, 12000);
+    audio.onended = function () {
+      if (gen !== voixGeneration) return;
+      debug("playback · fin");
+      finLecture(false, gen);
+    };
+    audio.onerror = function () {
+      if (gen !== voixGeneration) return;
+      finLecture(true, gen);
+    };
+    var promesse;
+    try { promesse = audio.play(); } catch (error) {
+      finLecture(true, gen);
+      return;
+    }
+    if (promesse && promesse.then) {
+      promesse.then(function () {
+        if (gen !== voixGeneration) return;
+        debug("playback · lecture");
+      }, function () {
+        if (gen !== voixGeneration) return;
+        debug("playback · lecture refusée");
+        finLecture(true, gen);
+      });
+    }
+  }
+
+  function essayerLecture() {
+    if (!window.Rejeu) return;
+    var plan = window.Rejeu.planLecture({
+      enFile: fileVoix.length > 0,
+      lecture: lectureVoix,
+      ecoute: !!(speechListening || enregistrement),
+      claudia: claudiaOccupe(),
+      pause: userPaused
+    });
+    if (plan.action !== "jouer") return;
+    var item = fileVoix.shift();
+    if (!item) return;
+    var demande = window.Rejeu.formaterLecture({ partie: roomCode, id: item.id });
+    if (!demande.ok || !window.Config) return;
+    lectureVoix = true;
+    appliquerFond();
+    if (window.Enregistre && window.Enregistre.muet) window.Enregistre.muet(true);
+    var gen = ++voixGeneration;
+    var url = baseRelais() + demande.url;
+    var controle = typeof AbortController === "function" ? new AbortController() : null;
+    if (voixCoupe) clearTimeout(voixCoupe);
+    voixCoupe = setTimeout(function () {
+      if (controle) controle.abort();
+    }, 8000);
+    var requete;
+    try {
+      requete = window.fetch.call(window, url, {
+        method: "GET",
+        headers: { Accept: "audio/webm, audio/ogg, audio/mp4, audio/mpeg, audio/wav" },
+        signal: controle ? controle.signal : undefined
+      });
+    } catch (error) {
+      clearTimeout(voixCoupe);
+      finLecture(true, gen);
+      return;
+    }
+    Promise.resolve(requete).then(function (res) {
+      if (!res || !res.ok) throw new Error("refus");
+      return res.blob();
+    }).then(function (blob) {
+      clearTimeout(voixCoupe);
+      voixCoupe = 0;
+      if (gen !== voixGeneration || !blob || !blob.size) throw new Error("vide");
+      jouerExtrait(blob, item, gen);
+    }, function () {
+      clearTimeout(voixCoupe);
+      voixCoupe = 0;
+      if (gen !== voixGeneration) return;
+      debug("playback · relais · lecture impossible");
+      finLecture(true, gen);
+    });
+  }
+
+  function oublierExtraits() {
+    var code = roomCode;
+    fileVoix = [];
+    voixConnues = {};
+    voixOrdre = [];
+    couperLecture();
+    if (!code || !window.Rejeu || !window.Config) return;
+    var demande = window.Rejeu.formaterOubli(code);
+    if (!demande.ok) return;
+    try {
+      window.fetch.call(window, baseRelais() + demande.url, { method: "DELETE" }).then(function () {}, function () {});
+    } catch (error) {}
+  }
+
   function hostReceive(message) {
     if (!message || message.from === "host" || roomRole !== "host") return;
+    if (message.type === "voix") {
+      recevoirVoix(message);
+      return;
+    }
     if (message.type === "join") {
       var before = game.players.length;
       var added = window.Salon.upsertPhone(game.players, game.nextId, message.from, message.name);
@@ -6835,6 +7181,10 @@
       roomLink = link;
       link.subscribe(function (message) {
         if (!message || message.from === guestId) return;
+        if (message.type === "voix") {
+          recevoirVoix(message);
+          return;
+        }
         if (message.type === "relance") {
           if (!guestOwnsTurn() || message.turn !== game.turn || !claudiaOn()) return;
           setBubble(message.text || "");
