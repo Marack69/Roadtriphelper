@@ -111,7 +111,7 @@ Modes, choisis avant de commencer :
 - **Dégressif** — chaque répétition vaut la moitié de la précédente (1, puis 0,5, puis 0,25…).
 - **Libre** — les répétitions comptent 1 point.
 
-Le pointage est la somme Scrabble francophone des lettres du nom, sans accents : A E I L N O R S T U valent 1, D G M valent 2, B C P valent 3, F H V valent 4, J Q valent 8, K W X Y Z valent 10. Les espaces et les traits d'union ne comptent pas. Si le prénom et le nom commencent par la même lettre, comme Tina Turner, ce total est doublé. Un nom déjà dit dans la partie est refusé, sans point et sans changer la lettre. La liste repart à zéro à chaque nouvelle partie. Un ami rejoint avec le lien ?partie=CODE, sans refaire la configuration. Pendant son tour, l'auto n'écoute pas. Les délais sont regroupés dans Config.DELAIS. Un nom ambigu déclenche une question « Qui ? » au lieu de boutons.
+Le pointage est la somme Scrabble francophone des lettres du nom, sans accents : A E I L N O R S T U valent 1, D G M valent 2, B C P valent 3, F H V valent 4, J Q valent 8, K W X Y Z valent 10. Les espaces et les traits d'union ne comptent pas. Si le prénom et le nom commencent par la même lettre, comme Tina Turner, ce total est doublé. Un nom déjà dit dans la partie est refusé, sans point et sans changer la lettre. La liste repart à zéro à chaque nouvelle partie. Un ami rejoint avec le lien ?partie=CODE, sans refaire la configuration. Pendant son tour, l'auto n'écoute pas. Quand un cellulaire est dans la partie, la prise enregistrée au micro est déposée sur le relais le temps de la partie et rejouée aux autres appareils. L'appareil qui vient de parler ne se la réécoute pas, et une partie sans cellulaire ne rejoue rien. Le micro ne s'ouvre pas pendant cette lecture. La musique de fond se tait le temps de la voix. Rien de cet extrait n'entre dans le journal. Les délais sont regroupés dans Config.DELAIS. Un nom ambigu déclenche une question « Qui ? » au lieu de boutons.
 
 ## Portrait et langue
 
@@ -132,6 +132,7 @@ Le portrait de Claudia est une vidéo, sous `assets/claudia/` : `arrivee`, `depa
 - `js/relais.js` — appels `/comprendre`, `/phrase` et `/noms`, avec un seul nouvel essai
 - `js/claudia.js` — expressions et phrases de la maîtresse de jeu
 - `js/musique.js` — quand la musique de fond part et s'arrête
+- `js/rejeu.js` — quand rejouer une prise aux joueurs qui ne sont pas au même endroit
 - `assets/musique/fond-claudia-synthwave.ogg` — boucle jouée telle quelle
 
 Claudia est un personnage ouvert d'[anabology](https://claudia.gallery), généré par IA. Les phrases viennent de Grok. Le jeu est non officiel. Claudia est toujours adulte.
