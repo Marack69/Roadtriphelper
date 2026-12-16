@@ -213,6 +213,14 @@
     var lu = lireReponse(status, corps);
     var champ = corps.erreur || corps.error || "";
     if (champ && typeof champ !== "string") champ = champ.message || "transcription refusée";
+    if (status === 200 && !champ && typeof corps.texte === "string" && !lu.ok) {
+      return {
+        action: "vide",
+        texte: "",
+        dit: "",
+        journal: "enreg · transcription · vide · HTTP " + status
+      };
+    }
     if (status !== 200 || champ || !lu.ok) {
       var message = champ || lu.erreur || ("HTTP " + status);
       var resume = "";

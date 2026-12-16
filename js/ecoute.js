@@ -582,6 +582,172 @@
     return { action: "relancer" };
   }
 
+  /* Un blanc, un « hum » ou un bruit court avant la réponse.
+     Ce n'est pas le nom : l'écoute continue, et la relance ne coupe pas le tour.
+     « Hey » n'en fait pas partie : un nom qui commence ainsi reste entier. */
+  var HESITATIONS = {
+    euh: 1, euuh: 1, euhh: 1, heu: 1, hum: 1, humm: 1, hmm: 1, hmmm: 1,
+    hm: 1, mm: 1, mmm: 1, mh: 1, mhh: 1, ah: 1, oh: 1, bah: 1, ben: 1,
+    hein: 1, euhm: 1, um: 1, uh: 1, erm: 1
+  };
+
+  function motHesitation(mot) {
+    var cle = plierEntendu(mot).replace(/ /g, "");
+    return !!cle && !!HESITATIONS[cle];
+  }
+
+  function estHesitation(texte) {
+    var mots = plierEntendu(texte).split(" ").filter(Boolean);
+    var i;
+    if (!mots.length) return true;
+    for (i = 0; i < mots.length; i++) {
+      if (!HESITATIONS[mots[i]]) return false;
+    }
+    return true;
+  }
+
+  function nettoyerHesitation(texte) {
+    var mots = String(texte || "").replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+    var i = 0;
+    var fin;
+    while (i < mots.length && motHesitation(mots[i])) i++;
+    fin = mots.length;
+    while (fin > i && motHesitation(mots[fin - 1])) fin--;
+    return mots.slice(i, fin).join(" ");
+  }
+
+  function suitLaPensee(but) {
+    return but === "tour" || but === "joueur" || but === "nombre";
+  }
+
+  /* Accepter tout de suite une vraie réponse.
+     Tenir seulement si le joueur a déjà recommencé à parler.
+     Continuer sur un blanc, un hum ou un bruit, sans délai ajouté. */
+  function planSuitePrise(etat) {
+    etat = etat || {};
+    var texte = nettoyerHesitation(etat.texte);
+    if (!texte) {
+      return {
+        action: "continuer",
+        raison: String(etat.texte || "").replace(/\s+/g, " ").trim() ? "hésitation" : "vide",
+        texte: "",
+        delai: 0
+      };
+    }
+    if (etat.suiteCommencee) {
+      return { action: "tenir", raison: "suite", texte: texte, delai: 0 };
+    }
+    return { action: "accepter", raison: "réponse", texte: texte, delai: 0 };
+  }
+
+  function joindreSuite(premier, suite) {
+    var a = nettoyerHesitation(premier);
+    var b = nettoyerHesitation(suite);
+    var af, bf;
+    if (!a) return b;
+    if (!b) return a;
+    af = plierEntendu(a);
+    bf = plierEntendu(b);
+    if (bf.indexOf(af) !== -1) return b;
+    if (af.indexOf(bf) !== -1) return a;
+    return (a + " " + b).replace(/\s+/g, " ").trim();
+  }
+
+  /* La relance ne parle pas pendant une prise, une transcription,
+     une hésitation, ni juste après un son. Elle ne force pas non plus :
+     forcer couperait le joueur qui cherche encore son nom. */
+  function planRelance(etat) {
+    etat = etat || {};
+    var court = typeof etat.delaiCourt === "number" ? etat.delaiCourt : 1200;
+    var pensee = typeof etat.delaiPensee === "number" ? etat.delaiPensee : 8000;
+    var reste = typeof etat.hesitationResteMs === "number" ? etat.hesitationResteMs : pensee;
+    if (etat.priseOuverte) return { action: "reporter", raison: "prise", delai: court, forcer: false };
+    if (etat.transcription) return { action: "reporter", raison: "transcription", delai: court, forcer: false };
+    if (etat.hesitation && reste > 250) {
+      return { action: "reporter", raison: "hésitation", delai: reste, forcer: false };
+    }
+    if (typeof etat.sonDepuisMs === "number" && etat.sonDepuisMs >= 0 && etat.sonDepuisMs < 4000) {
+      return { action: "reporter", raison: "son récent", delai: court, forcer: false };
+    }
+    if (etat.recherche) return { action: "reporter", raison: "recherche", delai: court, forcer: true };
+    if (etat.parole) return { action: "reporter", raison: "parole", delai: court, forcer: true };
+    return { action: "relancer", raison: "silence", delai: 0, forcer: false };
+  }
+
+  function deroulerPensee(etapes) {
+    var garde = {
+      pending: "",
+      accepte: "",
+      relances: 0,
+      coupee: false,
+      ecoute: true,
+      prise: false,
+      transcription: false,
+      hesitation: false
+    };
+    var i, ev, plan, rel, texte;
+    etapes = etapes || [];
+    for (i = 0; i < etapes.length; i++) {
+      ev = etapes[i] || {};
+      if (ev.type === "prise") {
+        garde.prise = true;
+        garde.transcription = false;
+        garde.ecoute = true;
+      } else if (ev.type === "transcription") {
+        garde.transcription = false;
+        garde.prise = !!ev.suite;
+        plan = planSuitePrise({ texte: ev.texte, suiteCommencee: !!ev.suite });
+        if (plan.action === "continuer") {
+          if (garde.pending) {
+            garde.accepte = garde.pending;
+            garde.pending = "";
+            garde.hesitation = false;
+            garde.prise = false;
+            garde.ecoute = false;
+          } else {
+            garde.hesitation = true;
+            garde.ecoute = true;
+            garde.prise = true;
+          }
+        } else if (plan.action === "tenir") {
+          garde.pending = joindreSuite(garde.pending, plan.texte);
+          garde.hesitation = true;
+          garde.ecoute = true;
+          garde.prise = true;
+        } else {
+          texte = joindreSuite(garde.pending, plan.texte);
+          garde.pending = "";
+          garde.hesitation = false;
+          garde.prise = false;
+          garde.accepte = texte;
+          garde.ecoute = false;
+        }
+      } else if (ev.type === "relance") {
+        rel = planRelance({
+          priseOuverte: garde.prise,
+          transcription: garde.transcription || !!ev.transcription,
+          hesitation: garde.hesitation,
+          hesitationResteMs: typeof ev.resteMs === "number" ? ev.resteMs : (garde.hesitation ? 7000 : 0),
+          sonDepuisMs: typeof ev.sonDepuisMs === "number" ? ev.sonDepuisMs : (garde.hesitation ? 4100 : 9000),
+          essai: ev.essai || 0
+        });
+        if (rel.action === "relancer" || (rel.forcer && (ev.essai || 0) >= 8)) {
+          garde.relances += 1;
+          if (garde.prise || garde.transcription || ev.transcription) garde.coupee = true;
+          garde.ecoute = false;
+          garde.prise = false;
+        }
+      }
+    }
+    return {
+      texte: garde.accepte,
+      relances: garde.relances,
+      coupee: garde.coupee,
+      ecoute: garde.ecoute,
+      delai: 0
+    };
+  }
+
   function plierEntendu(texte) {
     var value = String(texte || "").replace(/\u0153/g, "oe").replace(/\u00e6/g, "ae");
     if (typeof value.normalize === "function") {
@@ -726,6 +892,13 @@
     PHRASE_RECOMMENCE: "Je n'ai pas compris, redis-le",
     planIndice: planIndice,
     suiteMinuteur: suiteMinuteur,
+    estHesitation: estHesitation,
+    nettoyerHesitation: nettoyerHesitation,
+    suitLaPensee: suitLaPensee,
+    planSuitePrise: planSuitePrise,
+    joindreSuite: joindreSuite,
+    planRelance: planRelance,
+    deroulerPensee: deroulerPensee,
     planInscription: planInscription,
     paroleDoublon: paroleDoublon,
     planRejouer: planRejouer,
