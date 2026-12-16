@@ -1424,6 +1424,16 @@
     reponse: { connu: false }
   });
   expect("Hey Loïc après Grok reste la lettre", heyApresGrok.raison, "lettre");
+  var horsLettre = { connu: true, nom_officiel: "Winona Ryder", description: "actrice", confiance: 0.92 };
+  function refusHors(brut) {
+    return Voix.jugerValidation({ brut: brut, lettre: "S", noms: Noms, reponse: horsLettre });
+  }
+  expect("Hey We are not rider comme sur main", refusHors("Hey We are not rider").raison, "pas un nom");
+  expect("We are not rider reste pas un nom", refusHors("We are not rider").raison, "pas un nom");
+  expect("Les racines pas un nom", refusHors("Les racines").raison, "pas un nom");
+  expect("Les apps pas un nom", refusHors("Les apps, c'est le").raison, "pas un nom");
+  expect("message d'un non-nom", Phrases.t("pasDeNom", { lettre: "S" }).indexOf("Je n'ai pas compris de nom") === 0, true);
+  expect("Céline hors lettre garde la lettre", refusHors("Céline Dion").raison, "lettre");
   var unePartie = Voix.comprendre("Une la partie.");
   expect("Une la partie demande confirmation", unePartie.action, "confirmer");
   expect("Une la partie vise la fin", unePartie.id, "fin");
@@ -1433,6 +1443,10 @@
   expect("non laisse continuer", Voix.suiteFinProche(unePartie, "non").action, "continuer");
   expect("nouvelle partie confirmée est ignorée", Voix.suiteFinProche({ action: "confirmer", id: "nouvelle", question: "Tu veux terminer la partie ?" }, "oui").action, "ignorer");
   expect("nouvelle partie reste une commande", Voix.comprendre("nouvelle partie").id, "nouvelle");
+  var quellePartie = Voix.comprendre("Quelle partie");
+  expect("Quelle partie ne demande pas la fin", quellePartie.raison !== "fin proche" && quellePartie.question !== "Tu veux terminer la partie ?", true);
+  expect("Fini la partie termine", Voix.comprendre("Fini la partie").id, "fin");
+  expect("Arrêter la partie termine", Voix.comprendre("Arrêter la partie").id, "fin");
   var francisOk = Voix.jugerValidation({
     brut: "Francis Sinatra",
     lettre: "F",
@@ -1463,6 +1477,22 @@
   ]);
   expect("Hey ne lance pas valider", latenceHey.valider, null);
   expect("valider pas avant le manque", Voix.planLatence({ local: "attente", comprendreLance: true }).valider, false);
+  var validerTardif = Voix.planJetonValider({ jeton: 4, courant: 7, pose: false });
+  expect("valider tardif ignoré", validerTardif.action, "ignorer");
+  expect("valider tardif ne prend pas le tour", validerTardif.raison, "jeton");
+  var validerPremier = Voix.planJetonValider({ jeton: 4, courant: 4, pose: false });
+  expect("premier valider du même jeton", validerPremier.action, "appliquer");
+  expect("premier valider garde le jeton", validerPremier.jeton, 4);
+  expect("deuxième réponse du même jeton ignorée", Voix.planJetonValider({ jeton: 4, courant: 4, pose: true }).action, "ignorer");
+  expect("valider en cours réutilisé", Voix.planRepriseValider({
+    nom: "Francis Sinatra", suiviNom: "francis sinatra", jeton: 4, avant: 4, courant: 5, enCours: true
+  }).action, "reutiliser");
+  expect("valider déjà répondu réutilisé", Voix.planRepriseValider({
+    nom: "Francis Sinatra", suiviNom: "Francis Sinatra", jeton: 4, avant: 4, courant: 5, fini: true
+  }).action, "reutiliser");
+  expect("autre nom rappelle valider", Voix.planRepriseValider({
+    nom: "Céline Dion", suiviNom: "Francis Sinatra", jeton: 4, avant: 4, courant: 5, enCours: true
+  }).action, "appeler");
   var finsDites = ["Arrêter la partie.", "Arrête la partie", "On arrête", "On arrête là", "C'est fini", "Finissons la partie", "Arrête", "Arrêter", "Quitter", "Stopper", "Stop the game", "End the game"];
   var finOk = true;
   var finRatee = "";
@@ -2116,6 +2146,12 @@
     expect("lettre sur le nom extrait", corpsLettre.indexOf("extractSpokenName") !== -1, true);
     expect("Grok avant le refus", corpsAsk.indexOf("jugerValidation") !== -1 && corpsAsk.indexOf("refuserAvecGrok") !== -1, true);
     expect("valider en parallèle du manque", corpsAsk.indexOf("planLatence") !== -1 && corpsAsk.indexOf("lancerValiderParallele") !== -1, true);
+    var corpsPoser = jeu.slice(jeu.indexOf("function poserValider"), jeu.indexOf("function lancerValiderParallele"));
+    expect("poserValider ne change pas le jeton", corpsPoser.indexOf("personToken += 1") === -1 && corpsPoser.indexOf("planJetonValider") !== -1, true);
+    var corpsRefusGrok = jeu.slice(jeu.indexOf("function refuserAvecGrok"), jeu.indexOf("function retryTurn"));
+    expect("refus réutilise le valider parallèle", corpsRefusGrok.indexOf("reutiliserValider") !== -1 && jeu.indexOf("planRepriseValider") !== -1, true);
+    expect("confirmation sur l'écran de jeu", pageJeu.indexOf('id="fin-jeu"') > pageJeu.indexOf('id="play"') && pageJeu.indexOf('id="fin-jeu"') < pageJeu.indexOf('id="play-scores"') && pageJeu.indexOf('id="btn-fin-jeu-oui"') !== -1 && pageJeu.indexOf('id="btn-fin-jeu-non"') !== -1, true);
+    expect("boutons oui non du menu entiers", decor.indexOf(".fin-confirm .btn-row") !== -1 && decor.indexOf(".fin-confirm .btn") !== -1 && decor.indexOf("min-height: 48px") !== -1, true);
     expect("relance selon la parole", jeu.indexOf("enregistrement.parle") !== -1 && jeu.indexOf("function noterVide") !== -1, true);
     expect("fin proche branchée", jeu.indexOf("suiteFinProche") !== -1 && jeu.indexOf("fin proche") !== -1, true);
     expect("validation en trois secondes", corpsValider.indexOf(", 3000)") !== -1, true);

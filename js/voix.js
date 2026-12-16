@@ -495,7 +495,15 @@
         return { action: "accepter", nom: officiel, description: decision.description || "", raison: "grok" };
       }
       if (lettreOk && dit) return { action: "refuser", raison: "deja", nom: officiel };
-      return { action: "refuser", raison: "lettre", nom: officiel };
+      var extrait = extraitDe();
+      var connuEntendu = N && N.knownLabel && N.knownLabel(extrait);
+      var premierMot = plier(extrait || brut).replace(/'/g, "").split(" ")[0] || "";
+      var article = premierMot === "les" || premierMot === "le" || premierMot === "la" || premierMot === "des";
+      if (N && N.precedeDeHey && N.precedeDeHey(brut)) return local();
+      if (N && N.pasUnNom && N.pasUnNom(brut)) return local();
+      if (!connuEntendu && article) return { action: "refuser", raison: "pas un nom", nom: extrait };
+      if (connuEntendu) return { action: "refuser", raison: "lettre", nom: extrait };
+      return local();
     }
     if (decision.raison === "inconnu") return repliInconnu();
     return local();
@@ -581,7 +589,7 @@
     var contientPartie = normalise.indexOf("partie") !== -1 || plier(brut).indexOf("partie") !== -1;
     var nouvelleClaire = nouvelleScore >= 0.78 && nouvelleScore - finScore >= 0.12;
     var finClaire = finScore >= 0.78 && finScore - nouvelleScore >= 0.12;
-    if (contientPartie && !nouvelleClaire && !finClaire && finScore >= 0.68) {
+    if (contientPartie && nouvelleScore < 0.78 && !finClaire && finScore >= 0.68) {
       verdict.intention = "commande";
       verdict.action = "confirmer";
       verdict.id = "fin";
@@ -667,6 +675,28 @@
       action: meilleur.action || "aucun",
       classes: classes
     };
+  }
+
+  /* Le premier résultat utile gagne, et seulement pour le jeton du tour
+     capturé au lancement. Un jeton changé (passe, autre réponse) est ignoré. */
+  function planJetonValider(etat) {
+    etat = etat || {};
+    if (etat.courant !== etat.jeton) return { action: "ignorer", raison: "jeton", jeton: etat.jeton };
+    if (etat.pose) return { action: "ignorer", raison: "deja", jeton: etat.jeton };
+    return { action: "appliquer", raison: "premier", jeton: etat.jeton };
+  }
+
+  /* Même nom et même tour : on reprend la réponse déjà demandée. */
+  function planRepriseValider(etat) {
+    etat = etat || {};
+    var nom = String(etat.nom || "").replace(/\s+/g, " ").trim().toLowerCase();
+    var suivi = String(etat.suiviNom || "").replace(/\s+/g, " ").trim().toLowerCase();
+    var memeNom = !!nom && nom === suivi;
+    var memeJeton = etat.jeton === etat.courant || etat.jeton === etat.avant;
+    if (memeNom && memeJeton && (etat.fini || etat.enCours)) {
+      return { action: "reutiliser", raison: etat.fini ? "repondu" : "en cours" };
+    }
+    return { action: "appeler", raison: "nouveau" };
   }
 
   /* /valider part avec /comprendre dès que la recherche locale a manqué.
@@ -769,6 +799,8 @@
     jugerValidation: jugerValidation,
     ressembleAUnNom: ressembleAUnNom,
     planLatence: planLatence,
+    planJetonValider: planJetonValider,
+    planRepriseValider: planRepriseValider,
     simulerLatence: simulerLatence,
     suiteFinProche: suiteFinProche,
     rafale: rafale,
