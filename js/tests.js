@@ -876,8 +876,16 @@
     expect("accueil ne répète pas", Ecoute.planAccueil({ deja: true }).parler, false);
     expect("accueil démarre quand même", Ecoute.planAccueil({ deja: true }).demarrer, true);
     Phrases.setLang("fr");
-    expect("explication courte", Phrases.t("reglesCourtes").length < 90, true);
-    expect("explication complète gardée", Phrases.t("rules").indexOf("Scrabble") !== -1, true);
+  expect("explication courte", Phrases.t("reglesCourtes").length < 90, true);
+  expect("explication complète gardée", Phrases.t("rules").indexOf("Scrabble") !== -1, true);
+  expect("départ court", Phrases.t("cestParti"), "C'est parti !");
+  expect("départ sans la règle longue", Phrases.t("cestParti").indexOf("dernière") === -1 && Phrases.t("cestParti").indexOf("prénom") === -1, true);
+  Phrases.setLang("en");
+  expect("départ anglais", Phrases.t("cestParti"), "Let's go!");
+  expect("pas de nom anglais", Phrases.t("pasDeNom", { lettre: "S" }), "I didn't catch a name, a name with S!");
+  Phrases.setLang("fr");
+  expect("pas de nom en S", Phrases.t("pasDeNom", { lettre: "S" }), "Je n'ai pas compris de nom, un nom en S !");
+  expect("pas de nom sans la transcription", Phrases.t("pasDeNom", { lettre: "W" }).indexOf("writer") === -1 && Phrases.t("pasDeNom", { lettre: "W" }).indexOf("Voilà") === -1, true);
     expect("micro bloqué", Ecoute.texteMicro("not-allowed", "fr"), "Le micro est bloqué. Touche le cadenas à côté de l'adresse, autorise le micro, puis touche « Réessayer »");
     expect("micro service bloqué", Ecoute.texteMicro("service-not-allowed", "fr").indexOf("cadenas") !== -1, true);
     expect("micro absent", Ecoute.texteMicro("audio-capture", "fr"), "Aucun micro trouvé");
@@ -1337,6 +1345,126 @@
   expect("Grok trop peu sûr", Voix.decisionGrok({ connu: true, nom_officiel: "Phillip Danault", description: "joueur", confiance: 0.4 }).action, "refuser");
   expect("Grok sans description", Voix.decisionGrok({ connu: true, nom_officiel: "Phillip Danault", description: "", confiance: 0.9 }).raison, "inconnu");
   expect("Grok incertain", Voix.decisionGrok({ connu: "incertain", nom_officiel: "X", description: "y", confiance: 0.9 }).raison, "peu sûr");
+  var derny = { brut: "C'est Derny Weaver.", lettre: "S", noms: Noms };
+  var planDerny = Voix.jugerValidation(derny);
+  expect("Derny va chez Grok", planDerny.action, "valider");
+  expect("Derny envoie le texte brut", planDerny.nom, "C'est Derny Weaver.");
+  expect("lettre après c'est", Noms.firstNameLetter(Noms.extractSpokenName("C'est Derny Weaver.")), "D");
+  var sigourney = Voix.jugerValidation({
+    brut: "C'est Derny Weaver.",
+    lettre: "S",
+    noms: Noms,
+    reponse: { connu: true, nom_officiel: "Sigourney Weaver", description: "actrice", confiance: 0.92 }
+  });
+  expect("Grok accepte Sigourney", sigourney.action === "accepter" && sigourney.nom, "Sigourney Weaver");
+  var delaiGrok = Voix.jugerValidation({ brut: "C'est Derny Weaver.", lettre: "S", noms: Noms, erreur: "timeout" });
+  expect("délai Grok refuse", delaiGrok.action, "refuser");
+  expect("délai Grok garde la lettre", delaiGrok.raison, "lettre");
+  var dejaSigourney = {};
+  dejaSigourney[Noms.identityKey("Sigourney Weaver")] = 1;
+  var sigourneyDit = Voix.jugerValidation({
+    brut: "C'est Derny Weaver.",
+    lettre: "S",
+    counts: dejaSigourney,
+    noms: Noms,
+    reponse: { connu: true, nom_officiel: "Sigourney Weaver", description: "actrice", confiance: 0.92 }
+  });
+  expect("Sigourney déjà dite", sigourneyDit.action === "refuser" && sigourneyDit.raison, "deja");
+  var mauvaiseLettre = Voix.jugerValidation({
+    brut: "C'est Derny Weaver.",
+    lettre: "S",
+    noms: Noms,
+    reponse: { connu: true, nom_officiel: "Céline Dion", description: "chanteuse", confiance: 0.9 }
+  });
+  expect("officielle hors lettre", mauvaiseLettre.action, "refuser");
+  expect("Voilà n'est pas un nom", Noms.pasUnNom("Voilà."), true);
+  expect("Vas-y n'est pas un nom", Noms.pasUnNom("Vas-y, c'est parti."), true);
+  expect("phrase poubelle n'est pas un nom", Noms.pasUnNom("We do not writer"), true);
+  expect("Céline reste un nom", Noms.pasUnNom("Céline Dion"), false);
+  expect("The Weeknd reste un nom", Noms.pasUnNom("The Weeknd"), false);
+  expect("Jean de La Fontaine reste un nom", Noms.pasUnNom("Jean de La Fontaine"), false);
+  var voila = Voix.jugerValidation({ brut: "Voilà.", lettre: "S", noms: Noms });
+  expect("Voilà va chez Grok", voila.action, "valider");
+  var voilaRate = Voix.jugerValidation({ brut: "Voilà.", lettre: "S", noms: Noms, erreur: "timeout" });
+  expect("Voilà sans Grok", voilaRate.raison, "pas un nom");
+  var heyLettre = Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms });
+  expect("Hey Loïc reste refusé", heyLettre.action, "refuser");
+  expect("Hey Loïc n'appelle pas Grok", heyLettre.raison, "lettre");
+  var heyBonne = Voix.jugerValidation({ brut: "Hey Loïc", lettre: "H", noms: Noms });
+  expect("Hey sur H continue", heyBonne.action, "continuer");
+  var finsDites = ["Arrêter la partie.", "Arrête la partie", "On arrête", "On arrête là", "C'est fini", "Finissons la partie", "Arrête", "Arrêter", "Quitter", "Stopper", "Stop the game", "End the game"];
+  var finOk = true;
+  var finRatee = "";
+  var fiFin;
+  for (fiFin = 0; fiFin < finsDites.length; fiFin++) {
+    if (!Noms.commandOf(finsDites[fiFin]) || Noms.commandOf(finsDites[fiFin]).id !== "fin" || Voix.comprendre(finsDites[fiFin]).id !== "fin") {
+      finOk = false;
+      finRatee = finsDites[fiFin] + " → " + (Noms.commandOf(finsDites[fiFin]) && Noms.commandOf(finsDites[fiFin]).id) + " / " + Voix.comprendre(finsDites[fiFin]).id;
+    }
+  }
+  expect("fins reconnues", finOk, true);
+  if (!finOk) expect("fin ratée " + finRatee, false, true);
+  expect("stop reste une pause", Voix.comprendre("stop").id, "pause");
+  expect("tour répété après un refus", Ecoute.tourRedondant({
+    precedent: { n: 2, turn: 0, letter: "W", at: 1000 },
+    n: 2, turn: 0, letter: "W", at: 2000
+  }), true);
+  expect("tour après un nouveau nom", Ecoute.tourRedondant({
+    precedent: { n: 2, turn: 0, letter: "W", at: 1000 },
+    n: 3, turn: 1, letter: "R", at: 2000
+  }), false);
+  expect("répéter redit le tour", Ecoute.tourRedondant({
+    force: true,
+    precedent: { n: 2, turn: 0, letter: "W", at: 1000 },
+    n: 2, turn: 0, letter: "W", at: 1200
+  }), false);
+  pending = pending.then(function () {
+    var vu = "";
+    var rapide = Relais.createClient({
+      base: Config.RELAIS_URL,
+      timeout: 5000,
+      fetch: function (url, init) {
+        vu = init && init.body ? init.body : "";
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: function () {
+            return Promise.resolve({
+              connu: true,
+              nom_officiel: "Sigourney Weaver",
+              description: "actrice",
+              confiance: 0.92
+            });
+          }
+        });
+      }
+    });
+    var lent = Relais.createClient({
+      base: Config.RELAIS_URL,
+      timeout: 5000,
+      fetch: function () { return new Promise(function () {}); }
+    });
+    return rapide.valider({
+      nom: "C'est Derny Weaver.",
+      lettre: "S",
+      langue: "fr",
+      alternatives: ["Derny Weaver"]
+    }, 3000).then(function (data) {
+      var decision = Voix.jugerValidation({
+        brut: "C'est Derny Weaver.",
+        lettre: "S",
+        noms: Noms,
+        reponse: data
+      });
+      expect("relais reçoit Derny", vu.indexOf("C'est Derny Weaver.") !== -1 && vu.indexOf('"lettre":"S"') !== -1, true);
+      expect("relais accepte Sigourney", decision.action === "accepter" && decision.nom, "Sigourney Weaver");
+      return lent.valider({ nom: "C'est Derny Weaver.", lettre: "S" }, 40);
+    }).then(function () {
+      expect("délai de validation aurait dû échouer", false, true);
+    }, function (error) {
+      expect("délai de validation", error && error.erreur, "timeout");
+    });
+  });
   expect("attente au départ", Noms.delaiTour(0), 8000);
   expect("attente après 4 noms", Noms.delaiTour(4), 10000);
   expect("attente plafonnée", Noms.delaiTour(80), 25000);
@@ -1679,7 +1807,7 @@
   expect("commande new game", Noms.commandOf("new game").id, "nouvelle");
   expect("terminer la partie", Noms.commandOf("terminer la partie").id, "fin");
   expect("finir la partie", Noms.commandOf("finir la partie").id, "fin");
-  expect("terminer seul n'est pas une fin", Noms.commandOf("terminer"), null);
+  expect("terminer termine la partie", Noms.commandOf("terminer").id, "fin");
   expect("on commence ne termine pas", Noms.commandOf("on commence"), null);
   var claudiaGardee = Voix.comprendre("Claudia Scheffer");
   expect("Claudia reste dans le nom", claudiaGardee.normalise.indexOf("claudia") !== -1 && claudiaGardee.normalise.indexOf("scheffer") !== -1, true);
@@ -1904,11 +2032,21 @@
     var prepMusique = jeu.slice(jeu.indexOf("function preparerMusique"), jeu.indexOf("function couperMusique"));
     var debutMusique = jeu.slice(jeu.indexOf("function beginNewGame"), jeu.indexOf("function replaySetup"));
     expect("musique au bouton commencer", commencerMusique.indexOf('planMusique("commencer")') !== -1, true);
+    expect("départ sans longue explication", commencerMusique.indexOf("reglesCourtes") === -1 && commencerMusique.indexOf("cestParti") !== -1 && commencerMusique.indexOf("dernière lettre") === -1, true);
     expect("une seule demande au bouton", jeu.split('planMusique("commencer")').length, 2);
     expect("chargement ne lance pas", bootMusique.indexOf('planMusique("chargement")') !== -1 && bootMusique.indexOf('planMusique("commencer")') === -1 && bootMusique.indexOf("lancerMusique") === -1, true);
     expect("fin de partie coupe la musique", finMusique.indexOf('planMusique("accueil")') !== -1, true);
     var commandeFin = jeu.slice(jeu.indexOf("function runCommand"), jeu.indexOf("function demanderConfirmation"));
     expect("commande fin montre le classement", commandeFin.indexOf("finirOuQuitter()") !== -1, true);
+    var corpsLettre = jeu.slice(jeu.indexOf("function lettreRefusee"), jeu.indexOf("function direRefus"));
+    var corpsAsk = jeu.slice(jeu.indexOf("function askGrok"), jeu.indexOf("function confirmStrongChoice"));
+    var corpsValider = jeu.slice(jeu.indexOf("function validerParGrok"), jeu.indexOf("function appliquerDecisionGrok"));
+    var clicFinir = jeu.slice(jeu.indexOf('if ($("btn-finir"))'), jeu.indexOf('if ($("btn-terminer"))'));
+    expect("lettre sur le nom extrait", corpsLettre.indexOf("extractSpokenName") !== -1, true);
+    expect("Grok avant le refus", corpsAsk.indexOf("jugerValidation") !== -1 && corpsAsk.indexOf("refuserAvecGrok") !== -1, true);
+    expect("validation en trois secondes", corpsValider.indexOf(", 3000)") !== -1, true);
+    expect("terminer montre le classement", clicFinir.indexOf("endGame()") !== -1 && clicFinir.indexOf("montrerConfirmationFin") === -1, true);
+    expect("bouton terminer sur l'écran", pageJeu.indexOf('id="btn-finir"') > pageJeu.indexOf('id="play"') && pageJeu.indexOf('id="btn-finir"') < pageJeu.indexOf('id="play-scores"'), true);
     var finJeu = jeu.slice(jeu.indexOf("function endGame"), jeu.indexOf("function replaySame"));
     expect("Claudia annonce le gagnant", finJeu.indexOf("annonceClassement") !== -1 && finJeu.indexOf('speak(speech') !== -1, true);
     expect("annuler revient sans musique", jeu.slice(jeu.indexOf("function cancelSetup"), jeu.indexOf("function buildNumpad")).indexOf('planMusique("accueil")') !== -1, true);

@@ -171,6 +171,9 @@
       terminer: "Terminer la partie",
       retry: "Réessayer",
       reglesCourtes: "Le prénom suivant commence par la dernière lettre du nom.",
+      cestParti: "C'est parti !",
+      pasDeNom: "Je n'ai pas compris de nom, un nom en {lettre} !",
+      boutonFin: "Terminer",
       explain: "Explique-moi le jeu",
       repeatHelp: "Répéter l'aide",
       replay: "Réécouter la question",
@@ -275,6 +278,9 @@
       terminer: "End the game",
       retry: "Retry",
       reglesCourtes: "The next first name starts with the last letter of the name.",
+      cestParti: "Let's go!",
+      pasDeNom: "I didn't catch a name, a name with {letter}!",
+      boutonFin: "End",
       explain: "Explain the game",
       repeatHelp: "Repeat the help",
       replay: "Replay the question",
@@ -375,7 +381,7 @@
       nouvelle: { titre: "Nouvelle partie", dit: "« nouvelle partie »" },
       explique: { titre: "Expliquer le jeu", dit: "« explique »" },
       repete: { titre: "Répéter", dit: "« répète »" },
-      fin: { titre: "Terminer", dit: "« terminer la partie », « fin de la partie »" },
+      fin: { titre: "Terminer", dit: "« arrêter », « c'est fini », « terminer la partie »" },
       pointage: { titre: "Le pointage", dit: "« pointage »" }
     },
     en: {
