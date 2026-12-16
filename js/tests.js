@@ -1813,6 +1813,7 @@
     expect("module d'enregistrement chargé", pageJeu.indexOf("js/enregistre.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/enregistre.js?v=" + Version.VERSION) !== -1, true);
     var jeu = require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8");
     expect("repli de parole avant l'écoute", jeu.indexOf("repliParole") !== -1 && jeu.indexOf("Math.max(gap, 600)") !== -1, true);
+    expect("hésitation branchée sur l'écoute", jeu.indexOf("planSuitePrise") !== -1 && jeu.indexOf("planRelance") !== -1 && jeu.indexOf("suitLaPensee") !== -1, true);
     expect("hush ne cite plus addTimer", jeu.indexOf("addTimer") === -1, true);
     var corpsHush = jeu.slice(jeu.indexOf("function hush"), jeu.indexOf("function pauseProbeForSpeech"));
     var declaresJeu = {};
@@ -2063,6 +2064,72 @@
   expect("graphie Danault", graphiesDanaud.indexOf("philippe danault") !== -1, true);
   expect("graphie Daneau", graphiesDanaud.indexOf("philippe daneau") !== -1, true);
   expect("pas de relance si le joueur vient de parler", Claudia.nudgeAllowed({ sonRecent: true }), false);
+  expect("hum seul n'est pas une réponse", Ecoute.planSuitePrise({ texte: "hum" }).action, "continuer");
+  expect("blanc transcrit, on continue", Ecoute.planSuitePrise({ texte: "" }).raison, "vide");
+  expect("euh puis le nom, sans attendre", Ecoute.planSuitePrise({ texte: "euh Éric" }).texte, "Éric");
+  expect("réponse immédiate acceptée", Ecoute.planSuitePrise({ texte: "Céline Dion" }).action, "accepter");
+  expect("réponse immédiate sans délai", Ecoute.planSuitePrise({ texte: "Céline Dion" }).delai, 0);
+  expect("Hey reste entier", Ecoute.planSuitePrise({ texte: "Hey Loïc" }).texte, "Hey Loïc");
+  expect("Hey n'est pas une hésitation", Ecoute.estHesitation("Hey Loïc"), false);
+  var apresPause = Ecoute.deroulerPensee([
+    { type: "prise" },
+    { type: "transcription", texte: "" },
+    { type: "relance", sonDepuisMs: 4120, essai: 2 },
+    { type: "transcription", texte: "Roger Moquin" }
+  ]);
+  expect("pause puis le premier nom", apresPause.texte, "Roger Moquin");
+  expect("la pause ne lance pas Claudia", apresPause.relances, 0);
+  expect("la pause ne coupe pas le tour", apresPause.coupee, false);
+  var apresHum = Ecoute.deroulerPensee([
+    { type: "prise" },
+    { type: "transcription", texte: "hum" },
+    { type: "relance", sonDepuisMs: 3000, essai: 8 },
+    { type: "transcription", texte: "Éric" }
+  ]);
+  expect("hum puis le nom du joueur", apresHum.texte, "Éric");
+  expect("hum, la relance ne parle pas", apresHum.relances, 0);
+  expect("hum, le tour reste en place", apresHum.coupee, false);
+  var apresBruit = Ecoute.deroulerPensee([
+    { type: "prise" },
+    { type: "transcription", texte: "euh" },
+    { type: "relance", transcription: true, sonDepuisMs: 9000, essai: 8 },
+    { type: "transcription", texte: "Éric Massicotte" }
+  ]);
+  expect("bruit court puis le nom", apresBruit.texte, "Éric Massicotte");
+  expect("bruit, pas de relance", apresBruit.relances, 0);
+  expect("bruit, pas de coupure", apresBruit.coupee, false);
+  var toutDeSuite = Ecoute.deroulerPensee([
+    { type: "prise" },
+    { type: "transcription", texte: "Céline Dion" }
+  ]);
+  expect("nom dit tout de suite", toutDeSuite.texte, "Céline Dion");
+  expect("nom tout de suite, sans relance", toutDeSuite.relances, 0);
+  expect("nom tout de suite, sans délai ajouté", toutDeSuite.delai, 0);
+  var coupeNom = Ecoute.deroulerPensee([
+    { type: "prise" },
+    { type: "transcription", texte: "Roger", suite: true },
+    { type: "relance", sonDepuisMs: 1500 },
+    { type: "transcription", texte: "Moquin" }
+  ]);
+  expect("nom repris après la pause", coupeNom.texte, "Roger Moquin");
+  expect("relance pendant le nom, sans couper", coupeNom.coupee, false);
+  expect("relance pendant le nom, elle se tait", coupeNom.relances, 0);
+  var priseOuverte = Ecoute.planRelance({ priseOuverte: true, sonDepuisMs: 20000, essai: 9 });
+  expect("relance muette pendant la prise", priseOuverte.action, "reporter");
+  expect("relance pas forcée sur une prise", priseOuverte.forcer, false);
+  var enTranscription = Ecoute.planRelance({ transcription: true, sonDepuisMs: 9000, essai: 8 });
+  expect("relance muette pendant la transcription", enTranscription.action, "reporter");
+  expect("transcription, pas de forçage", enTranscription.forcer, false);
+  var hesitation = Ecoute.planRelance({ hesitation: true, hesitationResteMs: 7000, sonDepuisMs: 4120, essai: 2 });
+  expect("relance muette après un hum", hesitation.action, "reporter");
+  expect("hum, raison hésitation", hesitation.raison, "hésitation");
+  var silenceVrai = Ecoute.planRelance({ sonDepuisMs: 9000, hesitation: false, priseOuverte: false, transcription: false });
+  expect("vrai silence, Claudia relance", silenceVrai.action, "relancer");
+  var premiereRelance = Claudia.nextLine("relance", {}, { prenom: "Je", lettre: "" });
+  expect("premier tour sans lettre vide", premiereRelance.indexOf("en !") === -1 && premiereRelance.indexOf("Je") !== -1, true);
+  var blancTranscription = Enregistre.suiteApresReponse(200, { texte: "", ms: 1183 });
+  expect("transcription vide, on ne répète pas", blancTranscription.action, "vide");
+  expect("transcription vide, pas de phrase", blancTranscription.dit, "");
   var journalLong = [];
   for (var jl = 0; jl < 130; jl++) journalLong.push("voix · " + jl);
   var journalCourt = Rapport.filtrerJournal(journalLong, { complet: true });

@@ -271,22 +271,33 @@
     return n;
   }
 
+  function demandeLettre(modele) {
+    return /\{lettre\}|\{letter\}/.test(String(modele || ""));
+  }
+
   function nextLine(kind, cursor, vars) {
     var list = bank(kind);
     cursor = cursor || {};
+    vars = vars || {};
+    var lettre = vars.lettre || vars.letter || "";
     var start = typeof cursor[kind] === "number" ? cursor[kind] : 0;
-    var i, line;
+    var i, line, modele, idx;
+    var repli = "";
     for (i = 0; i < list.length; i++) {
-      line = fillLine(list[(start + i) % list.length], vars);
+      idx = (start + i) % list.length;
+      modele = list[idx];
+      if (!lettre && demandeLettre(modele)) continue;
+      line = fillLine(modele, vars);
+      if (!repli) repli = line;
       if (wordCountLine(line) <= 8 && line !== cursor.last) {
-        cursor[kind] = (start + i + 1) % list.length;
+        cursor[kind] = (idx + 1) % list.length;
         cursor.last = line;
         return line;
       }
     }
-    line = fillLine(list[0], vars);
-    cursor.last = line;
-    return line;
+    if (!repli) repli = fillLine(list[0], vars);
+    cursor.last = repli;
+    return repli;
   }
 
   function nudgeDue(elapsed, stage, delais) {
