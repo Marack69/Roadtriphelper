@@ -14,6 +14,7 @@
   var Config = typeof window !== "undefined" ? window.Config : require("./config.js");
   var Phrases = typeof window !== "undefined" ? window.Phrases : require("./phrases.js");
   var Portrait = typeof window !== "undefined" ? window.Portrait : require("./portrait.js");
+  var Musique = typeof window !== "undefined" ? window.Musique : require("./musique.js");
   var Version = typeof window !== "undefined" ? window.Version : require("./version.js");
   var Rapport = typeof window !== "undefined" ? window.Rapport : require("./rapport.js");
   var Voix = typeof window !== "undefined" ? window.Voix : require("./voix.js");
@@ -1677,6 +1678,32 @@
   Phrases.setLang("fr");
   expect("à propos français", Phrases.t("about"), "À propos");
   expect("retour au jeu français", Phrases.t("backToGame"), "Retour au jeu");
+  expect("musique en français", Phrases.t("backgroundMusic"), "Musique de fond");
+  Phrases.setLang("en");
+  expect("musique en anglais", Phrases.t("backgroundMusic"), "Background music");
+  Phrases.setLang("fr");
+  expect("musique activée par défaut", Musique.souvenir(null), true);
+  expect("musique activée si rien n'est noté", Musique.souvenir(undefined), true);
+  expect("musique laissée allumée", Musique.souvenir("1"), true);
+  expect("musique coupée en mémoire", Musique.souvenir("0"), false);
+  expect("musique notée allumée", Musique.memoriser(true), "1");
+  expect("musique notée éteinte", Musique.memoriser(false), "0");
+  expect("niveau du fichier", Musique.niveau(), 1);
+  expect("niveau non amplifié", Musique.VOLUME <= 1 && Musique.VOLUME === Musique.niveau(), true);
+  expect("piste nommée", Musique.FICHIER, "assets/musique/fond-claudia-synthwave.ogg");
+  expect("clé de l'interrupteur", Musique.CLE, "rth-musique");
+  expect("chargement silencieux", Musique.plan({ evenement: "chargement", actif: true, enCours: false }).action, "rien");
+  expect("rechargement d'une partie silencieux", Musique.plan({ evenement: "chargement", actif: true, enCours: true }).action, "rien");
+  expect("commencer lance la boucle", Musique.plan({ evenement: "commencer", actif: true, enCours: false }).action, "jouer");
+  expect("commencer boucle", Musique.plan({ evenement: "commencer", actif: true }).boucle, true);
+  expect("commencer sans interrupteur", Musique.plan({ evenement: "commencer", actif: false, enCours: false }).action, "rien");
+  expect("accueil coupe la musique", Musique.plan({ evenement: "accueil", actif: true, enCours: true }).action, "arreter");
+  expect("fin de partie coupe même si l'interrupteur reste", Musique.plan({ evenement: "accueil", actif: true, enCours: false }).action, "arreter");
+  expect("interrupteur coupé en partie", Musique.plan({ evenement: "interrupteur", actif: false, enCours: true }).action, "arreter");
+  expect("interrupteur rallumé en partie", Musique.plan({ evenement: "interrupteur", actif: true, enCours: true }).action, "jouer");
+  expect("reprise en boucle", Musique.plan({ evenement: "interrupteur", actif: true, enCours: true }).boucle, true);
+  expect("interrupteur allumé à l'accueil", Musique.plan({ evenement: "interrupteur", actif: true, enCours: false }).action, "rien");
+  expect("autre geste ne lance pas", Musique.plan({ evenement: "micro", actif: true, enCours: false }).action, "rien");
   if (typeof window === "undefined") {
     var entete = require("fs").readFileSync(require("path").join(__dirname, "../index.html"), "utf8");
     var menuBtn = entete.indexOf('id="btn-menu"');
@@ -1781,6 +1808,27 @@
     expect("réglage visible", pageJeu.indexOf('id="ecoute-mode"') !== -1 && pageJeu.indexOf("enregistrement Grok") !== -1, true);
     expect("plus de gros bouton fixe", decor.indexOf("padding-bottom: 120px") === -1 && decor.indexOf("body.partie-en-cours #btn-new-game") === -1, true);
     expect("pas d'écoute à l'accueil", jeu.indexOf('listen("accueil"') === -1 && jeu.indexOf("function armHomeListen") === -1, true);
+    var bootMusique = jeu.slice(jeu.indexOf("function boot("), jeu.indexOf("function applyLang"));
+    var commencerMusique = jeu.slice(jeu.indexOf("function commencer("), jeu.indexOf("function beginNewGame"));
+    var finMusique = jeu.slice(jeu.indexOf("function terminerPartie"), jeu.indexOf("function backToSetup"));
+    var prepMusique = jeu.slice(jeu.indexOf("function preparerMusique"), jeu.indexOf("function couperMusique"));
+    var debutMusique = jeu.slice(jeu.indexOf("function beginNewGame"), jeu.indexOf("function replaySetup"));
+    expect("musique au bouton commencer", commencerMusique.indexOf('planMusique("commencer")') !== -1, true);
+    expect("une seule demande au bouton", jeu.split('planMusique("commencer")').length, 2);
+    expect("chargement ne lance pas", bootMusique.indexOf('planMusique("chargement")') !== -1 && bootMusique.indexOf('planMusique("commencer")') === -1 && bootMusique.indexOf("lancerMusique") === -1, true);
+    expect("fin de partie coupe la musique", finMusique.indexOf('planMusique("accueil")') !== -1, true);
+    expect("annuler revient sans musique", jeu.slice(jeu.indexOf("function cancelSetup"), jeu.indexOf("function buildNumpad")).indexOf('planMusique("accueil")') !== -1, true);
+    expect("autre partie sans musique", jeu.slice(jeu.indexOf("function backToSetup"), jeu.indexOf("function RecognitionCtor")).indexOf('planMusique("accueil")') !== -1, true);
+    expect("le micro ne lance pas la musique", debutMusique.indexOf("planMusique") === -1, true);
+    expect("préchargement sans lecture", prepMusique.indexOf("fetch(") !== -1 && prepMusique.indexOf(".start(") === -1 && prepMusique.indexOf(".play(") === -1 && prepMusique.indexOf("AudioContext") === -1, true);
+    expect("lecture en boucle au niveau du fichier", jeu.indexOf("source.loop = boucle !== false") !== -1 && jeu.indexOf("audio.loop = boucle !== false") !== -1 && jeu.indexOf("window.Musique.niveau()") !== -1, true);
+    expect("en cours transmis", jeu.indexOf("enCours: !!(sessionMusique || setup || (game && game.started))") !== -1, true);
+    expect("interrupteur dans à propos", pageJeu.indexOf('id="musique-fond"') > pageJeu.indexOf('id="claudia-son"') && pageJeu.indexOf('id="musique-fond"') < pageJeu.indexOf('id="panel-jeu"') && pageJeu.indexOf('id="panel-propos"') !== -1, true);
+    expect("interrupteur coché", /id="musique-fond"[^>]*checked/.test(pageJeu), true);
+    expect("module musique chargé", pageJeu.indexOf("js/musique.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/musique.js?v=" + Version.VERSION) !== -1, true);
+    var pisteMusique = require("fs").readFileSync(require("path").join(__dirname, "../assets/musique/fond-claudia-synthwave.ogg"));
+    expect("piste OggS", pisteMusique.slice(0, 4).toString("ascii"), "OggS");
+    expect("piste inchangée", require("crypto").createHash("sha256").update(pisteMusique).digest("hex"), "fde271785db13cb8391e239b9d4825334ce17f80b63b83343687552fee57e6e0");
     expect("micro garder ouvert par défaut", pageJeu.indexOf('id="micro-flux"') !== -1 && pageJeu.indexOf("garder ouvert") !== -1 && pageJeu.indexOf("rouvrir à chaque écoute") !== -1, true);
   }
 

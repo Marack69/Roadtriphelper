@@ -115,7 +115,7 @@ Le pointage est la somme Scrabble francophone des lettres du nom, sans accents :
 
 ## Portrait et langue
 
-Le portrait de Claudia est une vidéo, sous `assets/claudia/` : `arrivee`, `depart`, `idle`, `bon`, `refus`, `taquin`, plus l'affiche `portrait.jpg`. Le mur de pierre, le cadre doré et les deux torches sont dans `assets/decor/`. L'arrivée et le départ ont un petit carillon, coupé par « Carillon du portrait ». Les autres extraits n'ont pas de piste sonore. La voix n'est plus coupée par un court délai de sécurité : on attend qu'elle commence, puis qu'elle finisse. Les boutons FR et EN changent les textes, la voix et la reconnaissance. Le français reste le défaut. En anglais, les phrases viennent de la banque locale : le relais `/phrase` n'est pas appelé. `/comprendre` reçoit quand même `langue`.
+Le portrait de Claudia est une vidéo, sous `assets/claudia/` : `arrivee`, `depart`, `idle`, `bon`, `refus`, `taquin`, plus l'affiche `portrait.jpg`. Le mur de pierre, le cadre doré et les deux torches sont dans `assets/decor/`. L'arrivée et le départ ont un petit carillon, coupé par « Carillon du portrait ». Les autres extraits n'ont pas de piste sonore. La boucle `assets/musique/fond-claudia-synthwave.ogg` démarre au bouton Commencer, joue en boucle à son niveau d'origine, et s'arrête au retour à l'accueil. L'interrupteur « Musique de fond » est dans À propos, à côté du carillon, activé par défaut (`rth-musique`). La voix n'est plus coupée par un court délai de sécurité : on attend qu'elle commence, puis qu'elle finisse. Les boutons FR et EN changent les textes, la voix et la reconnaissance. Le français reste le défaut. En anglais, les phrases viennent de la banque locale : le relais `/phrase` n'est pas appelé. `/comprendre` reçoit quand même `langue`.
 
 ## Fichiers
 
@@ -131,6 +131,8 @@ Le portrait de Claudia est une vidéo, sous `assets/claudia/` : `arrivee`, `depa
 - `js/config.js` — adresse du relais Grok
 - `js/relais.js` — appels `/comprendre`, `/phrase` et `/noms`, avec un seul nouvel essai
 - `js/claudia.js` — expressions et phrases de la maîtresse de jeu
+- `js/musique.js` — quand la musique de fond part et s'arrête
+- `assets/musique/fond-claudia-synthwave.ogg` — boucle jouée telle quelle
 
 Claudia est un personnage ouvert d'[anabology](https://claudia.gallery), généré par IA. Les phrases viennent de Grok. Le jeu est non officiel. Claudia est toujours adulte.
 - `js/app.js` — micro, capacités, jeu et voix
