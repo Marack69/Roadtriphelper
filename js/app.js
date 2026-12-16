@@ -139,7 +139,14 @@
   var roomLang = "fr";
   var taquinClipPlayed = false;
   var personToken = 0;
+  var tourJeton = 0;
+  var tourMotif = "";
   var suiviValider = null;
+
+  function avancerTour(motif) {
+    tourJeton += 1;
+    tourMotif = motif || "tour";
+  }
   var sonsIndex = null;
   var sonsChargement = null;
   var stageTimer = 0;
@@ -1834,17 +1841,20 @@
       direRefus({ action: "refuser", raison: "pas un nom" });
       return;
     }
-    personToken += 1;
     var token = personToken;
+    var tour = tourJeton;
     var mode = modeRecherche();
     var clos = false;
+    function vivant() {
+      return token === personToken && tour === tourJeton && game.started;
+    }
     function gagner(fn) {
-      if (clos || token !== personToken || !game.started) return;
+      if (clos || !vivant()) return;
       clos = true;
       fn();
     }
     chargerSons().then(function (index) {
-      if (token !== personToken || !game.started) return;
+      if (!vivant()) return;
       var demande = window.Noms.extractSpokenName(raw) || raw;
       var wiki = null;
       if (mode === "pro" && window.Personnes) {
@@ -1871,6 +1881,20 @@
         langue: window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr",
         delai: 3000,
         valider: function (corps) {
+          var suivi = suiviValider;
+          var reprise = window.Voix && window.Voix.planRepriseValider ? window.Voix.planRepriseValider({
+            nom: cleSuiviValider(corps && corps.nom ? corps.nom : raw),
+            suiviNom: suivi && suivi.nom,
+            jeton: suivi && suivi.tour,
+            avant: tour,
+            courant: tourJeton,
+            fini: !!(suivi && suivi.fini),
+            enCours: !!(suivi && suivi.promesse && !suivi.fini)
+          }) : { action: "appeler" };
+          if (reprise.action === "reutiliser" && suivi && suivi.promesse) {
+            debug("son · valider repris");
+            return suivi.promesse;
+          }
           if (Date.now() < grokFroidJusqua || !relaisClient || !relaisClient.valider) {
             return Promise.reject({ erreur: "froid" });
           }
@@ -1890,7 +1914,8 @@
           });
         }
       }).then(function (decision) {
-        if (token !== personToken || !game.started) return;
+        if (!vivant()) return;
+        if (suiviValider && suiviValider.applique) return;
         debug("son · " + mode + " · " + (decision.action || "") + " · " + (decision.nom || decision.raison || ""));
         if (decision.action === "aucun" || decision.raison === "vide") {
           gagner(function () { direRefus({ action: "refuser", raison: "pas un nom" }); });
@@ -1904,7 +1929,7 @@
         var suiteLocale = function () { gagner(function () { suite({ grok: false }); }); };
         if (!wiki) { suiteLocale(); return; }
         wiki.then(function (person) {
-          if (token !== personToken || !game.started || clos) return;
+          if (!vivant() || clos) return;
           if (wikiSur(demande, person)) {
             gagner(function () {
               var info = window.Noms.chainInfo(person.name);
@@ -1917,7 +1942,7 @@
           suiteLocale();
         }, suiteLocale);
       }, function () {
-        if (!clos) suite({ grok: false });
+        if (!clos && vivant() && !(suiviValider && suiviValider.applique)) suite({ grok: false });
       });
     }, function () { suite({ grok: mode !== "essentiel" }); });
   }
@@ -2443,6 +2468,7 @@
       refuserLettre();
       return false;
     }
+    avancerTour("tour");
     var award = window.Noms.awardedPoints(played);
     var points = award.total;
     if (award.doubled) window.Noms.claimCelebration(game.celebrated, window.Noms.identityKey(played));
@@ -5541,6 +5567,8 @@
 
   function passTurn() {
     if (!game.started || !game.players.length) return;
+    avancerTour("passe");
+    personToken += 1;
     game.turn = (game.turn + 1) % game.players.length;
     saveGame();
     publishRoom();
@@ -5884,7 +5912,9 @@
       return;
     }
     personToken += 1;
+    avancerTour("réponse");
     var token = personToken;
+    var tour = tourJeton;
     if (!finPhraseJoueur) finPhraseJoueur = Date.now();
     if (Date.now() < relaisFroidJusqua) {
       debug("relais · sauté · échec récent, repli local sans nouvel appel · " + text);
@@ -5900,13 +5930,18 @@
     var relaisErreur = null;
     function poserValider(info, decision, ms) {
       var garde = window.Voix && window.Voix.planJetonValider ? window.Voix.planJetonValider({
+        tour: tour,
+        tourCourant: tourJeton,
+        motif: tour === tourJeton ? "" : tourMotif,
+        son: true,
         jeton: token,
         courant: personToken,
         pose: nomPose
-      }) : { action: nomPose || personToken !== token ? "ignorer" : "appliquer" };
+      }) : { action: nomPose || tour !== tourJeton ? "ignorer" : "appliquer" };
       if (garde.action !== "appliquer" || !game.started || !info) return false;
       nomPose = true;
       repondu = true;
+      if (suiviValider) suiviValider.applique = true;
       appliquerDecisionGrok(text, info, scoringPlayer(), token, decision, ms, function () {});
       return true;
     }
@@ -5915,7 +5950,8 @@
         local: "manque",
         comprendreLance: true,
         validerLance: validerLance,
-        hey: !!(planEntree && planEntree.raison === "hey")
+        hey: !!(planEntree && planEntree.raison === "hey"),
+        mode: modeRecherche()
       }) : null;
       if (!plan || !plan.valider) return;
       if (personToken !== token) return;
@@ -5933,11 +5969,13 @@
       }, 3000);
       suiviValider = {
         jeton: jeton,
+        tour: tour,
         nom: cleSuiviValider(text),
         promesse: promesse,
         fini: false,
         data: null,
-        erreur: null
+        erreur: null,
+        applique: false
       };
       promesse.then(function (data) {
         if (suiviValider && suiviValider.promesse === promesse) {
@@ -5945,6 +5983,10 @@
           suiviValider.data = data;
         }
         var garde = window.Voix && window.Voix.planJetonValider ? window.Voix.planJetonValider({
+          tour: tour,
+          tourCourant: tourJeton,
+          motif: tour === tourJeton ? "" : tourMotif,
+          son: true,
           jeton: jeton,
           courant: personToken,
           pose: nomPose

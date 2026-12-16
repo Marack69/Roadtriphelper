@@ -677,13 +677,58 @@
     };
   }
 
-  /* Le premier résultat utile gagne, et seulement pour le jeton du tour
-     capturé au lancement. Un jeton changé (passe, autre réponse) est ignoré. */
+  /* Le premier résultat utile gagne pour le tour capturé au lancement.
+     Une passe, une autre réponse ou un vrai changement de tour l'annule.
+     La recherche par le son du même tour (son: true) ne l'annule pas. */
   function planJetonValider(etat) {
     etat = etat || {};
-    if (etat.courant !== etat.jeton) return { action: "ignorer", raison: "jeton", jeton: etat.jeton };
-    if (etat.pose) return { action: "ignorer", raison: "deja", jeton: etat.jeton };
-    return { action: "appliquer", raison: "premier", jeton: etat.jeton };
+    var jeton = etat.tour != null ? etat.tour : etat.jeton;
+    if (etat.pose) return { action: "ignorer", raison: "deja", jeton: jeton };
+    if (typeof etat.tour === "number" && typeof etat.tourCourant === "number" && etat.tour !== etat.tourCourant) {
+      return { action: "ignorer", raison: etat.motif || "tour", jeton: etat.tour };
+    }
+    if (etat.son) return { action: "appliquer", raison: "son", jeton: jeton };
+    if (typeof etat.jeton === "number" && typeof etat.courant === "number" && etat.courant !== etat.jeton) {
+      return { action: "ignorer", raison: "jeton", jeton: etat.jeton };
+    }
+    return { action: "appliquer", raison: "premier", jeton: jeton };
+  }
+
+  /* Pro : un lancement, la recherche par le son reprend la même promesse.
+     Essentiel ne lance rien. Une passe, une autre réponse ou un nouveau tour
+     fait ignorer la réponse encore en vol. */
+  function simulerValidation(etapes) {
+    var tour = 0;
+    var motif = "";
+    var lanceTour = null;
+    var lanceNom = "";
+    var appels = 0;
+    var accepte = "";
+    var ignore = "";
+    var mode = "pro";
+    var i, ev, nom;
+    etapes = etapes || [];
+    for (i = 0; i < etapes.length; i++) {
+      ev = etapes[i] || {};
+      if (ev.type === "mode") mode = ev.mode || "pro";
+      if (ev.type === "reponse") { tour += 1; motif = "réponse"; }
+      if (ev.type === "passe") { tour += 1; motif = "passe"; }
+      if (ev.type === "tour") { tour += 1; motif = "tour"; }
+      if (ev.type === "lancer" || ev.type === "reprise") {
+        if (mode === "essentiel") continue;
+        nom = String(ev.nom || "").toLowerCase();
+        if (ev.type === "reprise" && lanceTour === tour && lanceNom === nom) continue;
+        lanceTour = tour;
+        lanceNom = nom;
+        appels += 1;
+      }
+      if (ev.type === "resultat") {
+        if (mode === "essentiel") { ignore = "essentiel"; continue; }
+        if (lanceTour !== tour) { ignore = motif || "tour"; continue; }
+        if (!accepte && ev.accepter) accepte = ev.officiel || "";
+      }
+    }
+    return { appels: appels, accepte: accepte, ignore: ignore, tour: tour };
   }
 
   /* Même nom et même tour : on reprend la réponse déjà demandée. */
@@ -705,7 +750,7 @@
     etat = etat || {};
     return {
       comprendre: !etat.comprendreLance && etat.local !== "ok",
-      valider: etat.local === "manque" && !etat.validerLance && !etat.hey && !etat.rejete
+      valider: etat.local === "manque" && !etat.validerLance && !etat.hey && !etat.rejete && etat.mode !== "essentiel"
     };
   }
 
@@ -801,6 +846,7 @@
     planLatence: planLatence,
     planJetonValider: planJetonValider,
     planRepriseValider: planRepriseValider,
+    simulerValidation: simulerValidation,
     simulerLatence: simulerLatence,
     suiteFinProche: suiteFinProche,
     rafale: rafale,

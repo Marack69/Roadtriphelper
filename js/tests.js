@@ -1493,6 +1493,53 @@
   expect("autre nom rappelle valider", Voix.planRepriseValider({
     nom: "Céline Dion", suiviNom: "Francis Sinatra", jeton: 4, avant: 4, courant: 5, enCours: true
   }).action, "appeler");
+  expect("son du même tour garde Francis", Voix.planJetonValider({
+    jeton: 4, courant: 5, son: true, tour: 1, tourCourant: 1
+  }).action, "appliquer");
+  expect("ignoré après un changement de tour", Voix.planJetonValider({
+    tour: 1, tourCourant: 2, motif: "tour"
+  }).raison, "tour");
+  expect("ignoré après une autre réponse", Voix.planJetonValider({
+    tour: 1, tourCourant: 2, motif: "réponse"
+  }).raison, "réponse");
+  expect("ignoré après une passe", Voix.planJetonValider({
+    tour: 1, tourCourant: 2, motif: "passe"
+  }).raison, "passe");
+  expect("Essentiel ne lance pas valider", Voix.planLatence({
+    local: "manque", comprendreLance: true, mode: "essentiel"
+  }).valider, false);
+  var francisPro = Voix.jugerValidation({
+    brut: "Francis Sinatra",
+    lettre: "F",
+    noms: Noms,
+    reponse: { connu: true, nom_officiel: "Frank Sinatra", description: "chanteur et acteur", confiance: 0.95 }
+  });
+  var coursFrancis = Voix.simulerValidation([
+    { type: "reponse" },
+    { type: "lancer", nom: "francis sinatra" },
+    { type: "son" },
+    { type: "reprise", nom: "francis sinatra" },
+    { type: "resultat", accepter: francisPro.action === "accepter", officiel: francisPro.nom }
+  ]);
+  expect("Pro Francis accepté", coursFrancis.accepte, "Frank Sinatra");
+  expect("Pro un seul valider", coursFrancis.appels, 1);
+  var essentiel = Voix.simulerValidation([
+    { type: "mode", mode: "essentiel" },
+    { type: "lancer", nom: "francis sinatra" },
+    { type: "reprise", nom: "francis sinatra" },
+    { type: "resultat", accepter: true, officiel: "Frank Sinatra" }
+  ]);
+  expect("Essentiel inchangé", essentiel.appels === 0 && essentiel.accepte === "", true);
+  function tard(type) {
+    return Voix.simulerValidation([
+      { type: "lancer", nom: "francis sinatra" },
+      { type: type },
+      { type: "resultat", accepter: true, officiel: "Frank Sinatra", motif: type }
+    ]);
+  }
+  expect("tardif après tour", tard("tour").ignore === "tour" && tard("tour").accepte === "", true);
+  expect("tardif après réponse", tard("reponse").ignore === "réponse" && tard("reponse").accepte === "", true);
+  expect("tardif après passe", tard("passe").ignore === "passe" && tard("passe").accepte === "", true);
   var finsDites = ["Arrêter la partie.", "Arrête la partie", "On arrête", "On arrête là", "C'est fini", "Finissons la partie", "Arrête", "Arrêter", "Quitter", "Stopper", "Stop the game", "End the game"];
   var finOk = true;
   var finRatee = "";
@@ -2150,6 +2197,9 @@
     expect("poserValider ne change pas le jeton", corpsPoser.indexOf("personToken += 1") === -1 && corpsPoser.indexOf("planJetonValider") !== -1, true);
     var corpsRefusGrok = jeu.slice(jeu.indexOf("function refuserAvecGrok"), jeu.indexOf("function retryTurn"));
     expect("refus réutilise le valider parallèle", corpsRefusGrok.indexOf("reutiliserValider") !== -1 && jeu.indexOf("planRepriseValider") !== -1, true);
+    var corpsSon = jeu.slice(jeu.indexOf("function trancherNom"), jeu.indexOf("function cleSuiviValider"));
+    expect("le son ne coupe pas le valider du tour", corpsSon.indexOf("personToken += 1") === -1 && corpsSon.indexOf("planRepriseValider") !== -1, true);
+    expect("une passe change le tour", jeu.indexOf("avancerTour(\"passe\")") !== -1, true);
     expect("confirmation sur l'écran de jeu", pageJeu.indexOf('id="fin-jeu"') > pageJeu.indexOf('id="play"') && pageJeu.indexOf('id="fin-jeu"') < pageJeu.indexOf('id="play-scores"') && pageJeu.indexOf('id="btn-fin-jeu-oui"') !== -1 && pageJeu.indexOf('id="btn-fin-jeu-non"') !== -1, true);
     expect("boutons oui non du menu entiers", decor.indexOf(".fin-confirm .btn-row") !== -1 && decor.indexOf(".fin-confirm .btn") !== -1 && decor.indexOf("min-height: 48px") !== -1, true);
     expect("relance selon la parole", jeu.indexOf("enregistrement.parle") !== -1 && jeu.indexOf("function noterVide") !== -1, true);
