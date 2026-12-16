@@ -1733,6 +1733,15 @@
       retryTurn(phrase);
       return;
     }
+    if (plan && plan.raison === "inconnu" && plan.forme === "nom") {
+      phrase = window.Phrases
+        ? window.Phrases.t("nomInconnu")
+        : "Je ne connais pas ce nom, essaie un autre.";
+      debug("nom · inconnu · " + (plan.nom || ""));
+      setGameMsg(phrase, "bad");
+      retryTurn(phrase);
+      return;
+    }
     refuserNom();
   }
 
@@ -2815,6 +2824,7 @@
   var dernierSonJoueur = 0;
   var transcriptionEnCours = false;
   var hesitationJusqua = 0;
+  var videsSuite = 0;
   var bipActif = true;
   var bipDeja = false;
   var inscription = { voixFinie: 0, ecouteDepuis: 0, ecouteMs: 0, relances: 0, silence: false };
@@ -4257,6 +4267,7 @@
       garde.fini = true;
       garde.pending = "";
       hesitationJusqua = 0;
+      videsSuite = 0;
       if (!enregistrement && gen === enregGeneration) speechListening = false;
       setVoiceState("");
       hearFragment(propre, true, [propre]);
@@ -4325,6 +4336,10 @@
       if (plan && plan.action !== "accepter") {
         debug(decision.journal + " · " + ms + " ms · " + plan.raison);
         creditsEchecs = 0;
+        if (plan.raison === "vide" && pensee() && noterVide("transcription")) {
+          couperSuite(suiteSession);
+          return;
+        }
         if (plan.action === "tenir") {
           garde.pending = window.Ecoute.joindreSuite(garde.pending, plan.texte);
           debug("écoute · suite · " + garde.pending);
@@ -4420,6 +4435,7 @@
             return;
           }
           var vraiSilence = !prise || prise.pourquoi === "attente";
+          if (pensee() && prise && prise.pourquoi === "attente" && noterVide("attente")) return;
           if (vraiSilence && (purpose === "nombre" || purpose === "joueur")) {
             suiteSilenceInscription(purpose, onFinal, lang);
             return;
@@ -4971,8 +4987,13 @@
           return;
         }
         var maintenant = Date.now();
+        var enParole = !!(enregistrement && enregistrement.parle);
         var planRel = window.Ecoute && window.Ecoute.planRelance ? window.Ecoute.planRelance({
-          priseOuverte: !!enregistrement,
+          priseOuverte: enParole,
+          parle: enParole,
+          recording: enParole,
+          attente: !!(enregistrement && !enregistrement.parle),
+          vides: videsSuite,
           transcription: transcriptionEnCours,
           hesitation: maintenant < hesitationJusqua,
           hesitationResteMs: hesitationJusqua - maintenant,
@@ -4996,6 +5017,28 @@
       }, attente));
     }
     programmer(delai, 0);
+  }
+
+  function noterVide(origine) {
+    videsSuite += 1;
+    debug("écoute · vide · " + videsSuite + " · " + (origine || ""));
+    if (videsSuite < 2 || !game.started || userPaused) return false;
+    var plan = window.Ecoute && window.Ecoute.planRelance ? window.Ecoute.planRelance({
+      parle: !!(enregistrement && enregistrement.parle),
+      recording: !!(enregistrement && enregistrement.parle),
+      attente: true,
+      vides: videsSuite,
+      transcription: transcriptionEnCours,
+      recherche: searchingNow(),
+      parole: speakingNow || speechOutputBusy(),
+      sonDepuisMs: dernierSonJoueur ? Date.now() - dernierSonJoueur : 99999
+    }) : { action: "relancer" };
+    if (plan.action !== "relancer") return false;
+    videsSuite = 0;
+    clearNudges();
+    debug("relance · silences");
+    fireNudge("relance");
+    return true;
   }
 
   function fireNudge(kind) {
@@ -5524,7 +5567,10 @@
 
   function demanderConfirmation(verdict) {
     pendingConfirm = verdict;
-    var question = "Tu veux dire " + (verdict.etiquette || verdict.texte) + " ?";
+    var question = verdict && verdict.question
+      ? verdict.question
+      : ("Tu veux dire " + (verdict.etiquette || verdict.texte) + " ?");
+    if (verdict && verdict.raison === "fin proche") montrerConfirmationFin();
     debug("comprehension · confirmation · " + question);
     speak(question, function () {
       if (pendingConfirm && game.started) listen("reglage", onConfirmHeard);
@@ -5536,6 +5582,27 @@
     if (!verdict) return;
     var pole = window.Noms.spokenPolarity(heard);
     debug(window.Voix ? window.Voix.ligneDecision(window.Voix.comprendre(heard)) : ("comprehension · confirmation entendue · " + heard));
+    if (verdict.raison === "fin proche") {
+      var suiteFin = window.Voix && window.Voix.suiteFinProche
+        ? window.Voix.suiteFinProche(verdict, pole || heard)
+        : { action: pole === "oui" ? "terminer" : (pole === "non" ? "continuer" : "confirmer"), id: "fin" };
+      if (suiteFin.id === "nouvelle") suiteFin = { action: "ignorer", id: "fin" };
+      if (suiteFin.action === "terminer") {
+        pendingConfirm = null;
+        cacherConfirmationFin();
+        finirOuQuitter();
+        return;
+      }
+      if (suiteFin.action === "continuer" || suiteFin.action === "ignorer") {
+        pendingConfirm = null;
+        cacherConfirmationFin();
+        debug("comprehension · fin refusée");
+        if (game.started) listenTurn();
+        return;
+      }
+      listen("reglage", onConfirmHeard);
+      return;
+    }
     if (pole === "oui") {
       pendingConfirm = null;
       runCommand({ id: verdict.id, rest: "" });
@@ -5782,9 +5849,60 @@
     }
     var relaisDepuis = Date.now();
     var repondu = false;
+    var nomPose = false;
+    var validerLance = false;
     var localEtat = "attente";
     var relaisData = null;
     var relaisErreur = null;
+    function poserValider(info, decision, ms) {
+      if (nomPose || !game.started || !info) return false;
+      nomPose = true;
+      repondu = true;
+      personToken += 1;
+      appliquerDecisionGrok(text, info, scoringPlayer(), personToken, decision, ms, function () {});
+      return true;
+    }
+    function lancerValiderParallele() {
+      var plan = window.Voix && window.Voix.planLatence ? window.Voix.planLatence({
+        local: "manque",
+        comprendreLance: true,
+        validerLance: validerLance,
+        hey: !!(planEntree && planEntree.raison === "hey")
+      }) : null;
+      if (!plan || !plan.valider) return;
+      if (Date.now() < grokFroidJusqua || !relaisClient || !relaisClient.valider) return;
+      validerLance = true;
+      var depuisVal = Date.now();
+      var autres = window.Voix && window.Voix.alternativesGrok ? window.Voix.alternativesGrok(text, dernieresLectures) : [];
+      debug("validation · parallèle · " + text);
+      relaisClient.valider({
+        nom: text,
+        lettre: game.required || "",
+        langue: window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr",
+        alternatives: autres
+      }, 3000).then(function (data) {
+        if (!game.started || nomPose) return;
+        var decision = window.Voix && window.Voix.decisionGrok ? window.Voix.decisionGrok(data) : { action: "refuser", raison: "inconnu" };
+        var juge = window.Voix && window.Voix.jugerValidation ? window.Voix.jugerValidation({
+          brut: text,
+          lettre: game.required || "",
+          counts: game.counts,
+          decision: decision,
+          noms: window.Noms
+        }) : { action: "refuser", raison: "inconnu" };
+        if (juge.action !== "accepter" || !juge.nom) {
+          debug("validation · parallèle · rejeté · " + (juge.raison || ""));
+          return;
+        }
+        var infoVal = window.Noms.chainInfo(juge.nom);
+        if (!infoVal) return;
+        if (game.required && !window.Noms.firstNameMatches(juge.nom, game.required)) return;
+        debug("validation · parallèle · " + (Date.now() - depuisVal) + " ms · " + juge.nom);
+        poserValider(infoVal, decision, Date.now() - depuisVal);
+      }, function () {
+        debug("validation · parallèle · erreur");
+      });
+    }
     function uneFois(fn) {
       if (repondu || token !== personToken || !game.started) return;
       repondu = true;
@@ -5861,9 +5979,11 @@
         }
       }
       localEtat = "manque";
+      lancerValiderParallele();
       conclure();
     }, function () {
       localEtat = "manque";
+      lancerValiderParallele();
       conclure();
     });
     debug("relais · comprendre · " + text);
@@ -5965,6 +6085,7 @@
       }
     }
     clearWho();
+    videsSuite = 0;
     taquinClipPlayed = false;
     var prompt = turnPrompt();
     var plan = window.Portrait ? window.Portrait.planTurn({

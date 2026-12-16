@@ -1393,6 +1393,76 @@
   expect("Hey Loïc n'appelle pas Grok", heyLettre.raison, "lettre");
   var heyBonne = Voix.jugerValidation({ brut: "Hey Loïc", lettre: "H", noms: Noms });
   expect("Hey sur H continue", heyBonne.action, "continuer");
+  var rihona = Voix.jugerValidation({
+    brut: "Rihona Ryder",
+    lettre: "W",
+    noms: Noms,
+    reponse: { connu: false }
+  });
+  expect("Rihona Ryder n'est pas une mauvaise lettre", rihona.raison, "inconnu");
+  expect("Rihona Ryder a la forme d'un nom", rihona.forme, "nom");
+  var nakwa = Voix.jugerValidation({
+    brut: "Thanks, Nakwa",
+    lettre: "W",
+    noms: Noms,
+    reponse: { connu: false }
+  });
+  expect("Thanks Nakwa n'est pas une mauvaise lettre", nakwa.raison, "inconnu");
+  expect("Thanks Nakwa a la forme d'un nom", nakwa.forme, "nom");
+  var celineInconnue = Voix.jugerValidation({
+    brut: "Céline Dion",
+    lettre: "W",
+    noms: Noms,
+    reponse: { connu: false }
+  });
+  expect("Céline connue garde la lettre", celineInconnue.raison, "lettre");
+  expect("ligne du nom inconnu", Phrases.t("nomInconnu"), "Je ne connais pas ce nom, essaie un autre.");
+  var heyApresGrok = Voix.jugerValidation({
+    brut: "Hey Loïc",
+    lettre: "L",
+    noms: Noms,
+    reponse: { connu: false }
+  });
+  expect("Hey Loïc après Grok reste la lettre", heyApresGrok.raison, "lettre");
+  var unePartie = Voix.comprendre("Une la partie.");
+  expect("Une la partie demande confirmation", unePartie.action, "confirmer");
+  expect("Une la partie vise la fin", unePartie.id, "fin");
+  expect("Une la partie pose la question", unePartie.question, "Tu veux terminer la partie ?");
+  expect("oui termine la partie entendue", Voix.suiteFinProche(unePartie, "oui").action, "terminer");
+  expect("oui ne lance pas une nouvelle partie", Voix.suiteFinProche(unePartie, "oui").id, "fin");
+  expect("non laisse continuer", Voix.suiteFinProche(unePartie, "non").action, "continuer");
+  expect("nouvelle partie confirmée est ignorée", Voix.suiteFinProche({ action: "confirmer", id: "nouvelle", question: "Tu veux terminer la partie ?" }, "oui").action, "ignorer");
+  expect("nouvelle partie reste une commande", Voix.comprendre("nouvelle partie").id, "nouvelle");
+  var francisOk = Voix.jugerValidation({
+    brut: "Francis Sinatra",
+    lettre: "F",
+    noms: Noms,
+    reponse: { connu: true, nom_officiel: "Frank Sinatra", description: "chanteur et acteur", confiance: 0.95 }
+  });
+  expect("Francis Sinatra accepté en F", francisOk.action === "accepter" && francisOk.nom, "Frank Sinatra");
+  var francisLettre = Voix.jugerValidation({
+    brut: "Francis Sinatra",
+    lettre: "W",
+    noms: Noms,
+    reponse: { connu: true, nom_officiel: "Frank Sinatra", description: "chanteur et acteur", confiance: 0.95 }
+  });
+  expect("Francis hors lettre refusé", francisLettre.action, "refuser");
+  expect("Francis hors lettre reste la lettre", francisLettre.raison, "lettre");
+  var latenceFrancis = Voix.simulerLatence([
+    { t: 0, type: "depart" },
+    { t: 400, type: "local", resultat: "manque" },
+    { t: 1200, type: "comprendre" },
+    { t: 2000, type: "variantes" },
+    { t: 2800, type: "valider" }
+  ]);
+  expect("Francis lance comprendre tout de suite", latenceFrancis.comprendre, 0);
+  expect("Francis lance valider dès le manque", latenceFrancis.valider, 400);
+  var latenceHey = Voix.simulerLatence([
+    { t: 0, type: "depart", hey: true },
+    { t: 400, type: "local", resultat: "manque", hey: true }
+  ]);
+  expect("Hey ne lance pas valider", latenceHey.valider, null);
+  expect("valider pas avant le manque", Voix.planLatence({ local: "attente", comprendreLance: true }).valider, false);
   var finsDites = ["Arrêter la partie.", "Arrête la partie", "On arrête", "On arrête là", "C'est fini", "Finissons la partie", "Arrête", "Arrêter", "Quitter", "Stopper", "Stop the game", "End the game"];
   var finOk = true;
   var finRatee = "";
@@ -2045,6 +2115,9 @@
     var clicFinir = jeu.slice(jeu.indexOf('if ($("btn-finir"))'), jeu.indexOf('if ($("btn-terminer"))'));
     expect("lettre sur le nom extrait", corpsLettre.indexOf("extractSpokenName") !== -1, true);
     expect("Grok avant le refus", corpsAsk.indexOf("jugerValidation") !== -1 && corpsAsk.indexOf("refuserAvecGrok") !== -1, true);
+    expect("valider en parallèle du manque", corpsAsk.indexOf("planLatence") !== -1 && corpsAsk.indexOf("lancerValiderParallele") !== -1, true);
+    expect("relance selon la parole", jeu.indexOf("enregistrement.parle") !== -1 && jeu.indexOf("function noterVide") !== -1, true);
+    expect("fin proche branchée", jeu.indexOf("suiteFinProche") !== -1 && jeu.indexOf("fin proche") !== -1, true);
     expect("validation en trois secondes", corpsValider.indexOf(", 3000)") !== -1, true);
     expect("terminer montre le classement", clicFinir.indexOf("endGame()") !== -1 && clicFinir.indexOf("montrerConfirmationFin") === -1, true);
     expect("bouton terminer sur l'écran", pageJeu.indexOf('id="btn-finir"') > pageJeu.indexOf('id="play"') && pageJeu.indexOf('id="btn-finir"') < pageJeu.indexOf('id="play-scores"'), true);
@@ -2313,6 +2386,60 @@
   expect("hum, raison hésitation", hesitation.raison, "hésitation");
   var silenceVrai = Ecoute.planRelance({ sonDepuisMs: 9000, hesitation: false, priseOuverte: false, transcription: false });
   expect("vrai silence, Claudia relance", silenceVrai.action, "relancer");
+  var attenteMuette = Ecoute.planRelance({
+    priseOuverte: true,
+    parle: false,
+    attente: true,
+    sonDepuisMs: 55000,
+    essai: 9
+  });
+  expect("attente sans parole, Claudia relance", attenteMuette.action, "relancer");
+  var pendantLaParole = Ecoute.planRelance({
+    priseOuverte: true,
+    parle: true,
+    recording: true,
+    vides: 2,
+    sonDepuisMs: 20000,
+    essai: 9
+  });
+  expect("parole commencée, relance muette", pendantLaParole.action, "reporter");
+  expect("parole commencée, pas forcée", pendantLaParole.forcer, false);
+  var unVide = Ecoute.planRelance({
+    priseOuverte: true,
+    parle: false,
+    vides: 1,
+    hesitation: true,
+    hesitationResteMs: 7000,
+    sonDepuisMs: 1200
+  });
+  expect("un vide reste en hésitation", unVide.action, "reporter");
+  var deuxVides = Ecoute.planRelance({
+    priseOuverte: true,
+    parle: false,
+    vides: 2,
+    hesitation: true,
+    hesitationResteMs: 7000,
+    sonDepuisMs: 1200,
+    essai: 3
+  });
+  expect("deux vides, Claudia parle", deuxVides.action, "relancer");
+  expect("deux vides, raison silences", deuxVides.raison, "silences");
+  var deuxBlancs = Ecoute.deroulerPensee([
+    { type: "prise" },
+    { type: "transcription", texte: "" },
+    { type: "relance", sonDepuisMs: 1200, essai: 1 },
+    { type: "prise" },
+    { type: "transcription", texte: "" },
+    { type: "relance", sonDepuisMs: 1200, essai: 2 }
+  ]);
+  expect("deux transcriptions vides, Claudia relance", deuxBlancs.relances, 1);
+  var deuxAttentes = Ecoute.deroulerPensee([
+    { type: "attente" },
+    { type: "relance", sonDepuisMs: 1200, essai: 1, hesitation: false },
+    { type: "attente" },
+    { type: "relance", parle: false, attente: true, sonDepuisMs: 55000, essai: 4 }
+  ]);
+  expect("deux attentes vides, Claudia relance", deuxAttentes.relances, 1);
   var premiereRelance = Claudia.nextLine("relance", {}, { prenom: "Je", lettre: "" });
   expect("premier tour sans lettre vide", premiereRelance.indexOf("en !") === -1 && premiereRelance.indexOf("Je") !== -1, true);
   var blancTranscription = Enregistre.suiteApresReponse(200, { texte: "", ms: 1183 });
