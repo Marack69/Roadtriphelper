@@ -126,6 +126,15 @@
   var nudgeCursor = {};
   var portraitHere = true;
   var portraitSound = true;
+  var musiqueActive = true;
+  var sessionMusique = false;
+  var musiqueOctets = null;
+  var musiqueBuffer = null;
+  var musiqueSource = null;
+  var musiqueGain = null;
+  var musiqueElement = null;
+  var musiqueGeneration = 0;
+  var musiqueEnDemande = false;
   var langPinned = false;
   var roomLang = "fr";
   var taquinClipPlayed = false;
@@ -2203,6 +2212,7 @@
     quitterSalon();
     saveGame();
     renderGame();
+    planMusique("accueil");
     if (microIdle) {
       clearTimeout(microIdle);
       microIdle = 0;
@@ -2224,6 +2234,7 @@
     hidePerson();
     saveGame();
     renderGame();
+    planMusique("accueil");
   }
 
   function RecognitionCtor() {
@@ -3082,6 +3093,155 @@
     } else {
       bipDeja = false;
     }
+  }
+
+  function urlMusique() {
+    var fichier = window.Musique.FICHIER;
+    return window.Version ? window.Version.asset(fichier) : fichier;
+  }
+
+  function preparerMusique() {
+    if (musiqueOctets || !window.Musique || typeof window.fetch !== "function") return;
+    fetch(urlMusique()).then(function (res) {
+      if (!res.ok) return null;
+      return res.arrayBuffer();
+    }).then(function (raw) {
+      if (raw) musiqueOctets = raw;
+    }, function () {});
+  }
+
+  function couperMusique() {
+    var jouait = !!(musiqueSource || musiqueElement || musiqueEnDemande);
+    musiqueGeneration += 1;
+    musiqueEnDemande = false;
+    if (musiqueSource) {
+      try { musiqueSource.stop(); } catch (error) {}
+      try { musiqueSource.disconnect(); } catch (error) {}
+      musiqueSource = null;
+    }
+    if (musiqueGain) {
+      try { musiqueGain.disconnect(); } catch (error) {}
+      musiqueGain = null;
+    }
+    if (musiqueElement) {
+      try {
+        musiqueElement.pause();
+        musiqueElement.removeAttribute("src");
+        musiqueElement.load();
+      } catch (error) {}
+      musiqueElement = null;
+    }
+    if (jouait) debug("musique · arrêt");
+  }
+
+  function contexteMusique() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!audioCtxUnlock) audioCtxUnlock = new AC();
+    if (audioCtxUnlock.state === "suspended" && audioCtxUnlock.resume) {
+      try { audioCtxUnlock.resume(); } catch (error) {}
+    }
+    return audioCtxUnlock;
+  }
+
+  function demarrerSource(buffer, generation, boucle) {
+    if (generation !== musiqueGeneration) return;
+    if (musiqueSource || musiqueElement) {
+      musiqueEnDemande = false;
+      return;
+    }
+    var ctx = contexteMusique();
+    if (!ctx) {
+      repliElement(generation, boucle);
+      return;
+    }
+    try {
+      var source = ctx.createBufferSource();
+      var gain = ctx.createGain();
+      source.buffer = buffer;
+      source.loop = boucle !== false;
+      gain.gain.value = window.Musique.niveau();
+      source.connect(gain);
+      gain.connect(ctx.destination);
+      source.start(0);
+      musiqueSource = source;
+      musiqueGain = gain;
+      musiqueEnDemande = false;
+      debug("musique · lecture");
+    } catch (error) {
+      repliElement(generation, boucle);
+    }
+  }
+
+  function repliElement(generation, boucle) {
+    if (generation !== musiqueGeneration || musiqueSource || musiqueElement) return;
+    var audio = new Audio(urlMusique());
+    audio.loop = boucle !== false;
+    audio.volume = window.Musique.niveau();
+    musiqueElement = audio;
+    musiqueEnDemande = false;
+    var joue = audio.play();
+    if (joue && typeof joue.then === "function") joue.then(function () {}, function () {});
+    debug("musique · lecture");
+  }
+
+  function decoderMusique(raw, generation, boucle) {
+    if (generation !== musiqueGeneration) return;
+    var ctx = contexteMusique();
+    if (!ctx || typeof ctx.decodeAudioData !== "function") {
+      repliElement(generation, boucle);
+      return;
+    }
+    var copie = raw.slice(0);
+    var promis;
+    try { promis = ctx.decodeAudioData(copie); } catch (error) { promis = null; }
+    if (promis && typeof promis.then === "function") {
+      promis.then(function (buffer) {
+        musiqueBuffer = buffer;
+        demarrerSource(buffer, generation, boucle);
+      }, function () { repliElement(generation, boucle); });
+      return;
+    }
+    ctx.decodeAudioData(copie, function (buffer) {
+      musiqueBuffer = buffer;
+      demarrerSource(buffer, generation, boucle);
+    }, function () { repliElement(generation, boucle); });
+  }
+
+  function lancerMusique(boucle) {
+    if (musiqueSource || musiqueElement || musiqueEnDemande || !window.Musique) return;
+    var generation = musiqueGeneration;
+    musiqueEnDemande = true;
+    if (musiqueBuffer) {
+      demarrerSource(musiqueBuffer, generation, boucle);
+      return;
+    }
+    if (musiqueOctets) {
+      decoderMusique(musiqueOctets, generation, boucle);
+      return;
+    }
+    fetch(urlMusique()).then(function (res) {
+      if (!res.ok) throw new Error("http");
+      return res.arrayBuffer();
+    }).then(function (raw) {
+      musiqueOctets = raw;
+      decoderMusique(raw, generation, boucle);
+    }, function () {
+      repliElement(generation, boucle);
+    });
+  }
+
+  function planMusique(evenement) {
+    if (!window.Musique || typeof window.Musique.plan !== "function") return;
+    if (evenement === "commencer") sessionMusique = true;
+    if (evenement === "accueil") sessionMusique = false;
+    var decision = window.Musique.plan({
+      evenement: evenement,
+      actif: musiqueActive,
+      enCours: !!(sessionMusique || setup || (game && game.started))
+    });
+    if (decision.action === "jouer") lancerMusique(decision.boucle);
+    else if (decision.action === "arreter") couperMusique();
   }
 
   function parlerParRelais(text, token, goListen) {
@@ -5516,6 +5676,7 @@
     debug("accueil · bouton commencer");
     posterJournal(false, false);
     unlockAudio();
+    planMusique("commencer");
     var plan = window.Ecoute && window.Ecoute.planAccueil ? window.Ecoute.planAccueil({ deja: explicationDite }) : { parler: !explicationDite, demarrer: true };
     if (!plan.parler) {
       beginNewGame();
@@ -5568,6 +5729,7 @@
     showTranscript("", false);
     if ($("enroll-input")) $("enroll-input").value = "";
     renderGame();
+    planMusique("accueil");
   }
 
   function buildNumpad() {
@@ -6138,7 +6300,8 @@
         !window.Memoire || typeof window.Memoire.createMemory !== "function" ||
         !window.Config || !window.Config.RELAIS_URL ||
         !window.Relais || typeof window.Relais.createClient !== "function" ||
-        !window.Claudia || typeof window.Claudia.expressionClass !== "function") {
+        !window.Claudia || typeof window.Claudia.expressionClass !== "function" ||
+        !window.Musique || typeof window.Musique.plan !== "function") {
       var bootError = $("boot-error");
       bootError.hidden = false;
       bootError.textContent = "Un fichier du jeu n'a pas chargé. Vérifie que les fichiers sont au complet.";
@@ -6169,7 +6332,7 @@
       "play", "mode-label", "speaker-pills", "turn-name", "next-name",
       "letter-caption", "letter", "letter-why",
       "voice-state", "btn-reessayer", "pause-bandeau", "pause-titre", "pause-consigne", "btn-reprendre", "open-chrome", "debug-log",
-      "claudia", "portrait", "portrait-video", "btn-lang-fr", "btn-lang-en", "claudia-son",
+      "claudia", "portrait", "portrait-video", "btn-lang-fr", "btn-lang-en", "claudia-son", "musique-fond",
       "claudia-bubble", "heard-line", "claudia-parle", "btn-mic-game",
       "found-frame", "found-photo", "found-name", "found-desc", "found-kicker",
       "btn-menu", "game-menu", "commandes-fold", "menu-commandes", "commandes-liste", "invite-code", "billboard", "billboard-track", "debug-dock",
@@ -6276,10 +6439,24 @@
         try { localStorage.setItem("rth-claudia-son", portraitSound ? "1" : "0"); } catch (error) { /* privé */ }
       });
     }
+    try {
+      musiqueActive = window.Musique.souvenir(localStorage.getItem(window.Musique.CLE));
+    } catch (error) { musiqueActive = true; }
+    if ($("musique-fond")) {
+      $("musique-fond").checked = musiqueActive;
+      $("musique-fond").addEventListener("change", function () {
+        musiqueActive = !!$("musique-fond").checked;
+        try { localStorage.setItem(window.Musique.CLE, window.Musique.memoriser(musiqueActive)); } catch (error) { /* privé */ }
+        if (musiqueActive) unlockAudio();
+        planMusique("interrupteur");
+      });
+    }
     bootLang();
     playPortraitClip("idle", false, null);
     noterMilieu();
     bootRoom();
+    preparerMusique();
+    planMusique("chargement");
   }
 
   function applyLang(code, fromUser) {
@@ -6343,6 +6520,8 @@
     if (talk) talk.lastChild.nodeValue = " " + window.Phrases.t("claudiaTalks");
     var sound = document.querySelector("label[for='claudia-son']");
     if (sound) sound.lastChild.nodeValue = " " + window.Phrases.t("claudiaSound");
+    var fond = document.querySelector("label[for='musique-fond']");
+    if (fond) fond.lastChild.nodeValue = " " + window.Phrases.t("backgroundMusic");
     document.documentElement.lang = window.Phrases.lang() === "en" ? "en-CA" : "fr-CA";
     peindreCommandes();
     var title = window.Phrases.t("appTitle");
