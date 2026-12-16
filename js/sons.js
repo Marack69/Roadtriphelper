@@ -1,0 +1,721 @@
+/* Recherche par le son. Aucun DOM, aucun réseau.
+   Les clés phonétiques sont calculées au chargement.
+   Voix.retirerRemplissage et Noms.extractSpokenName préparent la phrase.
+   Voix.phonetique et une clé Double Metaphone notent les candidats. */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === "object" && module.exports) module.exports = api;
+  root.Sons = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+
+  var SEUIL = 0.82;
+  var SEUIL_SURNOM = 0.74;
+  var SEUIL_MONO = 0.93;
+  var MARGE = 0.08;
+  var SURNOM_FORT = 0.86;
+  var DELAI_PRO = 3000;
+  var LIMITE = 5;
+  var PARTICULES = { de: 1, du: 1, des: 1, la: 1, le: 1, les: 1, van: 1, von: 1, di: 1, da: 1, dos: 1, das: 1, ten: 1, ter: 1, jr: 1, sr: 1 };
+
+  function outilsDe(options) {
+    options = options || {};
+    var g = typeof globalThis !== "undefined" ? globalThis : {};
+    return {
+      Noms: options.Noms || g.Noms || null,
+      Voix: options.Voix || g.Voix || null
+    };
+  }
+
+  function arrondir(n) {
+    return Math.round(n * 1000) / 1000;
+  }
+
+  function distance(a, b) {
+    var s = String(a || "");
+    var t = String(b || "");
+    var n = s.length;
+    var m = t.length;
+    var prev = [];
+    var cur = [];
+    var i, j, cout;
+    if (!n) return m;
+    if (!m) return n;
+    if (n < m) {
+      var swap = s;
+      s = t;
+      t = swap;
+      n = s.length;
+      m = t.length;
+    }
+    for (j = 0; j <= m; j++) prev[j] = j;
+    for (i = 1; i <= n; i++) {
+      cur[0] = i;
+      var min = i;
+      for (j = 1; j <= m; j++) {
+        cout = s.charAt(i - 1) === t.charAt(j - 1) ? 0 : 1;
+        var val = prev[j] + 1;
+        if (cur[j - 1] + 1 < val) val = cur[j - 1] + 1;
+        if (prev[j - 1] + cout < val) val = prev[j - 1] + cout;
+        cur[j] = val;
+        if (val < min) min = val;
+      }
+      var tmp = prev;
+      prev = cur;
+      cur = tmp;
+    }
+    return prev[m];
+  }
+
+  function simTexte(a, b) {
+    if (!a && !b) return 1;
+    if (!a || !b) return 0;
+    if (a === b) return 1;
+    var d = distance(a, b);
+    return 1 - d / Math.max(a.length, b.length);
+  }
+
+  /* Double Metaphone, primaire et alternatif, tronqué à 6.
+     Assez complet pour les noms propres anglais et français. */
+  function doubleMetaphone(mot) {
+    var s = String(mot || "").toUpperCase().replace(/[^A-Z]/g, "");
+    var primary = "";
+    var alternate = "";
+    var i = 0;
+    var len = s.length;
+    function add(p, a) {
+      var alt = a == null ? p : a;
+      if (p && primary.length < 6) primary += p;
+      if (alt && alternate.length < 6) alternate += alt;
+    }
+    function at(k) { return s.charAt(i + k); }
+    function slice(n) { return s.slice(i, i + n); }
+    function voyelle(ch) { return "AEIOUY".indexOf(ch) !== -1; }
+    if (!s) return { primary: "", alternate: "" };
+    if (slice(2) === "GN" || slice(2) === "KN" || slice(2) === "PN" || slice(2) === "AE" || slice(2) === "WR") i++;
+    while (i < len && (primary.length < 6 || alternate.length < 6)) {
+      var ch = at(0);
+      if (voyelle(ch)) {
+        if (i === 0) add("A");
+        i++;
+        continue;
+      }
+      if (ch === "B") {
+        add("P");
+        i += at(1) === "B" ? 2 : 1;
+        continue;
+      }
+      if (ch === "C") {
+        if (slice(2) === "CH") {
+          add("X");
+          i += 2;
+          continue;
+        }
+        if (at(1) === "C" && i > 0) { i++; continue; }
+        if ("EIY".indexOf(at(1)) !== -1) add("S");
+        else add("K");
+        i++;
+        continue;
+      }
+      if (ch === "D") {
+        if (slice(3) === "DGE" || slice(3) === "DGY" || slice(3) === "DGI") {
+          add("J");
+          i += 3;
+          continue;
+        }
+        add("T");
+        i += at(1) === "D" ? 2 : 1;
+        continue;
+      }
+      if (ch === "F") {
+        add("F");
+        i += at(1) === "F" ? 2 : 1;
+        continue;
+      }
+      if (ch === "G") {
+        if (at(1) === "H") {
+          if (i > 0 && !voyelle(at(2))) { i += 2; continue; }
+          add("K");
+          i += 2;
+          continue;
+        }
+        if (at(1) === "N") { add("N"); i += 2; continue; }
+        if ("EIY".indexOf(at(1)) !== -1) add("J", "K");
+        else add("K");
+        i += at(1) === "G" ? 2 : 1;
+        continue;
+      }
+      if (ch === "H") {
+        if (voyelle(at(1)) && (i === 0 || voyelle(at(-1)))) add("H");
+        i++;
+        continue;
+      }
+      if (ch === "J") { add("J"); i++; continue; }
+      if (ch === "K") {
+        if (at(1) !== "N") add("K");
+        i += at(1) === "K" ? 2 : 1;
+        continue;
+      }
+      if (ch === "L") { add("L"); i += at(1) === "L" ? 2 : 1; continue; }
+      if (ch === "M") { add("M"); i += at(1) === "M" ? 2 : 1; continue; }
+      if (ch === "N") { add("N"); i += at(1) === "N" ? 2 : 1; continue; }
+      if (ch === "P") {
+        if (at(1) === "H") { add("F"); i += 2; continue; }
+        add("P");
+        i += at(1) === "P" ? 2 : 1;
+        continue;
+      }
+      if (ch === "Q") { add("K"); i++; continue; }
+      if (ch === "R") { add("R"); i += at(1) === "R" ? 2 : 1; continue; }
+      if (ch === "S") {
+        if (slice(3) === "SCH") { add("X", "SK"); i += 3; continue; }
+        if (slice(2) === "SH" || slice(3) === "SIO" || slice(3) === "SIA") { add("X"); i += 2; continue; }
+        add("S");
+        i += at(1) === "S" ? 2 : 1;
+        continue;
+      }
+      if (ch === "T") {
+        if (slice(3) === "TIA" || slice(4) === "TION" || slice(3) === "TCH") { add("X"); i += 3; continue; }
+        if (slice(2) === "TH") { add("0", "T"); i += 2; continue; }
+        add("T");
+        i += at(1) === "T" ? 2 : 1;
+        continue;
+      }
+      if (ch === "V") { add("F"); i++; continue; }
+      if (ch === "W") {
+        if (i === 0 && voyelle(at(1))) add("W", "A");
+        else if (voyelle(at(1))) add("F");
+        i++;
+        continue;
+      }
+      if (ch === "X") { add("KS"); i++; continue; }
+      if (ch === "Z") { add("S"); i++; continue; }
+      i++;
+    }
+    return { primary: primary, alternate: alternate || primary };
+  }
+
+  function phonetiqueFr(mot, voix) {
+    if (voix && voix.phonetique) {
+      return String(voix.phonetique(mot) || "").replace(/\s+/g, "");
+    }
+    var m = String(mot || "");
+    m = m.replace(/eau/g, "o").replace(/au/g, "o").replace(/oi/g, "wa");
+    m = m.replace(/ph/g, "f").replace(/qu/g, "k").replace(/ch/g, "sh").replace(/gn/g, "n");
+    m = m.replace(/ou/g, "u").replace(/ai/g, "e").replace(/ei/g, "e");
+    m = m.replace(/c([ei])/g, "s$1").replace(/h/g, "");
+    m = m.replace(/(.)\1+/g, "$1");
+    if (m.length > 3 && m.charAt(m.length - 1) === "e") m = m.slice(0, -1);
+    return m;
+  }
+
+  function plierNom(nom, voix) {
+    var text = voix && voix.plier ? voix.plier(nom) : String(nom || "").toLowerCase();
+    return String(text || "").replace(/'/g, "").replace(/\s+/g, " ").trim();
+  }
+
+  function jeton(mot, voix) {
+    var n = String(mot || "");
+    var dm = doubleMetaphone(n);
+    return { n: n, dm: dm.primary, alt: dm.alternate, fr: phonetiqueFr(n, voix) };
+  }
+
+  function decouper(texte, voix) {
+    var mots = String(texte || "").split(" ").filter(Boolean);
+    var out = [];
+    var i;
+    for (i = 0; i < mots.length; i++) out.push(jeton(mots[i], voix));
+    return out;
+  }
+
+  function famille(tokens) {
+    var i;
+    for (i = tokens.length - 1; i >= 0; i--) {
+      if (!PARTICULES[tokens[i].n]) return tokens[i];
+    }
+    return tokens[tokens.length - 1];
+  }
+
+  function tokenSim(a, b) {
+    if (!a || !b || !a.n || !b.n) return 0;
+    if (a.n === b.n) return 1;
+    if (a.n.length <= 2 || b.n.length <= 2) return 0;
+    var lit = simTexte(a.n, b.n);
+    if (lit < 0) lit = 0;
+    var memes = a.dm && a.dm === b.dm && a.dm.length >= 3 && Math.abs(a.n.length - b.n.length) <= 2;
+    var pho = 0;
+    if (memes && lit >= 0.72) pho = 0.97;
+    else if (a.dm && b.dm && a.dm.length >= 3 && b.dm.length >= 3 && lit >= 0.5) pho = simTexte(a.dm, b.dm) * 0.9;
+    var fr = a.fr && b.fr && lit >= 0.5 ? simTexte(a.fr, b.fr) : 0;
+    if (fr * 0.95 > pho) pho = fr * 0.95;
+    if (pho > lit + 0.2 && !(memes && lit >= 0.72)) pho = lit + 0.2;
+    return Math.max(lit, pho);
+  }
+
+  function noter(q, forme) {
+    var c = forme.tokens;
+    var i, j, s, best;
+    if (!q.length || !c.length) return { score: 0, surnom: 0, exact: false };
+    if (q.length === forme.tokens.length) {
+      var pareil = true;
+      for (i = 0; i < q.length; i++) if (q[i].n !== c[i].n) pareil = false;
+      if (pareil) return { score: 1, surnom: q.length > 1 ? 1 : 0, exact: true };
+    }
+    if (q.length === 1 && c.length === 1) {
+      return { score: arrondir(tokenSim(q[0], c[0])), surnom: 0, exact: false };
+    }
+    if (q.length === 1) {
+      var preSeul = tokenSim(q[0], c[0]);
+      var surSeul = tokenSim(q[0], famille(c));
+      return { score: arrondir(Math.max(preSeul, surSeul * 0.72)), surnom: surSeul, exact: false };
+    }
+    if (c.length === 1) {
+      /* Un seul mot (« Claude ») ne gagne pas contre un nom complet
+         juste parce que le prénom sonne pareil. */
+      var joint = q.map(function (t) { return t.n; }).join(" ");
+      var plein = simTexte(joint, forme.joint);
+      var bestTok = 0;
+      for (i = 0; i < q.length; i++) {
+        s = tokenSim(q[i], c[0]);
+        if (s > bestTok) bestTok = s;
+      }
+      var scoreMono = Math.max(plein, bestTok * 0.45);
+      if (plein < 0.6) scoreMono = Math.min(scoreMono, 0.6);
+      return { score: arrondir(scoreMono), surnom: 0, exact: false };
+    }
+    var pre = tokenSim(q[0], c[0]);
+    var sur = tokenSim(famille(q), famille(c));
+    var sum = 0;
+    for (i = 0; i < q.length; i++) {
+      best = 0;
+      for (j = 0; j < c.length; j++) {
+        s = tokenSim(q[i], c[j]);
+        if (s > best) best = s;
+      }
+      sum += best;
+    }
+    var moyen = sum / q.length;
+    var plein = simTexte(q.map(function (t) { return t.n; }).join(" "), forme.joint);
+    var score = pre * 0.2 + sur * 0.48 + moyen * 0.2 + plein * 0.12;
+    if (sur >= SURNOM_FORT) {
+      var plancher = 0.56 + sur * 0.3 + pre * 0.1;
+      if (plancher > score) score = plancher;
+    }
+    if (pre >= 0.92 && sur >= 0.75) {
+      var haut = 0.62 + pre * 0.2 + sur * 0.18;
+      if (haut > score) score = haut;
+    }
+    /* Le début du nom de famille entendu dans le prénom mal coupé
+       (« derny » dans « sigourney ») reste un signal faible : le nom
+       de famille porte déjà le plancher. */
+    if (score > 1) score = 1;
+    return { score: arrondir(score), surnom: arrondir(sur), exact: false };
+  }
+
+  function lettreDe(nom, Noms) {
+    if (Noms && Noms.firstNameLetter) return Noms.firstNameLetter(nom) || "";
+    var mot = plierNom(nom, null).split(" ")[0] || "";
+    var ch = mot.charAt(0).toUpperCase();
+    return ch >= "A" && ch <= "Z" ? ch : "";
+  }
+
+  function formeDe(texte, voix) {
+    var joint = plierNom(texte, voix);
+    return { joint: joint, tokens: decouper(joint, voix) };
+  }
+
+  function pousser(table, cle, item) {
+    if (!cle || cle.length < 2) return;
+    var sec = table[cle];
+    if (!sec) table[cle] = [item];
+    else if (sec[sec.length - 1] !== item) sec.push(item);
+  }
+
+  function ranger(item, parDm, parBide) {
+    var f, t, j, tok;
+    for (f = 0; f < item.formes.length; f++) {
+      t = item.formes[f].tokens;
+      for (j = 0; j < t.length; j++) {
+        tok = t[j];
+        if (tok.n.length < 3) continue;
+        pousser(parDm, tok.dm, item);
+        if (tok.alt && tok.alt !== tok.dm) pousser(parDm, tok.alt, item);
+        if (tok.n.length >= 4) pousser(parBide, tok.n.slice(0, 2), item);
+      }
+    }
+  }
+
+  function preparer(liste, options) {
+    var outils = outilsDe(options);
+    var voix = outils.Voix;
+    var Noms = outils.Noms;
+    var items = [];
+    var parLettre = {};
+    var parDm = {};
+    var parBide = {};
+    var vu = {};
+    var i, j, entree, nom, cle, alias, formes, lettre, item, sec;
+    liste = liste || [];
+    for (i = 0; i < liste.length; i++) {
+      entree = liste[i] || {};
+      nom = String(entree.nom || entree.n || "").replace(/\s+/g, " ").trim();
+      if (!nom || nom.length > 60) continue;
+      cle = Noms && Noms.normalizeName ? Noms.normalizeName(nom) : plierNom(nom, voix);
+      if (!cle || vu[cle]) continue;
+      vu[cle] = 1;
+      formes = [formeDe(nom, voix)];
+      alias = entree.alias || entree.a || [];
+      if (!alias || !alias.length) alias = [];
+      for (j = 0; j < alias.length && formes.length < 4; j++) {
+        var autre = String(alias[j] || "").replace(/\s+/g, " ").trim();
+        if (!autre || autre.length > 60) continue;
+        var f = formeDe(autre, voix);
+        if (!f.joint || f.joint === formes[0].joint) continue;
+        formes.push(f);
+      }
+      if (!formes[0].tokens.length) continue;
+      lettre = lettreDe(nom, Noms);
+      item = {
+        _id: items.length,
+        nom: nom,
+        desc: String(entree.desc || entree.d || "").replace(/\s+/g, " ").trim(),
+        lettre: lettre,
+        poids: typeof entree.p === "number" ? entree.p : 0,
+        formes: formes
+      };
+      items.push(item);
+      sec = parLettre[lettre];
+      if (!sec) parLettre[lettre] = [item];
+      else sec.push(item);
+      ranger(item, parDm, parBide);
+    }
+    return { items: items, parLettre: parLettre, parDm: parDm, parBide: parBide, Noms: Noms, Voix: voix };
+  }
+
+  function normaliser(phrase, options) {
+    var outils = outilsDe(options);
+    var Noms = outils.Noms;
+    var Voix = outils.Voix;
+    var brut = String(phrase || "");
+    var extrait = Noms && Noms.extractSpokenName ? (Noms.extractSpokenName(brut) || "") : "";
+    if (!extrait && Noms && Noms.nomDit) extrait = Noms.nomDit(brut);
+    if (!extrait) extrait = brut;
+    var sans = Voix && Voix.retirerRemplissage ? Voix.retirerRemplissage(extrait) : plierNom(extrait, Voix);
+    if (!sans && Voix && Voix.retirerRemplissage) sans = Voix.retirerRemplissage(brut);
+    return String(sans || "").replace(/\s+/g, " ").trim();
+  }
+
+  function estVide(phrase, options) {
+    var outils = outilsDe(options);
+    var Noms = outils.Noms;
+    if (!String(phrase || "").trim()) return true;
+    if (Noms && Noms.pasUnNom && Noms.pasUnNom(phrase)) return true;
+    var texte = normaliser(phrase, options);
+    if (!texte) return true;
+    if (Noms && Noms.pasUnNom && Noms.pasUnNom(texte)) return true;
+    return false;
+  }
+
+  function verser(bucket, vu, pool) {
+    var i, item;
+    if (!bucket) return;
+    for (i = 0; i < bucket.length; i++) {
+      item = bucket[i];
+      if (vu[item._id]) continue;
+      vu[item._id] = 1;
+      pool.push(item);
+    }
+  }
+
+  function bassin(index, q, cleLettre) {
+    var pool = [];
+    var vu = {};
+    var i, tok;
+    if (!index) return pool;
+    for (i = 0; i < q.length; i++) {
+      tok = q[i];
+      if (tok.n.length < 3) continue;
+      if (index.parDm) {
+        verser(index.parDm[tok.dm], vu, pool);
+        if (tok.alt && tok.alt !== tok.dm) verser(index.parDm[tok.alt], vu, pool);
+      }
+      if (index.parBide && tok.n.length >= 4) verser(index.parBide[tok.n.slice(0, 2)], vu, pool);
+    }
+    if (!cleLettre) return pool;
+    var filtre = [];
+    for (i = 0; i < pool.length; i++) {
+      if (pool[i].lettre === cleLettre) filtre.push(pool[i]);
+    }
+    return filtre;
+  }
+
+  function chercher(index, phrase, options) {
+    options = options || {};
+    var outils = outilsDe(options);
+    if (index && index.Noms && !options.Noms) outils.Noms = index.Noms;
+    if (index && index.Voix && !options.Voix) outils.Voix = index.Voix;
+    if (estVide(phrase, outils)) return { vide: true, normalise: "", candidats: [], tokens: 0 };
+    var normalise = normaliser(phrase, outils);
+    var q = decouper(normalise, outils.Voix);
+    if (!q.length) return { vide: true, normalise: "", candidats: [], tokens: 0 };
+    var Noms = outils.Noms;
+    var lettre = options.lettre == null ? "" : String(options.lettre);
+    var cleLettre = "";
+    if (lettre) cleLettre = Noms && Noms.firstNameLetter ? (Noms.firstNameLetter(lettre) || lettre.toUpperCase()) : lettre.toUpperCase();
+    var pool = bassin(index, q, cleLettre);
+    var counts = options.counts || null;
+    var limite = typeof options.limite === "number" ? options.limite : LIMITE;
+    if (limite < 3) limite = 3;
+    if (limite > 5) limite = 5;
+    var meilleurs = [];
+    var i, k, item, note, meilleur;
+    for (i = 0; i < pool.length; i++) {
+      item = pool[i];
+      if (lettre && Noms && Noms.firstNameMatches && !Noms.firstNameMatches(item.nom, lettre)) continue;
+      if (counts && Noms && Noms.alreadySaid && Noms.alreadySaid(counts, item.nom)) continue;
+      meilleur = { score: 0, surnom: 0, exact: false };
+      for (k = 0; k < item.formes.length; k++) {
+        note = noter(q, item.formes[k]);
+        if (note.score > meilleur.score) meilleur = note;
+      }
+      if (meilleur.score < 0.4) continue;
+      meilleurs.push({
+        nom: item.nom,
+        desc: item.desc,
+        score: meilleur.score,
+        surnom: meilleur.surnom,
+        exact: !!meilleur.exact,
+        poids: item.poids
+      });
+    }
+    meilleurs.sort(trier);
+    return {
+      vide: false,
+      normalise: normalise,
+      tokens: q.length,
+      candidats: meilleurs.slice(0, limite)
+    };
+  }
+
+  function trier(a, b) {
+    if (b.score !== a.score) return b.score - a.score;
+    return (b.poids || 0) - (a.poids || 0);
+  }
+
+  function jugerEssentiel(trouvaille) {
+    if (!trouvaille || trouvaille.vide) return { action: "refuser", raison: "vide", score: 0, marge: 0, nom: "", description: "" };
+    var liste = trouvaille.candidats || [];
+    if (!liste.length) return { action: "refuser", raison: "aucun", score: 0, marge: 0, nom: "", description: "" };
+    var top = liste[0];
+    var second = liste.length > 1 ? liste[1].score : 0;
+    var marge = arrondir(top.score - second);
+    var seuil = trouvaille.tokens < 2 ? SEUIL_MONO : (top.surnom >= SURNOM_FORT ? SEUIL_SURNOM : SEUIL);
+    if (top.exact && top.score >= 0.99) seuil = 0.99;
+    if (top.score + 1e-9 >= seuil && marge + 1e-9 >= (top.exact ? 0 : MARGE)) {
+      return {
+        action: "accepter",
+        raison: "seuil",
+        nom: top.nom,
+        description: top.desc || "",
+        score: top.score,
+        marge: marge
+      };
+    }
+    return {
+      action: "refuser",
+      raison: top.score + 1e-9 < seuil ? "seuil" : "marge",
+      nom: "",
+      description: "",
+      score: top.score,
+      marge: marge
+    };
+  }
+
+  function cleNom(nom, Noms) {
+    if (Noms && Noms.normalizeName) return Noms.normalizeName(nom);
+    return plierNom(nom, null);
+  }
+
+  function retrouver(nom, candidats, Noms) {
+    var cle = cleNom(nom, Noms);
+    var i;
+    if (!cle) return null;
+    candidats = candidats || [];
+    for (i = 0; i < candidats.length; i++) {
+      if (cleNom(candidats[i].nom, Noms) === cle) return candidats[i];
+    }
+    return null;
+  }
+
+  function jugerPro(reponse, trouvaille, options) {
+    options = options || {};
+    var outils = outilsDe(options);
+    var Noms = outils.Noms;
+    var Voix = outils.Voix;
+    var data = reponse || {};
+    var conf = typeof data.confiance === "number" ? data.confiance : 0;
+    var dit = String(data.nom_officiel || "").replace(/\s+/g, " ").trim();
+    var lettre = options.lettre || "";
+    var counts = options.counts || null;
+    var candidats = trouvaille && trouvaille.candidats ? trouvaille.candidats : [];
+    if (!(conf >= 0.7) || !dit) return { action: "refuser", raison: "peu sûr", nom: "" };
+    var connu = retrouver(dit, candidats, Noms);
+    var officiel = connu ? connu.nom : dit;
+    function lettreOk(nom) {
+      if (!lettre || !Noms || !Noms.firstNameMatches) return true;
+      return Noms.firstNameMatches(nom, lettre);
+    }
+    function deja(nom) {
+      return !!(counts && Noms && Noms.alreadySaid && Noms.alreadySaid(counts, nom));
+    }
+    if (!lettreOk(officiel)) return { action: "refuser", raison: "lettre", nom: officiel };
+    if (deja(officiel)) return { action: "refuser", raison: "deja", nom: officiel };
+    if (connu) {
+      var description = String(data.description || "").replace(/\s+/g, " ").trim() || connu.desc || "";
+      return { action: "accepter", raison: "candidat", nom: officiel, description: description, confiance: conf };
+    }
+    var decision = Voix && Voix.decisionGrok ? Voix.decisionGrok(data) : null;
+    if (decision && decision.action === "accepter" && decision.nom) {
+      if (!lettreOk(decision.nom)) return { action: "refuser", raison: "lettre", nom: decision.nom };
+      if (deja(decision.nom)) return { action: "refuser", raison: "deja", nom: decision.nom };
+      return {
+        action: "accepter",
+        raison: "grok",
+        nom: decision.nom,
+        description: decision.description || "",
+        confiance: conf
+      };
+    }
+    return { action: "refuser", raison: "inconnu", nom: "" };
+  }
+
+  function corpsValider(phrase, lettre, trouvaille, langue) {
+    var liste = trouvaille && trouvaille.candidats ? trouvaille.candidats : [];
+    var alternatives = [];
+    var candidats = [];
+    var i;
+    for (i = 0; i < liste.length && candidats.length < 5; i++) {
+      candidats.push({ nom: liste[i].nom, description: liste[i].desc || "" });
+      if (alternatives.length < 4) alternatives.push(liste[i].nom);
+    }
+    return {
+      nom: String(phrase || "").replace(/\s+/g, " ").trim(),
+      lettre: String(lettre || ""),
+      langue: langue === "en" ? "en" : "fr",
+      alternatives: alternatives,
+      /* Le relais actuel ignore ce champ et ne transmet que alternatives.
+         Le prompt proposé est décrit dans la demande de fusion. */
+      candidats: candidats
+    };
+  }
+
+  function avecDelai(promise, ms) {
+    return new Promise(function (resolve, reject) {
+      var fini = false;
+      var timer = setTimeout(function () {
+        if (fini) return;
+        fini = true;
+        reject({ erreur: "timeout" });
+      }, ms);
+      Promise.resolve(promise).then(function (value) {
+        if (fini) return;
+        fini = true;
+        clearTimeout(timer);
+        resolve(value);
+      }, function (error) {
+        if (fini) return;
+        fini = true;
+        clearTimeout(timer);
+        reject(error || { erreur: "erreur" });
+      });
+    });
+  }
+
+  function resoudre(options) {
+    options = options || {};
+    var outils = outilsDe(options);
+    var Noms = outils.Noms;
+    var mode = options.mode === "essentiel" ? "essentiel" : "pro";
+    if (Noms && Noms.precedeDeHey && Noms.precedeDeHey(options.phrase)) {
+      return Promise.resolve({ action: "inchange", raison: "hey", reseau: false, candidats: [], mode: mode, nom: "", description: "" });
+    }
+    if (estVide(options.phrase, outils)) {
+      return Promise.resolve({ action: "aucun", raison: "vide", reseau: false, candidats: [], mode: mode, nom: "", description: "" });
+    }
+    var trouvaille = chercher(options.index, options.phrase, options);
+    var local = jugerEssentiel(trouvaille);
+    function localOut(repli) {
+      return {
+        action: local.action,
+        raison: repli ? "repli" : local.raison,
+        nom: local.action === "accepter" ? local.nom : "",
+        description: local.action === "accepter" ? local.description : "",
+        score: local.score,
+        marge: local.marge,
+        reseau: !!repli,
+        repli: repli ? "essentiel" : "",
+        candidats: trouvaille.candidats,
+        mode: mode
+      };
+    }
+    if (mode === "essentiel" || !trouvaille.candidats.length || typeof options.valider !== "function") {
+      return Promise.resolve(localOut(false));
+    }
+    /* Un seul mot trop loin (« Doirun ») n'est pas envoyé au relais :
+       le modèle inventerait un nom. */
+    if (trouvaille.tokens < 2 && trouvaille.candidats[0].score < SEUIL_MONO) {
+      return Promise.resolve(localOut(false));
+    }
+    var corps = corpsValider(options.phrase, options.lettre || "", trouvaille, options.langue);
+    var delai = typeof options.delai === "number" ? options.delai : DELAI_PRO;
+    return avecDelai(options.valider(corps), delai).then(function (data) {
+      var decision = jugerPro(data, trouvaille, options);
+      if (decision.action === "accepter") {
+        return {
+          action: "accepter",
+          raison: decision.raison,
+          nom: decision.nom,
+          description: decision.description || "",
+          reseau: true,
+          repli: "",
+          candidats: trouvaille.candidats,
+          mode: "pro",
+          corps: corps
+        };
+      }
+      return {
+        action: "refuser",
+        raison: decision.raison || "inconnu",
+        nom: decision.nom || "",
+        description: "",
+        reseau: true,
+        repli: "",
+        candidats: trouvaille.candidats,
+        mode: "pro",
+        corps: corps
+      };
+    }, function () {
+      var repli = localOut(true);
+      repli.corps = corps;
+      return repli;
+    });
+  }
+
+  return {
+    SEUIL: SEUIL,
+    SEUIL_SURNOM: SEUIL_SURNOM,
+    SEUIL_MONO: SEUIL_MONO,
+    MARGE: MARGE,
+    DELAI_PRO: DELAI_PRO,
+    doubleMetaphone: doubleMetaphone,
+    phonetiqueFr: phonetiqueFr,
+    normaliser: normaliser,
+    estVide: estVide,
+    preparer: preparer,
+    chercher: chercher,
+    jugerEssentiel: jugerEssentiel,
+    jugerPro: jugerPro,
+    corpsValider: corpsValider,
+    resoudre: resoudre
+  };
+});

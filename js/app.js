@@ -139,6 +139,8 @@
   var roomLang = "fr";
   var taquinClipPlayed = false;
   var personToken = 0;
+  var sonsIndex = null;
+  var sonsChargement = null;
   var stageTimer = 0;
   var personMemory = {};
   var homeNeedsGesture = false;
@@ -1745,11 +1747,182 @@
     direRefus(plan);
   }
 
-  function refuserAvecGrok(raw) {
-    var extrait = window.Noms.extractSpokenName(raw) || raw;
-    var info = window.Noms.chainInfo(extrait);
+  function outilsSon() {
+    return { Noms: window.Noms, Voix: window.Voix };
+  }
+
+  function modeRecherche() {
+    try {
+      if (localStorage.getItem("rth-recherche-mode") === "essentiel") return "essentiel";
+    } catch (error) {}
+    return "pro";
+  }
+
+  function peindreRecherche() {
+    var select = $("recherche-mode");
+    if (!select) return;
+    select.value = modeRecherche();
+  }
+
+  function chargerSons() {
+    if (sonsIndex) return Promise.resolve(sonsIndex);
+    if (sonsChargement) return sonsChargement;
+    if (!window.Sons || typeof window.fetch !== "function") {
+      sonsIndex = window.Sons ? window.Sons.preparer([], outilsSon()) : null;
+      return Promise.resolve(sonsIndex);
+    }
+    var url = window.Version && window.Version.asset ? window.Version.asset("data/celebrites.json") : "data/celebrites.json";
+    sonsChargement = window.fetch(url, { headers: { Accept: "application/json" } }).then(function (res) {
+      if (!res.ok) throw new Error("liste");
+      return res.json();
+    }).then(function (data) {
+      sonsIndex = window.Sons.preparer(data, outilsSon());
+      debug("son · liste · " + (sonsIndex && sonsIndex.items ? sonsIndex.items.length : 0));
+      return sonsIndex;
+    }, function () {
+      sonsIndex = window.Sons.preparer([], outilsSon());
+      debug("son · liste · indisponible");
+      return sonsIndex;
+    });
+    return sonsChargement;
+  }
+
+  function wikiSur(demande, person) {
+    if (!person || !person.ok || person.source === "choix" || !person.name || !window.Personnes || !window.Noms) return false;
+    if (game.required && !window.Noms.firstNameMatches(person.name, game.required)) return false;
+    if (window.Noms.alreadySaid(game.counts, person.name)) return false;
+    var norm = function (n) { return window.Noms.normalizeName(n); };
+    return window.Personnes.namesMatch(demande, person.name, norm) || window.Personnes.nomsProches(demande, person.name);
+  }
+
+  function accepterSon(nom, description) {
+    var info = window.Noms.chainInfo(nom);
+    if (!info) {
+      refuserNom();
+      return;
+    }
+    var person = {
+      ok: true,
+      source: "son",
+      name: nom,
+      description: description || "",
+      image: "",
+      sitelinks: 0,
+      query: nom
+    };
+    debug("son · accepté · " + nom);
+    setClaudia("content");
+    if (acceptPlayed(nom, info, person, scoringPlayer()) && window.Personnes) {
+      window.Personnes.illustrate(nom, personOptions(personToken));
+    }
+  }
+
+  function trancherNom(raw, suite) {
+    if (!window.Sons || !window.Noms) { suite({ grok: true }); return; }
+    if (window.Noms.precedeDeHey && window.Noms.precedeDeHey(raw)) { suite({ grok: true }); return; }
+    if (window.Sons.estVide(raw, outilsSon())) {
+      direRefus({ action: "refuser", raison: "pas un nom" });
+      return;
+    }
     personToken += 1;
-    validerParGrok(raw, info, scoringPlayer(), personToken, function () { repliValidation(raw); });
+    var token = personToken;
+    var mode = modeRecherche();
+    var clos = false;
+    function gagner(fn) {
+      if (clos || token !== personToken || !game.started) return;
+      clos = true;
+      fn();
+    }
+    chargerSons().then(function (index) {
+      if (token !== personToken || !game.started) return;
+      var demande = window.Noms.extractSpokenName(raw) || raw;
+      var wiki = null;
+      if (mode === "pro" && window.Personnes) {
+        wiki = window.Personnes.lookup(demande, personOptions(token)).then(function (person) {
+          if (wikiSur(demande, person)) {
+            gagner(function () {
+              var info = window.Noms.chainInfo(person.name);
+              if (!info) { refuserNom(); return; }
+              setClaudia("content");
+              acceptPlayed(person.name, info, person, scoringPlayer());
+            });
+          }
+          return person;
+        }, function () { return null; });
+      }
+      window.Sons.resoudre({
+        index: index,
+        phrase: raw,
+        lettre: game.required || "",
+        counts: game.counts,
+        mode: mode,
+        Noms: window.Noms,
+        Voix: window.Voix,
+        langue: window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr",
+        delai: 3000,
+        valider: function (corps) {
+          if (Date.now() < grokFroidJusqua || !relaisClient || !relaisClient.valider) {
+            return Promise.reject({ erreur: "froid" });
+          }
+          setVoiceState("cherche");
+          stopListening();
+          var depuis = Date.now();
+          debug("son · candidats · " + (corps.alternatives || []).join(" | "));
+          return relaisClient.valider(corps, 3000).then(function (data) {
+            grokEchecs = 0;
+            debug("son · pro · " + (Date.now() - depuis) + " ms · " + (data && data.nom_officiel ? data.nom_officiel : "inconnu"));
+            return data;
+          }, function (error) {
+            grokEchecs += 1;
+            if (grokEchecs >= 2) grokFroidJusqua = Date.now() + 60000;
+            debug("son · pro · " + (Date.now() - depuis) + " ms · erreur");
+            return Promise.reject(error);
+          });
+        }
+      }).then(function (decision) {
+        if (token !== personToken || !game.started) return;
+        debug("son · " + mode + " · " + (decision.action || "") + " · " + (decision.nom || decision.raison || ""));
+        if (decision.action === "aucun" || decision.raison === "vide") {
+          gagner(function () { direRefus({ action: "refuser", raison: "pas un nom" }); });
+          return;
+        }
+        if (decision.action === "accepter" && decision.nom) {
+          gagner(function () { accepterSon(decision.nom, decision.description); });
+          return;
+        }
+        if (clos) return;
+        var suiteLocale = function () { gagner(function () { suite({ grok: false }); }); };
+        if (!wiki) { suiteLocale(); return; }
+        wiki.then(function (person) {
+          if (token !== personToken || !game.started || clos) return;
+          if (wikiSur(demande, person)) {
+            gagner(function () {
+              var info = window.Noms.chainInfo(person.name);
+              if (!info) { suite({ grok: false }); return; }
+              setClaudia("content");
+              acceptPlayed(person.name, info, person, scoringPlayer());
+            });
+            return;
+          }
+          suiteLocale();
+        }, suiteLocale);
+      }, function () {
+        if (!clos) suite({ grok: false });
+      });
+    }, function () { suite({ grok: mode !== "essentiel" }); });
+  }
+
+  function refuserAvecGrok(raw) {
+    trancherNom(raw, function (opts) {
+      if (opts && opts.grok) {
+        var extrait = window.Noms.extractSpokenName(raw) || raw;
+        var info = window.Noms.chainInfo(extrait);
+        personToken += 1;
+        validerParGrok(raw, info, scoringPlayer(), personToken, function () { repliValidation(raw); });
+        return;
+      }
+      repliValidation(raw);
+    });
   }
 
   function retryTurn(sentence) {
@@ -1788,6 +1961,17 @@
     suivi = suivi || {};
     var origine = suivi.origine || cleaned;
     var elargiFait = !!suivi.elargiFait;
+    if (!suivi.sonFait) {
+      trancherNom(raw, function (opts) {
+        commitCelebrity(raw, fromKeyboard, {
+          origine: origine,
+          elargiFait: elargiFait,
+          sonFait: true,
+          sansGrok: !(opts && opts.grok)
+        });
+      });
+      return;
+    }
     var info = window.Noms.chainInfo(cleaned);
     var initial = window.Noms.firstNameLetter(cleaned);
     if (!info || !initial) {
@@ -1805,7 +1989,13 @@
     if (planNom && planNom.action === "valider") {
       if ($("celebrity")) $("celebrity").value = cleaned;
       showTranscript(cleaned, false);
-      refuserAvecGrok(raw);
+      if (!suivi.sansGrok) {
+        var extraitGrok = window.Noms.extractSpokenName(raw) || raw;
+        personToken += 1;
+        validerParGrok(raw, window.Noms.chainInfo(extraitGrok), scoringPlayer(), personToken, function () { repliValidation(raw); });
+      } else {
+        repliValidation(raw);
+      }
       return;
     }
     if (planNom && planNom.action === "refuser" && (planNom.raison === "lettre" || planNom.raison === "pas un nom")) {
@@ -1885,6 +2075,10 @@
         var pose = origine || cleaned;
         var poseInfo = window.Noms.chainInfo(pose) || info;
         if (person && (person.source === "miss" || person.source === "offline")) {
+          if (suivi.sansGrok) {
+            refuserNom();
+            return;
+          }
           validerParGrok(pose, poseInfo, player, token);
           return;
         }
@@ -6112,6 +6306,7 @@
     }
     unlockAudio();
     hush();
+    chargerSons();
     inscription = { voixFinie: 0, ecouteDepuis: 0, ecouteMs: 0, relances: 0, silence: false };
     setup = window.Noms.blankSetup();
     preparerParole(setup.prompt);
@@ -6603,6 +6798,14 @@
     preparerParole("Combien de joueurs?");
     preparerParole("How many players?");
     preparerParole("Nouvelle partie");
+    if ($("recherche-mode")) {
+      peindreRecherche();
+      $("recherche-mode").addEventListener("change", function () {
+        var choix = $("recherche-mode").value === "essentiel" ? "essentiel" : "pro";
+        try { localStorage.setItem("rth-recherche-mode", choix); } catch (error) {}
+        debug("son · mode · " + choix);
+      });
+    }
     if ($("ecoute-mode")) {
       peindreModeEcoute();
       $("ecoute-mode").addEventListener("change", function () {
@@ -6718,7 +6921,8 @@
         !window.Config || !window.Config.RELAIS_URL ||
         !window.Relais || typeof window.Relais.createClient !== "function" ||
         !window.Claudia || typeof window.Claudia.expressionClass !== "function" ||
-        !window.Musique || typeof window.Musique.plan !== "function") {
+        !window.Musique || typeof window.Musique.plan !== "function" ||
+        !window.Sons || typeof window.Sons.chercher !== "function") {
       var bootError = $("boot-error");
       bootError.hidden = false;
       bootError.textContent = "Un fichier du jeu n'a pas chargé. Vérifie que les fichiers sont au complet.";
@@ -6753,7 +6957,7 @@
       "claudia-bubble", "heard-line", "claudia-parle", "btn-mic-game",
       "found-frame", "found-photo", "found-name", "found-desc", "found-kicker",
       "btn-menu", "game-menu", "commandes-fold", "menu-commandes", "commandes-liste", "invite-code", "billboard", "billboard-track", "debug-dock",
-      "btn-test-connexion", "btn-copy-journal", "btn-voir-journal", "test-connexion", "ecoute-mode", "micro-flux", "bip-micro",
+      "btn-test-connexion", "btn-copy-journal", "btn-voir-journal", "test-connexion", "ecoute-mode", "micro-flux", "bip-micro", "recherche-mode",
       "chrome-actions", "btn-copy-link", "chrome-intent",
       "game-msg",
       "score-list", "history",
@@ -6778,6 +6982,7 @@
     mic.supported = !!(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function");
     var restored = restoreJournal();
     restoreGame();
+    if (game.started) chargerSons();
     buildNumpad();
     bindEvents();
     bindPageLife();
@@ -6941,6 +7146,8 @@
     if (sound) sound.lastChild.nodeValue = " " + window.Phrases.t("claudiaSound");
     var fond = document.querySelector("label[for='musique-fond']");
     if (fond) fond.lastChild.nodeValue = " " + window.Phrases.t("backgroundMusic");
+    if ($("recherche-label")) $("recherche-label").textContent = window.Phrases.t("soundSearch");
+    if ($("recherche-note")) $("recherche-note").textContent = window.Phrases.t("soundHint");
     document.documentElement.lang = window.Phrases.lang() === "en" ? "en-CA" : "fr-CA";
     peindreCommandes();
     var title = window.Phrases.t("appTitle");

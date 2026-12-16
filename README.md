@@ -101,7 +101,7 @@ On entre le nom complet d'une célébrité. La première lettre du **nom de fami
 
 La comparaison ignore les accents et les majuscules : É vaut E. Un prénom qui ne commence pas par la lettre demandée est refusé, avec un message, et le tour ne change pas.
 
-Un nom n'est accepté que s'il désigne une personne ou un personnage connu. La page interroge Wikidata (recherche, puis type humain ou personnage). Si Wikidata ne le trouve pas, elle demande « C'est qui, ça? » et cherche l'article Wikipédia avec le nom et la description, en français puis en anglais. Le titre trouvé doit rester proche du nom dit. La photo, quand elle existe, vient de Wikimedia Commons : elle s'affiche en grand quelques secondes (un toucher la ferme) et une vignette reste dans l'historique. Sans réseau, ou si la réponse tarde, seuls les noms déjà dans la liste locale passent, sans question.
+Un nom n'est accepté que s'il désigne une personne ou un personnage connu. Avant Wikidata, la page compare le son du nom entendu à une liste locale (`data/celebrites.json`, chargée au début de la partie). Le mode **Pro** (le défaut) envoie les noms les plus proches au relais `/valider` et n'accepte une réponse que si c'est l'un de ces noms, ou si elle passe les contrôles déjà en place. Le mode **Essentiel**, dans À propos, ne fait pas cet appel : il n'accepte le premier nom que s'il dépasse un seuil, avec une marge claire. Une phrase vide après les mots de remplissage (« Voilà », « Vas-y, c'est parti ») ne déclenche aucun appel. La page interroge aussi Wikidata (recherche, puis type humain ou personnage). Si Wikidata ne le trouve pas, elle demande « C'est qui, ça? » et cherche l'article Wikipédia avec le nom et la description, en français puis en anglais. Le titre trouvé doit rester proche du nom dit. La photo, quand elle existe, vient de Wikimedia Commons : elle s'affiche en grand quelques secondes (un toucher la ferme) et une vignette reste dans l'historique. Sans réseau, ou si la réponse tarde, seuls les noms déjà dans la liste locale passent, sans question.
 
 Par défaut, les points vont au joueur dont c'est le tour. « C'est Anne », « ici Anne » ou « Anne dit … » donne la main à un prénom inscrit. De grosses pastilles font la même chose au doigt.
 
@@ -122,7 +122,10 @@ Le portrait de Claudia est une vidéo, sous `assets/claudia/` : `arrivee`, `depa
 - `index.html` — l'application
 - `css/styles.css`
 - `js/noms.js` — règle des lettres, sans interface
+- `js/sons.js` — recherche par le son, sans interface
 - `js/personnes.js` — vérification Wikidata, repli Wikipédia et photo Commons
+- `data/celebrites.json` — noms connus pour la recherche par le son (Wikidata, CC0)
+- `tools/generer-celebrites.js` — reconstruit cette liste
 - `js/ecoute.js` — reprise de l'écoute après une coupure
 - `js/locuteur.js` — qui parle, à partir du tour ou d'un prénom inscrit
 - `js/salon.js` — code de partie, joueurs au cellulaire, tour à distance

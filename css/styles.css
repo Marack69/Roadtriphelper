@@ -426,6 +426,9 @@ textarea.report {
 .debug-report { width: 100%; min-height: 140px; }
 .trace-note { margin: 8px 0 0; color: var(--warn); font-size: 0.85rem; }
 .ecoute-mode select { font: inherit; color: #f3e6c8; background: #1a140c; border: 1px solid rgba(255, 215, 138, 0.45); border-radius: 8px; min-height: 44px; padding: 4px 8px; }
+#panel-propos .ecoute-mode { flex-wrap: wrap; row-gap: 6px; }
+#panel-propos .ecoute-mode select { margin-left: auto; }
+#recherche-note { margin: 0; }
 .trace-filtres { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .trace-filtres .btn { min-height: 36px; padding: 4px 10px; font-size: 0.85rem; }
 .debug-log {
@@ -1192,10 +1195,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2026-12-16-6 */
+/* mur-pierre 2026-12-16-7 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-16-6");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-16-7");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;
