@@ -1333,10 +1333,17 @@
       rows.push({ name: game.players[i].name, points: game.scores[game.players[i].id] || 0 });
     }
     rows = window.Noms.rankPlayers(rows);
+    var titre = $("ranking-title");
+    var gagnant = $("ranking-winner");
+    if (titre) titre.textContent = window.Phrases ? window.Phrases.t("rankingTitle") : "Classement";
+    if (gagnant) gagnant.textContent = window.Noms.annonceClassement ? window.Noms.annonceClassement(rows) : "";
+    if (gagnant && gagnant.textContent) setBubble(gagnant.textContent);
     for (i = 0; i < rows.length; i++) {
       var li = document.createElement("li");
-      addText(li, "span", "", rows[i].name);
-      addText(li, "strong", "", window.Noms.formatPoints(rows[i].points));
+      if (rows[i].place === 1) li.className = "rank-lead";
+      addText(li, "span", "rank-place", String(rows[i].place || i + 1));
+      addText(li, "span", "score-name", rows[i].name);
+      addText(li, "strong", "score-figure", window.Noms.formatPoints(rows[i].points));
       list.appendChild(li);
     }
   }
@@ -1449,8 +1456,15 @@
     $("setup").hidden = started || finished || roomRole === "guest" || pendingJoin;
     $("play").hidden = !(started || finished);
     document.body.classList.toggle("partie-en-cours", started);
-    if ($("btn-replay-same")) $("btn-replay-same").hidden = !finished;
-    if ($("btn-other")) $("btn-other").hidden = !finished;
+    document.body.classList.toggle("partie-terminee", finished);
+    if ($("btn-replay-same")) {
+      $("btn-replay-same").hidden = !finished || roomRole === "guest";
+      $("btn-replay-same").textContent = window.Phrases ? window.Phrases.t("replaySame") : "Rejouer";
+    }
+    if ($("btn-other")) {
+      $("btn-other").hidden = !finished || roomRole === "guest";
+      $("btn-other").textContent = window.Phrases ? window.Phrases.t("goHome") : "Accueil";
+    }
     if ($("game-form")) $("game-form").hidden = finished;
     if ($("btn-listen")) $("btn-listen").hidden = finished;
     if ($("btn-replay")) $("btn-replay").hidden = finished;
@@ -2136,6 +2150,7 @@
 
   function endGame() {
     if (!game.started || !game.players.length) return;
+    cacherConfirmationFin();
     hush();
     game.started = false;
     game.finished = true;
@@ -2144,8 +2159,9 @@
     for (i = 0; i < game.players.length; i++) {
       rows.push({ name: game.players[i].name, points: game.scores[game.players[i].id] || 0 });
     }
-    var speech = window.Noms.rankingSpeech(rows);
-    setGameMsg((window.Phrases ? window.Phrases.t("gameOver") : "Fin de la partie.") + " " + speech, "ok");
+    var speech = window.Noms.annonceClassement ? window.Noms.annonceClassement(rows) : window.Noms.rankingSpeech(rows);
+    debug("partie · classement · " + speech);
+    setGameMsg(speech, "ok");
     showTranscript("", false);
     personToken += 1;
     clearWho();
@@ -2154,9 +2170,9 @@
     renderGame();
     publishRoom();
     setClaudia("content");
-    setBubble(window.Phrases ? window.Phrases.t("gameOver") : "Fin de la partie.");
+    setBubble(speech);
     playPortraitClip("depart", false, function () { showPortraitAway(); });
-    maybePhrase("fin");
+    if (claudiaOn()) speak(speech, function () {}, "fin");
     if (window.Config && window.Config.NTFY && tracesCompletes) {
       tracesNouvelles = true;
       dernierEnvoiTraces = Date.now();
@@ -2198,6 +2214,14 @@
     if ($("guest-join")) $("guest-join").hidden = true;
     if ($("room-status")) $("room-status").hidden = true;
     renderRoom();
+  }
+
+  function finirOuQuitter() {
+    if (game.started && game.players && game.players.length) {
+      endGame();
+      return;
+    }
+    terminerPartie();
   }
 
   function terminerPartie() {
@@ -5139,7 +5163,7 @@
           ? window.Claudia.decisionNouvelle(cmd.brut || "", enCours)
           : "ignorer");
       if (decision === "terminer") {
-        terminerPartie();
+        finirOuQuitter();
         return true;
       }
       debug("commande · " + cmd.id + " ignorée · " + (cmd.brut || ""));
@@ -5744,7 +5768,8 @@
     if (!button) return;
     button.textContent = window.Phrases ? window.Phrases.t("commencer") : "Commencer";
     var actif = !!(setup || (game && game.started));
-    button.hidden = actif;
+    var finie = !!(game && game.finished && !game.started);
+    button.hidden = actif || finie;
     var fin = $("btn-terminer");
     if (fin) fin.hidden = !actif;
   }
@@ -6289,7 +6314,7 @@
         ? window.Claudia.suiteConfirmationFin("oui", 0)
         : { action: "terminer" };
       cacherConfirmationFin();
-      if (plan.action === "terminer") terminerPartie();
+      if (plan.action === "terminer") finirOuQuitter();
     });
     if ($("btn-fin-non")) $("btn-fin-non").addEventListener("click", function () {
       cacherConfirmationFin();
@@ -6580,7 +6605,8 @@
       "game-msg",
       "score-list", "history",
       "btn-replay-same", "btn-other",
-      "ranking", "ranking-list",
+      "ranking", "ranking-title", "ranking-winner", "ranking-list",
+      "play-turn", "play-scores", "scores-title", "scores-hint",
       "enroll-panel", "enroll-title", "enroll-heard", "enroll-transcript", "enroll-numpad",
       "enroll-choices", "btn-terminer", "fin-confirm", "btn-fin-oui", "btn-fin-non",
       "btn-enroll-retry", "btn-enroll-cancel",
@@ -7279,6 +7305,7 @@
 
   function applyGuestSnapshot(message) {
     if (!message || message.type !== "state") return;
+    var etaitFinie = !!game.finished;
     var people = [];
     var scores = {};
     var i;
@@ -7307,12 +7334,16 @@
       if (!langPinned && window.Phrases && window.Phrases.lang() !== message.langue) applyLang(message.langue, false);
     }
     if (message.notice) setGameMsg(message.notice, "ok");
-    if (game.started) {
+    if (game.started || game.finished) {
       $("play").hidden = false;
       if ($("guest-join")) $("guest-join").hidden = true;
       selectTab("jeu");
     }
     renderGame();
+    if (!etaitFinie && game.finished && roomRole === "guest") {
+      var dit = $("ranking-winner") ? $("ranking-winner").textContent : "";
+      if (dit && claudiaOn()) speak(dit, function () {}, "fin");
+    }
     if (guestOwnsTurn() && guestSpokenTurn !== game.turn && !game.finished) {
       guestSpokenTurn = game.turn;
       var guestPlayer = game.players[game.turn];

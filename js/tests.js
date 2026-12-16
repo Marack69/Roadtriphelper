@@ -498,6 +498,49 @@
       Noms.rankingSpeech([{ name: "Sam", points: 1 }, { name: "Alex", points: 2 }]).indexOf("Premier, Alex, 2 points.") === 0,
       true
     );
+    var ordre = Noms.rankPlayers([{ name: "Sam", points: 1 }, { name: "Zoé", points: 3 }, { name: "Alex", points: 5 }]);
+    expect("classement du premier au dernier", ordre[0].name + "," + ordre[1].name + "," + ordre[2].name, "Alex,Zoé,Sam");
+    expect("places 1 2 3", ordre[0].place + "," + ordre[1].place + "," + ordre[2].place, "1,2,3");
+    var egalite = Noms.rankPlayers([{ name: "Sam", points: 4 }, { name: "Alex", points: 4 }, { name: "Zoé", points: 1 }]);
+    expect("ex aequo même place", egalite[0].place === 1 && egalite[1].place === 1 && egalite[2].place === 3, true);
+    expect("gagnant annoncé", Noms.annonceClassement([{ name: "Sam", points: 1 }, { name: "Alex", points: 2 }]), "Fin de la partie. Alex gagne avec 2 points.");
+    expect("égalité annoncée", Noms.annonceClassement([{ name: "Sam", points: 4 }, { name: "Alex", points: 4 }]), "Fin de la partie. Alex et Sam sont ex aequo avec 4 points.");
+    expect("partie sans points", Noms.annonceClassement([{ name: "Sam", points: 0 }, { name: "Alex", points: 0 }]), "Fin de la partie. Alex et Sam sont ex aequo. Personne n'a marqué de point.");
+    expect("un joueur sans point", Noms.annonceClassement([{ name: "Alex", points: 0 }]), "Fin de la partie. Personne n'a marqué de point.");
+    Phrases.setLang("en");
+    expect("winner announced", Noms.annonceClassement([{ name: "Sam", points: 1 }, { name: "Alex", points: 2 }]), "Game over. Alex wins with 2 points.");
+    expect("tie announced", Noms.annonceClassement([{ name: "Sam", points: 4 }, { name: "Alex", points: 4 }]), "Game over. Alex and Sam tie with 4 points.");
+    expect("no points announced", Noms.annonceClassement([{ name: "Sam", points: 0 }, { name: "Alex", points: 0 }]), "Game over. Alex and Sam tie. Nobody scored.");
+    Phrases.setLang("fr");
+    expect("Doirun devient Joueur 1", Noms.resoudreNomJoueur("Doirun", 0).nom, "Joueur 1");
+    expect("Loire devient Joueur 1", Noms.resoudreNomJoueur("Loire.", 0).nom, "Joueur 1");
+    expect("Voir deux devient Joueur 2", Noms.resoudreNomJoueur("Voir deux", 1).nom, "Joueur 2");
+    expect("Trois, deux devient Joueur 2", Noms.resoudreNomJoueur("Trois, deux", 1).nom, "Joueur 2");
+    expect("Trois, deux. devient Joueur 2", Noms.resoudreNomJoueur("Trois, deux.", 1).nom, "Joueur 2");
+    expect("Joueur 2 reste distinct", Noms.resoudreNomJoueur("Joueur 2", 1).nom, "Joueur 2");
+    expect("Éric reste un prénom", Noms.resoudreNomJoueur("Éric", 0).nom, "Éric");
+    expect("Éric composé reste", Noms.resoudreNomJoueur("Éric Massicotte", 1).nom, "Éric Massicotte");
+    expect("Je vois rien n'est pas gardé", Noms.resoudreNomJoueur("Je vois rien.", 0).action, "reposer");
+    expect("Hey n'est pas retiré", Noms.resoudreNomJoueur("Hey Loïc", 0).nom, "Hey Loïc");
+    expect("Hey n'est pas un refus nouveau", Noms.resoudreNomJoueur("Hey Loïc", 0).action, "nom");
+    var tableNoms = Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "2"), "Doirun"), "Voir deux");
+    expect("inscription Doirun et Voir deux", tableNoms.names.join("|"), "Joueur 1|Joueur 2");
+    expect("Claudia distingue Joueur 1", Noms.turnCue(tableNoms.names[0], "C"), "Joueur 1, en C !");
+    expect("Claudia distingue Joueur 2", Noms.turnCue(tableNoms.names[1], "H"), "Joueur 2, en H !");
+    expect("Claudia ne réduit pas à Joueur", Noms.givenName("Joueur 1") !== "Joueur" && Noms.givenName("Joueur 2") !== "Joueur", true);
+    var loire = Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "2"), "Loire."), "Trois, deux.");
+    expect("Loire et Trois, deux", loire.names.join("|"), "Joueur 1|Joueur 2");
+    var rienDit = Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "2"), "Je vois rien.");
+    expect("je vois rien redemande", rienDit.phase, "ask-name");
+    expect("je vois rien pas noté", rienDit.names.length, 0);
+    var rienPuisEric = Noms.applySetup(rienDit, "Éric");
+    expect("après un flou, Éric passe", rienPuisEric.names[0], "Éric");
+    var rienDeuxFois = Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "2"), "Je vois rien."), "Je vois rien.");
+    expect("deuxième flou devient Joueur 1", rienDeuxFois.names[0], "Joueur 1");
+    var joueurDit = Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "2"), "Joueur 1"), "Joueur 2");
+    expect("Joueur 1 et Joueur 2 inscrits", joueurDit.names.join("|"), "Joueur 1|Joueur 2");
+    var heyNom = Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Hey Loïc");
+    expect("Hey Loïc gardé à l'inscription", heyNom.names[0], "Hey Loïc");
     expect(
       "indice Messenger",
       Noms.voiceHint("Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit Chrome/120.0 Mobile [FBAN/Messenger]", false).indexOf("Chrome") !== -1,
@@ -1864,6 +1907,10 @@
     expect("une seule demande au bouton", jeu.split('planMusique("commencer")').length, 2);
     expect("chargement ne lance pas", bootMusique.indexOf('planMusique("chargement")') !== -1 && bootMusique.indexOf('planMusique("commencer")') === -1 && bootMusique.indexOf("lancerMusique") === -1, true);
     expect("fin de partie coupe la musique", finMusique.indexOf('planMusique("accueil")') !== -1, true);
+    var commandeFin = jeu.slice(jeu.indexOf("function runCommand"), jeu.indexOf("function demanderConfirmation"));
+    expect("commande fin montre le classement", commandeFin.indexOf("finirOuQuitter()") !== -1, true);
+    var finJeu = jeu.slice(jeu.indexOf("function endGame"), jeu.indexOf("function replaySame"));
+    expect("Claudia annonce le gagnant", finJeu.indexOf("annonceClassement") !== -1 && finJeu.indexOf('speak(speech') !== -1, true);
     expect("annuler revient sans musique", jeu.slice(jeu.indexOf("function cancelSetup"), jeu.indexOf("function buildNumpad")).indexOf('planMusique("accueil")') !== -1, true);
     expect("autre partie sans musique", jeu.slice(jeu.indexOf("function backToSetup"), jeu.indexOf("function RecognitionCtor")).indexOf('planMusique("accueil")') !== -1, true);
     expect("le micro ne lance pas la musique", debutMusique.indexOf("planMusique") === -1, true);

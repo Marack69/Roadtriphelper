@@ -336,6 +336,7 @@
       index: 0,
       names: [],
       pendingName: "",
+      nameAsk: 0,
       typeId: "",
       pendingTypeId: "",
       prompt: uiLang() === "en" && globalThis.Phrases ? globalThis.Phrases.t("howMany") : "Combien de joueurs?"
@@ -350,6 +351,7 @@
       index: base.index,
       names: base.names.slice(),
       pendingName: base.pendingName,
+      nameAsk: base.nameAsk || 0,
       typeId: base.typeId,
       pendingTypeId: base.pendingTypeId,
       prompt: base.prompt
@@ -421,11 +423,21 @@
     return state;
   }
 
+  function cleNomInscrit(fullName) {
+    var tokens = tokenize(fullName);
+    var head = tokens.length ? lettersOnly(tokens[0]).toLowerCase() : "";
+    if ((head === "joueur" || head === "player") && tokens.length >= 2 && /^[1-8]$/.test(tokens[1])) {
+      return head + " " + tokens[1];
+    }
+    return normalizeName(fullName);
+  }
+
   function acceptName(state, types) {
-    var key = normalizeName(state.pendingName);
+    var key = cleNomInscrit(state.pendingName);
     var i;
+    state.nameAsk = 0;
     for (i = 0; i < state.names.length; i++) {
-      if (normalizeName(state.names[i]) === key) {
+      if (cleNomInscrit(state.names[i]) === key) {
         state.phase = "ask-name";
         state.pendingName = "";
         state.prompt = "Ce nom est déjà pris. " + namePrompt(state.index);
@@ -461,11 +473,28 @@
     }
 
     if (phase === "ask-name") {
-      name = extractSpokenName(text);
-      if (!name || !normalizeName(name)) {
-        next.prompt = "Je n'ai pas saisi le nom. " + namePrompt(next.index);
+      var resolu = resoudreNomJoueur(text, next.index);
+      if (resolu.action !== "nom") {
+        if ((next.nameAsk || 0) >= 1) {
+          next.pendingName = resolu.nom || etiquetteJoueur(next.index + 1);
+          next.nameAsk = 0;
+          return acceptName(next, types);
+        }
+        next.nameAsk = 1;
+        next.pendingName = "";
+        next.prompt = uiLang() === "en" && globalThis.Phrases
+          ? globalThis.Phrases.t("nameAgain", { n: next.index + 1 })
+          : "Je n'ai pas saisi le nom. " + namePrompt(next.index);
         return next;
       }
+      name = resolu.nom;
+      if (!name || !cleNomInscrit(name)) {
+        next.prompt = uiLang() === "en" && globalThis.Phrases
+          ? globalThis.Phrases.t("nameAgain", { n: next.index + 1 })
+          : "Je n'ai pas saisi le nom. " + namePrompt(next.index);
+        return next;
+      }
+      next.nameAsk = 0;
       next.pendingName = name.slice(0, 40);
       return acceptName(next, types);
     }
@@ -514,7 +543,92 @@
 
   function givenName(fullName) {
     var tokens = tokenize(fullName);
-    return tokens.length ? tokens[0] : "";
+    if (!tokens.length) return "";
+    var head = lettersOnly(tokens[0]).toLowerCase();
+    if ((head === "joueur" || head === "player") && tokens.length >= 2 && /^[1-8]$/.test(tokens[1])) {
+      return tokens[0] + " " + tokens[1];
+    }
+    return tokens[0];
+  }
+
+  /* « Joueur 1 » / « Joueur 2 » et les transcriptions probables.
+     Une phrase qui n'est pas un prénom n'est pas gardée telle quelle.
+     « Hey … » reste entier : ce n'est pas une hésitation à retirer. */
+  var MOTS_NUMERO_JOUEUR = {
+    un: 1, une: 1, one: 1,
+    deux: 2, two: 2,
+    trois: 3, three: 3,
+    quatre: 4, four: 4,
+    cinq: 5, five: 5,
+    six: 6,
+    sept: 7, seven: 7,
+    huit: 8, eight: 8
+  };
+  var ALIAS_JOUEUR = {
+    doirun: 1,
+    doirune: 1,
+    loire: 1,
+    "voir deux": 2,
+    "voir 2": 2,
+    voirdeux: 2,
+    voirdue: 2,
+    "trois deux": 2,
+    "trois 2": 2,
+    troisdeux: 2
+  };
+  var PAS_UN_PRENOM = {
+    je: 1, tu: 1, il: 1, elle: 1, on: 1, nous: 1, vous: 1,
+    vois: 1, voir: 1, voient: 1, rien: 1, pas: 1, ne: 1,
+    quoi: 1, comment: 1, pourquoi: 1, merci: 1,
+    the: 1, and: 1, not: 1, there: 1, are: 1, we: 1, right: 1,
+    see: 1, nothing: 1, est: 1, suis: 1, sont: 1,
+    un: 1, une: 1, deux: 1, trois: 1, quatre: 1, cinq: 1,
+    six: 1, sept: 1, huit: 1, neuf: 1, dix: 1,
+    one: 1, two: 1, three: 1, four: 1, five: 1
+  };
+
+  function etiquetteJoueur(n) {
+    if (uiLang() === "en") return "Player " + n;
+    return "Joueur " + n;
+  }
+
+  function numeroJoueurDit(folded) {
+    var compact = String(folded || "").replace(/ /g, "");
+    var mots, rang;
+    if (!folded) return 0;
+    if (ALIAS_JOUEUR[folded]) return ALIAS_JOUEUR[folded];
+    if (ALIAS_JOUEUR[compact]) return ALIAS_JOUEUR[compact];
+    mots = folded.split(" ").filter(Boolean);
+    if (mots.length === 2 && (mots[0] === "joueur" || mots[0] === "player" || mots[0] === "joue")) {
+      if (MOTS_NUMERO_JOUEUR[mots[1]]) return MOTS_NUMERO_JOUEUR[mots[1]];
+      if (/^[1-8]$/.test(mots[1])) return parseInt(mots[1], 10);
+    }
+    if (mots.length === 1 && /^(joueur|player)[1-8]$/.test(compact)) {
+      rang = parseInt(compact.replace(/^[a-z]+/, ""), 10);
+      if (rang >= 1 && rang <= 8) return rang;
+    }
+    return 0;
+  }
+
+  function phrasePasUnPrenom(folded) {
+    var mots = String(folded || "").split(" ").filter(Boolean);
+    var i;
+    if (!mots.length) return true;
+    for (i = 0; i < mots.length; i++) {
+      if (PAS_UN_PRENOM[mots[i]] || /^\d+$/.test(mots[i])) return true;
+    }
+    return false;
+  }
+
+  function resoudreNomJoueur(phrase, index) {
+    var brut = nomDit(phrase);
+    var extrait = extractSpokenName(brut);
+    var folded = commandFold(extrait || brut);
+    var numero = numeroJoueurDit(folded);
+    var secours = etiquetteJoueur((typeof index === "number" ? index : 0) + 1);
+    if (numero) return { action: "nom", nom: etiquetteJoueur(numero) };
+    if (!extrait || phrasePasUnPrenom(folded)) return { action: "reposer", nom: secours };
+    return { action: "nom", nom: extrait.slice(0, 40) };
   }
 
   function uiLang() {
@@ -898,7 +1012,50 @@
       if (a.name > b.name) return 1;
       return 0;
     });
+    var place = 1;
+    for (i = 0; i < copy.length; i++) {
+      if (i > 0 && copy[i].points < copy[i - 1].points) place = i + 1;
+      copy[i].place = place;
+    }
     return copy;
+  }
+
+  function joindreNoms(names, en) {
+    var last, head;
+    if (!names || !names.length) return "";
+    if (names.length === 1) return names[0];
+    if (names.length === 2) return en ? names[0] + " and " + names[1] : names[0] + " et " + names[1];
+    last = names[names.length - 1];
+    head = names.slice(0, names.length - 1).join(", ");
+    return en ? head + ", and " + last : head + " et " + last;
+  }
+
+  function annonceClassement(rows) {
+    var ranked = rankPlayers(rows);
+    var en = uiLang() === "en";
+    var intro = en ? "Game over." : "Fin de la partie.";
+    var top, leaders, i, noms, corps;
+    if (!ranked.length) return intro + " " + (en ? "No players." : "Aucun joueur.");
+    top = ranked[0].points;
+    leaders = [];
+    for (i = 0; i < ranked.length; i++) {
+      if (ranked[i].points === top) leaders.push(ranked[i].name);
+    }
+    noms = joindreNoms(leaders, en);
+    if (top <= 0) {
+      corps = leaders.length > 1
+        ? (en ? noms + " tie. Nobody scored." : noms + " sont ex aequo. Personne n'a marqué de point.")
+        : (en ? "Nobody scored." : "Personne n'a marqué de point.");
+    } else if (leaders.length > 1) {
+      corps = en
+        ? noms + " tie with " + formatPoints(top, "en") + "."
+        : noms + " sont ex aequo avec " + formatPoints(top, "fr") + ".";
+    } else {
+      corps = en
+        ? noms + " wins with " + formatPoints(top, "en") + "."
+        : noms + " gagne avec " + formatPoints(top, "fr") + ".";
+    }
+    return intro + " " + corps;
   }
 
   function rankingSpeech(rows) {
@@ -952,6 +1109,7 @@
     preserveSpoken: preserveSpoken,
     rememberName: rememberName,
     givenName: givenName,
+    resoudreNomJoueur: resoudreNomJoueur,
     turnCue: turnCue,
     delaiTour: delaiTour,
     spokenPolarity: spokenPolarity,
@@ -979,6 +1137,7 @@
     alreadySaid: alreadySaid,
     rankPlayers: rankPlayers,
     rankingSpeech: rankingSpeech,
+    annonceClassement: annonceClassement,
     voiceHint: voiceHint
   };
 });

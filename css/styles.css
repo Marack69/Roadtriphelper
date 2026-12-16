@@ -1183,10 +1183,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2026-12-16-4 */
+/* mur-pierre 2026-12-16-5 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-16-4");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-16-5");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;
@@ -1321,4 +1321,83 @@ h1, .turn, .letter, .billboard-line { font-family: Georgia, Palatino, serif; }
     height: 100%;
   }
   .claudia-side { width: 100%; }
+}
+
+.ranking-winner {
+  margin: 0;
+  font-size: clamp(1.35rem, 3.4vw, 1.85rem);
+  font-weight: 800;
+  line-height: 1.25;
+}
+.ranking-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.scores.ranking-list li {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px 16px;
+  padding: 10px 0;
+  font-size: clamp(1.25rem, 3vw, 1.7rem);
+}
+.rank-place {
+  min-width: 1.4em;
+  font-weight: 800;
+  color: var(--gold);
+}
+.ranking-list .rank-lead .score-name { color: var(--gold); }
+.ranking-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 8px;
+}
+body.partie-terminee .claudia-hero {
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 10px;
+  margin-bottom: 6px;
+}
+body.partie-terminee .frame-row,
+body.partie-terminee .cadre { width: 120px; max-width: 120px; }
+body.partie-terminee .safety,
+body.partie-terminee .lede,
+body.partie-terminee #billboard,
+body.partie-terminee #play-turn,
+body.partie-terminee #scores-title,
+body.partie-terminee #scores-hint,
+body.partie-terminee #score-list,
+body.partie-terminee .found-frame,
+body.partie-terminee .heard-line,
+body.partie-terminee .ai-note,
+body.partie-terminee .mic-wrap { display: none; }
+body.partie-terminee .frame-row {
+  display: block;
+  overflow: hidden;
+}
+body.partie-terminee .frame-row .cadre:last-child { display: none; }
+body.partie-terminee .claudia-bubble {
+  margin: 0;
+  font-size: clamp(1.05rem, 2.4vw, 1.35rem);
+  line-height: 1.3;
+}
+body.partie-terminee header {
+  margin-bottom: 4px;
+  padding-bottom: 4px;
+}
+body.partie-terminee #play {
+  grid-template-columns: 1fr;
+  margin-top: 4px;
+}
+body.partie-terminee #ranking { gap: 8px; }
+@media (max-width: 700px) {
+  body.partie-terminee .claudia-hero {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    align-items: center;
+  }
+  body.partie-terminee .frame-row,
+  body.partie-terminee .cadre { width: 88px; max-width: 88px; }
+  body.partie-terminee .ranking-actions { grid-template-columns: 1fr; }
+  body.partie-terminee .ranking-actions .btn { min-height: 56px; font-size: 1.15rem; }
+  .scores.ranking-list li { font-size: 1.2rem; padding: 8px 0; }
 }
