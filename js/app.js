@@ -139,6 +139,14 @@
   var roomLang = "fr";
   var taquinClipPlayed = false;
   var personToken = 0;
+  var tourJeton = 0;
+  var tourMotif = "";
+  var suiviValider = null;
+
+  function avancerTour(motif) {
+    tourJeton += 1;
+    tourMotif = motif || "tour";
+  }
   var sonsIndex = null;
   var sonsChargement = null;
   var stageTimer = 0;
@@ -1733,6 +1741,15 @@
       retryTurn(phrase);
       return;
     }
+    if (plan && plan.raison === "inconnu" && plan.forme === "nom") {
+      phrase = window.Phrases
+        ? window.Phrases.t("nomInconnu")
+        : "Je ne connais pas ce nom, essaie un autre.";
+      debug("nom · inconnu · " + (plan.nom || ""));
+      setGameMsg(phrase, "bad");
+      retryTurn(phrase);
+      return;
+    }
     refuserNom();
   }
 
@@ -1824,17 +1841,20 @@
       direRefus({ action: "refuser", raison: "pas un nom" });
       return;
     }
-    personToken += 1;
     var token = personToken;
+    var tour = tourJeton;
     var mode = modeRecherche();
     var clos = false;
+    function vivant() {
+      return token === personToken && tour === tourJeton && game.started;
+    }
     function gagner(fn) {
-      if (clos || token !== personToken || !game.started) return;
+      if (clos || !vivant()) return;
       clos = true;
       fn();
     }
     chargerSons().then(function (index) {
-      if (token !== personToken || !game.started) return;
+      if (!vivant()) return;
       var demande = window.Noms.extractSpokenName(raw) || raw;
       var wiki = null;
       if (mode === "pro" && window.Personnes) {
@@ -1861,6 +1881,20 @@
         langue: window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr",
         delai: 3000,
         valider: function (corps) {
+          var suivi = suiviValider;
+          var reprise = window.Voix && window.Voix.planRepriseValider ? window.Voix.planRepriseValider({
+            nom: cleSuiviValider(corps && corps.nom ? corps.nom : raw),
+            suiviNom: suivi && suivi.nom,
+            jeton: suivi && suivi.tour,
+            avant: tour,
+            courant: tourJeton,
+            fini: !!(suivi && suivi.fini),
+            enCours: !!(suivi && suivi.promesse && !suivi.fini)
+          }) : { action: "appeler" };
+          if (reprise.action === "reutiliser" && suivi && suivi.promesse) {
+            debug("son · valider repris");
+            return suivi.promesse;
+          }
           if (Date.now() < grokFroidJusqua || !relaisClient || !relaisClient.valider) {
             return Promise.reject({ erreur: "froid" });
           }
@@ -1880,7 +1914,8 @@
           });
         }
       }).then(function (decision) {
-        if (token !== personToken || !game.started) return;
+        if (!vivant()) return;
+        if (suiviValider && suiviValider.applique) return;
         debug("son · " + mode + " · " + (decision.action || "") + " · " + (decision.nom || decision.raison || ""));
         if (decision.action === "aucun" || decision.raison === "vide") {
           gagner(function () { direRefus({ action: "refuser", raison: "pas un nom" }); });
@@ -1894,7 +1929,7 @@
         var suiteLocale = function () { gagner(function () { suite({ grok: false }); }); };
         if (!wiki) { suiteLocale(); return; }
         wiki.then(function (person) {
-          if (token !== personToken || !game.started || clos) return;
+          if (!vivant() || clos) return;
           if (wikiSur(demande, person)) {
             gagner(function () {
               var info = window.Noms.chainInfo(person.name);
@@ -1907,16 +1942,59 @@
           suiteLocale();
         }, suiteLocale);
       }, function () {
-        if (!clos) suite({ grok: false });
+        if (!clos && vivant() && !(suiviValider && suiviValider.applique)) suite({ grok: false });
       });
     }, function () { suite({ grok: mode !== "essentiel" }); });
   }
 
+  function cleSuiviValider(nom) {
+    var extrait = window.Noms && window.Noms.extractSpokenName ? (window.Noms.extractSpokenName(nom) || nom) : nom;
+    if (window.Noms && window.Noms.normalizeName) return window.Noms.normalizeName(extrait || nom);
+    return String(extrait || nom || "").replace(/\s+/g, " ").trim().toLowerCase();
+  }
+
+  function reutiliserValider(raw, info, player, repli, jetonAvant) {
+    var suivi = suiviValider;
+    if (!suivi || !window.Voix || !window.Voix.planRepriseValider) return false;
+    var plan = window.Voix.planRepriseValider({
+      nom: cleSuiviValider(raw),
+      suiviNom: suivi.nom,
+      jeton: suivi.jeton,
+      avant: jetonAvant,
+      courant: personToken,
+      fini: !!suivi.fini,
+      enCours: !suivi.fini && !!suivi.promesse
+    });
+    if (plan.action !== "reutiliser") return false;
+    var jetonAppliquer = personToken;
+    function appliquerData(data) {
+      if (jetonAppliquer !== personToken || !game.started) return;
+      if (!data) {
+        if (repli) repli();
+        return;
+      }
+      var decision = window.Voix && window.Voix.decisionGrok ? window.Voix.decisionGrok(data) : { action: "refuser", raison: "inconnu" };
+      ecrireCacheGrok(raw, { decision: decision }, decision.action === "accepter");
+      debug("validation · reprise · " + raw);
+      appliquerDecisionGrok(raw, info, player, jetonAppliquer, decision, 0, repli);
+    }
+    if (suivi.fini) {
+      if (suivi.erreur) {
+        if (repli) repli();
+      } else appliquerData(suivi.data);
+    } else {
+      suivi.promesse.then(appliquerData, function () { if (repli) repli(); });
+    }
+    return true;
+  }
+
   function refuserAvecGrok(raw) {
+    var jetonAvant = personToken;
     trancherNom(raw, function (opts) {
       if (opts && opts.grok) {
         var extrait = window.Noms.extractSpokenName(raw) || raw;
         var info = window.Noms.chainInfo(extrait);
+        if (reutiliserValider(raw, info, scoringPlayer(), function () { repliValidation(raw); }, jetonAvant)) return;
         personToken += 1;
         validerParGrok(raw, info, scoringPlayer(), personToken, function () { repliValidation(raw); });
         return;
@@ -2390,6 +2468,7 @@
       refuserLettre();
       return false;
     }
+    avancerTour("tour");
     var award = window.Noms.awardedPoints(played);
     var points = award.total;
     if (award.doubled) window.Noms.claimCelebration(game.celebrated, window.Noms.identityKey(played));
@@ -2815,6 +2894,7 @@
   var dernierSonJoueur = 0;
   var transcriptionEnCours = false;
   var hesitationJusqua = 0;
+  var videsSuite = 0;
   var bipActif = true;
   var bipDeja = false;
   var inscription = { voixFinie: 0, ecouteDepuis: 0, ecouteMs: 0, relances: 0, silence: false };
@@ -4257,6 +4337,7 @@
       garde.fini = true;
       garde.pending = "";
       hesitationJusqua = 0;
+      videsSuite = 0;
       if (!enregistrement && gen === enregGeneration) speechListening = false;
       setVoiceState("");
       hearFragment(propre, true, [propre]);
@@ -4325,6 +4406,10 @@
       if (plan && plan.action !== "accepter") {
         debug(decision.journal + " · " + ms + " ms · " + plan.raison);
         creditsEchecs = 0;
+        if (plan.raison === "vide" && pensee() && noterVide("transcription")) {
+          couperSuite(suiteSession);
+          return;
+        }
         if (plan.action === "tenir") {
           garde.pending = window.Ecoute.joindreSuite(garde.pending, plan.texte);
           debug("écoute · suite · " + garde.pending);
@@ -4420,6 +4505,7 @@
             return;
           }
           var vraiSilence = !prise || prise.pourquoi === "attente";
+          if (pensee() && prise && prise.pourquoi === "attente" && noterVide("attente")) return;
           if (vraiSilence && (purpose === "nombre" || purpose === "joueur")) {
             suiteSilenceInscription(purpose, onFinal, lang);
             return;
@@ -4971,8 +5057,13 @@
           return;
         }
         var maintenant = Date.now();
+        var enParole = !!(enregistrement && enregistrement.parle);
         var planRel = window.Ecoute && window.Ecoute.planRelance ? window.Ecoute.planRelance({
-          priseOuverte: !!enregistrement,
+          priseOuverte: enParole,
+          parle: enParole,
+          recording: enParole,
+          attente: !!(enregistrement && !enregistrement.parle),
+          vides: videsSuite,
           transcription: transcriptionEnCours,
           hesitation: maintenant < hesitationJusqua,
           hesitationResteMs: hesitationJusqua - maintenant,
@@ -4996,6 +5087,28 @@
       }, attente));
     }
     programmer(delai, 0);
+  }
+
+  function noterVide(origine) {
+    videsSuite += 1;
+    debug("écoute · vide · " + videsSuite + " · " + (origine || ""));
+    if (videsSuite < 2 || !game.started || userPaused) return false;
+    var plan = window.Ecoute && window.Ecoute.planRelance ? window.Ecoute.planRelance({
+      parle: !!(enregistrement && enregistrement.parle),
+      recording: !!(enregistrement && enregistrement.parle),
+      attente: true,
+      vides: videsSuite,
+      transcription: transcriptionEnCours,
+      recherche: searchingNow(),
+      parole: speakingNow || speechOutputBusy(),
+      sonDepuisMs: dernierSonJoueur ? Date.now() - dernierSonJoueur : 99999
+    }) : { action: "relancer" };
+    if (plan.action !== "relancer") return false;
+    videsSuite = 0;
+    clearNudges();
+    debug("relance · silences");
+    fireNudge("relance");
+    return true;
   }
 
   function fireNudge(kind) {
@@ -5454,6 +5567,8 @@
 
   function passTurn() {
     if (!game.started || !game.players.length) return;
+    avancerTour("passe");
+    personToken += 1;
     game.turn = (game.turn + 1) % game.players.length;
     saveGame();
     publishRoom();
@@ -5524,7 +5639,10 @@
 
   function demanderConfirmation(verdict) {
     pendingConfirm = verdict;
-    var question = "Tu veux dire " + (verdict.etiquette || verdict.texte) + " ?";
+    var question = verdict && verdict.question
+      ? verdict.question
+      : ("Tu veux dire " + (verdict.etiquette || verdict.texte) + " ?");
+    if (verdict && verdict.raison === "fin proche") montrerConfirmationFin(verdict.question);
     debug("comprehension · confirmation · " + question);
     speak(question, function () {
       if (pendingConfirm && game.started) listen("reglage", onConfirmHeard);
@@ -5536,6 +5654,27 @@
     if (!verdict) return;
     var pole = window.Noms.spokenPolarity(heard);
     debug(window.Voix ? window.Voix.ligneDecision(window.Voix.comprendre(heard)) : ("comprehension · confirmation entendue · " + heard));
+    if (verdict.raison === "fin proche") {
+      var suiteFin = window.Voix && window.Voix.suiteFinProche
+        ? window.Voix.suiteFinProche(verdict, pole || heard)
+        : { action: pole === "oui" ? "terminer" : (pole === "non" ? "continuer" : "confirmer"), id: "fin" };
+      if (suiteFin.id === "nouvelle") suiteFin = { action: "ignorer", id: "fin" };
+      if (suiteFin.action === "terminer") {
+        pendingConfirm = null;
+        cacherConfirmationFin();
+        finirOuQuitter();
+        return;
+      }
+      if (suiteFin.action === "continuer" || suiteFin.action === "ignorer") {
+        pendingConfirm = null;
+        cacherConfirmationFin();
+        debug("comprehension · fin refusée");
+        if (game.started) listenTurn();
+        return;
+      }
+      listen("reglage", onConfirmHeard);
+      return;
+    }
     if (pole === "oui") {
       pendingConfirm = null;
       runCommand({ id: verdict.id, rest: "" });
@@ -5773,7 +5912,9 @@
       return;
     }
     personToken += 1;
+    avancerTour("réponse");
     var token = personToken;
+    var tour = tourJeton;
     if (!finPhraseJoueur) finPhraseJoueur = Date.now();
     if (Date.now() < relaisFroidJusqua) {
       debug("relais · sauté · échec récent, repli local sans nouvel appel · " + text);
@@ -5782,9 +5923,103 @@
     }
     var relaisDepuis = Date.now();
     var repondu = false;
+    var nomPose = false;
+    var validerLance = false;
     var localEtat = "attente";
     var relaisData = null;
     var relaisErreur = null;
+    function poserValider(info, decision, ms) {
+      var garde = window.Voix && window.Voix.planJetonValider ? window.Voix.planJetonValider({
+        tour: tour,
+        tourCourant: tourJeton,
+        motif: tour === tourJeton ? "" : tourMotif,
+        son: true,
+        jeton: token,
+        courant: personToken,
+        pose: nomPose
+      }) : { action: nomPose || tour !== tourJeton ? "ignorer" : "appliquer" };
+      if (garde.action !== "appliquer" || !game.started || !info) return false;
+      nomPose = true;
+      repondu = true;
+      if (suiviValider) suiviValider.applique = true;
+      appliquerDecisionGrok(text, info, scoringPlayer(), token, decision, ms, function () {});
+      return true;
+    }
+    function lancerValiderParallele() {
+      var plan = window.Voix && window.Voix.planLatence ? window.Voix.planLatence({
+        local: "manque",
+        comprendreLance: true,
+        validerLance: validerLance,
+        hey: !!(planEntree && planEntree.raison === "hey"),
+        mode: modeRecherche()
+      }) : null;
+      if (!plan || !plan.valider) return;
+      if (personToken !== token) return;
+      if (Date.now() < grokFroidJusqua || !relaisClient || !relaisClient.valider) return;
+      validerLance = true;
+      var jeton = token;
+      var depuisVal = Date.now();
+      var autres = window.Voix && window.Voix.alternativesGrok ? window.Voix.alternativesGrok(text, dernieresLectures) : [];
+      debug("validation · parallèle · " + text);
+      var promesse = relaisClient.valider({
+        nom: text,
+        lettre: game.required || "",
+        langue: window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr",
+        alternatives: autres
+      }, 3000);
+      suiviValider = {
+        jeton: jeton,
+        tour: tour,
+        nom: cleSuiviValider(text),
+        promesse: promesse,
+        fini: false,
+        data: null,
+        erreur: null,
+        applique: false
+      };
+      promesse.then(function (data) {
+        if (suiviValider && suiviValider.promesse === promesse) {
+          suiviValider.fini = true;
+          suiviValider.data = data;
+        }
+        var garde = window.Voix && window.Voix.planJetonValider ? window.Voix.planJetonValider({
+          tour: tour,
+          tourCourant: tourJeton,
+          motif: tour === tourJeton ? "" : tourMotif,
+          son: true,
+          jeton: jeton,
+          courant: personToken,
+          pose: nomPose
+        }) : { action: "appliquer" };
+        if (!game.started || garde.action !== "appliquer") {
+          debug("validation · parallèle · " + (garde.raison || "ignoré"));
+          return;
+        }
+        var decision = window.Voix && window.Voix.decisionGrok ? window.Voix.decisionGrok(data) : { action: "refuser", raison: "inconnu" };
+        var juge = window.Voix && window.Voix.jugerValidation ? window.Voix.jugerValidation({
+          brut: text,
+          lettre: game.required || "",
+          counts: game.counts,
+          decision: decision,
+          noms: window.Noms
+        }) : { action: "refuser", raison: "inconnu" };
+        if (juge.action !== "accepter" || !juge.nom) {
+          debug("validation · parallèle · rejeté · " + (juge.raison || ""));
+          return;
+        }
+        var infoVal = window.Noms.chainInfo(juge.nom);
+        if (!infoVal) return;
+        if (game.required && !window.Noms.firstNameMatches(juge.nom, game.required)) return;
+        debug("validation · parallèle · " + (Date.now() - depuisVal) + " ms · " + juge.nom);
+        poserValider(infoVal, decision, Date.now() - depuisVal);
+      }, function (error) {
+        if (suiviValider && suiviValider.promesse === promesse) {
+          suiviValider.fini = true;
+          suiviValider.erreur = error || { erreur: "erreur" };
+        }
+        debug("validation · parallèle · erreur");
+      });
+    }
     function uneFois(fn) {
       if (repondu || token !== personToken || !game.started) return;
       repondu = true;
@@ -5861,9 +6096,11 @@
         }
       }
       localEtat = "manque";
+      lancerValiderParallele();
       conclure();
     }, function () {
       localEtat = "manque";
+      lancerValiderParallele();
       conclure();
     });
     debug("relais · comprendre · " + text);
@@ -5965,6 +6202,7 @@
       }
     }
     clearWho();
+    videsSuite = 0;
     taquinClipPlayed = false;
     var prompt = turnPrompt();
     var plan = window.Portrait ? window.Portrait.planTurn({
@@ -6086,12 +6324,24 @@
     finConfirmTimer = 0;
     var box = $("fin-confirm");
     if (box) box.hidden = true;
+    var jeu = $("fin-jeu");
+    if (jeu) jeu.hidden = true;
   }
 
-  function montrerConfirmationFin() {
+  function montrerConfirmationFin(question) {
+    var texte = question || "Terminer la partie ?";
+    var questionMenu = $("fin-question");
+    if (questionMenu) questionMenu.textContent = texte;
+    var questionJeu = $("fin-jeu-question");
+    if (questionJeu) questionJeu.textContent = texte;
     var box = $("fin-confirm");
-    if (!box) return;
-    box.hidden = false;
+    if (box) {
+      box.hidden = false;
+      if (box.scrollIntoView) box.scrollIntoView({ block: "nearest" });
+    }
+    var jeu = $("fin-jeu");
+    if (jeu && game && game.started) jeu.hidden = false;
+    if (!box && !jeu) return;
     if (finConfirmTimer) clearTimeout(finConfirmTimer);
     finConfirmTimer = setTimeout(function () {
       finConfirmTimer = 0;
@@ -6657,16 +6907,22 @@
     if ($("btn-terminer")) $("btn-terminer").addEventListener("click", function () {
       montrerConfirmationFin();
     });
-    if ($("btn-fin-oui")) $("btn-fin-oui").addEventListener("click", function () {
+    function confirmerFinOui() {
       var plan = window.Claudia && window.Claudia.suiteConfirmationFin
         ? window.Claudia.suiteConfirmationFin("oui", 0)
         : { action: "terminer" };
+      pendingConfirm = null;
       cacherConfirmationFin();
       if (plan.action === "terminer") finirOuQuitter();
-    });
-    if ($("btn-fin-non")) $("btn-fin-non").addEventListener("click", function () {
+    }
+    function confirmerFinNon() {
+      pendingConfirm = null;
       cacherConfirmationFin();
-    });
+    }
+    if ($("btn-fin-oui")) $("btn-fin-oui").addEventListener("click", confirmerFinOui);
+    if ($("btn-fin-jeu-oui")) $("btn-fin-jeu-oui").addEventListener("click", confirmerFinOui);
+    if ($("btn-fin-non")) $("btn-fin-non").addEventListener("click", confirmerFinNon);
+    if ($("btn-fin-jeu-non")) $("btn-fin-jeu-non").addEventListener("click", confirmerFinNon);
     if ($("btn-reprendre")) $("btn-reprendre").addEventListener("click", function () {
       unlockAudio();
       reprendreJeu();
@@ -6966,6 +7222,7 @@
       "play-turn", "play-scores", "scores-title", "scores-hint",
       "enroll-panel", "enroll-title", "enroll-heard", "enroll-transcript", "enroll-numpad",
       "enroll-choices", "btn-terminer", "btn-finir", "fin-confirm", "btn-fin-oui", "btn-fin-non",
+      "fin-jeu", "fin-jeu-question", "btn-fin-jeu-oui", "btn-fin-jeu-non",
       "btn-enroll-retry", "btn-enroll-cancel",
       "search-pill", "name-choices", "btn-replay", "btn-explain-play"
     ];

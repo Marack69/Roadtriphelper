@@ -356,6 +356,45 @@
     return out;
   }
 
+  var MOTS_COMMANDE = null;
+  var MOTS_VIDES_COMMANDE = {
+    la: 1, le: 1, les: 1, de: 1, du: 1, des: 1, the: 1, a: 1, an: 1, of: 1,
+    on: 1, un: 1, une: 1, je: 1, me: 1, moi: 1, en: 1, au: 1, et: 1, to: 1
+  };
+
+  function motsDeCommande() {
+    var set = {};
+    var i, k, j, mots, mot;
+    for (i = 0; i < CATALOGUE.length; i++) {
+      for (k = 0; k < CATALOGUE[i].phrases.length; k++) {
+        mots = CATALOGUE[i].phrases[k].split(" ");
+        for (j = 0; j < mots.length; j++) {
+          mot = mots[j];
+          if (!mot || mot.length < 3 || MOTS_VIDES_COMMANDE[mot]) continue;
+          set[mot] = 1;
+        }
+      }
+    }
+    return set;
+  }
+
+  function estMotCommande(mot) {
+    if (!MOTS_COMMANDE) MOTS_COMMANDE = motsDeCommande();
+    return !!MOTS_COMMANDE[mot];
+  }
+
+  /* Un nom entendu : un à trois mots, sans mot de commande. */
+  function ressembleAUnNom(phrase) {
+    var folded = plier(phrase).replace(/'/g, "");
+    var mots = folded ? folded.split(" ").filter(Boolean) : [];
+    var i;
+    if (mots.length < 1 || mots.length > 3) return false;
+    for (i = 0; i < mots.length; i++) {
+      if (estMotCommande(mots[i])) return false;
+    }
+    return true;
+  }
+
   function decisionGrok(data) {
     data = data || {};
     var confiance = typeof data.confiance === "number" ? data.confiance : 0;
@@ -417,6 +456,22 @@
       }
       return { action: "refuser", raison: "inconnu", nom: extrait };
     }
+    function repliInconnu() {
+      var extrait = extraitDe();
+      var connu = N && N.knownLabel && N.knownLabel(extrait);
+      var horsLettre = lettre && N && N.firstNameLetter && N.firstNameLetter(extrait) && !N.firstNameMatches(extrait, lettre);
+      if (N && N.precedeDeHey && N.precedeDeHey(brut)) return local();
+      if (N && N.pasUnNom && N.pasUnNom(brut)) return local();
+      if (connu && horsLettre) return { action: "refuser", raison: "lettre", nom: extrait };
+      if (connu) return local();
+      if (N && N.alreadySaid && etat.counts && N.alreadySaid(etat.counts, extrait)) {
+        return { action: "refuser", raison: "deja", nom: extrait };
+      }
+      if (ressembleAUnNom(extrait || brut)) {
+        return { action: "refuser", raison: "inconnu", nom: extrait, forme: "nom" };
+      }
+      return local();
+    }
     if (N && N.precedeDeHey && N.precedeDeHey(brut) && !etat.decision && !etat.reponse && !etat.erreur) {
       var heyLocal = local();
       if (heyLocal.raison === "lettre") return heyLocal;
@@ -440,7 +495,17 @@
         return { action: "accepter", nom: officiel, description: decision.description || "", raison: "grok" };
       }
       if (lettreOk && dit) return { action: "refuser", raison: "deja", nom: officiel };
+      var extrait = extraitDe();
+      var connuEntendu = N && N.knownLabel && N.knownLabel(extrait);
+      var premierMot = plier(extrait || brut).replace(/'/g, "").split(" ")[0] || "";
+      var article = premierMot === "les" || premierMot === "le" || premierMot === "la" || premierMot === "des";
+      if (N && N.precedeDeHey && N.precedeDeHey(brut)) return local();
+      if (N && N.pasUnNom && N.pasUnNom(brut)) return local();
+      if (!connuEntendu && article) return { action: "refuser", raison: "pas un nom", nom: extrait };
+      if (connuEntendu) return { action: "refuser", raison: "lettre", nom: extrait };
+      return local();
     }
+    if (decision.raison === "inconnu") return repliInconnu();
     return local();
   }
 
@@ -512,6 +577,27 @@
       verdict.texte = "pause";
       verdict.score = 1;
       verdict.raison = "commande exacte";
+      return verdict;
+    }
+    var finScore = 0;
+    var nouvelleScore = 0;
+    var iCmd;
+    for (iCmd = 0; iCmd < commandes.length; iCmd++) {
+      if (commandes[iCmd].id === "fin") finScore = commandes[iCmd].score;
+      if (commandes[iCmd].id === "nouvelle") nouvelleScore = commandes[iCmd].score;
+    }
+    var contientPartie = normalise.indexOf("partie") !== -1 || plier(brut).indexOf("partie") !== -1;
+    var nouvelleClaire = nouvelleScore >= 0.78 && nouvelleScore - finScore >= 0.12;
+    var finClaire = finScore >= 0.78 && finScore - nouvelleScore >= 0.12;
+    if (contientPartie && nouvelleScore < 0.78 && !finClaire && finScore >= 0.68) {
+      verdict.intention = "commande";
+      verdict.action = "confirmer";
+      verdict.id = "fin";
+      verdict.etiquette = "terminer la partie";
+      verdict.texte = "terminer la partie";
+      verdict.score = finScore;
+      verdict.raison = "fin proche";
+      verdict.question = "Tu veux terminer la partie ?";
       return verdict;
     }
     if (premier.score >= 0.78 && premier.score - second.score >= 0.12 && premier.score >= nom.score) {
@@ -591,6 +677,136 @@
     };
   }
 
+  /* Le premier résultat utile gagne pour le tour capturé au lancement.
+     Une passe, une autre réponse ou un vrai changement de tour l'annule.
+     La recherche par le son du même tour (son: true) ne l'annule pas. */
+  function planJetonValider(etat) {
+    etat = etat || {};
+    var jeton = etat.tour != null ? etat.tour : etat.jeton;
+    if (etat.pose) return { action: "ignorer", raison: "deja", jeton: jeton };
+    if (typeof etat.tour === "number" && typeof etat.tourCourant === "number" && etat.tour !== etat.tourCourant) {
+      return { action: "ignorer", raison: etat.motif || "tour", jeton: etat.tour };
+    }
+    if (etat.son) return { action: "appliquer", raison: "son", jeton: jeton };
+    if (typeof etat.jeton === "number" && typeof etat.courant === "number" && etat.courant !== etat.jeton) {
+      return { action: "ignorer", raison: "jeton", jeton: etat.jeton };
+    }
+    return { action: "appliquer", raison: "premier", jeton: jeton };
+  }
+
+  /* Pro : un lancement, la recherche par le son reprend la même promesse.
+     Essentiel ne lance rien. Une passe, une autre réponse ou un nouveau tour
+     fait ignorer la réponse encore en vol. */
+  function simulerValidation(etapes) {
+    var tour = 0;
+    var motif = "";
+    var lanceTour = null;
+    var lanceNom = "";
+    var appels = 0;
+    var accepte = "";
+    var ignore = "";
+    var mode = "pro";
+    var i, ev, nom;
+    etapes = etapes || [];
+    for (i = 0; i < etapes.length; i++) {
+      ev = etapes[i] || {};
+      if (ev.type === "mode") mode = ev.mode || "pro";
+      if (ev.type === "reponse") { tour += 1; motif = "réponse"; }
+      if (ev.type === "passe") { tour += 1; motif = "passe"; }
+      if (ev.type === "tour") { tour += 1; motif = "tour"; }
+      if (ev.type === "lancer" || ev.type === "reprise") {
+        if (mode === "essentiel") continue;
+        nom = String(ev.nom || "").toLowerCase();
+        if (ev.type === "reprise" && lanceTour === tour && lanceNom === nom) continue;
+        lanceTour = tour;
+        lanceNom = nom;
+        appels += 1;
+      }
+      if (ev.type === "resultat") {
+        if (mode === "essentiel") { ignore = "essentiel"; continue; }
+        if (lanceTour !== tour) { ignore = motif || "tour"; continue; }
+        if (!accepte && ev.accepter) accepte = ev.officiel || "";
+      }
+    }
+    return { appels: appels, accepte: accepte, ignore: ignore, tour: tour };
+  }
+
+  /* Même nom et même tour : on reprend la réponse déjà demandée. */
+  function planRepriseValider(etat) {
+    etat = etat || {};
+    var nom = String(etat.nom || "").replace(/\s+/g, " ").trim().toLowerCase();
+    var suivi = String(etat.suiviNom || "").replace(/\s+/g, " ").trim().toLowerCase();
+    var memeNom = !!nom && nom === suivi;
+    var memeJeton = etat.jeton === etat.courant || etat.jeton === etat.avant;
+    if (memeNom && memeJeton && (etat.fini || etat.enCours)) {
+      return { action: "reutiliser", raison: etat.fini ? "repondu" : "en cours" };
+    }
+    return { action: "appeler", raison: "nouveau" };
+  }
+
+  /* /valider part avec /comprendre dès que la recherche locale a manqué.
+     On n'accepte ensuite que ce que jugerValidation laisse passer. */
+  function planLatence(etat) {
+    etat = etat || {};
+    return {
+      comprendre: !etat.comprendreLance && etat.local !== "ok",
+      valider: etat.local === "manque" && !etat.validerLance && !etat.hey && !etat.rejete && etat.mode !== "essentiel"
+    };
+  }
+
+  function simulerLatence(etapes) {
+    var local = "attente";
+    var comprendre = null;
+    var valider = null;
+    var i, ev, plan;
+    etapes = etapes || [];
+    for (i = 0; i < etapes.length; i++) {
+      ev = etapes[i] || {};
+      if (ev.type === "depart") {
+        plan = planLatence({
+          local: local,
+          comprendreLance: comprendre !== null,
+          validerLance: valider !== null,
+          hey: !!ev.hey,
+          rejete: !!ev.rejete
+        });
+        if (plan.comprendre && comprendre === null) comprendre = ev.t;
+      } else if (ev.type === "local") {
+        local = ev.resultat || "manque";
+        plan = planLatence({
+          local: local,
+          comprendreLance: comprendre !== null,
+          validerLance: valider !== null,
+          hey: !!ev.hey,
+          rejete: !!ev.rejete
+        });
+        if (plan.valider && valider === null) valider = ev.t;
+      }
+    }
+    return { comprendre: comprendre, valider: valider, local: local };
+  }
+
+  /* Confirme seulement la fin. « Nouvelle partie » ne part jamais d'ici. */
+  function suiteFinProche(verdict, reponse) {
+    verdict = verdict || {};
+    if (verdict.id === "nouvelle") return { action: "ignorer", id: "fin" };
+    if (verdict.action !== "confirmer" || verdict.id !== "fin") {
+      return { action: "ignorer", id: verdict.id || "" };
+    }
+    var pole = plier(reponse).replace(/'/g, "");
+    if (pole === "oui" || pole === "ouais" || pole === "ouai" || pole === "yes") {
+      return { action: "terminer", id: "fin" };
+    }
+    if (pole === "non" || pole === "no" || pole === "nan") {
+      return { action: "continuer", id: "fin" };
+    }
+    return {
+      action: "confirmer",
+      id: "fin",
+      question: verdict.question || "Tu veux terminer la partie ?"
+    };
+  }
+
   function ligneDecision(verdict) {
     verdict = verdict || {};
     var bits = [
@@ -626,6 +842,13 @@
     alternativesGrok: alternativesGrok,
     decisionGrok: decisionGrok,
     jugerValidation: jugerValidation,
+    ressembleAUnNom: ressembleAUnNom,
+    planLatence: planLatence,
+    planJetonValider: planJetonValider,
+    planRepriseValider: planRepriseValider,
+    simulerValidation: simulerValidation,
+    simulerLatence: simulerLatence,
+    suiteFinProche: suiteFinProche,
     rafale: rafale,
     ligneDecision: ligneDecision
   };

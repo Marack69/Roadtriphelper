@@ -668,24 +668,30 @@
     return (a + " " + b).replace(/\s+/g, " ").trim();
   }
 
-  /* La relance ne parle pas pendant une prise, une transcription,
-     une hésitation, ni juste après un son. Elle ne force pas non plus :
-     forcer couperait le joueur qui cherche encore son nom. */
+  /* Le micro n'est occupé que si la parole a commencé (parle / recording).
+     Une attente silencieuse, micro ouvert mais personne n'a encore parlé,
+     ne repousse pas la relance. Après deux vides de suite sur le même tour,
+     la relance parle, sauf si le joueur ou Claudia est en train de parler. */
   function planRelance(etat) {
     etat = etat || {};
     var court = typeof etat.delaiCourt === "number" ? etat.delaiCourt : 1200;
     var pensee = typeof etat.delaiPensee === "number" ? etat.delaiPensee : 8000;
     var reste = typeof etat.hesitationResteMs === "number" ? etat.hesitationResteMs : pensee;
-    if (etat.priseOuverte) return { action: "reporter", raison: "prise", delai: court, forcer: false };
+    var vides = typeof etat.vides === "number" ? etat.vides : 0;
+    var enParole = !!(etat.parle || etat.recording);
+    var attenteMuette = etat.attente === true || etat.parle === false || etat.recording === false;
+    if (enParole) return { action: "reporter", raison: "prise", delai: court, forcer: false };
     if (etat.transcription) return { action: "reporter", raison: "transcription", delai: court, forcer: false };
+    if (etat.recherche) return { action: "reporter", raison: "recherche", delai: court, forcer: true };
+    if (etat.parole) return { action: "reporter", raison: "parole", delai: court, forcer: true };
+    if (vides >= 2) return { action: "relancer", raison: "silences", delai: 0, forcer: true };
+    if (etat.priseOuverte && !attenteMuette) return { action: "reporter", raison: "prise", delai: court, forcer: false };
     if (etat.hesitation && reste > 250) {
       return { action: "reporter", raison: "hésitation", delai: reste, forcer: false };
     }
     if (typeof etat.sonDepuisMs === "number" && etat.sonDepuisMs >= 0 && etat.sonDepuisMs < 4000) {
       return { action: "reporter", raison: "son récent", delai: court, forcer: false };
     }
-    if (etat.recherche) return { action: "reporter", raison: "recherche", delai: court, forcer: true };
-    if (etat.parole) return { action: "reporter", raison: "parole", delai: court, forcer: true };
     return { action: "relancer", raison: "silence", delai: 0, forcer: false };
   }
 
@@ -698,7 +704,8 @@
       ecoute: true,
       prise: false,
       transcription: false,
-      hesitation: false
+      hesitation: false,
+      vides: 0
     };
     var i, ev, plan, rel, texte;
     etapes = etapes || [];
@@ -713,6 +720,8 @@
         garde.prise = !!ev.suite;
         plan = planSuitePrise({ texte: ev.texte, suiteCommencee: !!ev.suite });
         if (plan.action === "continuer") {
+          if (!garde.pending && plan.raison === "vide") garde.vides += 1;
+          else garde.vides = 0;
           if (garde.pending) {
             garde.accepte = garde.pending;
             garde.pending = "";
@@ -725,6 +734,7 @@
             garde.prise = true;
           }
         } else if (plan.action === "tenir") {
+          garde.vides = 0;
           garde.pending = joindreSuite(garde.pending, plan.texte);
           garde.hesitation = true;
           garde.ecoute = true;
@@ -734,9 +744,13 @@
           garde.pending = "";
           garde.hesitation = false;
           garde.prise = false;
+          garde.vides = 0;
           garde.accepte = texte;
           garde.ecoute = false;
         }
+      } else if (ev.type === "attente") {
+        garde.vides += 1;
+        garde.prise = false;
       } else if (ev.type === "relance") {
         rel = planRelance({
           priseOuverte: garde.prise,
@@ -744,7 +758,13 @@
           hesitation: garde.hesitation,
           hesitationResteMs: typeof ev.resteMs === "number" ? ev.resteMs : (garde.hesitation ? 7000 : 0),
           sonDepuisMs: typeof ev.sonDepuisMs === "number" ? ev.sonDepuisMs : (garde.hesitation ? 4100 : 9000),
-          essai: ev.essai || 0
+          essai: ev.essai || 0,
+          vides: garde.vides,
+          parle: ev.parle,
+          recording: ev.recording,
+          attente: ev.attente,
+          parole: ev.parole,
+          recherche: ev.recherche
         });
         if (rel.action === "relancer" || (rel.forcer && (ev.essai || 0) >= 8)) {
           garde.relances += 1;
