@@ -544,12 +544,24 @@
     return { action: "relancer", raison: "silence", delai: 0, message: "" };
   }
 
-  function paroleDoublon(precedent, texte, ecart) {
+  function paroleDoublon(precedent, texte, ecart, options) {
+    if (options && options.coupe) return false;
     var avant = String(precedent || "").replace(/\s+/g, " ").trim();
     var apres = String(texte || "").replace(/\s+/g, " ").trim();
     if (!avant || avant !== apres) return false;
     var dt = typeof ecart === "number" ? ecart : 0;
     return dt >= 0 && dt < 800;
+  }
+
+  function planRejouer(etat) {
+    etat = etat || {};
+    var demande = String(etat.prompt || "").replace(/\s+/g, " ").trim();
+    var enCours = String(etat.verrou || "").replace(/\s+/g, " ").trim();
+    var age = typeof etat.ageMs === "number" ? etat.ageMs : 0;
+    if (etat.enCours && demande && demande === enCours && age >= 0 && age < 800) {
+      return { action: "garder", journal: "inscription · replay ignoré · déjà en cours" };
+    }
+    return { action: "rejouer", journal: "" };
   }
 
   function creditsEpuises(message) {
@@ -587,13 +599,19 @@
     joueur: 1, joueurs: 1, player: 1, players: 1,
     on: 1, est: 1, sommes: 1, there: 1, are: 1, we: 1
   };
+  var MOTS_PREAMBULE = {
+    j: 1, je: 1, jai: 1, ai: 1, a: 1, dit: 1, dis: 1,
+    nous: 1, il: 1, y: 1, ya: 1, c: 1, ce: 1, cest: 1,
+    euh: 1, heu: 1, bah: 1, ben: 1, alors: 1,
+    i: 1, said: 1
+  };
 
   function jugerEntendu(purpose, texte) {
     var mots = plierEntendu(texte).split(" ").filter(Boolean);
     var brut = String(texte || "").replace(/\s+/g, " ").trim();
     var i, mot, nombre, valeur;
     if (purpose === "nombre") {
-      if (!mots.length || mots.length > 4) return { action: "ignorer", raison: "pas un nombre", texte: "" };
+      if (!mots.length || mots.length > 6) return { action: "ignorer", raison: "pas un nombre", texte: "" };
       nombre = null;
       for (i = 0; i < mots.length; i++) {
         mot = mots[i];
@@ -605,7 +623,7 @@
           if (valeur < 1 || valeur > 8) return { action: "ignorer", raison: "pas un nombre", texte: "" };
           if (nombre !== null) return { action: "ignorer", raison: "pas un nombre", texte: "" };
           nombre = valeur;
-        } else if (!MOTS_NOMBRE[mot]) {
+        } else if (!MOTS_NOMBRE[mot] && !MOTS_PREAMBULE[mot]) {
           return { action: "ignorer", raison: "pas un nombre", texte: "" };
         }
       }
@@ -710,6 +728,7 @@
     suiteMinuteur: suiteMinuteur,
     planInscription: planInscription,
     paroleDoublon: paroleDoublon,
+    planRejouer: planRejouer,
     creditsEpuises: creditsEpuises,
     resumeCorps: resumeCorps,
     MESSAGE_SOURD: MESSAGE_SOURD,

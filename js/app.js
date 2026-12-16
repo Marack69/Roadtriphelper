@@ -2928,6 +2928,7 @@
     hideSearch();
     hideChoices();
     stopListening("hush");
+    paroleCoupee = true;
     setVoiceState("");
     lectureRelais = false;
     if (audioRelais) {
@@ -2965,6 +2966,7 @@
   var paroleEnCours = false;
   var paroleVerrou = "";
   var paroleVerrouAt = 0;
+  var paroleCoupee = false;
 
   function speak(text, done, qui) {
     pageActiveA = Date.now();
@@ -2975,10 +2977,12 @@
     }
     var propre = String(text || "").replace(/\s+/g, " ").trim();
     var maintenant = Date.now();
-    if (window.Ecoute && window.Ecoute.paroleDoublon && window.Ecoute.paroleDoublon(paroleVerrou, propre, maintenant - paroleVerrouAt)) {
+    var coupe = paroleCoupee;
+    if (window.Ecoute && window.Ecoute.paroleDoublon && window.Ecoute.paroleDoublon(paroleVerrou, propre, maintenant - paroleVerrouAt, { coupe: coupe })) {
       debug("parole · doublon ignoré · " + propre);
       return;
     }
+    paroleCoupee = false;
     paroleVerrou = propre;
     paroleVerrouAt = maintenant;
     fileParole.push({ text: text, done: done });
@@ -5544,6 +5548,16 @@
 
   function replaySetup() {
     if (!setup) return;
+    var plan = window.Ecoute && window.Ecoute.planRejouer ? window.Ecoute.planRejouer({
+      enCours: paroleEnCours,
+      verrou: paroleVerrou,
+      prompt: setup.prompt,
+      ageMs: paroleVerrouAt ? Date.now() - paroleVerrouAt : 0
+    }) : { action: "rejouer", journal: "" };
+    if (plan.action === "garder") {
+      if (plan.journal) debug(plan.journal);
+      return;
+    }
     hush();
     speakStep("replay");
   }
