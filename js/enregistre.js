@@ -280,6 +280,7 @@
   var SANS_ECOUTE_MS = 30000;
   var MUET_MS = 1000;
   var ONSTOP_MS = 1500;
+  var DERNIER_MORCEAU_MS = 200;
   var REPRISE_VISIBLE_MS = 5000;
   var INACTIF_MS = 10 * 60 * 1000;
 
@@ -310,8 +311,12 @@
 
   function planOnstop(etat) {
     etat = etat || {};
-    if (etat.onstop) return { action: "cloture", tardif: false, journal: "" };
     var delai = typeof etat.delaiMs === "number" ? etat.delaiMs : 0;
+    if (etat.onstop) {
+      var grace = typeof etat.graceMs === "number" ? etat.graceMs : DERNIER_MORCEAU_MS;
+      if (!etat.morceauApres && delai < grace) return { action: "attendre", tardif: false, journal: "" };
+      return { action: "cloture", tardif: false, journal: "" };
+    }
     if (delai >= ONSTOP_MS) return { action: "cloture", tardif: true, journal: "enreg · onstop tardif" };
     return { action: "attendre", tardif: false, journal: "" };
   }
@@ -525,6 +530,9 @@
     var clos = false;
     var sessionGen = 0;
     var gardeOnstop = 0;
+    var morceauApresStop = false;
+    var attenteMorceau = 0;
+    var attenteAnnoncee = false;
     function creerEnregistreur() {
       return mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
     }
@@ -537,6 +545,7 @@
       nouveau.ondataavailable = function (event) {
         if (gen !== sessionGen || !event.data || !event.data.size) return;
         if (fini) {
+          morceauApresStop = true;
           chunks.push({ data: event.data, taille: event.data.size });
           return;
         }
@@ -561,6 +570,8 @@
       if (clos) return;
       clos = true;
       clearTimeout(gardeOnstop);
+      clearTimeout(attenteMorceau);
+      attenteMorceau = 0;
       var parties = [];
       var i;
       for (i = 0; i < chunks.length; i++) parties.push(chunks[i].data || chunks[i]);
@@ -578,11 +589,34 @@
       var demande = Date.now();
       var courant = rec;
       function apres(venu) {
+        if (clos) return;
         var delai = Date.now() - demande;
-        var plan = planOnstop({ onstop: venu !== "delai", delaiMs: delai });
+        if (venu === "erreur" || venu === "inactif") {
+          cloture(conserver, pourquoi, false, delai);
+          return;
+        }
+        var plan = planOnstop({
+          onstop: venu === "onstop",
+          delaiMs: delai,
+          morceauApres: morceauApresStop
+        });
+        if (plan.action === "attendre") {
+          if (!attenteAnnoncee) {
+            attenteAnnoncee = true;
+            journaliser(ouvert, "enreg · dernier morceau · attente");
+          }
+          if (!attenteMorceau) {
+            attenteMorceau = setTimeout(function () {
+              attenteMorceau = 0;
+              apres(venu);
+            }, 40);
+          }
+          return;
+        }
         cloture(conserver, pourquoi, !!plan.tardif, delai);
       }
       if (courant && courant.state !== "inactive") {
+        morceauApresStop = false;
         courant.onstop = function () { apres("onstop"); };
         try { courant.stop(); } catch (error) { apres("erreur"); }
         gardeOnstop = setTimeout(function () { apres("delai"); }, ONSTOP_MS);
@@ -698,6 +732,7 @@
     demarrer: demarrer,
     relacher: relacher,
     planMicro: planMicro,
+    DERNIER_MORCEAU_MS: DERNIER_MORCEAU_MS,
     planOnstop: planOnstop,
     planReprisePage: planReprisePage,
     planInvitation: planInvitation,

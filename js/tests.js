@@ -147,6 +147,7 @@
     expect("nombre on est quatre", Noms.parseSpokenCount("on est quatre"), 4);
     expect("nombre on est trois", Noms.parseSpokenCount("on est trois"), 3);
     expect("nombre deux joueurs", Noms.parseSpokenCount("deux joueurs"), 2);
+    expect("nombre j'ai dit deux joueurs", Noms.parseSpokenCount("J'ai dit deux joueurs."), 2);
     var court = {
       count: function (t) { return Noms.parseSpokenCount(t); },
       yesNo: function (t) {
@@ -573,6 +574,9 @@
     expect("deux compte", dit.count, 2);
     var pasNombre = Noms.applySetup(Noms.blankSetup(), "non");
     expect("non n'est pas un nombre", pasNombre.phase, "ask-count");
+    var ditDeux = Noms.applySetup(Noms.blankSetup(), "J'ai dit deux joueurs.");
+    expect("j'ai dit deux joueurs compte", ditDeux.count, 2);
+    expect("j'ai dit deux joueurs passe au nom", ditDeux.phase, "ask-name");
 
     var autre = marcher(["Sam"], ["un autre jeu"], deuxTypes);
     expect("phases deux types", autre.phases.join(","), Noms.setupSequence(1, deuxTypes).join(","));
@@ -1752,6 +1756,10 @@
       if (!declaresJeu[affH[2]] && trouHush.indexOf(affH[2]) === -1) trouHush.push(affH[2]);
     }
     expect("hush n'assigne rien d'inconnu", trouHush.join(","), "");
+    expect("réécoute consulte le plan", jeu.indexOf("planRejouer") !== -1, true);
+    expect("une coupe laisse repartir la phrase", jeu.indexOf("{ coupe: coupe }") !== -1, true);
+    var priseSrc = require("fs").readFileSync(require("path").join(__dirname, "enregistre.js"), "utf8");
+    expect("la prise attend le dernier morceau", priseSrc.indexOf("morceauApres") !== -1 && priseSrc.indexOf("enreg · dernier morceau · attente") !== -1, true);
     expect("bouton à la taille d'avant", /\.btn-mic \{[^}]*min-height: 84px/.test(decor) && decor.indexOf("min-height: 20vh") === -1, true);
     var relais = require("fs").readFileSync(require("path").join(__dirname, "../jeu-des-noms-relais/src/ecouter.js"), "utf8");
     expect("transcription xAI", relais.indexOf("https://api.x.ai/v1/stt") !== -1 && relais.indexOf("grok-voice-transcribe-2.0") !== -1, true);
@@ -1864,6 +1872,13 @@
   expect("trois relances puis silence", silence.action === "silence" && silence.message.indexOf("Je ne t'entends pas") === 0, true);
   expect("doublon à 15 ms", Ecoute.paroleDoublon("Joueur 1, quel est ton nom?", "Joueur 1, quel est ton nom?", 15), true);
   expect("même phrase 5 s plus tard", Ecoute.paroleDoublon("Joueur 1, quel est ton nom?", "Joueur 1, quel est ton nom?", 5000), false);
+  expect("doublon à 245 ms", Ecoute.paroleDoublon("Combien de joueurs?", "Combien de joueurs?", 245), true);
+  expect("doublon après une coupe", Ecoute.paroleDoublon("Combien de joueurs?", "Combien de joueurs?", 245, { coupe: true }), false);
+  var gardeQuestion = Ecoute.planRejouer({ enCours: true, verrou: "Combien de joueurs?", prompt: "Combien de joueurs?", ageMs: 243 });
+  expect("réécoute pendant la question", gardeQuestion.action, "garder");
+  expect("réécoute journalisée", gardeQuestion.journal.indexOf("déjà en cours") !== -1, true);
+  expect("réécoute après 1,5 s", Ecoute.planRejouer({ enCours: true, verrou: "Combien de joueurs?", prompt: "Combien de joueurs?", ageMs: 1500 }).action, "rejouer");
+  expect("réécoute une fois la voix finie", Ecoute.planRejouer({ enCours: false, verrou: "Combien de joueurs?", prompt: "Combien de joueurs?", ageMs: 243 }).action, "rejouer");
   expect("crédits épuisés", Ecoute.creditsEpuises("run out of credits"), true);
   expect("limite de dépense", Ecoute.creditsEpuises("spending-limit"), true);
   expect("autre erreur n'est pas un crédit", Ecoute.creditsEpuises("HTTP 200"), false);
@@ -1886,6 +1901,10 @@
   expect("onstop encore attendu", Enregistre.planOnstop({ onstop: false, delaiMs: 1499 }).action, "attendre");
   expect("onstop tardif à 1,5 s", Enregistre.planOnstop({ onstop: false, delaiMs: 1500 }).journal, "enreg · onstop tardif");
   expect("onstop arrivé n'est pas tardif", Enregistre.planOnstop({ onstop: true, delaiMs: 2000 }).tardif, false);
+  expect("onstop à 1 ms attend le dernier morceau", Enregistre.planOnstop({ onstop: true, delaiMs: 1, morceauApres: false }).action, "attendre");
+  expect("dernier morceau reçu, on clôt", Enregistre.planOnstop({ onstop: true, delaiMs: 1, morceauApres: true }).action, "cloture");
+  expect("grâce écoulée sans morceau", Enregistre.planOnstop({ onstop: true, delaiMs: Enregistre.DERNIER_MORCEAU_MS, morceauApres: false }).action, "cloture");
+  expect("onstop ancien clôt encore", Enregistre.planOnstop({ onstop: true, delaiMs: 2000 }).action, "cloture");
   expect("reprise après plus de 5 s", Enregistre.planReprisePage({ evenement: "visible", cacheMs: 5001, inactifMs: 1000 }).action, "reprendre");
   expect("cache courte ne relance pas", Enregistre.planReprisePage({ evenement: "visible", cacheMs: 4000, inactifMs: 1000 }).action, "rien");
   expect("resume rouvre l'écoute", Enregistre.planReprisePage({ evenement: "resume", cacheMs: 0, inactifMs: 1000 }).ecouter, true);
@@ -1921,8 +1940,12 @@
   expect("chiffre accepté", Ecoute.jugerEntendu("nombre", "3").action, "accepter");
   expect("three accepté", Ecoute.jugerEntendu("nombre", "three").texte, "3");
   expect("huit joueurs accepté", Ecoute.jugerEntendu("nombre", "huit joueurs").texte, "8");
+  expect("deux joueurs accepté", Ecoute.jugerEntendu("nombre", "deux joueurs").texte, "2");
+  expect("j'ai dit deux joueurs accepté", Ecoute.jugerEntendu("nombre", "J'ai dit deux joueurs.").texte, "2");
+  expect("j'ai dit deux accepté", Ecoute.jugerEntendu("nombre", "j'ai dit deux").texte, "2");
   expect("neuf refusé", Ecoute.jugerEntendu("nombre", "neuf").action, "ignorer");
   expect("Éric accepté", Ecoute.jugerEntendu("joueur", "Éric").action, "accepter");
+  expect("hey reste dans le nom", Ecoute.jugerEntendu("joueur", "Hey Loïc").texte, "Hey Loïc");
   expect("nom composé accepté", Ecoute.jugerEntendu("joueur", "Éric Massicotte").action, "accepter");
   expect("phrase à redire", Ecoute.PHRASE_RECOMMENCE, "Je n'ai pas compris, redis-le");
   expect("Danaud proche de Danault", Personnes.nomsProches("philippe danaud", "Phillip Danault"), true);
