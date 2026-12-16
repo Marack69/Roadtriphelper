@@ -828,15 +828,87 @@
     return String(original).slice(at + marker.length).replace(/\s+/g, " ").trim();
   }
 
+  function precedeDeHey(phrase) {
+    var tokens = tokenize(nomDit(phrase));
+    var i = 0;
+    while (i < tokens.length && FILLERS[tokenKey(tokens[i])]) i++;
+    return tokenKey(tokens[i] || "") === "hey";
+  }
+
+  function repliPhrase(phrase) {
+    return commandFold(nomDit(phrase))
+      .replace(/\bc est\b/g, "cest")
+      .replace(/\bvas y\b/g, "vasy")
+      .replace(/\blet s\b/g, "lets")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  var PAS_UN_NOM_PHRASE = {
+    voila: 1, vasy: 1, "vas y": 1, "vasy cest parti": 1, "vas y cest parti": 1,
+    "cest parti": 1, "c est parti": 1, allez: 1, "allez y": 1, "lets go": 1,
+    "here we go": 1, go: 1, ok: 1, okay: 1, oui: 1, non: 1, bravo: 1, merci: 1,
+    bonjour: 1, salut: 1, hello: 1, hi: 1, wow: 1, cool: 1, super: 1, yes: 1,
+    yeah: 1, no: 1, what: 1, huh: 1, pardon: 1, desole: 1, sorry: 1, daccord: 1
+  };
+  var MOT_PHRASE = {
+    we: 1, do: 1, not: 1, dont: 1, writer: 1, it: 1, is: 1, this: 1, that: 1,
+    what: 1, why: 1, how: 1, you: 1, your: 1, my: 1, our: 1, they: 1, are: 1,
+    was: 1, were: 1, to: 1, of: 1, for: 1, and: 1, but: 1, with: 1, from: 1,
+    je: 1, tu: 1, il: 1, elle: 1, on: 1, nous: 1, vous: 1, ne: 1, pas: 1,
+    que: 1, qui: 1, quoi: 1, dont: 1, pour: 1, avec: 1, dans: 1, mais: 1,
+    donc: 1, comme: 1, est: 1, suis: 1, sont: 1, ai: 1, as: 1, avez: 1, ont: 1,
+    i: 1, me: 1, he: 1, she: 1, can: 1, cant: 1, cannot: 1
+  };
+
+  function pasUnNom(phrase) {
+    var brut = repliPhrase(phrase);
+    var dit = extractSpokenName(phrase) || nomDit(phrase);
+    var extrait = repliPhrase(dit);
+    if (knownLabel(dit) || knownLabel(phrase)) return false;
+    if (PAS_UN_NOM_PHRASE[brut] || (extrait && PAS_UN_NOM_PHRASE[extrait])) return true;
+    var mots = (brut || extrait).split(" ").filter(Boolean);
+    var hors = 0;
+    var i;
+    for (i = 0; i < mots.length; i++) if (MOT_PHRASE[mots[i]]) hors++;
+    return hors >= 2;
+  }
+
+  function estFinDePartie(phrase) {
+    var folded = commandFold(phrase);
+    var sans, verbe;
+    if (!folded) return false;
+    if (folded.indexOf("stop the game") !== -1 || folded.indexOf("end the game") !== -1 ||
+        folded.indexOf("finish the game") !== -1 || folded.indexOf("quit the game") !== -1) {
+      return true;
+    }
+    if (folded.indexOf("fin de la partie") !== -1 || folded === "fin de partie" || folded === "game over" || folded === "quit") {
+      return true;
+    }
+    sans = folded.replace(/\b(la|le|les|the|a|an)\b/g, " ").replace(/\s+/g, " ").trim();
+    sans = sans.replace(/\bc est\b/g, "cest");
+    verbe = {
+      arreter: 1, arrete: 1, arretez: 1, arretons: 1,
+      finir: 1, finis: 1, finissons: 1,
+      terminer: 1, termine: 1,
+      quitter: 1, stopper: 1
+    };
+    if (verbe[sans]) return true;
+    if (sans === "on arrete" || sans === "cest fini" || sans === "stop game" || sans === "end game" ||
+        sans === "finish game" || sans === "quit game") {
+      return true;
+    }
+    if (/^(on )?(arreter|arrete|arretez|arretons) (partie|jeu|game)$/.test(sans)) return true;
+    if (/^(finir|finis|finissons|terminer|termine|quitter) (partie|jeu|game)$/.test(sans)) return true;
+    if (sans.indexOf("fin de partie") !== -1) return true;
+    return false;
+  }
+
   function commandOf(phrase) {
     var folded = commandFold(phrase);
     if (!folded) return null;
+    if (estFinDePartie(phrase)) return { id: "fin", rest: "" };
     if (folded.indexOf("nouvelle partie") !== -1 || folded.indexOf("new game") !== -1) return { id: "nouvelle", rest: "" };
-    if (folded.indexOf("terminer la partie") !== -1 || folded.indexOf("finir la partie") !== -1 ||
-        folded.indexOf("fin de la partie") !== -1 || folded === "fin de partie" ||
-        folded === "quit" || folded.indexOf("end the game") !== -1 || folded === "game over") {
-      return { id: "fin", rest: "" };
-    }
     if ((folded.indexOf("explique") !== -1 && folded.indexOf("jeu") !== -1) ||
         (folded.indexOf("explain") !== -1 && folded.indexOf("game") !== -1)) return { id: "explique", rest: "" };
     if (folded === "repete" || folded === "repete la question" || folded === "repetez" ||
@@ -1100,6 +1172,9 @@
     numberWord: numberWord,
     nomDit: nomDit,
     extractSpokenName: extractSpokenName,
+    precedeDeHey: precedeDeHey,
+    pasUnNom: pasUnNom,
+    estFinDePartie: estFinDePartie,
     isNewGamePhrase: isNewGamePhrase,
     isExplainPhrase: isExplainPhrase,
     commandOf: commandOf,

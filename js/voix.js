@@ -17,7 +17,7 @@
     { id: "pause", etiquette: "pause", phrases: ["pause", "mets en pause", "mettre en pause", "on fait une pause", "stop", "attends", "wait", "hold on", "pause the game"] },
     { id: "reprise", etiquette: "reprends", phrases: ["reprends", "reprendre", "reprise", "reprenons", "on reprend", "continue", "on continue", "continuons", "resume", "c est reparti", "repars", "on repart"] },
     { id: "passe", etiquette: "passe", phrases: ["passe", "je passe", "on passe", "passer", "passez", "paise", "pace", "pase", "jpasse", "suivant", "prochain", "au suivant", "le suivant", "skip", "pass", "skip turn"] },
-    { id: "fin", etiquette: "on arrête", phrases: ["fin de la partie", "fin de partie", "finir la partie", "terminer la partie", "on arrete", "arrete", "quitter", "game over", "end the game"] },
+    { id: "fin", etiquette: "on arrête", phrases: ["fin de la partie", "fin de partie", "finir la partie", "finir partie", "terminer la partie", "terminer partie", "on arrete", "arrete", "arreter", "arreter partie", "arrete partie", "arrete le jeu", "arretez", "arretons", "finir", "finis", "finissons", "finissons partie", "terminer", "termine", "quitter", "stopper", "cest fini", "game over", "end the game", "stop the game", "finish the game"] },
     { id: "nouvelle", etiquette: "nouvelle partie", phrases: ["nouvelle partie", "new game"] },
     { id: "repete", etiquette: "répète", phrases: ["repete", "repete la question", "repetez", "redis", "c est quoi le dernier", "quel est le dernier", "repasse", "repeat", "say again"] },
     { id: "pointage", etiquette: "le pointage", phrases: ["pointage", "le pointage", "les points", "le score", "score", "the score"] },
@@ -370,6 +370,80 @@
     return { action: "refuser", raison: "inconnu" };
   }
 
+  function commandeFin(texte) {
+    var folded = String(texte || "");
+    var sans, verbe;
+    if (!folded) return false;
+    if (folded.indexOf("stop the game") !== -1 || folded.indexOf("end the game") !== -1 ||
+        folded.indexOf("finish the game") !== -1 || folded.indexOf("quit the game") !== -1) {
+      return true;
+    }
+    if (folded.indexOf("fin de partie") !== -1 || folded === "game over" || folded === "quit") return true;
+    sans = folded.replace(/\b(la|le|les|the|a|an)\b/g, " ").replace(/\s+/g, " ").trim();
+    sans = sans.replace(/\bc est\b/g, "cest");
+    verbe = {
+      arreter: 1, arrete: 1, arretez: 1, arretons: 1,
+      finir: 1, finis: 1, finissons: 1,
+      terminer: 1, termine: 1,
+      quitter: 1, stopper: 1
+    };
+    if (verbe[sans]) return true;
+    if (sans === "on arrete" || sans === "cest fini" || sans === "stop game" || sans === "end game" ||
+        sans === "finish game" || sans === "quit game") {
+      return true;
+    }
+    if (/^(on )?(arreter|arrete|arretez|arretons) (partie|jeu|game)$/.test(sans)) return true;
+    if (/^(finir|finis|finissons|terminer|termine|quitter) (partie|jeu|game)$/.test(sans)) return true;
+    return false;
+  }
+
+  function jugerValidation(etat) {
+    etat = etat || {};
+    var N = etat.noms || (typeof globalThis !== "undefined" ? globalThis.Noms : null);
+    var brut = String(etat.brut || "").replace(/\s+/g, " ").trim();
+    var lettre = etat.lettre || "";
+    function extraitDe() {
+      if (!N || !N.extractSpokenName) return brut;
+      return N.extractSpokenName(brut) || (N.nomDit ? N.nomDit(brut) : brut);
+    }
+    function local() {
+      var extrait = extraitDe();
+      if (N && N.pasUnNom && N.pasUnNom(brut)) return { action: "refuser", raison: "pas un nom", nom: extrait };
+      if (lettre && N && N.firstNameLetter && N.firstNameLetter(extrait) && !N.firstNameMatches(extrait, lettre)) {
+        return { action: "refuser", raison: "lettre", nom: extrait };
+      }
+      if (N && N.alreadySaid && etat.counts && N.alreadySaid(etat.counts, extrait)) {
+        return { action: "refuser", raison: "deja", nom: extrait };
+      }
+      return { action: "refuser", raison: "inconnu", nom: extrait };
+    }
+    if (N && N.precedeDeHey && N.precedeDeHey(brut) && !etat.decision && !etat.reponse && !etat.erreur) {
+      var heyLocal = local();
+      if (heyLocal.raison === "lettre") return heyLocal;
+      return { action: "continuer", nom: heyLocal.nom, raison: "hey" };
+    }
+    if (etat.erreur) return local();
+    var decision = etat.decision || null;
+    if (!decision && etat.reponse) decision = decisionGrok(etat.reponse);
+    if (!decision) {
+      var avant = local();
+      if (avant.raison === "lettre" || avant.raison === "pas un nom") {
+        return { action: "valider", nom: brut, extrait: avant.nom, raison: avant.raison };
+      }
+      return { action: "continuer", nom: avant.nom, raison: "chercher" };
+    }
+    if (decision.action === "accepter" && decision.nom) {
+      var officiel = decision.nom;
+      var lettreOk = !lettre || !N || !N.firstNameMatches || N.firstNameMatches(officiel, lettre);
+      var dit = !!(N && N.alreadySaid && etat.counts && N.alreadySaid(etat.counts, officiel));
+      if (lettreOk && !dit) {
+        return { action: "accepter", nom: officiel, description: decision.description || "", raison: "grok" };
+      }
+      if (lettreOk && dit) return { action: "refuser", raison: "deja", nom: officiel };
+    }
+    return local();
+  }
+
   function estAdresse(phrase) {
     var brut = plier(phrase).replace(/'/g, "");
     return brut === "claudia";
@@ -418,6 +492,16 @@
     };
     if (!normalise) {
       verdict.raison = "trop court";
+      return verdict;
+    }
+    if (commandeFin(normalise) || commandeFin(brut)) {
+      verdict.intention = "commande";
+      verdict.action = "commande";
+      verdict.id = "fin";
+      verdict.etiquette = "on arrête";
+      verdict.texte = "on arrête";
+      verdict.score = 1;
+      verdict.raison = "commande exacte";
       return verdict;
     }
     if (aliasPause(normalise) && !(options.estConnu && options.estConnu(normalise))) {
@@ -541,6 +625,7 @@
     budget: budget,
     alternativesGrok: alternativesGrok,
     decisionGrok: decisionGrok,
+    jugerValidation: jugerValidation,
     rafale: rafale,
     ligneDecision: ligneDecision
   };

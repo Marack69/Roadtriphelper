@@ -553,6 +553,21 @@
     return dt >= 0 && dt < 800;
   }
 
+  /* Même tour, même lettre, aucun nom de plus : une seconde annonce
+     dans les 2,5 s est le doublon vu après un refus. */
+  function tourRedondant(etat) {
+    var avant, dt;
+    etat = etat || {};
+    if (etat.force) return false;
+    avant = etat.precedent;
+    if (!avant) return false;
+    if (avant.n !== etat.n) return false;
+    if (avant.turn !== etat.turn) return false;
+    if ((avant.letter || "") !== (etat.letter || "")) return false;
+    dt = (typeof etat.at === "number" ? etat.at : 0) - (typeof avant.at === "number" ? avant.at : 0);
+    return dt >= 0 && dt < 2500;
+  }
+
   function planRejouer(etat) {
     etat = etat || {};
     var demande = String(etat.prompt || "").replace(/\s+/g, " ").trim();
@@ -901,6 +916,7 @@
     deroulerPensee: deroulerPensee,
     planInscription: planInscription,
     paroleDoublon: paroleDoublon,
+    tourRedondant: tourRedondant,
     planRejouer: planRejouer,
     creditsEpuises: creditsEpuises,
     resumeCorps: resumeCorps,

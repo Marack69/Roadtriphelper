@@ -362,6 +362,15 @@ textarea.report {
   font-size: 1.85rem;
   border-radius: 22px;
 }
+#btn-finir {
+  min-height: 56px;
+  margin-top: 8px;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #f0d48a;
+  border-color: rgba(240, 212, 138, 0.95);
+  background: rgba(240, 212, 138, 0.14);
+}
 .btn-terminer {
   min-height: 40px;
   margin-top: 8px;
@@ -1183,10 +1192,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2026-12-16-5 */
+/* mur-pierre 2026-12-16-6 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-16-5");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-16-6");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;

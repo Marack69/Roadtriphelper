@@ -1551,6 +1551,7 @@
 
   function startGame() {
     if (game.players.length < 1) return;
+    dernierTour = null;
     if (!game.mode) game.mode = "strict";
     game.finished = false;
     game.started = true;
@@ -1699,10 +1700,56 @@
   }
 
   function lettreRefusee(nom) {
-    var propre = window.Noms && window.Noms.nomDit ? window.Noms.nomDit(nom) : String(nom || "");
+    var propre = window.Noms && window.Noms.extractSpokenName
+      ? (window.Noms.extractSpokenName(nom) || (window.Noms.nomDit ? window.Noms.nomDit(nom) : ""))
+      : String(nom || "");
     if (!game.required || !propre) return false;
     if (!window.Noms.firstNameLetter(propre)) return false;
     return !window.Noms.firstNameMatches(propre, game.required);
+  }
+
+  function direRefus(plan) {
+    var phrase;
+    if (plan && plan.raison === "pas un nom") {
+      phrase = window.Phrases
+        ? window.Phrases.t("pasDeNom", { lettre: game.required || "" })
+        : "Je n'ai pas compris de nom, un nom en " + (game.required || "") + " !";
+      debug("nom · pas compris · " + (game.required || ""));
+      setGameMsg(phrase, "bad");
+      retryTurn(phrase);
+      return;
+    }
+    if (plan && plan.raison === "lettre") {
+      refuserLettre();
+      return;
+    }
+    if (plan && plan.raison === "deja") {
+      phrase = window.Phrases
+        ? window.Phrases.t("already", { prenom: scoringPlayer() ? scoringPlayer().name : "" })
+        : "Déjà dit.";
+      setGameMsg(phrase, "bad");
+      retryTurn(phrase);
+      return;
+    }
+    refuserNom();
+  }
+
+  function repliValidation(raw) {
+    var plan = window.Voix && window.Voix.jugerValidation ? window.Voix.jugerValidation({
+      brut: raw,
+      lettre: game.required || "",
+      counts: game.counts,
+      erreur: "timeout",
+      noms: window.Noms
+    }) : { action: "refuser", raison: "inconnu" };
+    direRefus(plan);
+  }
+
+  function refuserAvecGrok(raw) {
+    var extrait = window.Noms.extractSpokenName(raw) || raw;
+    var info = window.Noms.chainInfo(extrait);
+    personToken += 1;
+    validerParGrok(raw, info, scoringPlayer(), personToken, function () { repliValidation(raw); });
   }
 
   function retryTurn(sentence) {
@@ -1747,6 +1794,24 @@
       setGameMsg("Je ne trouve pas de lettre dans ce nom. Essaie Marc Messier.", "bad");
       if ($("celebrity")) $("celebrity").value = raw;
       retryTurn("Pas de lettre.");
+      return;
+    }
+    var planNom = window.Voix && window.Voix.jugerValidation ? window.Voix.jugerValidation({
+      brut: raw,
+      lettre: game.required || "",
+      counts: game.counts,
+      noms: window.Noms
+    }) : null;
+    if (planNom && planNom.action === "valider") {
+      if ($("celebrity")) $("celebrity").value = cleaned;
+      showTranscript(cleaned, false);
+      refuserAvecGrok(raw);
+      return;
+    }
+    if (planNom && planNom.action === "refuser" && (planNom.raison === "lettre" || planNom.raison === "pas un nom")) {
+      if ($("celebrity")) $("celebrity").value = cleaned;
+      showTranscript(cleaned, false);
+      direRefus(planNom);
       return;
     }
     if (lettreRefusee(cleaned)) {
@@ -1911,17 +1976,18 @@
     personCache.set(cleCacheGrok(nom), record);
   }
 
-  function validerParGrok(nom, info, player, token) {
+  function validerParGrok(nom, info, player, token, repli) {
     if (token !== personToken || !game.started) return;
     var cache = lireCacheGrok(nom);
     if (cache && cache.decision) {
-      appliquerDecisionGrok(nom, info, player, token, cache.decision, 0);
+      appliquerDecisionGrok(nom, info, player, token, cache.decision, 0, repli);
       return;
     }
     if (Date.now() < grokFroidJusqua || !relaisClient || !relaisClient.valider) {
       debug("validation · grok · " + nom + " · 0 ms · erreur");
       setVoiceState("");
-      retryTurn(window.Phrases ? window.Phrases.t("verif") : "Je ne peux pas vérifier pour l'instant, essaie un autre nom.");
+      if (repli) repli();
+      else retryTurn(window.Phrases ? window.Phrases.t("verif") : "Je ne peux pas vérifier pour l'instant, essaie un autre nom.");
       return;
     }
     setVoiceState("cherche");
@@ -1933,7 +1999,7 @@
       lettre: game.required || "",
       langue: window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr",
       alternatives: autres
-    }).then(function (data) {
+    }, 3000).then(function (data) {
       if (token !== personToken || !game.started) return;
       grokEchecs = 0;
       var decision = window.Voix && window.Voix.decisionGrok ? window.Voix.decisionGrok(data) : { action: "refuser", raison: "inconnu" };
@@ -1941,7 +2007,7 @@
       var cout = data && data.usage && typeof data.usage.cout_usd === "number" ? " · " + data.usage.cout_usd + " usd" : "";
       debug("validation · grok · " + nom + " · " + ms + " ms · " + (decision.action === "accepter" ? "connu" : "inconnu") + cout);
       ecrireCacheGrok(nom, { decision: decision }, decision.action === "accepter");
-      appliquerDecisionGrok(nom, info, player, token, decision, ms);
+      appliquerDecisionGrok(nom, info, player, token, decision, ms, repli);
     }, function (error) {
       if (token !== personToken || !game.started) return;
       var detail = window.Relais && window.Relais.decrireErreur ? window.Relais.decrireErreur(error) : { erreur: "erreur", status: 0 };
@@ -1949,14 +2015,46 @@
       if (grokEchecs >= 2) grokFroidJusqua = Date.now() + 60000;
       debug("validation · grok · " + nom + " · " + (Date.now() - depuis) + " ms · erreur");
       setVoiceState("");
-      retryTurn(window.Phrases ? window.Phrases.t("verif") : "Je ne peux pas vérifier pour l'instant, essaie un autre nom.");
+      if (repli) repli();
+      else retryTurn(window.Phrases ? window.Phrases.t("verif") : "Je ne peux pas vérifier pour l'instant, essaie un autre nom.");
     });
   }
 
-  function appliquerDecisionGrok(nom, info, player, token, decision, ms) {
+  function appliquerDecisionGrok(nom, info, player, token, decision, ms, repli) {
     if (token !== personToken || !game.started) return;
-    if (decision && decision.action === "accepter") {
+    var plan = window.Voix && window.Voix.jugerValidation ? window.Voix.jugerValidation({
+      brut: nom,
+      lettre: game.required || "",
+      counts: game.counts,
+      decision: decision,
+      noms: window.Noms
+    }) : null;
+    if (plan && plan.action === "accepter") {
       var person = {
+        ok: true,
+        source: "grok",
+        name: plan.nom,
+        description: plan.description || (decision && decision.description) || "",
+        image: "",
+        sitelinks: 0,
+        query: nom
+      };
+      var playedInfo = window.Noms.chainInfo(plan.nom) || info;
+      if (!playedInfo) {
+        if (repli) repli();
+        else refuserNom();
+        return;
+      }
+      setClaudia("content");
+      acceptPlayed(plan.nom, playedInfo, person, player);
+      return;
+    }
+    if (plan && plan.action === "refuser") {
+      direRefus(plan);
+      return;
+    }
+    if (decision && decision.action === "accepter") {
+      var secours = {
         ok: true,
         source: "grok",
         name: decision.nom,
@@ -1965,13 +2063,13 @@
         sitelinks: 0,
         query: nom
       };
-      var playedInfo = window.Noms.chainInfo(decision.nom) || info;
-      if (!playedInfo) {
+      var secoursInfo = window.Noms.chainInfo(decision.nom) || info;
+      if (!secoursInfo) {
         refuserNom();
         return;
       }
       setClaudia("content");
-      acceptPlayed(decision.nom, playedInfo, person, player);
+      acceptPlayed(decision.nom, secoursInfo, secours, player);
       return;
     }
     refuserNom();
@@ -2150,6 +2248,7 @@
 
   function endGame() {
     if (!game.started || !game.players.length) return;
+    dernierTour = null;
     cacherConfirmationFin();
     hush();
     game.started = false;
@@ -3018,6 +3117,7 @@
     return false;
   }
 
+  var dernierTour = null;
   var fileParole = [];
   var paroleEnCours = false;
   var paroleVerrou = "";
@@ -4737,7 +4837,21 @@
   function startQui(spoken) {
     pendingQui = null;
     var nom = window.Noms && window.Noms.nomDit ? window.Noms.nomDit(spoken) : String(spoken || "");
+    var plan = window.Voix && window.Voix.jugerValidation ? window.Voix.jugerValidation({
+      brut: nom,
+      lettre: game.required || "",
+      counts: game.counts,
+      noms: window.Noms
+    }) : null;
     debug("qui · retiré · " + nom);
+    if (plan && plan.action === "valider") {
+      refuserAvecGrok(nom);
+      return;
+    }
+    if (plan && plan.action === "refuser") {
+      direRefus(plan);
+      return;
+    }
     if (lettreRefusee(nom)) refuserLettre();
     else refuserNom();
   }
@@ -5177,7 +5291,7 @@
     }
     if (cmd.id === "repete") {
       if (setup) speakStep("repete");
-      else if (game.started) announceTurn();
+      else if (game.started) announceTurn(true);
       return true;
     }
     if (cmd.id === "pause") {
@@ -5433,9 +5547,20 @@
 
   function askGrok(raw) {
     var text = window.Noms && window.Noms.nomDit ? window.Noms.nomDit(raw) : String(raw || "").replace(/\s+/g, " ").trim();
+    var planEntree = null;
     if (!text || rejectEcho(text)) return;
-    if (lettreRefusee(text)) {
-      refuserLettre();
+    planEntree = window.Voix && window.Voix.jugerValidation ? window.Voix.jugerValidation({
+      brut: text,
+      lettre: game.required || "",
+      counts: game.counts,
+      noms: window.Noms
+    }) : null;
+    if (planEntree && planEntree.action === "valider") {
+      refuserAvecGrok(text);
+      return;
+    }
+    if (planEntree && planEntree.action === "refuser" && (planEntree.raison === "lettre" || planEntree.raison === "pas un nom" || planEntree.raison === "deja")) {
+      direRefus(planEntree);
       return;
     }
     var verdict = window.Voix ? window.Voix.comprendre(text, { noms: playerNames() }) : null;
@@ -5520,8 +5645,7 @@
         return;
       }
       setClaudia("decu");
-      if (RecognitionCtor()) listenTurn();
-      maybePhrase("refus", { nom: text, joueur: scoringPlayer().name, lettre: game.required || "" });
+      refuserAvecGrok(text);
     }
     var cle = window.Noms.normalizeName(window.Noms.extractSpokenName(text) || text);
     var localP = specul.cle === cle && specul.promise
@@ -5636,7 +5760,7 @@
     }
   }
 
-  function announceTurn(withRules) {
+  function announceTurn(force) {
     if (!game.started) return;
     if (window.Salon && roomRole !== "guest") {
       var next = window.Salon.advancePastDisconnected(game.players, game.turn);
@@ -5662,6 +5786,27 @@
         if (remoteTurn()) holdHostMic(game.players[game.turn]);
         return;
       }
+      var marqueTour = {
+        n: game.history ? game.history.length : 0,
+        turn: game.turn,
+        letter: game.required || "",
+        at: Date.now()
+      };
+      if (window.Ecoute && window.Ecoute.tourRedondant && window.Ecoute.tourRedondant({
+        force: force === true,
+        precedent: dernierTour,
+        n: marqueTour.n,
+        turn: marqueTour.turn,
+        letter: marqueTour.letter,
+        at: marqueTour.at
+      })) {
+        debug("parole · tour ignoré · déjà annoncé");
+        armNudges();
+        if (remoteTurn()) holdHostMic(game.players[game.turn]);
+        else if (RecognitionCtor()) listenTurn();
+        return;
+      }
+      dernierTour = marqueTour;
       preparerParole(prompt);
       setBubble(prompt);
       setClaudia("parle");
@@ -5772,6 +5917,11 @@
     button.hidden = actif || finie;
     var fin = $("btn-terminer");
     if (fin) fin.hidden = !actif;
+    var finir = $("btn-finir");
+    if (finir) {
+      finir.hidden = !(game && game.started);
+      finir.textContent = window.Phrases ? window.Phrases.t("boutonFin") : "Terminer";
+    }
   }
 
   function renderEnroll() {
@@ -5948,10 +6098,10 @@
     }
     explicationDite = true;
     try { sessionStorage.setItem("rth-explication", "1"); } catch (error) {}
-    var courte = window.Phrases ? window.Phrases.t("reglesCourtes") : "Le prénom suivant commence par la dernière lettre du nom.";
+    var courte = window.Phrases ? window.Phrases.t("cestParti") : "C'est parti !";
     speak(courte, function () {
       beginNewGame();
-    }, "regles");
+    }, "depart");
   }
 
   function beginNewGame() {
@@ -6306,6 +6456,9 @@
       unlockAudio();
       commencer();
     });
+    if ($("btn-finir")) $("btn-finir").addEventListener("click", function () {
+      endGame();
+    });
     if ($("btn-terminer")) $("btn-terminer").addEventListener("click", function () {
       montrerConfirmationFin();
     });
@@ -6348,7 +6501,7 @@
     if ($("guest-form")) $("guest-form").addEventListener("submit", submitGuestJoin);
     $("btn-enroll-retry").addEventListener("click", replaySetup);
     $("btn-enroll-cancel").addEventListener("click", cancelSetup);
-    if ($("btn-listen")) $("btn-listen").addEventListener("click", function () { announceTurn(false); });
+    if ($("btn-listen")) $("btn-listen").addEventListener("click", function () { announceTurn(true); });
     if ($("btn-lang-fr")) $("btn-lang-fr").addEventListener("click", function () { applyLang("fr", true); });
     if ($("btn-lang-en")) $("btn-lang-en").addEventListener("click", function () { applyLang("en", true); });
     if ($("btn-menu")) $("btn-menu").addEventListener("click", function () {
@@ -6397,7 +6550,7 @@
       }
       if (!game.started) beginNewGame();
       else if (micEmbedded) listenTurn();
-      else announceTurn();
+      else announceTurn(true);
     });
     if ($("btn-mic-phone")) $("btn-mic-phone").addEventListener("click", function () {
       if (micDenied) {
@@ -6608,7 +6761,7 @@
       "ranking", "ranking-title", "ranking-winner", "ranking-list",
       "play-turn", "play-scores", "scores-title", "scores-hint",
       "enroll-panel", "enroll-title", "enroll-heard", "enroll-transcript", "enroll-numpad",
-      "enroll-choices", "btn-terminer", "fin-confirm", "btn-fin-oui", "btn-fin-non",
+      "enroll-choices", "btn-terminer", "btn-finir", "fin-confirm", "btn-fin-oui", "btn-fin-non",
       "btn-enroll-retry", "btn-enroll-cancel",
       "search-pill", "name-choices", "btn-replay", "btn-explain-play"
     ];
@@ -6766,6 +6919,7 @@
       "menu-history": "history",
       "menu-commandes": "voiceCommands",
       "btn-reprendre": "reprendre",
+      "btn-finir": "boutonFin",
       "pause-titre": "paused",
       "pause-consigne": "pauseHint",
       "found-kicker": "lastFound",
