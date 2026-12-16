@@ -18,6 +18,7 @@
   var Version = typeof window !== "undefined" ? window.Version : require("./version.js");
   var Rapport = typeof window !== "undefined" ? window.Rapport : require("./rapport.js");
   var Voix = typeof window !== "undefined" ? window.Voix : require("./voix.js");
+  var Sons = typeof window !== "undefined" ? window.Sons : require("./sons.js");
   var Enregistre = typeof window !== "undefined" ? window.Enregistre : require("./enregistre.js");
   var Rejeu = typeof window !== "undefined" ? window.Rejeu : require("./rejeu.js");
   if (typeof globalThis !== "undefined") globalThis.Phrases = Phrases;
@@ -2058,6 +2059,8 @@
     expect("interrupteur dans à propos", pageJeu.indexOf('id="musique-fond"') > pageJeu.indexOf('id="claudia-son"') && pageJeu.indexOf('id="musique-fond"') < pageJeu.indexOf('id="panel-jeu"') && pageJeu.indexOf('id="panel-propos"') !== -1, true);
     expect("interrupteur coché", /id="musique-fond"[^>]*checked/.test(pageJeu), true);
     expect("module musique chargé", pageJeu.indexOf("js/musique.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/musique.js?v=" + Version.VERSION) !== -1, true);
+    expect("module sons chargé", pageJeu.indexOf("js/sons.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/sons.js?v=" + Version.VERSION) !== -1, true);
+    expect("réglage de la recherche", pageJeu.indexOf('id="recherche-mode"') !== -1 && pageJeu.indexOf("Essentiel") !== -1 && pageJeu.indexOf(">Pro<") !== -1, true);
     expect("module rejeu chargé", pageJeu.indexOf("js/rejeu.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/rejeu.js?v=" + Version.VERSION) !== -1, true);
     var corpsPartage = jeu.slice(jeu.indexOf("function partagerExtrait"), jeu.indexOf("function retenirVoix"));
     expect("partage sans journal", corpsPartage.indexOf("posterJournal") === -1 && corpsPartage.indexOf("body: blob") !== -1 && corpsPartage.indexOf("texte:") === -1, true);
@@ -2636,6 +2639,214 @@
       expect("source Wikipédia", found.source, "wikipedia");
     });
   });
+  if (typeof window === "undefined") {
+    var listeSons = require("./../data/celebrites.json");
+    var indexSons = Sons.preparer(listeSons, { Noms: Noms, Voix: Voix });
+    function rangSon(phrase, lettre, nom) {
+      var trouve = Sons.chercher(indexSons, phrase, { lettre: lettre, Noms: Noms, Voix: Voix, limite: 5 });
+      var i;
+      for (i = 0; i < trouve.candidats.length; i++) {
+        if (trouve.candidats[i].nom === nom) return { rang: i + 1, trouve: trouve };
+      }
+      return { rang: 0, trouve: trouve };
+    }
+    function apercu(trouve) {
+      return (trouve.candidats || []).map(function (c) { return c.nom + " " + c.score; }).join(", ");
+    }
+    var dernySon = rangSon("C'est Derny Weaver", "S", "Sigourney Weaver");
+    expect("Derny Weaver, S, Sigourney dans le top 3 (" + apercu(dernySon.trouve) + ")", dernySon.rang >= 1 && dernySon.rang <= 3, true);
+    var leonardSon = rangSon("Leonard Rider", "W", "Winona Ryder");
+    expect("Leonard Rider, W, Winona dans le top 3 (" + apercu(leonardSon.trouve) + ")", leonardSon.rang >= 1 && leonardSon.rang <= 3, true);
+    var claudiaC = rangSon("Claudia Scheffer", "C", "Claudia Schiffer");
+    var claudiaLibre = rangSon("Claudia Scheffer", "", "Claudia Schiffer");
+    expect("Claudia Scheffer, lettre C, en tête", claudiaC.rang, 1);
+    expect("Claudia Scheffer, lettre libre, en tête", claudiaLibre.rang, 1);
+    expect("Claudia Scheffer, autre lettre, exclue", rangSon("Claudia Scheffer", "Z", "Claudia Schiffer").rang, 0);
+    var wonkaSon = rangSon("Willy Wonka", "W", "Willy Wonka");
+    expect("Willy Wonka, W, en tête", wonkaSon.rang, 1);
+    expect("Voilà ne laisse rien", Sons.estVide("Voilà.", { Noms: Noms, Voix: Voix }), true);
+    expect("Vas-y ne laisse rien", Sons.estVide("Vas-y, c'est parti.", { Noms: Noms, Voix: Voix }), true);
+    expect("Voilà sans candidat", Sons.chercher(indexSons, "Voilà.", { lettre: "S", Noms: Noms, Voix: Voix }).vide, true);
+    expect("Vas-y sans candidat", Sons.chercher(indexSons, "Vas-y, c'est parti.", { lettre: "W", Noms: Noms, Voix: Voix }).candidats.length, 0);
+    var doirunSon = Sons.resoudre({
+      index: indexSons, phrase: "Doirun", lettre: "D", mode: "essentiel", Noms: Noms, Voix: Voix,
+      valider: function () { throw new Error("réseau"); }
+    });
+    var appelsSon = 0;
+    function validerInterdit() {
+      appelsSon += 1;
+      return Promise.resolve({ connu: true, nom_officiel: "Winston Churchill", description: "politicien", confiance: 0.99 });
+    }
+    var essentielCas = [
+      ["C'est Derny Weaver", "S", "Sigourney Weaver"],
+      ["Leonard Rider", "W", "Winona Ryder"],
+      ["Claudia Scheffer", "C", "Claudia Schiffer"],
+      ["Willy Wonka", "W", "Willy Wonka"],
+      ["Voilà.", "S", ""],
+      ["Vas-y, c'est parti.", "W", ""],
+      ["Doirun", "D", ""]
+    ];
+    var essentielJustes = 0;
+    var proJustes = 0;
+    var iSon;
+    for (iSon = 0; iSon < essentielCas.length; iSon++) {
+      var cas = essentielCas[iSon];
+      var local = Sons.jugerEssentiel(Sons.chercher(indexSons, cas[0], { lettre: cas[1], Noms: Noms, Voix: Voix }));
+      var obtenu = local.action === "accepter" ? local.nom : "";
+      if (obtenu === cas[2]) essentielJustes += 1;
+    }
+    expect("Doirun sans match sûr", doirunSon instanceof Promise, true);
+    var tSon = Date.now();
+    Sons.chercher(indexSons, "C'est Derny Weaver", { lettre: "S", Noms: Noms, Voix: Voix });
+    var msLettre = Date.now() - tSon;
+    tSon = Date.now();
+    Sons.chercher(indexSons, "Claudia Scheffer", { lettre: "", Noms: Noms, Voix: Voix });
+    var msTout = Date.now() - tSon;
+    expect("recherche filtrée sous 50 ms (" + msLettre + ")", msLettre < 50, true);
+    expect("recherche libre sous 50 ms (" + msTout + ")", msTout < 50, true);
+    var zlibSon = require("zlib");
+    var brutSon = require("fs").readFileSync(require("path").join(__dirname, "../data/celebrites.json"));
+    var gzSon = zlibSon.gzipSync(brutSon).length;
+    expect("liste sous 300 Ko gzip (" + gzSon + ")", gzSon < 300 * 1024, true);
+    expect("quelques milliers de noms", listeSons.length >= 2000 && listeSons.length < 8000, true);
+    expect("rider et ryder, même clé", Sons.doubleMetaphone("rider").primary, Sons.doubleMetaphone("ryder").primary);
+    expect("scheffer et schiffer, même clé", Sons.doubleMetaphone("scheffer").primary, Sons.doubleMetaphone("schiffer").primary);
+    var entetesSon = require("fs").readFileSync(require("path").join(__dirname, "../_headers"), "utf8");
+    expect("en-tête de la liste", entetesSon.indexOf("/data/*") !== -1 && entetesSon.indexOf("Cross-Origin-Resource-Policy: same-origin") !== -1, true);
+    pending = pending.then(function () {
+      return doirunSon.then(function (decision) {
+        expect("Doirun, Essentiel, pas sûr", decision.action !== "accepter", true);
+        expect("Doirun, Essentiel, sans réseau", decision.reseau, false);
+        var suite = Promise.resolve();
+        function enfiler(mode, valider) {
+          essentielCas.forEach(function (row) {
+            suite = suite.then(function () {
+              return Sons.resoudre({
+                index: indexSons,
+                phrase: row[0],
+                lettre: row[1],
+                mode: mode,
+                Noms: Noms,
+                Voix: Voix,
+                delai: 40,
+                valider: valider
+              }).then(function (decisionMode) {
+                var nom = decisionMode.action === "accepter" ? decisionMode.nom : "";
+                if (nom === row[2]) {
+                  if (mode === "pro") proJustes += 1;
+                }
+                return decisionMode;
+              });
+            });
+          });
+        }
+        enfiler("essentiel", validerInterdit);
+        return suite.then(function () {
+          expect("Essentiel n'appelle pas /valider", appelsSon, 0);
+          expect("Essentiel sur les 7 cas (" + essentielJustes + "/7)", essentielJustes, 7);
+          appelsSon = 0;
+          var heyAppel = 0;
+          return Sons.resoudre({
+            index: indexSons,
+            phrase: "Hey Loïc",
+            lettre: "L",
+            mode: "pro",
+            Noms: Noms,
+            Voix: Voix,
+            valider: function () { heyAppel += 1; return Promise.resolve({}); }
+          }).then(function (hey) {
+            expect("Hey Loïc inchangé", hey.action, "inchange");
+            expect("Hey Loïc sans réseau", hey.reseau === false && heyAppel === 0, true);
+            function choisir(corps) {
+              appelsSon += 1;
+              var i, nom = "";
+              var voulu = {
+                "C'est Derny Weaver": "Sigourney Weaver",
+                "Leonard Rider": "Winona Ryder",
+                "Claudia Scheffer": "Claudia Schiffer",
+                "Willy Wonka": "Willy Wonka"
+              };
+              nom = voulu[corps.nom] || "";
+              var dedans = false;
+              for (i = 0; i < (corps.candidats || []).length; i++) {
+                if (corps.candidats[i].nom === nom) dedans = true;
+              }
+              if (!nom || !dedans) return Promise.resolve({ connu: false, nom_officiel: "", description: "", confiance: 0.2 });
+              return Promise.resolve({ connu: true, nom_officiel: nom, description: "personne", confiance: 0.91 });
+            }
+            var suitePro = Promise.resolve();
+            essentielCas.forEach(function (row) {
+              suitePro = suitePro.then(function () {
+                return Sons.resoudre({
+                  index: indexSons,
+                  phrase: row[0],
+                  lettre: row[1],
+                  mode: "pro",
+                  Noms: Noms,
+                  Voix: Voix,
+                  delai: 40,
+                  valider: choisir
+                }).then(function (decisionMode) {
+                  var nom = decisionMode.action === "accepter" ? decisionMode.nom : "";
+                  if (nom === row[2]) proJustes += 1;
+                });
+              });
+            });
+            return suitePro.then(function () {
+              expect("Pro sur les 7 cas (" + proJustes + "/7)", proJustes, 7);
+              return Sons.resoudre({
+                index: indexSons,
+                phrase: "Leonard Rider",
+                lettre: "W",
+                mode: "pro",
+                Noms: Noms,
+                Voix: Voix,
+                delai: 30,
+                valider: function () { return new Promise(function () {}); }
+              }).then(function (delai) {
+                expect("Pro en délai retombe sur Essentiel", delai.repli, "essentiel");
+                expect("Pro en délai garde Winona", delai.action === "accepter" && delai.nom, "Winona Ryder");
+                var vu = "";
+                var client = Relais.createClient({
+                  base: Config.RELAIS_URL,
+                  fetch: function (url, init) {
+                    vu = String(url) + " " + String(init && init.body || "");
+                    return Promise.resolve({
+                      ok: true,
+                      status: 200,
+                      json: function () {
+                        return Promise.resolve({
+                          connu: true,
+                          nom_officiel: "Sigourney Weaver",
+                          description: "actrice",
+                          confiance: 0.93
+                        });
+                      }
+                    });
+                  }
+                });
+                return Sons.resoudre({
+                  index: indexSons,
+                  phrase: "C'est Derny Weaver",
+                  lettre: "S",
+                  mode: "pro",
+                  Noms: Noms,
+                  Voix: Voix,
+                  delai: 3000,
+                  valider: function (corps) { return client.valider(corps, 3000); }
+                }).then(function (relais) {
+                  expect("Pro accepte le candidat du relais", relais.action === "accepter" && relais.nom, "Sigourney Weaver");
+                  expect("Pro poste /valider", vu.indexOf("/valider") !== -1 && vu.indexOf("Sigourney Weaver") !== -1, true);
+                  expect("corps avec la lettre", vu.indexOf('"lettre":"S"') !== -1, true);
+                });
+              });
+            });
+          });
+        });
+      });
+    });
+  }
+
   pending.then(finishTests, function (error) {
     results.push({
       name: "promesse",
