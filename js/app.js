@@ -1721,9 +1721,15 @@
   function direRefus(plan) {
     var phrase;
     if (plan && plan.raison === "pas un nom") {
-      phrase = window.Phrases
-        ? window.Phrases.t("pasDeNom", { lettre: game.required || "" })
-        : "Je n'ai pas compris de nom, un nom en " + (game.required || "") + " !";
+      if (game.required) {
+        phrase = window.Phrases
+          ? window.Phrases.t("pasDeNom", { lettre: game.required })
+          : "Je n'ai pas compris de nom, un nom en " + game.required + " !";
+      } else {
+        phrase = window.Phrases
+          ? window.Phrases.t("pasDeNomLibre")
+          : "Je n'ai pas compris de nom, un nom !";
+      }
       debug("nom · pas compris · " + (game.required || ""));
       setGameMsg(phrase, "bad");
       retryTurn(phrase);
@@ -1837,7 +1843,7 @@
   function trancherNom(raw, suite) {
     if (!window.Sons || !window.Noms) { suite({ grok: true }); return; }
     if (window.Noms.precedeDeHey && window.Noms.precedeDeHey(raw)) { suite({ grok: true }); return; }
-    if (window.Sons.estVide(raw, outilsSon())) {
+    if (window.Sons.estVide(raw, { Noms: window.Noms, Voix: window.Voix, lettre: game.required || "" })) {
       direRefus({ action: "refuser", raison: "pas un nom" });
       return;
     }
@@ -1857,7 +1863,7 @@
       if (!vivant()) return;
       var demande = window.Noms.extractSpokenName(raw) || raw;
       var wiki = null;
-      if (mode === "pro" && window.Personnes) {
+      if (mode === "pro" && window.Personnes && !(window.Noms.pasUnNom && window.Noms.pasUnNom(raw))) {
         wiki = window.Personnes.lookup(demande, personOptions(token)).then(function (person) {
           if (wikiSur(demande, person)) {
             gagner(function () {
@@ -1926,6 +1932,19 @@
           return;
         }
         if (clos) return;
+        if (window.Noms.pasUnNom && window.Noms.pasUnNom(raw)) {
+          gagner(function () { direRefus({ action: "refuser", raison: "pas un nom" }); });
+          return;
+        }
+        if (mode === "pro" && decision.reseau && !decision.repli && decision.action === "refuser") {
+          gagner(function () {
+            tourJeton += 1;
+            if (decision.raison === "lettre") direRefus({ action: "refuser", raison: "lettre", nom: decision.nom });
+            else if (decision.raison === "deja") direRefus({ action: "refuser", raison: "deja", nom: decision.nom });
+            else direRefus({ action: "refuser", raison: "inconnu", forme: "nom", nom: decision.nom || demande });
+          });
+          return;
+        }
         var suiteLocale = function () { gagner(function () { suite({ grok: false }); }); };
         if (!wiki) { suiteLocale(); return; }
         wiki.then(function (person) {
@@ -3125,9 +3144,9 @@
       node.textContent = "";
       paintMic("cherche");
     } else if (kind === "transcrit") {
-      node.hidden = false;
+      node.hidden = true;
       node.className = "voice-state";
-      node.textContent = "Je transcris";
+      node.textContent = "";
       paintMic("reflechit");
       peindreBandeau("");
     } else if (kind === "geste") {
@@ -3244,9 +3263,15 @@
     return "Reconnaissance interrompue (" + code + "). Réessaie.";
   }
 
+  function texteEtatVocal(text) {
+    var t = String(text || "").replace(/\s+/g, " ").trim();
+    return t === "J'écoute" || t === "J'écoute…" || t === "Je transcris" || t === "Je transcris…";
+  }
+
   function showTranscript(text, interim) {
+    var etat = texteEtatVocal(text);
     var shown = window.Noms && window.Noms.nomDit ? window.Noms.nomDit(text) : (text || "");
-    if (interim && shown && shown !== "J'écoute…" && shown !== "J'écoute" && shown !== "Je transcris" && window.Ecoute) shown = window.Ecoute.previewHeard(shown);
+    if (interim && shown && !etat && window.Ecoute) shown = window.Ecoute.previewHeard(shown);
     var node = setup ? $("enroll-transcript") : $("live-transcript");
     if (node) {
       node.textContent = shown;
@@ -3254,7 +3279,7 @@
       if (node.id === "enroll-transcript") node.hidden = !shown;
     }
     var heard = $("heard-line");
-    if (!heard || shown === "J'écoute…") return;
+    if (!heard || etat || shown === "J'écoute" || shown === "Je transcris") return;
     if (!shown) {
       heard.textContent = window.Phrases ? window.Phrases.t("heard", { texte: "…" }) : "J'ai entendu : …";
       return;
@@ -6080,7 +6105,7 @@
     var localP = specul.cle === cle && specul.promise
       ? specul.promise
       : window.Personnes.lookup(window.Noms.extractSpokenName(text) || text, personOptions(token));
-    localP.then(function (person) {
+    function suiteLocaleAsk(person) {
       if (token !== personToken || !game.started) return;
       if (person && person.ok && person.source !== "choix") {
         var name = person.name || text;
@@ -6098,11 +6123,18 @@
       localEtat = "manque";
       lancerValiderParallele();
       conclure();
-    }, function () {
+    }
+    if (modeRecherche() === "pro") {
       localEtat = "manque";
       lancerValiderParallele();
+      localP.then(function (person) {
+        if (token !== personToken || tour !== tourJeton || !game.started || repondu) return;
+        if (person && person.ok && person.source !== "choix") suiteLocaleAsk(person);
+      }, function () {});
       conclure();
-    });
+    } else {
+      localP.then(suiteLocaleAsk, function () { suiteLocaleAsk(null); });
+    }
     debug("relais · comprendre · " + text);
     relaisClient.comprendre({
       texte: text,

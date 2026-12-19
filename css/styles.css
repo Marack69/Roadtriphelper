@@ -1240,10 +1240,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2026-12-16-8 */
+/* mur-pierre 2026-12-16-9 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-16-8");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-16-9");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;
@@ -1457,4 +1457,59 @@ body.partie-terminee #ranking { gap: 8px; }
   body.partie-terminee .ranking-actions { grid-template-columns: 1fr; }
   body.partie-terminee .ranking-actions .btn { min-height: 56px; font-size: 1.15rem; }
   .scores.ranking-list li { font-size: 1.2rem; padding: 8px 0; }
+}
+
+@media (min-width: 701px) and (max-height: 900px) {
+  html, body { height: 100dvh; overflow: hidden; }
+  .wrap {
+    height: 100dvh;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    padding: 8px 16px 6px;
+  }
+  header { padding-bottom: 4px; margin-bottom: 6px; }
+  .safety { font-size: 0.85rem; }
+  #panel-jeu {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .claudia-hero {
+    grid-template-columns: minmax(240px, 528px) minmax(0, 1fr);
+    margin-bottom: 6px;
+    flex: 0 0 auto;
+  }
+  #play { flex: 1 1 auto; min-height: 0; margin-top: 6px; overflow: hidden; }
+  #play .card { padding: 10px 14px; }
+  #play .stack { gap: 4px; }
+  .turn { font-size: clamp(2rem, 5.5vh, 3.4rem); }
+  .letter { font-size: clamp(3.6rem, 13vh, 8rem); }
+  .hero { padding: 0; }
+  #play-scores .hint, #scores-hint { font-size: 0.85rem; }
+  #btn-finir { min-height: 44px; }
+  footer { display: none; }
+}
+@media (min-width: 701px) and (max-height: 740px) {
+  .letter { font-size: clamp(3.2rem, 11vh, 7rem); }
+  #play .card { padding: 8px 12px; }
+  #play { margin-top: 4px; }
+}
+@media (min-width: 701px) and (max-height: 700px) {
+  .wrap { padding: 4px 16px 4px; }
+  header { padding-bottom: 2px; margin-bottom: 4px; }
+  h1 { font-size: 1.5rem; }
+  .claudia-hero { grid-template-columns: minmax(240px, 504px) minmax(0, 1fr); margin-bottom: 4px; }
+  #play { margin-top: 4px; }
+  #play .card { padding: 8px 12px; }
+  .letter { font-size: clamp(2.6rem, 8.5vh, 6rem); }
+  .claudia-bubble { min-height: 56px; padding: 10px 16px; }
+  .btn-mic { min-height: 68px; }
+  #btn-finir { min-height: 40px; }
+}
+@media (min-width: 701px) and (max-height: 660px) {
+  .letter { font-size: clamp(2.3rem, 7.5vh, 5.2rem); }
+  .claudia-hero { margin-bottom: 2px; }
+  #play .stack { gap: 2px; }
 }

@@ -887,6 +887,11 @@
   Phrases.setLang("fr");
   expect("pas de nom en S", Phrases.t("pasDeNom", { lettre: "S" }), "Je n'ai pas compris de nom, un nom en S !");
   expect("pas de nom sans la transcription", Phrases.t("pasDeNom", { lettre: "W" }).indexOf("writer") === -1 && Phrases.t("pasDeNom", { lettre: "W" }).indexOf("Voilà") === -1, true);
+  expect("pas de nom sans lettre", Phrases.t("pasDeNomLibre"), "Je n'ai pas compris de nom, un nom !");
+  expect("pas de nom sans lettre, pas de « en ! »", Phrases.t("pasDeNomLibre").indexOf("en !") === -1, true);
+  Phrases.setLang("en");
+  expect("pas de nom sans lettre en anglais", Phrases.t("pasDeNomLibre"), "I didn't catch a name, a name!");
+  Phrases.setLang("fr");
     expect("micro bloqué", Ecoute.texteMicro("not-allowed", "fr"), "Le micro est bloqué. Touche le cadenas à côté de l'adresse, autorise le micro, puis touche « Réessayer »");
     expect("micro service bloqué", Ecoute.texteMicro("service-not-allowed", "fr").indexOf("cadenas") !== -1, true);
     expect("micro absent", Ecoute.texteMicro("audio-capture", "fr"), "Aucun micro trouvé");
@@ -1384,6 +1389,13 @@
   expect("Céline reste un nom", Noms.pasUnNom("Céline Dion"), false);
   expect("The Weeknd reste un nom", Noms.pasUnNom("The Weeknd"), false);
   expect("Jean de La Fontaine reste un nom", Noms.pasUnNom("Jean de La Fontaine"), false);
+  expect("We are not rider reste jugé pas un nom", Noms.pasUnNom("We are not rider"), true);
+  expect("We are not rider, W, récupérable", Noms.nomRecuperable("We are not rider", "W"), true);
+  expect("We are not rider, S, pas récupérable", Noms.nomRecuperable("We are not rider", "S"), false);
+  expect("We do not writer, W, pas récupérable", Noms.nomRecuperable("We do not writer", "W"), false);
+  expect("Vas-y n'est pas récupérable", Noms.nomRecuperable("Vas-y, c'est parti.", "W"), false);
+  expect("Hey devant un faux nom n'est pas récupérable", Noms.nomRecuperable("Hey We are not rider", "W"), false);
+  expect("premier tour sans lettre, We are not rider récupérable", Noms.nomRecuperable("We are not rider", ""), true);
   var voila = Voix.jugerValidation({ brut: "Voilà.", lettre: "S", noms: Noms });
   expect("Voilà va chez Grok", voila.action, "valider");
   var voilaRate = Voix.jugerValidation({ brut: "Voilà.", lettre: "S", noms: Noms, erreur: "timeout" });
@@ -2217,6 +2229,20 @@
     expect("en cours transmis", jeu.indexOf("enCours: !!(sessionMusique || setup || (game && game.started))") !== -1, true);
     expect("interrupteur dans à propos", pageJeu.indexOf('id="musique-fond"') > pageJeu.indexOf('id="claudia-son"') && pageJeu.indexOf('id="musique-fond"') < pageJeu.indexOf('id="panel-jeu"') && pageJeu.indexOf('id="panel-propos"') !== -1, true);
     expect("interrupteur coché", /id="musique-fond"[^>]*checked/.test(pageJeu), true);
+    expect("média Tesla hauteur courte", decor.indexOf("@media (min-width: 701px) and (max-height: 900px)") !== -1 && decor.indexOf("100dvh") !== -1, true);
+    expect("média Tesla très courte", decor.indexOf("@media (min-width: 701px) and (max-height: 700px)") !== -1, true);
+    expect("cadres Tesla plus larges", decor.indexOf("minmax(240px, 528px)") !== -1 && decor.indexOf("minmax(240px, 504px)") !== -1, true);
+    expect("pas de hack CSS sur voice-state", !/#voice-state\s*\{[^}]*display:\s*none/.test(decor), true);
+    var corpsTranscript = jeuVoix.slice(jeuVoix.indexOf("function showTranscript"), jeuVoix.indexOf("function paintMic"));
+    expect("heard-line ignore Je transcris", corpsTranscript.indexOf("Je transcris") !== -1 && corpsTranscript.indexOf("texteEtatVocal") !== -1, true);
+    var corpsEtat = jeuVoix.slice(jeuVoix.indexOf("function setVoiceState"), jeuVoix.indexOf("function montrerBandeauPause"));
+    var corpsTranscrit = corpsEtat.slice(corpsEtat.indexOf('kind === "transcrit"'), corpsEtat.indexOf('kind === "geste"'));
+    expect("barre cachée pendant la transcription", corpsTranscrit.indexOf("node.hidden = true") !== -1 && corpsTranscrit.indexOf("Je transcris") === -1, true);
+    var corpsRefusNom = jeuVoix.slice(jeuVoix.indexOf("function direRefus"), jeuVoix.indexOf("function repliValidation"));
+    expect("refus sans lettre au premier tour", corpsRefusNom.indexOf("pasDeNomLibre") !== -1, true);
+    var corpsSonRapide = jeuVoix.slice(jeuVoix.indexOf("function trancherNom"), jeuVoix.indexOf("function cleSuiviValider"));
+    expect("inconnu Pro sans attendre Wikipédia", corpsSonRapide.indexOf('decision.raison === "inconnu"') !== -1 || corpsSonRapide.indexOf("decision.reseau && !decision.repli") !== -1, true);
+    expect("Pro n'attend plus le wiki avant le son", jeuVoix.slice(jeuVoix.indexOf("function askGrok"), jeuVoix.indexOf("function confirmStrongChoice")).indexOf('modeRecherche() === "pro"') !== -1, true);
     expect("module musique chargé", pageJeu.indexOf("js/musique.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/musique.js?v=" + Version.VERSION) !== -1, true);
     expect("module sons chargé", pageJeu.indexOf("js/sons.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/sons.js?v=" + Version.VERSION) !== -1, true);
     expect("réglage de la recherche", pageJeu.indexOf('id="recherche-mode"') !== -1 && pageJeu.indexOf("Essentiel") !== -1 && pageJeu.indexOf(">Pro<") !== -1, true);
@@ -2881,6 +2907,10 @@
     expect("Vas-y ne laisse rien", Sons.estVide("Vas-y, c'est parti.", { Noms: Noms, Voix: Voix }), true);
     expect("Voilà sans candidat", Sons.chercher(indexSons, "Voilà.", { lettre: "S", Noms: Noms, Voix: Voix }).vide, true);
     expect("Vas-y sans candidat", Sons.chercher(indexSons, "Vas-y, c'est parti.", { lettre: "W", Noms: Noms, Voix: Voix }).candidats.length, 0);
+    expect("We are not rider, W, n'est plus vide", Sons.estVide("We are not rider", { lettre: "W", Noms: Noms, Voix: Voix }), false);
+    expect("We do not writer reste vide", Sons.estVide("We do not writer", { lettre: "W", Noms: Noms, Voix: Voix }), true);
+    var riderSon = rangSon("We are not rider", "W", "Winona Ryder");
+    expect("We are not rider, W, Winona dans le top 3 (" + apercu(riderSon.trouve) + ")", riderSon.rang >= 1 && riderSon.rang <= 3, true);
     var doirunSon = Sons.resoudre({
       index: indexSons, phrase: "Doirun", lettre: "D", mode: "essentiel", Noms: Noms, Voix: Voix,
       valider: function () { throw new Error("réseau"); }
@@ -3051,6 +3081,78 @@
                   expect("Pro accepte le candidat du relais", relais.action === "accepter" && relais.nom, "Sigourney Weaver");
                   expect("Pro poste /valider", vu.indexOf("/valider") !== -1 && vu.indexOf("Sigourney Weaver") !== -1, true);
                   expect("corps avec la lettre", vu.indexOf('"lettre":"S"') !== -1, true);
+                  return Sons.resoudre({
+                    index: indexSons,
+                    phrase: "We are not rider",
+                    lettre: "W",
+                    mode: "pro",
+                    Noms: Noms,
+                    Voix: Voix,
+                    delai: 3000,
+                    valider: function (corps) {
+                      var i, dedans = false;
+                      for (i = 0; i < (corps.candidats || []).length; i++) {
+                        if (corps.candidats[i].nom === "Winona Ryder") dedans = true;
+                      }
+                      if (!dedans) return Promise.resolve({ connu: false, nom_officiel: "", description: "", confiance: 0.1 });
+                      return Promise.resolve({ connu: true, nom_officiel: "Winona Ryder", description: "actrice", confiance: 0.93 });
+                    }
+                  }).then(function (riderPro) {
+                    expect("We are not rider, Pro, Winona Ryder", riderPro.action === "accepter" && riderPro.nom, "Winona Ryder");
+                    return Sons.resoudre({
+                      index: indexSons,
+                      phrase: "We do not writer",
+                      lettre: "W",
+                      mode: "pro",
+                      Noms: Noms,
+                      Voix: Voix,
+                      delai: 40,
+                      valider: function () { return Promise.resolve({ connu: true, nom_officiel: "Winona Ryder", description: "actrice", confiance: 0.99 }); }
+                    });
+                  }).then(function (horsSujet) {
+                    expect("phrase hors sujet reste refusée", horsSujet.action !== "accepter", true);
+                    return Sons.resoudre({
+                      index: indexSons,
+                      phrase: "We are not rider",
+                      lettre: "W",
+                      mode: "essentiel",
+                      Noms: Noms,
+                      Voix: Voix,
+                      valider: function () { throw new Error("réseau"); }
+                    });
+                  }).then(function (riderEssentiel) {
+                    expect("We are not rider, Essentiel, Winona", riderEssentiel.action === "accepter" && riderEssentiel.nom, "Winona Ryder");
+                    expect("Essentiel sans /valider sur ce nom", riderEssentiel.reseau, false);
+                    function refusRapide(phrase, lettre) {
+                      var debut = Date.now();
+                      return Sons.resoudre({
+                        index: indexSons,
+                        phrase: phrase,
+                        lettre: lettre,
+                        mode: "pro",
+                        Noms: Noms,
+                        Voix: Voix,
+                        delai: 3000,
+                        valider: function () {
+                          return new Promise(function (resolve) {
+                            setTimeout(function () {
+                              resolve({ connu: false, nom_officiel: "", description: "", confiance: 0.1 });
+                            }, 700);
+                          });
+                        }
+                      }).then(function (decision) {
+                        return { decision: decision, ms: Date.now() - debut };
+                      });
+                    }
+                    return refusRapide("Simon Caron", "S").then(function (simon) {
+                      expect("Simon Caron refusé", simon.decision.action !== "accepter", true);
+                      expect("Simon Caron sous 2 s (" + simon.ms + ")", simon.ms < 2000, true);
+                      return refusRapide("Christian Ziar", "C");
+                    }).then(function (ziar) {
+                      expect("Christian Ziar refusé", ziar.decision.action !== "accepter", true);
+                      expect("Christian Ziar sous 2 s (" + ziar.ms + ")", ziar.ms < 2000, true);
+                    });
+                  });
                 });
               });
             });
