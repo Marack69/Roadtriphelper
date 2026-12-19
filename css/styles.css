@@ -1490,6 +1490,9 @@ body.partie-terminee #ranking { gap: 8px; }
   #play-scores .hint, #scores-hint { font-size: 0.85rem; }
   #btn-finir { min-height: 44px; }
   footer { display: none; }
+  #enroll-panel { flex: 0 0 auto; }
+  #enroll-numpad .btn, .numpad .btn { min-height: 64px; font-size: 1.45rem; }
+  #btn-memes-joueurs { min-height: 64px; font-size: 1.25rem; }
 }
 @media (min-width: 701px) and (max-height: 740px) {
   .letter { font-size: clamp(3.2rem, 11vh, 7rem); }

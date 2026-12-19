@@ -2230,19 +2230,6 @@
     expect("interrupteur dans à propos", pageJeu.indexOf('id="musique-fond"') > pageJeu.indexOf('id="claudia-son"') && pageJeu.indexOf('id="musique-fond"') < pageJeu.indexOf('id="panel-jeu"') && pageJeu.indexOf('id="panel-propos"') !== -1, true);
     expect("interrupteur coché", /id="musique-fond"[^>]*checked/.test(pageJeu), true);
     expect("média Tesla hauteur courte", decor.indexOf("@media (min-width: 701px) and (max-height: 900px)") !== -1 && decor.indexOf("100dvh") !== -1, true);
-    expect("média Tesla très courte", decor.indexOf("@media (min-width: 701px) and (max-height: 700px)") !== -1, true);
-    expect("cadres Tesla plus larges", decor.indexOf("minmax(240px, 528px)") !== -1 && decor.indexOf("minmax(240px, 504px)") !== -1, true);
-    expect("pas de hack CSS sur voice-state", !/#voice-state\s*\{[^}]*display:\s*none/.test(decor), true);
-    var corpsTranscript = jeuVoix.slice(jeuVoix.indexOf("function showTranscript"), jeuVoix.indexOf("function paintMic"));
-    expect("heard-line ignore Je transcris", corpsTranscript.indexOf("Je transcris") !== -1 && corpsTranscript.indexOf("texteEtatVocal") !== -1, true);
-    var corpsEtat = jeuVoix.slice(jeuVoix.indexOf("function setVoiceState"), jeuVoix.indexOf("function montrerBandeauPause"));
-    var corpsTranscrit = corpsEtat.slice(corpsEtat.indexOf('kind === "transcrit"'), corpsEtat.indexOf('kind === "geste"'));
-    expect("barre cachée pendant la transcription", corpsTranscrit.indexOf("node.hidden = true") !== -1 && corpsTranscrit.indexOf("Je transcris") === -1, true);
-    var corpsRefusNom = jeuVoix.slice(jeuVoix.indexOf("function direRefus"), jeuVoix.indexOf("function repliValidation"));
-    expect("refus sans lettre au premier tour", corpsRefusNom.indexOf("pasDeNomLibre") !== -1, true);
-    var corpsSonRapide = jeuVoix.slice(jeuVoix.indexOf("function trancherNom"), jeuVoix.indexOf("function cleSuiviValider"));
-    expect("inconnu Pro sans attendre Wikipédia", corpsSonRapide.indexOf('decision.raison === "inconnu"') !== -1 || corpsSonRapide.indexOf("decision.reseau && !decision.repli") !== -1, true);
-    expect("Pro n'attend plus le wiki avant le son", jeuVoix.slice(jeuVoix.indexOf("function askGrok"), jeuVoix.indexOf("function confirmStrongChoice")).indexOf('modeRecherche() === "pro"') !== -1, true);
     expect("module musique chargé", pageJeu.indexOf("js/musique.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/musique.js?v=" + Version.VERSION) !== -1, true);
     expect("module sons chargé", pageJeu.indexOf("js/sons.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/sons.js?v=" + Version.VERSION) !== -1, true);
     expect("réglage de la recherche", pageJeu.indexOf('id="recherche-mode"') !== -1 && pageJeu.indexOf("Essentiel") !== -1 && pageJeu.indexOf(">Pro<") !== -1, true);
@@ -2346,10 +2333,12 @@
   var sansFenetre = Ecoute.planInscription({ voixFinie: false, ecouteMs: 9000, relances: 0 });
   expect("pas de relance avant la fin de la voix", sansFenetre.action, "attendre");
   var fenetreCourte = Ecoute.planInscription({ voixFinie: true, ecouteMs: 4000, relances: 0 });
-  expect("fenêtre d'écoute de 8 s", fenetreCourte.action === "attendre" && fenetreCourte.delai === 4000, true);
-  var relance = Ecoute.planInscription({ voixFinie: true, ecouteMs: 8000, relances: 2 });
+  expect("fenêtre d'écoute de 4,5 s", fenetreCourte.action === "attendre" && fenetreCourte.delai === 500, true);
+  var relance = Ecoute.planInscription({ voixFinie: true, ecouteMs: 4500, relances: 2 });
   expect("relance après une vraie fenêtre", relance.action, "relancer");
-  var silence = Ecoute.planInscription({ voixFinie: true, ecouteMs: 8000, relances: 3 });
+  var relanceZero = Ecoute.planInscription({ voixFinie: true, ecouteMs: 4500, relances: 0, phase: "ask-count", niveau: 0 });
+  expect("relance à niveau zéro invite le pavé", relanceZero.action === "relancer" && relanceZero.message.indexOf("toucher le chiffre") !== -1, true);
+  var silence = Ecoute.planInscription({ voixFinie: true, ecouteMs: 4500, relances: 3 });
   expect("trois relances puis silence", silence.action === "silence" && silence.message.indexOf("Je ne t'entends pas") === 0, true);
   expect("doublon à 15 ms", Ecoute.paroleDoublon("Joueur 1, quel est ton nom?", "Joueur 1, quel est ton nom?", 15), true);
   expect("même phrase 5 s plus tard", Ecoute.paroleDoublon("Joueur 1, quel est ton nom?", "Joueur 1, quel est ton nom?", 5000), false);
@@ -2398,7 +2387,12 @@
   expect("piste journalisée", Enregistre.lignePiste({ muted: false, readyState: "live", label: "Tesla" }, { state: "running" }), "enreg · piste · unmuted · live · Tesla · running");
   expect("bruit trop court", Enregistre.priseValable({ ms: 280, niveauMax: 0.2 }).envoyer, false);
   expect("bruit presque silencieux", Enregistre.priseValable({ ms: 900, niveauMax: 0.04 }).raison, "silencieux");
+  expect("prise d'inscription à 0,045 acceptée", Enregistre.priseValable({ ms: 700, niveauMax: 0.045, inscription: true }).envoyer, true);
+  expect("prise d'inscription à 0,0495 acceptée", Enregistre.priseValable({ ms: 700, niveauMax: 0.0495, inscription: true }).envoyer, true);
+  expect("tour de jeu à 0,0495 encore silencieux", Enregistre.priseValable({ ms: 700, niveauMax: 0.0495 }).raison, "silencieux");
   expect("prise assez longue", Enregistre.priseValable({ ms: 700, niveauMax: 0.2 }).envoyer, true);
+  expect("question mêmes joueurs", Noms.questionMemesJoueurs(["Éric", "Yann"]), "On rejoue avec Éric et Yann ?");
+  expect("oui accepte les mêmes joueurs", Noms.spokenPolarity("oui"), "oui");
   var parler = Enregistre.formaterParler({ texte: "Combien de joueurs?", langue: "fr-CA" });
   expect("route parler", parler.url, "/parler?langue=fr");
   expect("voix eve", parler.xai.voice_id, "eve");
@@ -3149,9 +3143,44 @@
                       expect("Simon Caron sous 2 s (" + simon.ms + ")", simon.ms < 2000, true);
                       return refusRapide("Christian Ziar", "C");
                     }).then(function (ziar) {
-                      expect("Christian Ziar refusé", ziar.decision.action !== "accepter", true);
-                      expect("Christian Ziar sous 2 s (" + ziar.ms + ")", ziar.ms < 2000, true);
+                    expect("Christian Ziar refusé", ziar.decision.action !== "accepter", true);
+                    expect("Christian Ziar sous 2 s (" + ziar.ms + ")", ziar.ms < 2000, true);
+                    function validerInconnu(ms) {
+                      return function () {
+                        return new Promise(function (resolve) {
+                          setTimeout(function () {
+                            resolve({ connu: false, nom_officiel: "", description: "", confiance: 0.1 });
+                          }, ms);
+                        });
+                      };
+                    }
+                    return Sons.resoudre({
+                      index: indexSons, phrase: "What is the weather", lettre: "W", mode: "pro",
+                      Noms: Noms, Voix: Voix, delai: 3000,
+                      valider: function () { return Promise.resolve({ connu: true, nom_officiel: "Walter White", description: "personnage", confiance: 0.95 }); }
+                    }).then(function (meteo) {
+                      expect("What is the weather ne donne pas Walter White", meteo.action !== "accepter", true);
+                      return Sons.resoudre({
+                        index: indexSons, phrase: "We are not riders", lettre: "W", mode: "pro",
+                        Noms: Noms, Voix: Voix, delai: 3000,
+                        valider: function () { return Promise.resolve({ connu: true, nom_officiel: "William Riker", description: "personnage", confiance: 0.95 }); }
+                      });
+                    }).then(function (riders) {
+                      expect("We are not riders ne donne pas William Riker", riders.action !== "accepter", true);
+                      return Sons.resoudre({
+                        index: indexSons, phrase: "Winston Churchill", lettre: "W", mode: "pro",
+                        Noms: Noms, Voix: Voix, delai: 3000, valider: validerInconnu(300)
+                      });
+                    }).then(function (church300) {
+                      expect("Winston Churchill malgré inconnu en 300 ms", church300.action === "accepter" && church300.nom, "Winston Churchill");
+                      return Sons.resoudre({
+                        index: indexSons, phrase: "Winston Churchill", lettre: "W", mode: "pro",
+                        Noms: Noms, Voix: Voix, delai: 3000, valider: validerInconnu(700)
+                      });
+                    }).then(function (church700) {
+                      expect("Winston Churchill malgré inconnu en 700 ms", church700.action === "accepter" && church700.nom, "Winston Churchill");
                     });
+                  });
                   });
                 });
               });

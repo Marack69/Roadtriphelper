@@ -893,6 +893,21 @@
     return true;
   }
 
+  function nomsEnListe(names, en) {
+    var list = [];
+    var i;
+    for (i = 0; i < (names || []).length; i++) {
+      if (names[i]) list.push(String(names[i]));
+    }
+    return joindreNoms(list, !!en);
+  }
+
+  function questionMemesJoueurs(names, en) {
+    var liste = nomsEnListe(names, en);
+    if (!liste) return "";
+    return en ? "Play again with " + liste + "?" : "On rejoue avec " + liste + " ?";
+  }
+
   function estFinDePartie(phrase) {
     var folded = commandFold(phrase);
     var sans, verbe;
@@ -1194,6 +1209,8 @@
     precedeDeHey: precedeDeHey,
     pasUnNom: pasUnNom,
     nomRecuperable: nomRecuperable,
+    nomsEnListe: nomsEnListe,
+    questionMemesJoueurs: questionMemesJoueurs,
     estFinDePartie: estFinDePartie,
     isNewGamePhrase: isNewGamePhrase,
     isExplainPhrase: isExplainPhrase,

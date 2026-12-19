@@ -650,6 +650,21 @@
     }
     var trouvaille = chercher(options.index, options.phrase, options);
     var local = jugerEssentiel(trouvaille);
+    var recupere = !!(Noms && Noms.pasUnNom && Noms.pasUnNom(options.phrase));
+    if (recupere && local.action !== "accepter") {
+      return Promise.resolve({
+        action: "refuser",
+        raison: "son faible",
+        nom: "",
+        description: "",
+        score: local.score,
+        marge: local.marge,
+        reseau: false,
+        repli: "",
+        candidats: trouvaille.candidats,
+        mode: mode
+      });
+    }
     function localOut(repli) {
       return {
         action: local.action,
@@ -682,6 +697,21 @@
           raison: decision.raison,
           nom: decision.nom,
           description: decision.description || "",
+          reseau: true,
+          repli: "",
+          candidats: trouvaille.candidats,
+          mode: "pro",
+          corps: corps
+        };
+      }
+      if (local.action === "accepter" && local.nom) {
+        return {
+          action: "accepter",
+          raison: "local",
+          nom: local.nom,
+          description: local.description || "",
+          score: local.score,
+          marge: local.marge,
           reseau: true,
           repli: "",
           candidats: trouvaille.candidats,

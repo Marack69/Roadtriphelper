@@ -534,14 +534,21 @@
   var MESSAGE_SOURD = "Je ne t'entends pas. Touche l'écran ou le bouton micro pour réessayer.";
   var MESSAGE_CREDITS = "Crédits Grok épuisés : la voix et l'écoute ne marchent pas pour l'instant.";
 
+  var FENETRE_INSCRIPTION_MS = 4500;
+
   function planInscription(state) {
     state = state || {};
     if (!state.voixFinie) return { action: "attendre", raison: "voix", delai: 0, message: "" };
     var ms = typeof state.ecouteMs === "number" ? state.ecouteMs : 0;
     var relances = typeof state.relances === "number" ? state.relances : 0;
-    if (ms < 8000) return { action: "attendre", raison: "fenetre", delai: 8000 - ms, message: "" };
+    var fenetre = typeof state.fenetreMs === "number" ? state.fenetreMs : FENETRE_INSCRIPTION_MS;
+    if (ms < fenetre) return { action: "attendre", raison: "fenetre", delai: fenetre - ms, message: "" };
     if (relances >= 3) return { action: "silence", raison: "trois relances", delai: 0, message: MESSAGE_SOURD };
-    return { action: "relancer", raison: "silence", delai: 0, message: "" };
+    var message = "";
+    if (state.phase === "ask-count" && (state.niveau == null || state.niveau === 0)) {
+      message = "Tu peux aussi toucher le chiffre.";
+    }
+    return { action: "relancer", raison: "silence", delai: 0, message: message };
   }
 
   function paroleDoublon(precedent, texte, ecart, options) {
@@ -935,6 +942,7 @@
     planRelance: planRelance,
     deroulerPensee: deroulerPensee,
     planInscription: planInscription,
+    FENETRE_INSCRIPTION_MS: FENETRE_INSCRIPTION_MS,
     paroleDoublon: paroleDoublon,
     tourRedondant: tourRedondant,
     planRejouer: planRejouer,
