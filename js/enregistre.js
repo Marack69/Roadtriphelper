@@ -9,10 +9,12 @@
   "use strict";
 
   var SEUIL = 0.04;
+  var SEUIL_INSCRIPTION = 0.03;
   var SILENCE_MS = 900;
   var MAX_MS = 8000;
   var PREROLL_MS = 300;
   var ATTENTE_MS = 8000;
+  var ATTENTE_INSCRIPTION_MS = 4500;
   var PLAFOND_OCTETS = 900 * 1024;
   var PHRASE_REPETE = "Je n'ai pas compris, répète.";
   var DUREE_MIN_MS = 400;
@@ -675,7 +677,8 @@
         }
       }
       var maintenant = Date.now();
-      if (!recording && maintenant - debut >= ATTENTE_MS) {
+      var attente = typeof options.attenteMs === "number" ? options.attenteMs : (options.inscription ? ATTENTE_INSCRIPTION_MS : ATTENTE_MS);
+      if (!recording && maintenant - debut >= attente) {
         finir(false, "attente");
         return;
       }
@@ -688,7 +691,8 @@
             maintenant: maintenant,
             speechAt: speechAt,
             silentSince: silentSince,
-            silenceMs: options.silenceMs
+            silenceMs: options.silenceMs,
+            seuil: options.inscription ? SEUIL_INSCRIPTION : SEUIL
           });
       if (decisionNiveau.action === "commencer") {
         recording = true;
@@ -727,6 +731,9 @@
 
   return {
     SEUIL: SEUIL,
+    SEUIL_INSCRIPTION: SEUIL_INSCRIPTION,
+    ATTENTE_MS: ATTENTE_MS,
+    ATTENTE_INSCRIPTION_MS: ATTENTE_INSCRIPTION_MS,
     SILENCE_MS: SILENCE_MS,
     MAX_MS: MAX_MS,
     PREROLL_MS: PREROLL_MS,

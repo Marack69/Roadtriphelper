@@ -1491,8 +1491,22 @@ body.partie-terminee #ranking { gap: 8px; }
   #btn-finir { min-height: 44px; }
   footer { display: none; }
   #enroll-panel { flex: 0 0 auto; }
-  #enroll-numpad .btn, .numpad .btn { min-height: 64px; font-size: 1.45rem; }
-  #btn-memes-joueurs { min-height: 64px; font-size: 1.25rem; }
+  #enroll-numpad .btn, .numpad .btn { min-height: 56px; font-size: 1.35rem; }
+  #btn-memes-joueurs { min-height: 56px; font-size: 1.2rem; }
+  #setup { flex: 0 0 auto; }
+  body:not(.partie-en-cours):not(.partie-terminee) .claudia-hero {
+    grid-template-columns: minmax(140px, 240px) minmax(0, 1fr);
+    margin-bottom: 4px;
+  }
+  body:not(.partie-en-cours):not(.partie-terminee) .claudia-bubble {
+    min-height: 44px;
+    padding: 8px 12px;
+    font-size: 1.05rem;
+  }
+  body:not(.partie-en-cours):not(.partie-terminee) .btn-mic { min-height: 52px; }
+  body:not(.partie-en-cours):not(.partie-terminee) .heard-line,
+  body:not(.partie-en-cours):not(.partie-terminee) .ai-note { font-size: 0.9rem; }
+  #enroll-panel .btn-row .btn, #enroll-panel > .btn-row .btn { min-height: 44px; }
 }
 @media (min-width: 701px) and (max-height: 740px) {
   .letter { font-size: clamp(3.2rem, 11vh, 7rem); }

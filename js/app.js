@@ -4017,7 +4017,7 @@
       if (isFinal && speechRec) speechRec._interim = "";
       return;
     }
-    if ((purpose === "nombre" || purpose === "joueur") && window.Ecoute.jugerEntendu) {
+    if ((purpose === "nombre" || purpose === "joueur" || purpose === "memes") && window.Ecoute.jugerEntendu) {
       var juge = window.Ecoute.jugerEntendu(purpose, text);
       if (juge.action === "ignorer") {
         var motsEntendus = String(text || "").replace(/\s+/g, " ").trim().split(" ").filter(Boolean).length;
@@ -4137,7 +4137,7 @@
     answerHeld = false;
     if (answerTimer) clearTimeout(answerTimer);
     answerTimer = 0;
-    if (purpose === "nombre" || purpose === "joueur") {
+    if (purpose === "nombre" || purpose === "joueur" || purpose === "memes") {
       stopListening();
       if (suite) suite("");
       return;
@@ -4468,7 +4468,8 @@
       suiteMicro(true);
       var session = window.Enregistre.demarrer({
         reglage: reglageMicro(),
-        inscription: purpose === "nombre" || purpose === "joueur",
+        inscription: purpose === "nombre" || purpose === "joueur" || purpose === "memes",
+        attenteMs: (purpose === "nombre" || purpose === "joueur" || purpose === "memes") && window.Enregistre.ATTENTE_INSCRIPTION_MS ? window.Enregistre.ATTENTE_INSCRIPTION_MS : undefined,
         silenceMs: window.Enregistre.silencePour ? window.Enregistre.silencePour(purpose) : undefined,
         journal: function (ligne) { debug(ligne); },
         peut: function () {
@@ -4483,7 +4484,7 @@
           debug("enreg · début");
         },
         onNiveau: function (niveau) {
-          if (purpose === "nombre" || purpose === "joueur") {
+          if (purpose === "nombre" || purpose === "joueur" || purpose === "memes") {
             if (!inscription.niveau || niveau > inscription.niveau) inscription.niveau = niveau;
           }
         }
@@ -4522,13 +4523,13 @@
             validerTexte(garde.pending);
             return;
           }
-          if ((purpose === "nombre" || purpose === "joueur") && prise && (prise.pourquoi === "trop court" || prise.pourquoi === "silencieux")) {
+          if ((purpose === "nombre" || purpose === "joueur" || purpose === "memes") && prise && (prise.pourquoi === "trop court" || prise.pourquoi === "silencieux")) {
             retourPriseFaible(purpose);
             return;
           }
           var vraiSilence = !prise || prise.pourquoi === "attente";
           if (pensee() && prise && prise.pourquoi === "attente" && noterVide("attente")) return;
-          if (vraiSilence && (purpose === "nombre" || purpose === "joueur")) {
+          if (vraiSilence && (purpose === "nombre" || purpose === "joueur" || purpose === "memes")) {
             suiteSilenceInscription(purpose, onFinal, lang);
             return;
           }
@@ -4649,7 +4650,7 @@
       return false;
     }
     listenSink = { token: token, onFinal: onFinal, purpose: purpose };
-    if (purpose === "nombre" || purpose === "joueur") inscription.ecouteDepuis = Date.now();
+    if (purpose === "nombre" || purpose === "joueur" || purpose === "memes") inscription.ecouteDepuis = Date.now();
     setVoiceState("j-ecoute");
     showTranscript("J'écoute", true);
     if (!ouvrirSession()) {
@@ -6319,7 +6320,7 @@
   }
 
   function listenPurpose(phase) {
-    if (phase === "ask-same") return "nombre";
+    if (phase === "ask-same") return "memes";
     if (phase.indexOf("confirm") !== -1) return "confirm";
     if (phase.indexOf("name") !== -1) return "joueur";
     if (phase.indexOf("type") !== -1) return "type";
@@ -6478,7 +6479,9 @@
   function retourPriseFaible(purpose) {
     var phrase = purpose === "joueur"
       ? "Je t'ai à peine entendu, redis ton nom."
-      : "Je t'ai à peine entendu, redis le nombre.";
+      : purpose === "memes"
+        ? "Je t'ai à peine entendu, redis oui ou non."
+        : "Je t'ai à peine entendu, redis le nombre.";
     setBubble(phrase);
     speak(phrase, function () {
       if (!setup || inscription.silence || creditsCoupes) return;
@@ -6521,7 +6524,7 @@
   function speakStep(chemin) {
     if (!setup || setup.phase === "done" || inscription.silence || creditsCoupes) return;
     var repose = chemin === "silence" || chemin === "repete" || chemin === "replay" || chemin === "explique" || chemin === "pointage" || chemin === "reprise" || chemin === "salon";
-    var vivante = !!(speechListening && listenSink && (listenSink.purpose === "nombre" || listenSink.purpose === "joueur"));
+    var vivante = !!(speechListening && listenSink && (listenSink.purpose === "nombre" || listenSink.purpose === "joueur" || listenSink.purpose === "memes"));
     var ms = inscription.ecouteDepuis ? Date.now() - inscription.ecouteDepuis : 0;
     var planQ = window.Enregistre && window.Enregistre.planInvitation ? window.Enregistre.planInvitation({
       ecouteVivante: vivante,
@@ -6575,6 +6578,13 @@
       }
       if (polar === "non" || dit.indexOf("nouveau") !== -1 || dit.indexOf("new") !== -1) {
         refuserMemesJoueurs();
+        return;
+      }
+      var compte = window.Noms.parseSpokenCount ? window.Noms.parseSpokenCount(raw) : null;
+      if (!compte && /^[1-6]$/.test(String(raw || "").trim())) compte = parseInt(String(raw).trim(), 10);
+      if (compte) {
+        refuserMemesJoueurs();
+        answerSetup(String(compte));
         return;
       }
       speakStep("silence");

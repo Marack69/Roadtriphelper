@@ -838,6 +838,21 @@
       if (nombre === null || nombre < 1 || nombre > 8) return { action: "ignorer", raison: "pas un nombre", texte: "" };
       return { action: "accepter", raison: "nombre", texte: String(nombre) };
     }
+    if (purpose === "memes") {
+      var plie = plierEntendu(texte);
+      if (!plie) return { action: "ignorer", raison: "vide", texte: "" };
+      if (/\b(non|nouveaux|nouveau|new)\b/.test(plie)) return { action: "accepter", raison: "nouveaux", texte: brut };
+      if (/\b(oui|ouais|memes|meme|same)\b/.test(plie)) return { action: "accepter", raison: "memes", texte: brut };
+      var ditNombre = null;
+      var bits = plie.split(" ").filter(Boolean);
+      for (i = 0; i < bits.length; i++) {
+        mot = bits[i];
+        if (Object.prototype.hasOwnProperty.call(NOMBRES_COURTS, mot)) ditNombre = NOMBRES_COURTS[mot];
+        else if (/^\d{1,2}$/.test(mot)) ditNombre = parseInt(mot, 10);
+      }
+      if (ditNombre >= 1 && ditNombre <= 6) return { action: "accepter", raison: "nombre", texte: String(ditNombre) };
+      return { action: "ignorer", raison: "pas une réponse", texte: "" };
+    }
     if (purpose === "joueur") {
       if (mots.length < 1 || mots.length > 3) return { action: "ignorer", raison: "phrase trop longue", texte: "" };
       for (i = 0; i < mots.length; i++) {
