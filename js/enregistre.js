@@ -17,6 +17,7 @@
   var PHRASE_REPETE = "Je n'ai pas compris, répète.";
   var DUREE_MIN_MS = 400;
   var NIVEAU_MIN = 0.055;
+  var NIVEAU_MIN_INSCRIPTION = 0.04;
 
   function tesla(ua) {
     return /Tesla/i.test(String(ua || ""));
@@ -121,8 +122,9 @@
   function priseValable(etat) {
     etat = etat || {};
     var ms = typeof etat.ms === "number" ? etat.ms : 0;
+    var seuil = etat.inscription ? NIVEAU_MIN_INSCRIPTION : NIVEAU_MIN;
     if (ms < DUREE_MIN_MS) return { envoyer: false, raison: "trop court" };
-    if (typeof etat.niveauMax === "number" && etat.niveauMax < NIVEAU_MIN) {
+    if (typeof etat.niveauMax === "number" && etat.niveauMax < seuil) {
       return { envoyer: false, raison: "silencieux" };
     }
     return { envoyer: true, raison: "" };
@@ -678,6 +680,7 @@
         return;
       }
       var niveau = analyser ? niveauAnalyseur(analyser, tampon) : 0;
+      if (options.onNiveau) options.onNiveau(niveau);
       if (recording && niveau > niveauMax) niveauMax = niveau;
           var decisionNiveau = avancer({
             recording: recording,
@@ -697,7 +700,7 @@
         silentSince = decisionNiveau.silentSince;
       } else if (decisionNiveau.action === "finir") {
         var duree = speechAt ? maintenant - speechAt : 0;
-        var valable = priseValable({ ms: duree, niveauMax: niveauMax });
+        var valable = priseValable({ ms: duree, niveauMax: niveauMax, inscription: !!options.inscription });
         if (!valable.envoyer) finir(false, valable.raison);
         else finir(true, decisionNiveau.raison);
       }
@@ -731,6 +734,7 @@
     PHRASE_REPETE: PHRASE_REPETE,
     DUREE_MIN_MS: DUREE_MIN_MS,
     NIVEAU_MIN: NIVEAU_MIN,
+    NIVEAU_MIN_INSCRIPTION: NIVEAU_MIN_INSCRIPTION,
     priseValable: priseValable,
     formaterParler: formaterParler,
     cacheParole: cacheParole,

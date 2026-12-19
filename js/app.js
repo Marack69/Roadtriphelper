@@ -1721,9 +1721,15 @@
   function direRefus(plan) {
     var phrase;
     if (plan && plan.raison === "pas un nom") {
-      phrase = window.Phrases
-        ? window.Phrases.t("pasDeNom", { lettre: game.required || "" })
-        : "Je n'ai pas compris de nom, un nom en " + (game.required || "") + " !";
+      if (game.required) {
+        phrase = window.Phrases
+          ? window.Phrases.t("pasDeNom", { lettre: game.required })
+          : "Je n'ai pas compris de nom, un nom en " + game.required + " !";
+      } else {
+        phrase = window.Phrases
+          ? window.Phrases.t("pasDeNomLibre")
+          : "Je n'ai pas compris de nom, un nom !";
+      }
       debug("nom · pas compris · " + (game.required || ""));
       setGameMsg(phrase, "bad");
       retryTurn(phrase);
@@ -1837,7 +1843,7 @@
   function trancherNom(raw, suite) {
     if (!window.Sons || !window.Noms) { suite({ grok: true }); return; }
     if (window.Noms.precedeDeHey && window.Noms.precedeDeHey(raw)) { suite({ grok: true }); return; }
-    if (window.Sons.estVide(raw, outilsSon())) {
+    if (window.Sons.estVide(raw, { Noms: window.Noms, Voix: window.Voix, lettre: game.required || "" })) {
       direRefus({ action: "refuser", raison: "pas un nom" });
       return;
     }
@@ -1857,19 +1863,6 @@
       if (!vivant()) return;
       var demande = window.Noms.extractSpokenName(raw) || raw;
       var wiki = null;
-      if (mode === "pro" && window.Personnes) {
-        wiki = window.Personnes.lookup(demande, personOptions(token)).then(function (person) {
-          if (wikiSur(demande, person)) {
-            gagner(function () {
-              var info = window.Noms.chainInfo(person.name);
-              if (!info) { refuserNom(); return; }
-              setClaudia("content");
-              acceptPlayed(person.name, info, person, scoringPlayer());
-            });
-          }
-          return person;
-        }, function () { return null; });
-      }
       window.Sons.resoudre({
         index: index,
         phrase: raw,
@@ -1917,7 +1910,7 @@
         if (!vivant()) return;
         if (suiviValider && suiviValider.applique) return;
         debug("son · " + mode + " · " + (decision.action || "") + " · " + (decision.nom || decision.raison || ""));
-        if (decision.action === "aucun" || decision.raison === "vide") {
+        if (decision.action === "aucun" || decision.raison === "vide" || decision.raison === "son faible") {
           gagner(function () { direRefus({ action: "refuser", raison: "pas un nom" }); });
           return;
         }
@@ -1926,6 +1919,19 @@
           return;
         }
         if (clos) return;
+        if (window.Noms.pasUnNom && window.Noms.pasUnNom(raw)) {
+          gagner(function () { direRefus({ action: "refuser", raison: "pas un nom" }); });
+          return;
+        }
+        if (mode === "pro" && decision.action === "refuser") {
+          gagner(function () {
+            avancerTour("refus");
+            if (decision.raison === "lettre") direRefus({ action: "refuser", raison: "lettre", nom: decision.nom });
+            else if (decision.raison === "deja") direRefus({ action: "refuser", raison: "deja", nom: decision.nom });
+            else direRefus({ action: "refuser", raison: "inconnu", forme: "nom", nom: decision.nom || demande });
+          });
+          return;
+        }
         var suiteLocale = function () { gagner(function () { suite({ grok: false }); }); };
         if (!wiki) { suiteLocale(); return; }
         wiki.then(function (person) {
@@ -3125,9 +3131,9 @@
       node.textContent = "";
       paintMic("cherche");
     } else if (kind === "transcrit") {
-      node.hidden = false;
+      node.hidden = true;
       node.className = "voice-state";
-      node.textContent = "Je transcris";
+      node.textContent = "";
       paintMic("reflechit");
       peindreBandeau("");
     } else if (kind === "geste") {
@@ -3244,9 +3250,15 @@
     return "Reconnaissance interrompue (" + code + "). Réessaie.";
   }
 
+  function texteEtatVocal(text) {
+    var t = String(text || "").replace(/\s+/g, " ").trim();
+    return t === "J'écoute" || t === "J'écoute…" || t === "Je transcris" || t === "Je transcris…";
+  }
+
   function showTranscript(text, interim) {
+    var etat = texteEtatVocal(text);
     var shown = window.Noms && window.Noms.nomDit ? window.Noms.nomDit(text) : (text || "");
-    if (interim && shown && shown !== "J'écoute…" && shown !== "J'écoute" && shown !== "Je transcris" && window.Ecoute) shown = window.Ecoute.previewHeard(shown);
+    if (interim && shown && !etat && window.Ecoute) shown = window.Ecoute.previewHeard(shown);
     var node = setup ? $("enroll-transcript") : $("live-transcript");
     if (node) {
       node.textContent = shown;
@@ -3254,7 +3266,7 @@
       if (node.id === "enroll-transcript") node.hidden = !shown;
     }
     var heard = $("heard-line");
-    if (!heard || shown === "J'écoute…") return;
+    if (!heard || etat || shown === "J'écoute" || shown === "Je transcris") return;
     if (!shown) {
       heard.textContent = window.Phrases ? window.Phrases.t("heard", { texte: "…" }) : "J'ai entendu : …";
       return;
@@ -4456,6 +4468,7 @@
       suiteMicro(true);
       var session = window.Enregistre.demarrer({
         reglage: reglageMicro(),
+        inscription: purpose === "nombre" || purpose === "joueur",
         silenceMs: window.Enregistre.silencePour ? window.Enregistre.silencePour(purpose) : undefined,
         journal: function (ligne) { debug(ligne); },
         peut: function () {
@@ -4468,6 +4481,11 @@
           session.parle = true;
           marquerSon();
           debug("enreg · début");
+        },
+        onNiveau: function (niveau) {
+          if (purpose === "nombre" || purpose === "joueur") {
+            if (!inscription.niveau || niveau > inscription.niveau) inscription.niveau = niveau;
+          }
         }
       });
       session.parle = false;
@@ -4502,6 +4520,10 @@
           }
           if (garde.pending) {
             validerTexte(garde.pending);
+            return;
+          }
+          if ((purpose === "nombre" || purpose === "joueur") && prise && (prise.pourquoi === "trop court" || prise.pourquoi === "silencieux")) {
+            retourPriseFaible(purpose);
             return;
           }
           var vraiSilence = !prise || prise.pourquoi === "attente";
@@ -5859,6 +5881,7 @@
 
   function speculerNom(texte) {
     if (!window.Personnes || !window.Noms || !game.started) return;
+    if (modeRecherche() === "pro") return;
     var cleaned = window.Noms.extractSpokenName(texte) || texte;
     cleaned = String(cleaned || "").replace(/\s+/g, " ").trim();
     if (cleaned.length < 4) return;
@@ -6077,10 +6100,13 @@
       refuserAvecGrok(text);
     }
     var cle = window.Noms.normalizeName(window.Noms.extractSpokenName(text) || text);
-    var localP = specul.cle === cle && specul.promise
-      ? specul.promise
-      : window.Personnes.lookup(window.Noms.extractSpokenName(text) || text, personOptions(token));
-    localP.then(function (person) {
+    var localP = null;
+    if (modeRecherche() !== "pro" && window.Personnes) {
+      localP = specul.cle === cle && specul.promise
+        ? specul.promise
+        : window.Personnes.lookup(window.Noms.extractSpokenName(text) || text, personOptions(token));
+    }
+    function suiteLocaleAsk(person) {
       if (token !== personToken || !game.started) return;
       if (person && person.ok && person.source !== "choix") {
         var name = person.name || text;
@@ -6098,11 +6124,16 @@
       localEtat = "manque";
       lancerValiderParallele();
       conclure();
-    }, function () {
+    }
+    if (modeRecherche() === "pro") {
       localEtat = "manque";
       lancerValiderParallele();
       conclure();
-    });
+    } else if (localP) {
+      localP.then(suiteLocaleAsk, function () { suiteLocaleAsk(null); });
+    } else {
+      suiteLocaleAsk(null);
+    }
     debug("relais · comprendre · " + text);
     relaisClient.comprendre({
       texte: text,
@@ -6288,16 +6319,39 @@
   }
 
   function listenPurpose(phase) {
+    if (phase === "ask-same") return "nombre";
     if (phase.indexOf("confirm") !== -1) return "confirm";
     if (phase.indexOf("name") !== -1) return "joueur";
     if (phase.indexOf("type") !== -1) return "type";
     return "nombre";
   }
 
+  function peindreMemesJoueurs() {
+    var box = $("enroll-choices");
+    if (!box || !setup || setup.phase !== "ask-same") return;
+    clearNode(box);
+    box.hidden = false;
+    var oui = document.createElement("button");
+    oui.type = "button";
+    oui.className = "btn block btn-hero";
+    oui.id = "btn-memes-joueurs";
+    oui.textContent = window.Phrases && window.Phrases.lang() === "en" ? "Same players" : "Mêmes joueurs";
+    oui.addEventListener("click", accepterMemesJoueurs);
+    var non = document.createElement("button");
+    non.type = "button";
+    non.className = "btn secondary block";
+    non.id = "btn-nouveaux-joueurs";
+    non.textContent = window.Phrases && window.Phrases.lang() === "en" ? "New players" : "Nouveaux joueurs";
+    non.addEventListener("click", refuserMemesJoueurs);
+    box.appendChild(oui);
+    box.appendChild(non);
+  }
+
   function renderTypeChoices() {
     var box = $("enroll-choices");
     if (!box) return;
     clearNode(box);
+    if (setup && setup.phase === "ask-same") return;
     if (!setup || setup.phase !== "ask-type") {
       box.hidden = true;
       return;
@@ -6376,6 +6430,7 @@
     peindreBoutonPartie();
     panel.hidden = !active;
     $("enroll-numpad").hidden = !active || setup.phase !== "ask-count";
+    peindreMemesJoueurs();
     if (!active) return;
     if (typeof panel.scrollIntoView === "function") panel.scrollIntoView({ block: "nearest" });
     $("enroll-title").textContent = setup.prompt || "Nouvelle partie";
@@ -6383,6 +6438,7 @@
     heardNode.textContent = "";
     heardNode.hidden = true;
     renderTypeChoices();
+    peindreMemesJoueurs();
   }
 
   function montrerMessageBloquant(texte) {
@@ -6419,13 +6475,26 @@
     inscription.ecouteDepuis = 0;
   }
 
+  function retourPriseFaible(purpose) {
+    var phrase = purpose === "joueur"
+      ? "Je t'ai à peine entendu, redis ton nom."
+      : "Je t'ai à peine entendu, redis le nombre.";
+    setBubble(phrase);
+    speak(phrase, function () {
+      if (!setup || inscription.silence || creditsCoupes) return;
+      listen(purpose, onSetupHeard);
+    }, "inscription");
+  }
+
   function suiteSilenceInscription(purpose, onFinal, lang) {
     marquerFenetreInscription();
     if (creditsCoupes || inscription.silence) return;
     var plan = window.Ecoute && window.Ecoute.planInscription ? window.Ecoute.planInscription({
       voixFinie: inscription.voixFinie > 0,
       ecouteMs: inscription.ecouteMs,
-      relances: inscription.relances
+      relances: inscription.relances,
+      phase: setup && setup.phase,
+      niveau: inscription.niveau || 0
     }) : { action: "relancer" };
     if (plan.action === "silence") {
       inscription.silence = true;
@@ -6437,7 +6506,10 @@
       inscription.relances += 1;
       inscription.ecouteMs = 0;
       debug("inscription · relance · " + inscription.relances);
-      speakStep("silence");
+      if (plan.message) {
+        setBubble(plan.message);
+        speak(plan.message, function () { speakStep("silence"); }, "inscription");
+      } else speakStep("silence");
       return;
     }
     setTimeout(function () {
@@ -6494,6 +6566,20 @@
 
   function answerSetup(raw) {
     if (!setup) return;
+    if (setup.phase === "ask-same") {
+      var polar = window.Noms.spokenPolarity ? window.Noms.spokenPolarity(raw) : "";
+      var dit = String(raw || "").toLowerCase();
+      if (polar === "oui" || dit.indexOf("mêmes") !== -1 || dit.indexOf("memes") !== -1 || dit.indexOf("same") !== -1) {
+        accepterMemesJoueurs();
+        return;
+      }
+      if (polar === "non" || dit.indexOf("nouveau") !== -1 || dit.indexOf("new") !== -1) {
+        refuserMemesJoueurs();
+        return;
+      }
+      speakStep("silence");
+      return;
+    }
     var noted = setup.phase === "ask-count" ? window.Noms.parseSpokenCount(raw) : null;
     hush();
     setup = window.Noms.applySetup(setup, raw);
@@ -6526,11 +6612,13 @@
     }
     for (i = 0; i < kept.length; i++) game.players.push(kept[i]);
     showTranscript("", false);
+    sauverJoueurs(game.players);
     startGame();
     publishRoom();
   }
 
   function commencer() {
+    debug("démarrage · bouton Commencer");
     debug("accueil · bouton commencer");
     posterJournal(false, false);
     unlockAudio();
@@ -6557,12 +6645,72 @@
     unlockAudio();
     hush();
     chargerSons();
-    inscription = { voixFinie: 0, ecouteDepuis: 0, ecouteMs: 0, relances: 0, silence: false };
-    setup = window.Noms.blankSetup();
+    inscription = { voixFinie: 0, ecouteDepuis: 0, ecouteMs: 0, relances: 0, silence: false, niveau: 0 };
+    var anciens = lireJoueursSauves();
+    if (anciens.length) {
+      setup = { phase: "ask-same", names: anciens, prompt: window.Noms.questionMemesJoueurs(anciens, window.Phrases && window.Phrases.lang() === "en") };
+      debug("démarrage · mêmes joueurs proposés · " + anciens.join(", "));
+    } else {
+      setup = window.Noms.blankSetup();
+    }
     preparerParole(setup.prompt);
     envoyerRapportImportant();
     setSetupMsg("");
     if ($("enroll-input")) $("enroll-input").value = "";
+    speakStep();
+  }
+
+  var JOUEURS_KEY = "rth-derniers-joueurs";
+
+  function lireJoueursSauves() {
+    var noms = [];
+    var i;
+    try {
+      var brut = JSON.parse(localStorage.getItem(JOUEURS_KEY) || "[]");
+      if (Array.isArray(brut)) {
+        for (i = 0; i < brut.length; i++) {
+          if (typeof brut[i] === "string" && brut[i].replace(/\s+/g, " ").trim()) noms.push(brut[i].replace(/\s+/g, " ").trim().slice(0, 40));
+        }
+      }
+    } catch (error) {}
+    if (!noms.length && game.players && game.players.length) {
+      for (i = 0; i < game.players.length; i++) {
+        if (game.players[i] && game.players[i].name) noms.push(game.players[i].name);
+      }
+    }
+    return noms;
+  }
+
+  function sauverJoueurs(players) {
+    var noms = [];
+    var i;
+    for (i = 0; i < (players || []).length; i++) {
+      if (players[i] && players[i].name) noms.push(players[i].name);
+    }
+    try { localStorage.setItem(JOUEURS_KEY, JSON.stringify(noms)); } catch (error) {}
+  }
+
+  function accepterMemesJoueurs() {
+    if (!setup || setup.phase !== "ask-same") return;
+    debug("démarrage · mêmes joueurs");
+    var noms = setup.names || [];
+    setup = {
+      phase: "done",
+      count: noms.length,
+      index: noms.length,
+      names: noms.slice(),
+      pendingName: "",
+      nameAsk: 0,
+      typeId: "chaine",
+      pendingTypeId: "",
+      prompt: ""
+    };
+    finishSetup();
+  }
+
+  function refuserMemesJoueurs() {
+    debug("démarrage · nouveaux joueurs");
+    setup = window.Noms.blankSetup();
     speakStep();
   }
 
@@ -6602,7 +6750,10 @@
         btn.className = "btn numpad-big";
         btn.textContent = String(value);
         btn.setAttribute("aria-label", value + (value > 1 ? " joueurs" : " joueur"));
-        btn.addEventListener("click", function () { answerSetup(String(value)); });
+        btn.addEventListener("click", function () {
+          debug("démarrage · pavé · " + value);
+          answerSetup(String(value));
+        });
         pad.appendChild(btn);
       })(n);
     }
@@ -7059,6 +7210,7 @@
       $("recherche-mode").addEventListener("change", function () {
         var choix = $("recherche-mode").value === "essentiel" ? "essentiel" : "pro";
         try { localStorage.setItem("rth-recherche-mode", choix); } catch (error) {}
+        debug("démarrage · mode · " + choix);
         debug("son · mode · " + choix);
       });
     }
