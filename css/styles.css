@@ -195,17 +195,30 @@ h1 {
 
 h2 { margin: 0; font-size: 1.12rem; }
 
-.lede, .safety, .hint { margin: 0; }
+.lede, .hint { margin: 0; }
 
 .lede { color: var(--muted); max-width: 42rem; }
 
-.safety {
-  margin-top: 8px;
-  color: var(--warn);
-  font-weight: 700;
-}
-
 .hint { color: var(--faint); }
+
+.conditions-voile {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(8, 6, 4, 0.78);
+}
+.conditions-carte {
+  width: min(520px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  background: #1a120c;
+}
+.conditions-carte p { margin: 0; color: var(--muted); line-height: 1.45; }
+.conditions-carte #conditions-droits { color: var(--faint); font-size: 0.95rem; }
 
 .grid-2 {
   display: grid;
@@ -898,17 +911,6 @@ input[type="text"] {
 
 .empty { color: var(--faint); }
 
-footer {
-  margin-top: 22px;
-  color: var(--faint);
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-footer a { color: var(--warn); }
-
 @media (max-width: 980px) {
   .grid-2, .modes, header { grid-template-columns: 1fr; }
   header { flex-direction: column; align-items: stretch; }
@@ -1240,10 +1242,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2026-12-16-9 */
+/* mur-pierre 2026-12-20-1 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-16-9");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-20-1");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;
@@ -1339,7 +1341,8 @@ h1, .turn, .letter, .billboard-line { font-family: Georgia, Palatino, serif; }
   border-color: rgba(201, 162, 74, 0.55);
   box-shadow: 0 0 0 1px rgba(0, 229, 255, 0.16), 0 16px 30px rgba(0, 0, 0, 0.35);
 }
-.game-menu {
+.game-menu,
+.conditions-carte {
   background: #1a120c;
 }
 .letter { color: #f0d48a; text-shadow: 0 2px 16px rgba(0, 0, 0, 0.65); }
@@ -1416,7 +1419,6 @@ body.partie-terminee .claudia-hero {
 }
 body.partie-terminee .frame-row,
 body.partie-terminee .cadre { width: 120px; max-width: 120px; }
-body.partie-terminee .safety,
 body.partie-terminee .lede,
 body.partie-terminee #billboard,
 body.partie-terminee #play-turn,
@@ -1469,7 +1471,6 @@ body.partie-terminee #ranking { gap: 8px; }
     padding: 8px 16px 6px;
   }
   header { padding-bottom: 4px; margin-bottom: 6px; }
-  .safety { font-size: 0.85rem; }
   #panel-jeu {
     flex: 1 1 auto;
     min-height: 0;
@@ -1489,7 +1490,6 @@ body.partie-terminee #ranking { gap: 8px; }
   .hero { padding: 0; }
   #play-scores .hint, #scores-hint { font-size: 0.85rem; }
   #btn-finir { min-height: 44px; }
-  footer { display: none; }
   #enroll-panel { flex: 0 0 auto; }
   #enroll-numpad .btn, .numpad .btn { min-height: 56px; font-size: 1.35rem; }
   #btn-memes-joueurs { min-height: 56px; font-size: 1.2rem; }

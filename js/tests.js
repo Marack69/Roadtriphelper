@@ -1999,9 +1999,17 @@
   Phrases.setLang("fr");
   expect("titre français", Phrases.t("appTitle"), "Le jeu des noms");
   expect("dernier nom en français", Phrases.t("lastFound"), "Dernier nom trouvé");
+  expect("conditions en français", Phrases.t("terms"), "Conditions d'utilisation");
+  expect("fermer en français", Phrases.t("termsClose"), "Fermer");
+  expect("droits en français", Phrases.t("termsRights"), "© 2026 Eric Massicotte. Tous droits réservés.");
+  expect("voix des conditions", Phrases.t("termsVoice").indexOf("vumètre") !== -1 && Phrases.t("termsVoice").indexOf("relais") !== -1, true);
+  expect("passager des conditions", Phrases.t("termsPassenger").indexOf("passagers") !== -1 && Phrases.t("termsPassenger").indexOf("conducteur") !== -1, true);
   Phrases.setLang("en");
   expect("titre anglais", Phrases.t("appTitle"), "The Name Game");
-  expect("consigne anglaise", Phrases.t("safety"), "Screen reserved for the passenger once the car is no longer parked.");
+  expect("conditions en anglais", Phrases.t("terms"), "Terms of use");
+  expect("fermer en anglais", Phrases.t("termsClose"), "Close");
+  expect("droits en anglais", Phrases.t("termsRights"), "© 2026 Eric Massicotte. All rights reserved.");
+  expect("voix des conditions en anglais", Phrases.t("termsVoice").indexOf("meter") !== -1 && Phrases.t("termsVoice").indexOf("relay") !== -1, true);
   expect("joueurs anglais", Phrases.t("players"), "Players");
   expect("historique anglais", Phrases.t("history"), "History");
   expect("dernier nom en anglais", Phrases.t("lastFound"), "Last name found");
@@ -2093,6 +2101,13 @@
     var retour = entete.indexOf('id="btn-back-game"');
     var propos = entete.indexOf('id="btn-about"');
     expect("à propos en bas du menu", historique < propos && propos < panneau && propos > menuBox, true);
+    var conditionsBtn = entete.indexOf('id="btn-conditions"');
+    var conditionsPanel = entete.indexOf('id="panel-conditions"');
+    expect("conditions dans le menu", propos < conditionsBtn && conditionsBtn < panneau && conditionsBtn > menuBox, true);
+    expect("panneau des conditions", conditionsPanel !== -1 && entete.indexOf('id="btn-conditions-fermer"') !== -1 && entete.indexOf('id="conditions-passager"') !== -1 && entete.indexOf('id="conditions-voix"') !== -1, true);
+    expect("plus d'avertissement sous le titre", entete.indexOf('id="safety-line"') === -1 && entete.indexOf("Écran réservé au passager") === -1, true);
+    expect("plus de pied de page", entete.indexOf("<footer") === -1 && entete.indexOf("Passager seulement") === -1, true);
+    expect("droits dans les conditions", entete.indexOf("© 2026 Eric Massicotte. Tous droits réservés.") !== -1, true);
     expect("retour au jeu dans le menu", menuBox < retour && retour < propos, true);
     expect("barre d'onglets retirée", entete.indexOf('role="tablist"') === -1 && entete.indexOf('id="tab-jeu"') === -1, true);
     expect("plus de terminer et classer", entete.indexOf("Terminer et classer") === -1 && entete.indexOf('id="btn-reset"') === -1, true);
@@ -3330,6 +3345,78 @@
                         return send("Target.closeTarget", { targetId: created.targetId });
                       });
                     });
+                  });
+                });
+              });
+            });
+            chain = chain.then(function () {
+              return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
+                return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
+                  var sid = attached.sessionId;
+                  var boot = "localStorage.setItem('rth-langue','fr');" +
+                    "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){};this.stop=function(){};this.abort=function(){};};" +
+                    "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};}";
+                  function pause(ms) {
+                    return new Promise(function (r) { setTimeout(r, ms); });
+                  }
+                  function lire(expr) {
+                    return send("Runtime.evaluate", { expression: expr, returnByValue: true }, sid).then(function (res) {
+                      return res.result ? res.result.value : undefined;
+                    });
+                  }
+                  return send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false }, sid).then(function () {
+                    return send("Page.enable", {}, sid);
+                  }).then(function () {
+                    return send("Page.addScriptToEvaluateOnNewDocument", { source: boot }, sid);
+                  }).then(function () {
+                    return send("Page.navigate", { url: origin }, sid);
+                  }).then(function () {
+                    return pause(700);
+                  }).then(function () {
+                    return lire("(function(){var titre=document.getElementById('site-name');var pied=document.querySelector('footer');var ligne=document.getElementById('safety-line');var panneau=document.getElementById('panel-conditions');return [ligne?'ligne':'', pied?'pied':'', document.body.textContent.indexOf('Passager seulement')!==-1?'texte':'', document.body.textContent.indexOf('Écran réservé au passager')!==-1?'consigne':'', panneau&&panneau.hidden?'ferme':'ouvert', titre?titre.textContent:''].join('|');})()");
+                  }).then(function (etat) {
+                    var parts = String(etat || "").split("|");
+                    expect("écran principal sans ligne de sécurité", parts[0], "");
+                    expect("écran principal sans pied", parts[1], "");
+                    expect("écran principal sans ancien pied", parts[2], "");
+                    expect("écran principal sans ancienne consigne", parts[3], "");
+                    expect("panneau fermé au départ", parts[4], "ferme");
+                    return lire("document.getElementById('btn-menu').click(); document.getElementById('btn-conditions').textContent");
+                  }).then(function (libelle) {
+                    expect("bouton conditions en français", libelle, "Conditions d'utilisation");
+                    return lire("document.getElementById('btn-conditions').click();");
+                  }).then(function () {
+                    return pause(80);
+                  }).then(function () {
+                    return lire("(function(){var p=document.getElementById('panel-conditions');var f=document.getElementById('btn-conditions-fermer');return [p&&!p.hidden?'ouvert':'ferme', document.getElementById('conditions-titre').textContent, f?f.textContent:'', document.getElementById('conditions-droits').textContent].join('|');})()");
+                  }).then(function (ouvert) {
+                    var parts = String(ouvert || "").split("|");
+                    expect("panneau ouvert en français", parts[0], "ouvert");
+                    expect("titre du panneau en français", parts[1], "Conditions d'utilisation");
+                    expect("fermer visible en français", parts[2], "Fermer");
+                    expect("droits visibles en français", parts[3], "© 2026 Eric Massicotte. Tous droits réservés.");
+                    return lire("document.getElementById('btn-conditions-fermer').click(); document.getElementById('panel-conditions').hidden");
+                  }).then(function (ferme) {
+                    expect("panneau fermé par Fermer", ferme, true);
+                    return lire("document.getElementById('btn-menu').click(); document.getElementById('btn-lang-en').click(); document.getElementById('btn-conditions').textContent");
+                  }).then(function (anglais) {
+                    expect("bouton conditions en anglais", anglais, "Terms of use");
+                    return lire("document.getElementById('btn-conditions').click();");
+                  }).then(function () {
+                    return pause(80);
+                  }).then(function () {
+                    return lire("(function(){var p=document.getElementById('panel-conditions');return [p&&!p.hidden?'ouvert':'ferme', document.getElementById('conditions-titre').textContent, document.getElementById('btn-conditions-fermer').textContent, document.getElementById('conditions-voix').textContent.indexOf('relay')!==-1?'voix':'', document.getElementById('conditions-droits').textContent].join('|');})()");
+                  }).then(function (ouvertEn) {
+                    var parts = String(ouvertEn || "").split("|");
+                    expect("panneau ouvert en anglais", parts[0], "ouvert");
+                    expect("titre du panneau en anglais", parts[1], "Terms of use");
+                    expect("fermer visible en anglais", parts[2], "Close");
+                    expect("voix visible en anglais", parts[3], "voix");
+                    expect("droits visibles en anglais", parts[4], "© 2026 Eric Massicotte. All rights reserved.");
+                    return lire("document.getElementById('btn-conditions-fermer').click(); document.getElementById('panel-conditions').hidden");
+                  }).then(function (fermeEn) {
+                    expect("panneau refermé en anglais", fermeEn, true);
+                    return send("Target.closeTarget", { targetId: created.targetId });
                   });
                 });
               });
