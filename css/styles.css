@@ -1506,7 +1506,31 @@ body.partie-terminee #ranking { gap: 8px; }
   body:not(.partie-en-cours):not(.partie-terminee) .btn-mic { min-height: 52px; }
   body:not(.partie-en-cours):not(.partie-terminee) .heard-line,
   body:not(.partie-en-cours):not(.partie-terminee) .ai-note { font-size: 0.9rem; }
-  #enroll-panel .btn-row .btn, #enroll-panel > .btn-row .btn { min-height: 44px; }
+  #enroll-panel { padding: 8px 10px; gap: 6px; }
+  #enroll-panel .btn-row, #enroll-panel .enroll-actions {
+    display: flex;
+    flex-direction: row;
+    gap: 8px;
+  }
+  #enroll-panel .btn-row .btn, #enroll-panel .enroll-actions .btn {
+    flex: 1 1 0;
+    width: auto;
+    min-height: 44px;
+  }
+  body:not(.partie-en-cours):not(.partie-terminee) .claudia-hero {
+    grid-template-columns: minmax(110px, 180px) minmax(0, 1fr);
+  }
+}
+@media (min-width: 701px) and (max-height: 740px) {
+  body:not(.partie-en-cours):not(.partie-terminee) header { padding-bottom: 2px; margin-bottom: 4px; }
+  body:not(.partie-en-cours):not(.partie-terminee) .claudia-hero {
+    grid-template-columns: minmax(96px, 150px) minmax(0, 1fr);
+    margin-bottom: 2px;
+  }
+  body:not(.partie-en-cours):not(.partie-terminee) .btn-mic { min-height: 44px; }
+  body:not(.partie-en-cours):not(.partie-terminee) .claudia-bubble { min-height: 36px; padding: 6px 10px; }
+  #enroll-numpad .btn, .numpad .btn { min-height: 48px; }
+  #btn-memes-joueurs { min-height: 48px; }
 }
 @media (min-width: 701px) and (max-height: 740px) {
   .letter { font-size: clamp(3.2rem, 11vh, 7rem); }
@@ -1529,4 +1553,15 @@ body.partie-terminee #ranking { gap: 8px; }
   .letter { font-size: clamp(2.3rem, 7.5vh, 5.2rem); }
   .claudia-hero { margin-bottom: 2px; }
   #play .stack { gap: 2px; }
+}
+@media (min-width: 701px) and (max-height: 900px) {
+  body:not(.partie-en-cours):not(.partie-terminee) .claudia-bubble {
+    min-height: 36px;
+    padding: 6px 10px;
+  }
+  body:not(.partie-en-cours):not(.partie-terminee) .btn-mic { min-height: 44px; }
+  body:not(.partie-en-cours):not(.partie-terminee) .claudia-hero {
+    grid-template-columns: minmax(88px, 140px) minmax(0, 1fr);
+    margin-bottom: 2px;
+  }
 }

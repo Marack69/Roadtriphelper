@@ -2402,6 +2402,18 @@
   expect("nouveaux joueurs accepté", Ecoute.jugerEntendu("memes", "nouveaux joueurs").raison, "nouveaux");
   expect("non nouveaux joueurs accepté", Ecoute.jugerEntendu("memes", "Non, nouveaux joueurs.").raison, "nouveaux");
   expect("deux sur mêmes joueurs donne le nombre", Ecoute.jugerEntendu("memes", "deux").texte, "2");
+  expect("2 sur mêmes joueurs donne le nombre", Ecoute.jugerEntendu("memes", "2").texte, "2");
+  expect("3 sur mêmes joueurs donne le nombre", Ecoute.jugerEntendu("memes", "3").texte, "3");
+  expect("2. sur mêmes joueurs donne le nombre", Ecoute.jugerEntendu("memes", "2.").texte, "2");
+  expect("Trois joueurs sur mêmes joueurs", Ecoute.jugerEntendu("memes", "Trois joueurs").texte, "3");
+  expect("3 joueurs sur mêmes joueurs", Ecoute.jugerEntendu("memes", "3 joueurs").texte, "3");
+  expect("2 conclut tout de suite sur mêmes joueurs", Ecoute.answerComplete("memes", "2", {}), true);
+  expect("3 joueurs conclut tout de suite", Ecoute.answerComplete("memes", "3 joueurs", {}), true);
+  expect("réponse inconnue ne conclut pas", Ecoute.jugerEntendu("memes", "peut-être").action, "ignorer");
+  expect("pas les mêmes va aux nouveaux", Ecoute.jugerEntendu("memes", "pas les mêmes").raison, "nouveaux");
+  expect("non pas les mêmes va aux nouveaux", Ecoute.jugerEntendu("memes", "non pas les mêmes").raison, "nouveaux");
+  expect("pas les mêmes joueurs va aux nouveaux", Ecoute.jugerEntendu("memes", "pas les mêmes joueurs").raison, "nouveaux");
+  expect("d'autres joueurs va aux nouveaux", Ecoute.jugerEntendu("memes", "d'autres joueurs").raison, "nouveaux");
   expect("oui n'est pas un nombre", Ecoute.jugerEntendu("nombre", "oui").action, "ignorer");
   expect("attente d'inscription 4,5 s", Enregistre.ATTENTE_INSCRIPTION_MS, 4500);
   expect("attente de jeu 8 s", Enregistre.ATTENTE_MS, 8000);
@@ -3202,6 +3214,136 @@
               });
             });
           });
+        });
+      });
+    });
+  }
+
+  if (typeof window === "undefined") {
+    pending = pending.then(function () {
+      var http = require("http");
+      var fs = require("fs");
+      var path = require("path");
+      var child = require("child_process");
+      var root = path.join(__dirname, "..");
+      var chrome = "/usr/bin/google-chrome";
+      if (!fs.existsSync(chrome)) {
+        expect("Chrome présent pour la mise en page Tesla", false, true);
+        return;
+      }
+      var mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".mp4": "video/mp4", ".ogg": "audio/ogg" };
+      return new Promise(function (resolve) {
+        var server = http.createServer(function (req, res) {
+          var url = decodeURIComponent((req.url || "/").split("?")[0]);
+          if (url === "/") url = "/index.html";
+          fs.readFile(path.join(root, url), function (err, data) {
+            if (err) { res.writeHead(404); res.end(); return; }
+            res.writeHead(200, { "Content-Type": mime[path.extname(url)] || "application/octet-stream" });
+            res.end(data);
+          });
+        });
+        server.listen(0, "127.0.0.1", function () { resolve(server); });
+      }).then(function (server) {
+        var origin = "http://127.0.0.1:" + server.address().port + "/";
+        var port = 9333;
+        var proc = child.spawn(chrome, ["--headless=new", "--disable-gpu", "--no-sandbox", "--remote-debugging-port=" + port, "about:blank"], { stdio: "ignore" });
+        function attendre() {
+          return new Promise(function (resolve, reject) {
+            var n = 0;
+            (function tick() {
+              http.get("http://127.0.0.1:" + port + "/json/version", function (res) {
+                var body = "";
+                res.on("data", function (c) { body += c; });
+                res.on("end", function () { resolve(JSON.parse(body).webSocketDebuggerUrl); });
+              }).on("error", function () {
+                n += 1;
+                if (n > 40) reject(new Error("chrome"));
+                else setTimeout(tick, 100);
+              });
+            })();
+          });
+        }
+        return attendre().then(function (wsUrl) {
+          var ws = new WebSocket(wsUrl);
+          var seq = 0;
+          var pendingCdp = {};
+          ws.addEventListener("message", function (ev) {
+            var msg = JSON.parse(ev.data);
+            if (msg.id && pendingCdp[msg.id]) {
+              pendingCdp[msg.id](msg);
+              delete pendingCdp[msg.id];
+            }
+          });
+          function send(method, params, sessionId) {
+            seq += 1;
+            var id = seq;
+            return new Promise(function (resolve, reject) {
+              pendingCdp[id] = function (msg) {
+                if (msg.error) reject(new Error(msg.error.message || "cdp"));
+                else resolve(msg.result || {});
+              };
+              var payload = { id: id, method: method, params: params || {} };
+              if (sessionId) payload.sessionId = sessionId;
+              ws.send(JSON.stringify(payload));
+            });
+          }
+          function ouvert() {
+            return new Promise(function (resolve) {
+              if (ws.readyState === 1) resolve();
+              else ws.addEventListener("open", function () { resolve(); });
+            });
+          }
+          return ouvert().then(function () {
+            var sizes = [[1280, 800], [1280, 720], [1280, 680], [1180, 650]];
+            var chain = Promise.resolve();
+            sizes.forEach(function (size) {
+              [null, ["Éric", "Yann"]].forEach(function (saved) {
+                chain = chain.then(function () {
+                  return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
+                    return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
+                      var sid = attached.sessionId;
+                      var boot = "localStorage.setItem('rth-langue','fr');" +
+                        (saved ? "localStorage.setItem('rth-derniers-joueurs'," + JSON.stringify(JSON.stringify(saved)) + ");" : "localStorage.removeItem('rth-derniers-joueurs');") +
+                        "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){};this.stop=function(){};this.abort=function(){};};" +
+                        "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};}";
+                      return send("Emulation.setDeviceMetricsOverride", { width: size[0], height: size[1], deviceScaleFactor: 1, mobile: false }, sid).then(function () {
+                        return send("Page.enable", {}, sid);
+                      }).then(function () {
+                        return send("Page.addScriptToEvaluateOnNewDocument", { source: boot }, sid);
+                      }).then(function () {
+                        return send("Page.navigate", { url: origin }, sid);
+                      }).then(function () {
+                        return new Promise(function (r) { setTimeout(r, 700); });
+                      }).then(function () {
+                        return send("Runtime.evaluate", { expression: "document.getElementById('btn-new-game').click()", returnByValue: true }, sid);
+                      }).then(function () {
+                        return new Promise(function (r) { setTimeout(r, 500); });
+                      }).then(function () {
+                        var expr = "(function(){var bad=[];var pad=document.getElementById('enroll-numpad');if(pad&&!pad.hidden){var b=pad.querySelectorAll('button');for(var i=0;i<b.length;i++){if(b[i].getBoundingClientRect().bottom>window.innerHeight)bad.push('n');}}['btn-memes-joueurs','btn-nouveaux-joueurs','btn-enroll-retry','btn-enroll-cancel'].forEach(function(id){var el=document.getElementById(id);if(!el||el.hidden||(el.parentNode&&el.parentNode.hidden))return;var r=el.getBoundingClientRect();if(r.height>8&&r.bottom>window.innerHeight)bad.push(id);});return bad.join(',')+'|'+document.documentElement.scrollHeight+'|'+document.documentElement.clientHeight;})()";
+                        return send("Runtime.evaluate", { expression: expr, returnByValue: true }, sid);
+                      }).then(function (res) {
+                        var value = res.result && res.result.value ? String(res.result.value) : "erreur";
+                        var parts = value.split("|");
+                        var label = size[0] + "x" + size[1] + (saved ? " mêmes" : " pavé");
+                        expect("boutons dans l'écran " + label, parts[0], "");
+                        expect("pas de défilement " + label, Number(parts[1]) <= Number(parts[2]) + 1, true);
+                        return send("Target.closeTarget", { targetId: created.targetId });
+                      });
+                    });
+                  });
+                });
+              });
+            });
+            return chain.then(function () {
+              ws.close();
+              proc.kill();
+              server.close();
+            });
+          });
+        }).catch(function (error) {
+          try { proc.kill(); } catch (e) {}
+          server.close();
+          expect("mise en page Tesla mesurée", error && error.message ? error.message : "erreur", "");
         });
       });
     });

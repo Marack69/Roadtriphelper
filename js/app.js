@@ -6570,21 +6570,20 @@
   function answerSetup(raw) {
     if (!setup) return;
     if (setup.phase === "ask-same") {
-      var polar = window.Noms.spokenPolarity ? window.Noms.spokenPolarity(raw) : "";
-      var dit = String(raw || "").toLowerCase();
-      if (polar === "oui" || dit.indexOf("mêmes") !== -1 || dit.indexOf("memes") !== -1 || dit.indexOf("same") !== -1) {
+      var jugeMemes = window.Ecoute && window.Ecoute.jugerEntendu
+        ? window.Ecoute.jugerEntendu("memes", raw)
+        : { action: "ignorer" };
+      if (jugeMemes.action === "accepter" && jugeMemes.raison === "memes") {
         accepterMemesJoueurs();
         return;
       }
-      if (polar === "non" || dit.indexOf("nouveau") !== -1 || dit.indexOf("new") !== -1) {
+      if (jugeMemes.action === "accepter" && jugeMemes.raison === "nouveaux") {
         refuserMemesJoueurs();
         return;
       }
-      var compte = window.Noms.parseSpokenCount ? window.Noms.parseSpokenCount(raw) : null;
-      if (!compte && /^[1-6]$/.test(String(raw || "").trim())) compte = parseInt(String(raw).trim(), 10);
-      if (compte) {
+      if (jugeMemes.action === "accepter" && jugeMemes.raison === "nombre") {
         refuserMemesJoueurs();
-        answerSetup(String(compte));
+        answerSetup(jugeMemes.texte);
         return;
       }
       speakStep("silence");

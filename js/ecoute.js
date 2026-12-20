@@ -841,7 +841,9 @@
     if (purpose === "memes") {
       var plie = plierEntendu(texte);
       if (!plie) return { action: "ignorer", raison: "vide", texte: "" };
-      if (/\b(non|nouveaux|nouveau|new)\b/.test(plie)) return { action: "accepter", raison: "nouveaux", texte: brut };
+      if (/\b(pas|non|nouveaux|nouveau|autres|autre|new)\b/.test(plie)) {
+        return { action: "accepter", raison: "nouveaux", texte: brut };
+      }
       if (/\b(oui|ouais|memes|meme|same)\b/.test(plie)) return { action: "accepter", raison: "memes", texte: brut };
       var ditNombre = null;
       var bits = plie.split(" ").filter(Boolean);
@@ -868,6 +870,10 @@
     text = takeInterim(text);
     if (!text) return false;
     if (purpose === "nombre") return !!(ask.count && ask.count(text));
+    if (purpose === "memes") {
+      var jugeMemes = jugerEntendu("memes", text);
+      return jugeMemes.action === "accepter";
+    }
     if (purpose === "ajout" || purpose === "confirm") return !!(ask.yesNo && ask.yesNo(text));
     if (purpose === "joueur") return !!(ask.name && ask.name(text));
     return false;
