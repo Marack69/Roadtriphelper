@@ -6888,6 +6888,20 @@
     if (btn) btn.setAttribute("aria-expanded", "false");
   }
 
+  function openConditions() {
+    var panel = $("panel-conditions");
+    if (!panel) return;
+    panel.hidden = false;
+    if ($("btn-conditions-fermer")) $("btn-conditions-fermer").focus();
+  }
+
+  function closeConditions() {
+    var panel = $("panel-conditions");
+    if (!panel || panel.hidden) return;
+    panel.hidden = true;
+    if ($("btn-menu")) $("btn-menu").focus();
+  }
+
   function ligneTest(ok, label, ms, detail) {
     return (ok ? "✓" : "✗") + "  " + label + "  " + ms + " ms" + (detail ? "  " + detail : "");
   }
@@ -7124,6 +7138,17 @@
     if ($("btn-about")) $("btn-about").addEventListener("click", function () {
       selectTab("propos");
       closeGameMenu();
+    });
+    if ($("btn-conditions")) $("btn-conditions").addEventListener("click", function () {
+      openConditions();
+      closeGameMenu();
+    });
+    if ($("btn-conditions-fermer")) $("btn-conditions-fermer").addEventListener("click", closeConditions);
+    if ($("panel-conditions")) $("panel-conditions").addEventListener("click", function (event) {
+      if (event.target === $("panel-conditions")) closeConditions();
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") closeConditions();
     });
     if ($("btn-back-game")) $("btn-back-game").addEventListener("click", function () {
       selectTab("jeu");
@@ -7364,6 +7389,8 @@
     });
     var ids = [
       "panel-jeu", "panel-propos", "btn-about", "btn-back-game",
+      "panel-conditions", "btn-conditions", "btn-conditions-fermer",
+      "conditions-titre", "conditions-passager", "conditions-voix", "conditions-droits",
       "setup", "setup-msg", "btn-new-game", "btn-explain", "btn-invite", "room-card", "room-code", "room-link",
       "room-people", "room-hint", "guest-join", "guest-code", "guest-form", "guest-name",
       "guest-send", "guest-error", "guest-wait", "room-status",
@@ -7536,7 +7563,12 @@
       "guest-send": "join",
       "btn-about": "about",
       "btn-back-game": "backToGame",
-      "safety-line": "safety",
+      "btn-conditions": "terms",
+      "conditions-titre": "terms",
+      "conditions-passager": "termsPassenger",
+      "conditions-voix": "termsVoice",
+      "conditions-droits": "termsRights",
+      "btn-conditions-fermer": "termsClose",
       "site-lede": "lede",
       "menu-players": "players",
       "menu-history": "history",
