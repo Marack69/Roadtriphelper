@@ -874,6 +874,40 @@
     return hors >= 2;
   }
 
+  /* Phrase jugée « pas un nom », mais le premier mot a la bonne lettre
+     et le dernier peut être un nom de famille mal transcrit. */
+  function nomRecuperable(phrase, lettre) {
+    if (!pasUnNom(phrase)) return false;
+    if (precedeDeHey(phrase)) return false;
+    var brut = repliPhrase(phrase);
+    var dit = extractSpokenName(phrase) || nomDit(phrase);
+    var extrait = repliPhrase(dit);
+    if (PAS_UN_NOM_PHRASE[brut] || (extrait && PAS_UN_NOM_PHRASE[extrait])) return false;
+    if (!dit) return false;
+    if (!firstNameMatches(dit, lettre || "")) return false;
+    var tokens = tokenize(dit);
+    if (tokens.length < 2) return false;
+    var dernier = tokenKey(tokens[tokens.length - 1]);
+    if (!dernier || dernier.length < 3) return false;
+    if (MOT_PHRASE[dernier] || PAS_UN_NOM_PHRASE[dernier] || FILLERS[dernier]) return false;
+    return true;
+  }
+
+  function nomsEnListe(names, en) {
+    var list = [];
+    var i;
+    for (i = 0; i < (names || []).length; i++) {
+      if (names[i]) list.push(String(names[i]));
+    }
+    return joindreNoms(list, !!en);
+  }
+
+  function questionMemesJoueurs(names, en) {
+    var liste = nomsEnListe(names, en);
+    if (!liste) return "";
+    return en ? "Play again with " + liste + "?" : "On rejoue avec " + liste + " ?";
+  }
+
   function estFinDePartie(phrase) {
     var folded = commandFold(phrase);
     var sans, verbe;
@@ -1174,6 +1208,9 @@
     extractSpokenName: extractSpokenName,
     precedeDeHey: precedeDeHey,
     pasUnNom: pasUnNom,
+    nomRecuperable: nomRecuperable,
+    nomsEnListe: nomsEnListe,
+    questionMemesJoueurs: questionMemesJoueurs,
     estFinDePartie: estFinDePartie,
     isNewGamePhrase: isNewGamePhrase,
     isExplainPhrase: isExplainPhrase,

@@ -405,14 +405,19 @@
     return String(sans || "").replace(/\s+/g, " ").trim();
   }
 
+  function recuperable(phrase, options, Noms) {
+    var lettre = options && options.lettre != null ? options.lettre : "";
+    return !!(Noms && Noms.nomRecuperable && Noms.nomRecuperable(phrase, lettre));
+  }
+
   function estVide(phrase, options) {
     var outils = outilsDe(options);
     var Noms = outils.Noms;
     if (!String(phrase || "").trim()) return true;
-    if (Noms && Noms.pasUnNom && Noms.pasUnNom(phrase)) return true;
+    if (Noms && Noms.pasUnNom && Noms.pasUnNom(phrase) && !recuperable(phrase, options, Noms)) return true;
     var texte = normaliser(phrase, options);
     if (!texte) return true;
-    if (Noms && Noms.pasUnNom && Noms.pasUnNom(texte)) return true;
+    if (Noms && Noms.pasUnNom && Noms.pasUnNom(texte) && !recuperable(phrase, options, Noms) && !recuperable(texte, options, Noms)) return true;
     return false;
   }
 
@@ -452,9 +457,10 @@
   function chercher(index, phrase, options) {
     options = options || {};
     var outils = outilsDe(options);
-    if (index && index.Noms && !options.Noms) outils.Noms = index.Noms;
-    if (index && index.Voix && !options.Voix) outils.Voix = index.Voix;
-    if (estVide(phrase, outils)) return { vide: true, normalise: "", candidats: [], tokens: 0 };
+    if (index && index.Noms && !options.Noms) options.Noms = index.Noms;
+    if (index && index.Voix && !options.Voix) options.Voix = index.Voix;
+    outils = outilsDe(options);
+    if (estVide(phrase, options)) return { vide: true, normalise: "", candidats: [], tokens: 0 };
     var normalise = normaliser(phrase, outils);
     var q = decouper(normalise, outils.Voix);
     if (!q.length) return { vide: true, normalise: "", candidats: [], tokens: 0 };
@@ -639,11 +645,26 @@
     if (Noms && Noms.precedeDeHey && Noms.precedeDeHey(options.phrase)) {
       return Promise.resolve({ action: "inchange", raison: "hey", reseau: false, candidats: [], mode: mode, nom: "", description: "" });
     }
-    if (estVide(options.phrase, outils)) {
+    if (estVide(options.phrase, options)) {
       return Promise.resolve({ action: "aucun", raison: "vide", reseau: false, candidats: [], mode: mode, nom: "", description: "" });
     }
     var trouvaille = chercher(options.index, options.phrase, options);
     var local = jugerEssentiel(trouvaille);
+    var recupere = !!(Noms && Noms.pasUnNom && Noms.pasUnNom(options.phrase));
+    if (recupere && local.action !== "accepter") {
+      return Promise.resolve({
+        action: "refuser",
+        raison: "son faible",
+        nom: "",
+        description: "",
+        score: local.score,
+        marge: local.marge,
+        reseau: false,
+        repli: "",
+        candidats: trouvaille.candidats,
+        mode: mode
+      });
+    }
     function localOut(repli) {
       return {
         action: local.action,
@@ -676,6 +697,21 @@
           raison: decision.raison,
           nom: decision.nom,
           description: decision.description || "",
+          reseau: true,
+          repli: "",
+          candidats: trouvaille.candidats,
+          mode: "pro",
+          corps: corps
+        };
+      }
+      if (local.action === "accepter" && local.nom) {
+        return {
+          action: "accepter",
+          raison: "local",
+          nom: local.nom,
+          description: local.description || "",
+          score: local.score,
+          marge: local.marge,
           reseau: true,
           repli: "",
           candidats: trouvaille.candidats,

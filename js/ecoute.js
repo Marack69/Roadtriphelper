@@ -534,14 +534,21 @@
   var MESSAGE_SOURD = "Je ne t'entends pas. Touche l'écran ou le bouton micro pour réessayer.";
   var MESSAGE_CREDITS = "Crédits Grok épuisés : la voix et l'écoute ne marchent pas pour l'instant.";
 
+  var FENETRE_INSCRIPTION_MS = 4500;
+
   function planInscription(state) {
     state = state || {};
     if (!state.voixFinie) return { action: "attendre", raison: "voix", delai: 0, message: "" };
     var ms = typeof state.ecouteMs === "number" ? state.ecouteMs : 0;
     var relances = typeof state.relances === "number" ? state.relances : 0;
-    if (ms < 8000) return { action: "attendre", raison: "fenetre", delai: 8000 - ms, message: "" };
+    var fenetre = typeof state.fenetreMs === "number" ? state.fenetreMs : FENETRE_INSCRIPTION_MS;
+    if (ms < fenetre) return { action: "attendre", raison: "fenetre", delai: fenetre - ms, message: "" };
     if (relances >= 3) return { action: "silence", raison: "trois relances", delai: 0, message: MESSAGE_SOURD };
-    return { action: "relancer", raison: "silence", delai: 0, message: "" };
+    var message = "";
+    if (state.phase === "ask-count" && (state.niveau == null || state.niveau === 0)) {
+      message = "Tu peux aussi toucher le chiffre.";
+    }
+    return { action: "relancer", raison: "silence", delai: 0, message: message };
   }
 
   function paroleDoublon(precedent, texte, ecart, options) {
@@ -831,6 +838,23 @@
       if (nombre === null || nombre < 1 || nombre > 8) return { action: "ignorer", raison: "pas un nombre", texte: "" };
       return { action: "accepter", raison: "nombre", texte: String(nombre) };
     }
+    if (purpose === "memes") {
+      var plie = plierEntendu(texte);
+      if (!plie) return { action: "ignorer", raison: "vide", texte: "" };
+      if (/\b(pas|non|nouveaux|nouveau|autres|autre|new)\b/.test(plie)) {
+        return { action: "accepter", raison: "nouveaux", texte: brut };
+      }
+      if (/\b(oui|ouais|memes|meme|same)\b/.test(plie)) return { action: "accepter", raison: "memes", texte: brut };
+      var ditNombre = null;
+      var bits = plie.split(" ").filter(Boolean);
+      for (i = 0; i < bits.length; i++) {
+        mot = bits[i];
+        if (Object.prototype.hasOwnProperty.call(NOMBRES_COURTS, mot)) ditNombre = NOMBRES_COURTS[mot];
+        else if (/^\d{1,2}$/.test(mot)) ditNombre = parseInt(mot, 10);
+      }
+      if (ditNombre >= 1 && ditNombre <= 6) return { action: "accepter", raison: "nombre", texte: String(ditNombre) };
+      return { action: "ignorer", raison: "pas une réponse", texte: "" };
+    }
     if (purpose === "joueur") {
       if (mots.length < 1 || mots.length > 3) return { action: "ignorer", raison: "phrase trop longue", texte: "" };
       for (i = 0; i < mots.length; i++) {
@@ -846,6 +870,10 @@
     text = takeInterim(text);
     if (!text) return false;
     if (purpose === "nombre") return !!(ask.count && ask.count(text));
+    if (purpose === "memes") {
+      var jugeMemes = jugerEntendu("memes", text);
+      return jugeMemes.action === "accepter";
+    }
     if (purpose === "ajout" || purpose === "confirm") return !!(ask.yesNo && ask.yesNo(text));
     if (purpose === "joueur") return !!(ask.name && ask.name(text));
     return false;
@@ -935,6 +963,7 @@
     planRelance: planRelance,
     deroulerPensee: deroulerPensee,
     planInscription: planInscription,
+    FENETRE_INSCRIPTION_MS: FENETRE_INSCRIPTION_MS,
     paroleDoublon: paroleDoublon,
     tourRedondant: tourRedondant,
     planRejouer: planRejouer,
