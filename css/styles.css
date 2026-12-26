@@ -20,6 +20,7 @@
   --ok-dim: rgba(61, 206, 142, 0.14);
   --bad-dim: rgba(255, 106, 106, 0.12);
   --tap: 68px;
+  --tap-min: 48px;
   --radius: 16px;
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
 }
@@ -68,8 +69,8 @@ header.site-head { flex-direction: column; align-items: stretch; }
   flex: none;
   width: 48px;
   height: 48px;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: 48px;
+  min-height: 48px;
   border-radius: 14px;
   border: 1px solid rgba(240, 196, 96, 0.8);
   background: rgba(20, 14, 10, 0.88);
@@ -102,7 +103,7 @@ header.site-head { flex-direction: column; align-items: stretch; }
 .pause-bandeau .pause-titre { margin: 0; font-size: 1.8rem; font-weight: 800; }
 .pause-bandeau p { margin: 0; font-size: 1.2rem; line-height: 1.35; }
 .pause-bandeau .btn-hero { min-height: 96px; font-size: 1.7rem; color: #1a120c; }
-.lang-switch .btn { min-width: 64px; min-height: 44px; }
+.lang-switch .btn { min-width: 64px; min-height: 48px; }
 .lang-on {
   background: #f0d48a;
   color: #1a120c;
@@ -749,7 +750,7 @@ input[type="text"] {
   margin-left: auto;
 }
 .chrono-durees .btn {
-  min-height: 44px;
+  min-height: 48px;
   min-width: 52px;
   padding: 6px 10px;
   font-size: 0.95rem;
@@ -908,7 +909,7 @@ body.equipes-mode.partie-terminee.joueurs-nombreux .ranking-list {
   font-weight: 700;
 }
 .equipes-noms input {
-  min-height: 44px;
+  min-height: 48px;
   font: inherit;
   color: #f3e6c8;
   background: #1a140c;
@@ -932,7 +933,7 @@ body.equipes-mode.partie-terminee.joueurs-nombreux .ranking-list {
   font-size: 0.95rem;
 }
 .equipes-joueur {
-  min-height: 44px;
+  min-height: 48px;
   font-size: 1rem;
 }
 #btn-equipes-ok {
@@ -1504,10 +1505,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2026-12-26-12 */
+/* mur-pierre 2026-12-26-13 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-26-12");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-26-13");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;
@@ -2756,8 +2757,8 @@ body.vote-invite .lede { display: none; }
 }
 @media (min-width: 701px) and (max-height: 740px) {
   body.vote-en-cours .vote-passagers { gap: 6px; }
-  body.vote-en-cours .vote-choix { min-height: 44px; padding: 6px 10px; }
-  body.vote-en-cours #btn-vote-clore { min-height: 44px; }
+  body.vote-en-cours .vote-choix { min-height: 48px; padding: 6px 10px; }
+  body.vote-en-cours #btn-vote-clore { min-height: 48px; }
 }
 @media (min-width: 701px) and (max-height: 680px) {
   body.vote-en-cours .wrap { padding: 4px 12px 4px; }
@@ -2765,4 +2766,257 @@ body.vote-invite .lede { display: none; }
   body.vote-en-cours h1 { font-size: 1.35rem; }
   body.vote-en-cours .vote-passagers h2 { font-size: 1.2rem; }
   body.vote-en-cours .vote-liste { gap: 6px; }
+}
+
+.menu-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  min-height: 0;
+}
+.menu-modes h2 {
+  margin: 0;
+  font-size: clamp(1.35rem, 3.2vh, 1.8rem);
+  font-weight: 800;
+}
+.menu-modes-grille,
+.menu-modes-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.mode-carte {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  min-height: 64px;
+  min-width: 48px;
+  padding: 8px 12px;
+  text-align: left;
+  border-radius: 14px;
+  border: 2px solid rgba(240, 196, 96, 0.7);
+  background: rgba(20, 14, 10, 0.88);
+  color: #f4f6f8;
+  font: inherit;
+  cursor: pointer;
+}
+.mode-carte-nom {
+  font-size: clamp(1.15rem, 2.6vh, 1.55rem);
+  font-weight: 800;
+  line-height: 1.15;
+  color: #f0d48a;
+}
+.mode-carte-ligne {
+  font-size: clamp(0.92rem, 2vh, 1.12rem);
+  font-weight: 600;
+  line-height: 1.25;
+  color: #e6edf4;
+}
+.mode-carte-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  cursor: default;
+}
+.mode-option-label {
+  display: grid;
+  grid-template-columns: 48px auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  align-items: center;
+  min-height: 48px;
+  cursor: pointer;
+}
+.mode-option-label input {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  margin: 0;
+  border: 3px solid #f0d48a;
+  border-radius: 10px;
+  background: #1a140c;
+  position: relative;
+  cursor: pointer;
+}
+.mode-option-label input:checked {
+  background: #f0b429;
+  border-color: #f0b429;
+}
+.mode-option-label input:checked::after {
+  content: "";
+  position: absolute;
+  left: 15px;
+  top: 7px;
+  width: 12px;
+  height: 22px;
+  border: solid #1c1506;
+  border-width: 0 4px 4px 0;
+  transform: rotate(45deg);
+}
+.mode-option-label .mode-carte-nom {
+  grid-column: 3;
+  grid-row: 1;
+}
+.mode-option-label .mode-carte-ligne {
+  grid-column: 3;
+  grid-row: 2;
+}
+.mode-option-etat {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  min-width: 48px;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 2px solid rgba(240, 212, 138, 0.7);
+  color: #f0d48a;
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+.mode-option-etat.is-on {
+  background: #f0b429;
+  color: #1c1506;
+  border-color: #f0b429;
+}
+body.accueil-modes #found-kicker { display: none; }
+@media (max-width: 700px) {
+  body.partie-en-cours #found-kicker { display: none; }
+}
+.mode-carte-aide {
+  min-height: 48px;
+  min-width: 48px;
+  padding: 8px 10px;
+  font-size: 0.95rem;
+}
+.panel-comment {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(5, 7, 11, 0.72);
+}
+.comment-carte {
+  width: min(720px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 18px 20px;
+}
+.comment-carte h2 {
+  margin: 0;
+  font-size: clamp(1.5rem, 4vh, 2.1rem);
+}
+.comment-texte {
+  margin: 0;
+  font-size: clamp(1.15rem, 2.8vh, 1.45rem);
+  line-height: 1.4;
+  font-weight: 650;
+}
+.comment-actions .btn {
+  min-height: 56px;
+  min-width: 48px;
+  font-size: 1.2rem;
+}
+button, .btn, a.btn, .mode-carte, .vote-choix, .equipes-joueur,
+.speaker-pill, .menu-fab, .switch, .chrono-durees .btn,
+.mode-option-label, .mode-carte-aide, .game-menu .btn,
+#enroll-choices .btn, .numpad .btn, .fin-confirm .btn, .fin-jeu .btn {
+  min-height: 48px;
+}
+.menu-fab, .vote-choix, .equipes-joueur, .speaker-pill, .chrono-durees .btn {
+  min-width: 48px;
+}
+body.fiche-ouverte .menu-modes { pointer-events: none; }
+
+@media (min-width: 701px) and (max-height: 900px) {
+  body:not(.partie-en-cours):not(.partie-terminee) .menu-modes { margin-top: 4px; gap: 6px; }
+  body:not(.partie-en-cours):not(.partie-terminee) .mode-carte { min-height: 52px; padding: 6px 10px; }
+  body:not(.partie-en-cours):not(.partie-terminee) .claudia-hero { margin-bottom: 2px; }
+}
+@media (min-width: 701px) and (max-height: 740px) {
+  body:not(.partie-en-cours):not(.partie-terminee) .menu-modes-grille,
+  body:not(.partie-en-cours):not(.partie-terminee) .menu-modes-options { gap: 6px; }
+  body:not(.partie-en-cours):not(.partie-terminee) .mode-carte { min-height: 48px; }
+  body:not(.partie-en-cours):not(.partie-terminee) .mode-carte-nom { font-size: 1.12rem; }
+  body:not(.partie-en-cours):not(.partie-terminee) .mode-carte-ligne { font-size: 0.9rem; }
+}
+@media (min-width: 701px) and (max-height: 680px) {
+  body:not(.partie-en-cours):not(.partie-terminee) .wrap { padding: 4px 12px 4px; }
+  body:not(.partie-en-cours):not(.partie-terminee) h1 { font-size: 1.35rem; }
+  body:not(.partie-en-cours):not(.partie-terminee) .menu-modes h2 { font-size: 1.15rem; }
+  body:not(.partie-en-cours):not(.partie-terminee) .mode-carte-aide { font-size: 0.82rem; padding: 6px 8px; }
+}
+@media (max-width: 700px) {
+  .menu-modes-grille { grid-template-columns: 1fr 1fr; }
+  .menu-modes-options { grid-template-columns: 1fr; }
+  .mode-carte { min-height: 48px; padding: 6px 8px; }
+  .mode-carte-option { grid-template-columns: minmax(0, 1fr) auto; }
+  body.accueil-modes .claudia-hero { gap: 4px; margin-bottom: 4px; }
+  body.accueil-modes .frame-row { display: none; }
+  body.accueil-modes .heard-line,
+  body.accueil-modes .ai-note,
+  body.accueil-modes .lede,
+  body.accueil-modes .btn-mic { display: none; }
+  body.accueil-modes .menu-modes { gap: 4px; margin-top: 4px; }
+  body.accueil-modes .menu-modes-grille,
+  body.accueil-modes .menu-modes-options { gap: 4px; }
+  body.accueil-modes .mode-carte-nom { font-size: 0.98rem; }
+  body.accueil-modes .mode-carte-ligne { font-size: 0.78rem; }
+  body.accueil-modes .mode-carte-aide { width: auto; font-size: 0.82rem; }
+  body.accueil-modes .mode-option-label { grid-template-columns: 48px auto minmax(0, 1fr); }
+  body.accueil-modes .mode-carte-option .mode-carte-ligne { display: none; }
+  body.partie-en-cours .wrap { padding: 6px 10px 6px; }
+  body.partie-en-cours header { margin-bottom: 4px; }
+  body.partie-en-cours .frame-row { width: min(100%, 168px); }
+  body.partie-en-cours .claudia-hero { gap: 4px; margin-bottom: 4px; }
+  body.partie-en-cours .heard-line,
+  body.partie-en-cours .ai-note,
+  body.partie-en-cours #letter-why,
+  body.partie-en-cours #scores-hint { display: none; }
+  body.partie-en-cours .letter { font-size: clamp(2.4rem, 11vw, 3.6rem); }
+  body.partie-en-cours .turn { font-size: clamp(1.4rem, 6vw, 2rem); }
+  body.partie-en-cours #play .card { padding: 8px 10px; }
+  body.partie-en-cours #play .stack { gap: 4px; }
+  body.partie-en-cours #btn-finir { min-height: 48px; }
+}
+@media (min-width: 701px) and (max-height: 680px) {
+  body.accueil-modes .heard-line,
+  body.accueil-modes .ai-note,
+  body.accueil-modes .lede { display: none; }
+  body.accueil-modes .claudia-hero { margin-bottom: 2px; }
+  body.accueil-modes .btn-mic { min-height: 48px; }
+  body.accueil-modes .menu-modes { gap: 4px; margin-top: 2px; }
+  body.accueil-modes .menu-modes-grille,
+  body.accueil-modes .menu-modes-options { gap: 4px; }
+  body.accueil-modes .mode-carte { min-height: 48px; padding: 4px 8px; }
+  body.accueil-modes .mode-carte-nom { font-size: 1.08rem; }
+  body.accueil-modes .mode-carte-ligne { font-size: 0.86rem; }
+  body.accueil-modes .mode-carte-aide { min-height: 48px; }
+}
+
+#btn-finir, #btn-vote-clore, #btn-coop-aide, .vote-choix, .equipes-joueur,
+.equipes-noms input, #btn-equipes-ok, .chrono-durees .btn,
+#enroll-panel .btn, #enroll-choices .btn, .btn-terminer {
+  min-height: 48px;
+  min-width: 48px;
+}
+body.partie-en-cours #btn-finir,
+body.vote-en-cours .vote-choix,
+body.vote-en-cours #btn-vote-clore,
+body.coop-mode.partie-en-cours #btn-coop-aide {
+  min-height: 48px;
 }

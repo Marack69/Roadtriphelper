@@ -433,6 +433,8 @@
       elimination: false,
       coop: false,
       equipes: false,
+      contre: false,
+      categorie: false,
       objectifCoop: "",
       nomsEquipes: ["", ""],
       affectationEquipes: [],
@@ -460,6 +462,8 @@
       elimination: base.elimination === true,
       coop: base.coop === true,
       equipes: base.equipes === true,
+      contre: base.contre === true,
+      categorie: base.categorie === true,
       objectifCoop: base.objectifCoop || "",
       nomsEquipes: Array.isArray(base.nomsEquipes) ? base.nomsEquipes.slice(0, 2) : ["", ""],
       affectationEquipes: Array.isArray(base.affectationEquipes) ? base.affectationEquipes.slice() : [],
@@ -717,6 +721,10 @@
       return acceptType(state, partyType("coop") || { id: "coop", chrono: false, coop: true });
     } else if (state.equipes) {
       return acceptType(state, partyType("equipes") || { id: "equipes", chrono: false, equipes: true });
+    } else if (state.contre) {
+      return acceptType(state, partyType("contre") || { id: "contre", chrono: true });
+    } else if (state.categorie) {
+      return acceptType(state, partyType("categorie") || { id: "categorie", chrono: false, categorie: true });
     } else {
       enterType(state, types);
     }

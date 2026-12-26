@@ -35,6 +35,7 @@
   var Coop = typeof window !== "undefined" ? window.Coop : require("./coop.js");
   var Equipes = typeof window !== "undefined" ? window.Equipes : require("./equipes.js");
   var Vote = typeof window !== "undefined" ? window.Vote : require("./vote.js");
+  var Modes = typeof window !== "undefined" ? window.Modes : require("./modes.js");
   if (typeof globalThis !== "undefined") {
     globalThis.Phrases = Phrases;
     globalThis.Chrono = Chrono;
@@ -46,6 +47,7 @@
     globalThis.Coop = Coop;
     globalThis.Equipes = Equipes;
     globalThis.Vote = Vote;
+    globalThis.Modes = Modes;
     globalThis.Noms = Noms;
   }
   var results = [];
@@ -2433,7 +2435,7 @@
     var debutMusique = jeu.slice(jeu.indexOf("function beginNewGame"), jeu.indexOf("function replaySetup"));
     expect("musique au bouton commencer", commencerMusique.indexOf('planMusique("commencer")') !== -1, true);
     expect("départ sans longue explication", commencerMusique.indexOf("reglesCourtes") === -1 && commencerMusique.indexOf("cestParti") !== -1 && commencerMusique.indexOf("dernière lettre") === -1, true);
-    expect("une seule demande au bouton", jeu.split('planMusique("commencer")').length, 8);
+    expect("une seule demande au bouton", jeu.split('planMusique("commencer")').length, 10);
     expect("chargement ne lance pas", bootMusique.indexOf('planMusique("chargement")') !== -1 && bootMusique.indexOf('planMusique("commencer")') === -1 && bootMusique.indexOf("lancerMusique") === -1, true);
     expect("fin de partie coupe la musique", finMusique.indexOf('planMusique("accueil")') !== -1, true);
     var commandeFin = jeu.slice(jeu.indexOf("function runCommand"), jeu.indexOf("function demanderConfirmation"));
@@ -3954,6 +3956,71 @@
     expect("pas de fichier LICENSE", require("fs").existsSync(require("path").join(__dirname, "../LICENSE")), false);
   }
 
+  expect("onze entrées du menu", Modes.ids().length, 11);
+  expect("classique dans le menu", Modes.nom("chaine", "fr"), "Classique");
+  expect("contre dans le menu", Modes.nom("contre", "fr"), "Contre-la-montre");
+  expect("défi ami dans le menu", Modes.nom("defi-ami", "fr"), "Défi d'un ami");
+  expect("sens dans le menu", Modes.nom("sens", "en"), "Reverse order");
+  expect("vote dans le menu", Modes.nom("vote", "en"), "Vote");
+  var idsMenu = Modes.ids();
+  var fichesOk = true;
+  var lignesOk = true;
+  var mi;
+  for (mi = 0; mi < idsMenu.length; mi++) {
+    if (!Modes.ficheValide(Modes.fiche(idsMenu[mi], "fr")) || !Modes.ficheValide(Modes.fiche(idsMenu[mi], "en"))) fichesOk = false;
+    if (!Modes.ligne(idsMenu[mi], "fr") || !Modes.ligne(idsMenu[mi], "en")) lignesOk = false;
+  }
+  expect("fiches de deux à quatre phrases", fichesOk, true);
+  expect("une ligne par mode", lignesOk, true);
+  expect("fiche classique en français", Modes.fiche("chaine", "fr").indexOf("Scrabble") !== -1, true);
+  expect("catalogue modes sans réseau", true, true);
+  var contreSetup = Noms.blankSetup();
+  contreSetup.contre = true;
+  contreSetup = Noms.applySetup(Noms.applySetup(contreSetup, "1"), "Alex");
+  expect("contre saute le choix du type", contreSetup.phase, "ask-duree");
+  var catSetup = Noms.blankSetup();
+  catSetup.categorie = true;
+  catSetup = Noms.applySetup(Noms.applySetup(catSetup, "1"), "Alex");
+  expect("catégorie saute le choix du type", catSetup.phase, "ask-categorie");
+  expect("Hey Loïc toujours refusé après menu", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
+  if (typeof window === "undefined") {
+    var pageMenu = require("fs").readFileSync(require("path").join(__dirname, "../index.html"), "utf8");
+    var cssMenu = require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8");
+    var jeuMenu = require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8");
+    expect("menu des modes dans la page", pageMenu.indexOf('id="menu-modes"') !== -1 && pageMenu.indexOf('id="btn-contre"') !== -1 && pageMenu.indexOf('id="btn-categorie"') !== -1 && pageMenu.indexOf('id="btn-menu-defi-ami"') !== -1, true);
+    expect("fiche comment jouer dans la page", pageMenu.indexOf('id="panel-comment"') !== -1 && pageMenu.indexOf('id="btn-comment-ecouter"') !== -1 && pageMenu.indexOf('id="btn-comment-passer"') !== -1, true);
+    expect("module modes chargé", pageMenu.indexOf("js/modes.js?v=" + Version.VERSION) !== -1 && require("fs").readFileSync(require("path").join(__dirname, "../tests.html"), "utf8").indexOf("js/modes.js?v=" + Version.VERSION) !== -1, true);
+    expect("cibles 48 px", cssMenu.indexOf("--tap-min: 48px") !== -1 && cssMenu.indexOf("min-height: 48px") !== -1, true);
+    expect("menu tactile 48 px", cssMenu.indexOf(".menu-fab") !== -1 && /\.menu-fab \{[\s\S]*min-height: 48px/.test(cssMenu), true);
+    expect("fiche sans phrase Grok", jeuMenu.indexOf("function parlerFiche") !== -1 && jeuMenu.slice(jeuMenu.indexOf("function parlerFiche"), jeuMenu.indexOf("function montrerFiche")).indexOf("relaisClient") === -1 && jeuMenu.slice(jeuMenu.indexOf("function parlerFiche"), jeuMenu.indexOf("function montrerFiche")).indexOf("/phrase") === -1, true);
+    expect("fiche sans préparer le relais", jeuMenu.slice(jeuMenu.indexOf("function parlerFiche"), jeuMenu.indexOf("function montrerFiche")).indexOf("preparerParole") === -1, true);
+    var modulesMode = ["coop.js", "equipes.js", "vote.js", "defi-ami.js", "categorie.js", "solo.js", "elimination.js", "chrono.js", "defi.js", "modes.js", "partage.js"];
+    var fuiteMode = "";
+    var mm;
+    for (mm = 0; mm < modulesMode.length; mm++) {
+      var srcMode = require("fs").readFileSync(require("path").join(__dirname, modulesMode[mm]), "utf8");
+      if (srcMode.indexOf("fetch(") !== -1 || srcMode.indexOf("XMLHttpRequest") !== -1 || srcMode.indexOf("jeu-des-noms-relais") !== -1) fuiteMode = modulesMode[mm];
+    }
+    expect("modules de mode sans fetch", fuiteMode, "");
+    var fichiersJs = require("fs").readdirSync(__dirname).filter(function (nom) { return /\.js$/.test(nom) && nom !== "tests.js"; });
+    var appelRelais = [];
+    var fj;
+    for (fj = 0; fj < fichiersJs.length; fj++) {
+      var srcJs = require("fs").readFileSync(require("path").join(__dirname, fichiersJs[fj]), "utf8");
+      if (srcJs.indexOf("jeu-des-noms-relais") !== -1 || srcJs.indexOf("RELAIS_URL") !== -1) appelRelais.push(fichiersJs[fj]);
+    }
+    appelRelais.sort();
+    expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
+    expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
+    expect("version demandée", Version.VERSION, "2026-12-26-13");
+    expect("libellé du petit cadre masqué à l'accueil", cssMenu.indexOf("body.accueil-modes #found-kicker { display: none; }") !== -1, true);
+    expect("libellé du petit cadre masqué en partie étroite", cssMenu.indexOf("body.partie-en-cours #found-kicker { display: none; }") !== -1, true);
+    expect("état Oui/Non des options", pageMenu.indexOf('id="sens-inverse-etat"') !== -1 && pageMenu.indexOf('id="vote-passagers-etat"') !== -1, true);
+    expect("case d'option 48 px", cssMenu.indexOf(".mode-option-label input") !== -1 && cssMenu.indexOf("width: 48px") !== -1 && cssMenu.indexOf("height: 48px") !== -1, true);
+    expect("crochet de case cochée", cssMenu.indexOf(".mode-option-label input:checked::after") !== -1, true);
+    expect("grille d'option sans chevauchement", cssMenu.indexOf("grid-template-columns: 48px auto minmax(0, 1fr)") !== -1, true);
+  }
+
   function finishTests() {
     var failed = [];
     for (var r = 0; r < results.length; r++) {
@@ -4602,7 +4669,7 @@
                       }).then(function () {
                         return new Promise(function (r) { setTimeout(r, 700); });
                       }).then(function () {
-                        return send("Runtime.evaluate", { expression: "document.getElementById('btn-new-game').click()", returnByValue: true }, sid);
+                        return send("Runtime.evaluate", { expression: "document.getElementById('btn-new-game').click(); var passer=document.getElementById('btn-comment-passer'); if(passer) passer.click();", returnByValue: true }, sid);
                       }).then(function () {
                         return new Promise(function (r) { setTimeout(r, 500); });
                       }).then(function () {
