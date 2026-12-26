@@ -137,6 +137,14 @@
   var musiqueEnDemande = false;
   var langPinned = false;
   var roomLang = "fr";
+  var partageSansPrenoms = true;
+  var qrMode = "resultat";
+  var pageResultat = false;
+  var magasinProfil = null;
+  var profilActif = "";
+  var partiesOuvertes = false;
+  var nouveauxProfils = [];
+  var anneesIgnorees = {};
   var taquinClipPlayed = false;
   var personToken = 0;
   var tourJeton = 0;
@@ -1359,33 +1367,11 @@
     renderPartage(rows);
   }
 
-  function renderPartage(rows) {
-    var nomsEl = $("ranking-noms");
-    var qrHost = $("partage-qr");
-    var lienX = $("btn-partage-x");
-    var lienFb = $("btn-partage-facebook");
-    var hint = $("partage-qr-hint");
-    var lang = window.Phrases ? window.Phrases.lang() : "fr";
-    var n = game.history ? game.history.length : 0;
-    var paquet, svg, grid, ns, fond, r, c, cell;
-    if (nomsEl) {
-      if (window.Phrases) {
-        nomsEl.textContent = n === 1 ? window.Phrases.t("rankingNamesOne") : window.Phrases.t("rankingNamesMany", { n: n });
-      } else {
-        nomsEl.textContent = n === 1 ? "1 nom" : n + " noms";
-      }
-    }
-    if (lienX) lienX.textContent = window.Phrases ? window.Phrases.t("shareX") : "Partager sur X";
-    if (lienFb) lienFb.textContent = window.Phrases ? window.Phrases.t("shareFacebook") : "Partager sur Facebook";
-    if (hint) hint.textContent = window.Phrases ? window.Phrases.t("shareQrHint") : "Scanne pour partager sur X";
-    if (qrHost) qrHost.setAttribute("aria-label", window.Phrases ? window.Phrases.t("shareQrLabel") : "Code QR pour partager sur X");
-    if (!window.Partage) return;
-    paquet = window.Partage.paquet({ lang: lang, joueurs: rows || [], noms: n });
-    if (lienX) lienX.href = paquet.urlX;
-    if (lienFb) lienFb.href = paquet.urlFacebook;
-    if (!qrHost) return;
-    clearNode(qrHost);
-    grid = window.Partage.modulesQr(paquet.qrTexte);
+  function dessinerQr(host, texte) {
+    var svg, grid, ns, fond, r, c, cell;
+    if (!host || !window.Partage) return;
+    clearNode(host);
+    grid = window.Partage.modulesQr(texte);
     if (!grid.length) return;
     ns = "http://www.w3.org/2000/svg";
     svg = document.createElementNS(ns, "svg");
@@ -1410,7 +1396,287 @@
         svg.appendChild(cell);
       }
     }
-    qrHost.appendChild(svg);
+    host.appendChild(svg);
+  }
+
+  function optionsPartage(rows) {
+    var stats = window.Partage && window.Partage.statsHistorique
+      ? window.Partage.statsHistorique(game.history)
+      : { doubles: 0, meilleur: "" };
+    return {
+      lang: window.Phrases ? window.Phrases.lang() : "fr",
+      joueurs: rows || [],
+      noms: game.history ? game.history.length : 0,
+      doubles: stats.doubles,
+      meilleur: stats.meilleur,
+      sansPrenoms: partageSansPrenoms
+    };
+  }
+
+  function renderPartage(rows) {
+    var nomsEl = $("ranking-noms");
+    var qrHost = $("partage-qr");
+    var lienX = $("btn-partage-x");
+    var lienFb = $("btn-partage-facebook");
+    var hint = $("partage-qr-hint");
+    var box = $("partage-fin");
+    var check = $("partage-sans-prenoms");
+    var label = $("partage-sans-prenoms-label");
+    var btnJeu = $("btn-qr-jeu");
+    var btnRes = $("btn-qr-resultat");
+    var lang = window.Phrases ? window.Phrases.lang() : "fr";
+    var n = game.history ? game.history.length : 0;
+    var paquet, qrTexte;
+    if (box) box.hidden = false;
+    if (nomsEl) {
+      if (window.Phrases) {
+        nomsEl.textContent = n === 1 ? window.Phrases.t("rankingNamesOne") : window.Phrases.t("rankingNamesMany", { n: n });
+      } else {
+        nomsEl.textContent = n === 1 ? "1 nom" : n + " noms";
+      }
+    }
+    if (lienX) lienX.textContent = window.Phrases ? window.Phrases.t("shareX") : "Partager sur X";
+    if (lienFb) lienFb.textContent = window.Phrases ? window.Phrases.t("shareFacebook") : "Partager sur Facebook";
+    if (label) label.textContent = window.Phrases ? window.Phrases.t("shareAnonymous") : "Sans les prénoms";
+    if (btnJeu) btnJeu.textContent = window.Phrases ? window.Phrases.t("shareQrGame") : "Ouvrir le jeu sur le téléphone";
+    if (btnRes) btnRes.textContent = window.Phrases ? window.Phrases.t("shareQrResult") : "Partager ce résultat";
+    if (check) check.checked = !!partageSansPrenoms;
+    if (btnJeu) btnJeu.classList.toggle("secondary", qrMode !== "jeu");
+    if (btnRes) btnRes.classList.toggle("secondary", qrMode !== "resultat");
+    if (hint) {
+      hint.textContent = qrMode === "jeu"
+        ? (window.Phrases ? window.Phrases.t("shareQrHintGame") : "Scanne pour ouvrir le jeu")
+        : (window.Phrases ? window.Phrases.t("shareQrHint") : "Scanne pour ouvrir ce résultat");
+    }
+    if (qrHost) {
+      qrHost.setAttribute("aria-label", qrMode === "jeu"
+        ? (window.Phrases ? window.Phrases.t("shareQrLabelGame") : "Code QR du jeu")
+        : (window.Phrases ? window.Phrases.t("shareQrLabel") : "Code QR du résultat"));
+    }
+    if (!window.Partage) return;
+    paquet = window.Partage.paquet(optionsPartage(rows));
+    if (lienX) lienX.href = paquet.urlX;
+    if (lienFb) lienFb.href = paquet.urlFacebook;
+    qrTexte = qrMode === "jeu" ? paquet.qrJeu : paquet.qrResultat;
+    dessinerQr(qrHost, qrTexte);
+  }
+
+  function magasin() {
+    if (magasinProfil) return magasinProfil;
+    try {
+      magasinProfil = window.Profil && window.Profil.openLocal ? window.Profil.openLocal() : null;
+    } catch (error) {
+      magasinProfil = null;
+    }
+    return magasinProfil;
+  }
+
+  function dateDuJour() {
+    try {
+      return new Date().toISOString().slice(0, 10);
+    } catch (error) {
+      return "";
+    }
+  }
+
+  function enregistrerProfilsFin() {
+    var store = magasin();
+    var rows = [];
+    var i, party, result;
+    nouveauxProfils = [];
+    if (!store || !game.players.length) return;
+    for (i = 0; i < game.players.length; i++) {
+      rows.push({ name: game.players[i].name, points: game.scores[game.players[i].id] || 0 });
+    }
+    party = window.Noms.partyType(game.typeId);
+    try {
+      result = store.enregistrerPartie({
+        date: dateDuJour(),
+        mode: party && party.label ? party.label : (game.mode || ""),
+        joueurs: rows
+      });
+      nouveauxProfils = result && result.nouveaux ? result.nouveaux : [];
+    } catch (error) {
+      nouveauxProfils = [];
+    }
+  }
+
+  function remplirAnnees() {
+    var select = $("parties-annee-choix");
+    var now = new Date().getFullYear();
+    var y, opt, vide;
+    if (!select) return;
+    while (select.firstChild) select.removeChild(select.firstChild);
+    vide = document.createElement("option");
+    vide.value = "";
+    vide.textContent = window.Phrases && window.Phrases.lang() === "en" ? "Year" : "Année";
+    select.appendChild(vide);
+    for (y = now; y >= now - 100; y--) {
+      opt = document.createElement("option");
+      opt.value = String(y);
+      opt.textContent = String(y);
+      select.appendChild(opt);
+    }
+  }
+
+  function montrerAnnee(prenom) {
+    var box = $("parties-annee");
+    var label = $("parties-annee-label");
+    if (!box) return;
+    profilActif = prenom || profilActif;
+    remplirAnnees();
+    if (label) label.textContent = window.Phrases ? window.Phrases.t("birthYear") : "Année de naissance (optionnelle)";
+    box.hidden = !profilActif;
+  }
+
+  function peindreParties() {
+    var store = magasin();
+    var liste = $("parties-liste");
+    var vide = $("parties-vide");
+    var detail = $("parties-detail");
+    var stats = $("parties-stats");
+    var hist = $("parties-historique");
+    var profils, i, btn, profil, j, li, ligne;
+    if ($("parties-titre")) $("parties-titre").textContent = window.Phrases ? window.Phrases.t("myGames") : "Mes parties";
+    if ($("btn-effacer-donnees")) $("btn-effacer-donnees").textContent = window.Phrases ? window.Phrases.t("eraseData") : "Effacer mes données";
+    if ($("parties-effacer-question")) $("parties-effacer-question").textContent = window.Phrases ? window.Phrases.t("eraseAsk") : "Effacer mes données ?";
+    if ($("btn-effacer-oui")) $("btn-effacer-oui").textContent = window.Phrases ? window.Phrases.t("eraseYes") : "Oui";
+    if ($("btn-effacer-non")) $("btn-effacer-non").textContent = window.Phrases ? window.Phrases.t("eraseNo") : "Non";
+    if ($("btn-annee-ok")) $("btn-annee-ok").textContent = window.Phrases ? window.Phrases.t("birthYearSave") : "Enregistrer l'année";
+    if ($("btn-annee-plus-tard")) $("btn-annee-plus-tard").textContent = window.Phrases ? window.Phrases.t("birthYearLater") : "Plus tard";
+    if ($("btn-parties-fermer")) $("btn-parties-fermer").textContent = window.Phrases ? window.Phrases.t("backToGame") : "Retour au jeu";
+    if (!liste) return;
+    clearNode(liste);
+    profils = [];
+    try { profils = store ? store.lister() : []; } catch (error) { profils = []; }
+    if (vide) {
+      vide.hidden = profils.length > 0;
+      vide.textContent = window.Phrases ? window.Phrases.t("myGamesEmpty") : "Aucune partie enregistrée sur cet appareil.";
+    }
+    if (!profilActif && profils.length) profilActif = profils[0].prenom;
+    if (nouveauxProfils.length && !profilActif) profilActif = nouveauxProfils[0];
+    for (i = 0; i < profils.length; i++) {
+      btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn" + (profils[i].prenom === profilActif ? "" : " secondary");
+      btn.textContent = profils[i].prenom;
+      btn.setAttribute("data-prenom", profils[i].prenom);
+      btn.addEventListener("click", function (event) {
+        profilActif = event.currentTarget.getAttribute("data-prenom") || "";
+        peindreParties();
+      });
+      liste.appendChild(btn);
+    }
+    profil = null;
+    try { profil = store && profilActif ? store.lireProfil(profilActif) : null; } catch (error) { profil = null; }
+    if (detail) detail.hidden = !profil;
+    if (profil && stats) {
+      stats.textContent = window.Phrases
+        ? window.Phrases.t("myGamesStats", { parties: profil.parties, victoires: profil.victoires, score: profil.meilleurScore })
+        : (profil.parties + " parties");
+    }
+    if (hist) {
+      clearNode(hist);
+      if (profil) {
+        for (j = 0; j < profil.historique.length && j < 4; j++) {
+          ligne = profil.historique[j];
+          li = document.createElement("li");
+          li.textContent = (ligne.date || "") + " · " + (ligne.mode || "") + " · " +
+            (ligne.joueurs || []).join(", ") + " · " + ligne.points;
+          hist.appendChild(li);
+        }
+      }
+    }
+    if (profil && profil.anneeNaissance == null && !anneesIgnorees[profil.prenom]) montrerAnnee(profil.prenom);
+    else if ($("parties-annee")) $("parties-annee").hidden = true;
+  }
+
+  function noterAnneeEntendue(heard) {
+    var box = $("parties-annee");
+    var store = magasin();
+    var annee;
+    if (!partiesOuvertes || !box || box.hidden || !profilActif) return false;
+    annee = window.Profil && window.Profil.extraireAnnee ? window.Profil.extraireAnnee(heard) : null;
+    if (annee == null) return false;
+    try { if (store) store.definirAnnee(profilActif, annee); } catch (error) {}
+    box.hidden = true;
+    peindreParties();
+    return true;
+  }
+
+  function ouvrirParties() {
+    partiesOuvertes = true;
+    pageResultat = false;
+    document.body.classList.add("page-parties");
+    document.body.classList.remove("page-resultat");
+    if ($("panel-parties")) $("panel-parties").hidden = false;
+    if ($("panel-resultat")) $("panel-resultat").hidden = true;
+    if ($("panel-jeu")) $("panel-jeu").hidden = true;
+    if ($("panel-propos")) $("panel-propos").hidden = true;
+    if ($("btn-back-game")) $("btn-back-game").hidden = false;
+    closeGameMenu();
+    peindreParties();
+  }
+
+  function fermerParties() {
+    partiesOuvertes = false;
+    document.body.classList.remove("page-parties");
+    if ($("panel-parties")) $("panel-parties").hidden = true;
+    if ($("parties-effacer-confirm")) $("parties-effacer-confirm").hidden = true;
+    if ($("panel-jeu")) $("panel-jeu").hidden = false;
+    if ($("btn-back-game")) $("btn-back-game").hidden = currentTab !== "propos";
+    renderGame();
+  }
+
+  function montrerResultatPartage(lu) {
+    var texte = lu && lu.texte ? String(lu.texte).slice(0, 300) : "";
+    var lienX = $("btn-resultat-x");
+    var lienFb = $("btn-resultat-facebook");
+    var page = window.Partage ? window.Partage.PAGE : "https://marack69.github.io/Roadtriphelper/";
+    pageResultat = true;
+    partiesOuvertes = false;
+    document.body.classList.add("page-resultat");
+    document.body.classList.remove("page-parties", "partie-terminee", "partie-en-cours");
+    if ($("panel-resultat")) $("panel-resultat").hidden = false;
+    if ($("panel-parties")) $("panel-parties").hidden = true;
+    if ($("panel-jeu")) $("panel-jeu").hidden = true;
+    if ($("panel-propos")) $("panel-propos").hidden = true;
+    if ($("resultat-titre")) $("resultat-titre").textContent = window.Phrases ? window.Phrases.t("resultTitle") : "Résultat partagé";
+    if ($("resultat-texte")) $("resultat-texte").textContent = texte;
+    if ($("btn-resultat-jeu")) $("btn-resultat-jeu").textContent = window.Phrases ? window.Phrases.t("resultOpen") : "Ouvrir le jeu";
+    if (lienX) {
+      lienX.textContent = window.Phrases ? window.Phrases.t("shareX") : "Partager sur X";
+      lienX.href = window.Partage ? window.Partage.urlX(texte, page) : "https://x.com/intent/tweet";
+    }
+    if (lienFb) {
+      lienFb.textContent = window.Phrases ? window.Phrases.t("shareFacebook") : "Partager sur Facebook";
+      lienFb.href = window.Partage ? window.Partage.urlFacebook(page) : "https://www.facebook.com/sharer/sharer.php";
+    }
+  }
+
+  function lirePageResultat() {
+    if (!window.Partage || !window.Partage.lireHash) return null;
+    try {
+      return window.Partage.lireHash(location.hash || "");
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function appliquerHash() {
+    var lu = lirePageResultat();
+    if (lu) {
+      montrerResultatPartage(lu);
+      return true;
+    }
+    if (pageResultat) {
+      pageResultat = false;
+      document.body.classList.remove("page-resultat");
+      if ($("panel-resultat")) $("panel-resultat").hidden = true;
+      if ($("panel-jeu")) $("panel-jeu").hidden = false;
+      renderGame();
+    }
+    return false;
   }
 
   function renderBillboard() {
@@ -1515,6 +1781,14 @@
   }
 
   function renderGame() {
+    if (pageResultat) {
+      appliquerHash();
+      return;
+    }
+    if (partiesOuvertes) {
+      peindreParties();
+      return;
+    }
     peindreBoutonPartie();
     var started = !!game.started;
     var finished = !!game.finished && !started;
@@ -2601,6 +2875,7 @@
     clearWho();
     hidePerson();
     saveGame();
+    enregistrerProfilsFin();
     renderGame();
     publishRoom();
     setClaudia("content");
@@ -5698,6 +5973,10 @@
       sayScores();
       return true;
     }
+    if (cmd.id === "stats") {
+      ouvrirParties();
+      return true;
+    }
     if (cmd.id === "ajoute") {
       if (!game.started) return true;
       if (cmd.rest) addCarPlayer(cmd.rest);
@@ -5779,6 +6058,7 @@
   }
 
   function takeTurnUtterance(raw) {
+    if (noterAnneeEntendue(raw)) return;
     if (!game.started) return;
     if (window.Ecoute && window.Ecoute.tropCourt && window.Ecoute.tropCourt(raw, { isFinal: true })) {
       debug("écoute · trop court · " + raw);
@@ -6607,6 +6887,7 @@
   }
 
   function onSetupHeard(heard) {
+    if (noterAnneeEntendue(heard)) return;
     if (!setup) return;
     if (!String(heard || "").replace(/\s+/g, " ").trim()) {
       suiteSilenceInscription(listenPurpose(setup.phase), onSetupHeard, "");
@@ -6828,7 +7109,8 @@
     if (name !== "micro" && name !== "jeu" && name !== "propos") name = "jeu";
     var leavingGame = currentTab === "jeu" && name !== "jeu";
     currentTab = name;
-    if ($("btn-back-game")) $("btn-back-game").hidden = name !== "propos";
+    if (partiesOuvertes && name === "jeu") fermerParties();
+    if ($("btn-back-game")) $("btn-back-game").hidden = name !== "propos" && !partiesOuvertes;
     if ($("btn-about")) $("btn-about").setAttribute("aria-current", name === "propos" ? "page" : "false");
     if ($("panel-micro")) $("panel-micro").hidden = name !== "micro";
     $("panel-jeu").hidden = name !== "jeu";
@@ -7179,6 +7461,53 @@
     if ($("btn-explain")) $("btn-explain").addEventListener("click", explainGame);
     if ($("btn-explain-play")) $("btn-explain-play").addEventListener("click", explainGame);
     if ($("btn-invite")) $("btn-invite").addEventListener("click", invitePhones);
+    if ($("btn-parties")) $("btn-parties").addEventListener("click", ouvrirParties);
+    if ($("btn-parties-fermer")) $("btn-parties-fermer").addEventListener("click", fermerParties);
+    if ($("partage-sans-prenoms")) $("partage-sans-prenoms").addEventListener("change", function () {
+      partageSansPrenoms = !!$("partage-sans-prenoms").checked;
+      renderRanking();
+    });
+    if ($("btn-qr-jeu")) $("btn-qr-jeu").addEventListener("click", function () {
+      qrMode = "jeu";
+      renderRanking();
+    });
+    if ($("btn-qr-resultat")) $("btn-qr-resultat").addEventListener("click", function () {
+      qrMode = "resultat";
+      renderRanking();
+    });
+    if ($("btn-resultat-jeu")) $("btn-resultat-jeu").addEventListener("click", function () {
+      try { history.replaceState(null, "", location.pathname + location.search); } catch (error) {
+        location.hash = "";
+      }
+      appliquerHash();
+    });
+    if ($("btn-annee-ok")) $("btn-annee-ok").addEventListener("click", function () {
+      var store = magasin();
+      var choix = $("parties-annee-choix");
+      var annee = choix ? choix.value : "";
+      try { if (store && profilActif) store.definirAnnee(profilActif, annee); } catch (error) {}
+      if ($("parties-annee")) $("parties-annee").hidden = true;
+      peindreParties();
+    });
+    if ($("btn-annee-plus-tard")) $("btn-annee-plus-tard").addEventListener("click", function () {
+      if (profilActif) anneesIgnorees[profilActif] = true;
+      if ($("parties-annee")) $("parties-annee").hidden = true;
+    });
+    if ($("btn-effacer-donnees")) $("btn-effacer-donnees").addEventListener("click", function () {
+      if ($("parties-effacer-confirm")) $("parties-effacer-confirm").hidden = false;
+    });
+    if ($("btn-effacer-non")) $("btn-effacer-non").addEventListener("click", function () {
+      if ($("parties-effacer-confirm")) $("parties-effacer-confirm").hidden = true;
+    });
+    if ($("btn-effacer-oui")) $("btn-effacer-oui").addEventListener("click", function () {
+      var store = magasin();
+      try { if (store) store.effacer(); } catch (error) {}
+      profilActif = "";
+      nouveauxProfils = [];
+      if ($("parties-effacer-confirm")) $("parties-effacer-confirm").hidden = true;
+      peindreParties();
+    });
+    window.addEventListener("hashchange", function () { appliquerHash(); });
     if ($("guest-form")) $("guest-form").addEventListener("submit", submitGuestJoin);
     $("btn-enroll-retry").addEventListener("click", replaySetup);
     $("btn-enroll-cancel").addEventListener("click", cancelSetup);
@@ -7207,7 +7536,8 @@
       if (event.key === "Escape") closeConditions();
     });
     if ($("btn-back-game")) $("btn-back-game").addEventListener("click", function () {
-      selectTab("jeu");
+      if (partiesOuvertes) fermerParties();
+      else selectTab("jeu");
       closeGameMenu();
     });
     document.addEventListener("pointerdown", function (event) {
@@ -7464,7 +7794,9 @@
       "btn-replay-same", "btn-other",
       "ranking", "ranking-title", "ranking-winner", "ranking-list",
       "ranking-noms", "partage-fin", "btn-partage-x", "btn-partage-facebook",
-      "partage-qr", "partage-qr-hint",
+      "partage-qr", "partage-qr-hint", "partage-sans-prenoms", "btn-qr-jeu", "btn-qr-resultat",
+      "panel-resultat", "resultat-titre", "resultat-texte", "btn-resultat-x", "btn-resultat-facebook", "btn-resultat-jeu",
+      "panel-parties", "btn-parties", "parties-titre", "parties-liste", "btn-effacer-donnees", "btn-parties-fermer",
       "play-turn", "play-scores", "scores-title", "scores-hint",
       "enroll-panel", "enroll-title", "enroll-heard", "enroll-transcript", "enroll-numpad",
       "enroll-choices", "btn-terminer", "btn-finir", "fin-confirm", "btn-fin-oui", "btn-fin-non",
@@ -7485,6 +7817,13 @@
     mic.supported = !!(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function");
     var restored = restoreJournal();
     restoreGame();
+    magasin();
+    if (appliquerHash()) {
+      bindEvents();
+      bindPageLife();
+      bootLang();
+      return;
+    }
     if (game.started) chargerSons();
     buildNumpad();
     bindEvents();
@@ -7618,6 +7957,7 @@
       "btn-explain-play": "repeatHelp",
       "btn-replay": "replay",
       "btn-invite": "invite",
+      "btn-parties": "myGames",
       "guest-send": "join",
       "btn-about": "about",
       "btn-back-game": "backToGame",

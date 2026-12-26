@@ -8,9 +8,12 @@
   <meta name="referrer" content="no-referrer">
   <title>Le jeu des noms</title>
   <meta property="og:title" content="Le jeu des noms">
+  <meta property="og:description" content="Un jeu de noms pour les passagers, dans le navigateur de la voiture.">
+  <meta property="og:url" content="https://marack69.github.io/Roadtriphelper/">
+  <meta property="og:type" content="website">
   <meta name="apple-mobile-web-app-title" content="Le jeu des noms">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%23f0b429' width='16' height='16' rx='3'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/styles.css?v=2026-12-26-1">
+  <link rel="stylesheet" href="css/styles.css?v=2026-12-26-2">
 </head>
 <body>
   <div class="lueurs" aria-hidden="true">
@@ -19,11 +22,11 @@
   </div>
   <div class="torches" aria-hidden="true">
     <div class="torche torche-gauche">
-      <img src="assets/decor/torche_gauche.png?v=2026-12-26-1" alt="">
+      <img src="assets/decor/torche_gauche.png?v=2026-12-26-2" alt="">
       <span class="flamme"></span>
     </div>
     <div class="torche torche-droite">
-      <img src="assets/decor/torche_droite.png?v=2026-12-26-1" alt="">
+      <img src="assets/decor/torche_droite.png?v=2026-12-26-2" alt="">
       <span class="flamme"></span>
     </div>
   </div>
@@ -45,6 +48,7 @@
           <button type="button" class="btn secondary block" id="btn-explain-play">Répéter l'aide</button>
           <button type="button" class="btn secondary block" id="btn-replay">Réécouter la question</button>
           <button type="button" class="btn secondary block" id="btn-invite">Inviter des amis</button>
+          <button type="button" class="btn secondary block" id="btn-parties">Mes parties</button>
           <p id="invite-code" class="room-code"></p>
           <p id="menu-players" class="eyebrow">Joueurs</p>
           <div id="speaker-pills" class="speaker-pills" role="group" aria-label="Joueur actif"></div>
@@ -104,6 +108,47 @@
       </section>
     </div>
 
+    <div id="panel-resultat" class="panel-resultat" role="region" aria-labelledby="resultat-titre" hidden>
+      <section class="card stack glass">
+        <h2 id="resultat-titre">Résultat partagé</h2>
+        <p id="resultat-texte" class="resultat-texte"></p>
+        <div class="partage-actions">
+          <a id="btn-resultat-x" class="btn" href="https://x.com/intent/tweet" target="_blank" rel="noopener noreferrer">Partager sur X</a>
+          <a id="btn-resultat-facebook" class="btn secondary" href="https://www.facebook.com/sharer/sharer.php" target="_blank" rel="noopener noreferrer">Partager sur Facebook</a>
+        </div>
+        <button type="button" class="btn secondary block" id="btn-resultat-jeu">Ouvrir le jeu</button>
+      </section>
+    </div>
+
+    <div id="panel-parties" class="panel-parties" role="region" aria-labelledby="parties-titre" hidden>
+      <section class="card stack glass">
+        <h2 id="parties-titre">Mes parties</h2>
+        <p id="parties-vide" class="hint">Aucune partie enregistrée sur cet appareil.</p>
+        <div id="parties-liste" class="parties-liste"></div>
+        <div id="parties-detail" class="parties-detail" hidden>
+          <p id="parties-stats" class="parties-stats"></p>
+          <ol id="parties-historique" class="parties-historique"></ol>
+        </div>
+        <div id="parties-annee" class="parties-annee" hidden>
+          <p id="parties-annee-label">Année de naissance (optionnelle)</p>
+          <select id="parties-annee-choix" class="parties-annee-choix"></select>
+          <div class="btn-row">
+            <button type="button" class="btn" id="btn-annee-ok">Enregistrer l'année</button>
+            <button type="button" class="btn secondary" id="btn-annee-plus-tard">Plus tard</button>
+          </div>
+        </div>
+        <div id="parties-effacer-confirm" class="fin-confirm" hidden>
+          <p id="parties-effacer-question">Effacer mes données ?</p>
+          <div class="btn-row">
+            <button type="button" class="btn secondary" id="btn-effacer-oui">Oui</button>
+            <button type="button" class="btn secondary" id="btn-effacer-non">Non</button>
+          </div>
+        </div>
+        <button type="button" class="btn secondary block" id="btn-effacer-donnees">Effacer mes données</button>
+        <button type="button" class="btn block" id="btn-parties-fermer">Retour au jeu</button>
+      </section>
+    </div>
+
     <div id="panel-jeu" role="region" aria-labelledby="site-name">
       <div class="claudia-hero">
         <div class="frame-row">
@@ -111,11 +156,11 @@
           <div class="cadre">
             <div class="cadre-ouverture">
               <div id="portrait" class="portrait">
-                <video id="portrait-video" playsinline preload="metadata" poster="assets/claudia/portrait.jpg?v=2026-12-26-1"></video>
+                <video id="portrait-video" playsinline preload="metadata" poster="assets/claudia/portrait.jpg?v=2026-12-26-2"></video>
                 <div class="portrait-empty" hidden></div>
               </div>
             </div>
-            <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-26-1" alt="">
+            <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-26-2" alt="">
           </div>
           <svg viewBox="0 0 220 280" class="claudia-svg">
             <defs>
@@ -178,7 +223,7 @@
               </figcaption>
             </figure>
           </div>
-          <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-26-1" alt="">
+          <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-26-2" alt="">
         </div>
         </div>
         <div class="claudia-side stack">
@@ -280,12 +325,20 @@
             <p id="ranking-noms" class="ranking-noms"></p>
             <div id="partage-fin" class="partage-fin">
               <div class="partage-actions">
-                <a id="btn-partage-x" class="btn" href="https://twitter.com/intent/tweet" target="_blank" rel="noopener noreferrer">Partager sur X</a>
+                <label class="switch partage-anonyme" for="partage-sans-prenoms">
+                  <input type="checkbox" id="partage-sans-prenoms" checked>
+                  <span id="partage-sans-prenoms-label">Sans les prénoms</span>
+                </label>
+                <a id="btn-partage-x" class="btn" href="https://x.com/intent/tweet" target="_blank" rel="noopener noreferrer">Partager sur X</a>
                 <a id="btn-partage-facebook" class="btn secondary" href="https://www.facebook.com/sharer/sharer.php" target="_blank" rel="noopener noreferrer">Partager sur Facebook</a>
               </div>
               <div class="partage-qr-wrap">
-                <div id="partage-qr" class="partage-qr" role="img" aria-label="Code QR pour partager sur X"></div>
-                <p id="partage-qr-hint" class="hint">Scanne pour partager sur X</p>
+                <div class="partage-qr-choix">
+                  <button type="button" class="btn secondary" id="btn-qr-jeu">Ouvrir le jeu sur le téléphone</button>
+                  <button type="button" class="btn" id="btn-qr-resultat">Partager ce résultat</button>
+                </div>
+                <div id="partage-qr" class="partage-qr" role="img" aria-label="Code QR du résultat"></div>
+                <p id="partage-qr-hint" class="hint">Scanne pour ouvrir ce résultat</p>
               </div>
             </div>
             <div class="ranking-actions">
@@ -337,27 +390,28 @@
     </div>
 
   </div>
-  <script src="js/version.js?v=2026-12-26-1" defer></script>
-  <script src="js/config.js?v=2026-12-26-1" defer></script>
-  <script src="js/rapport.js?v=2026-12-26-1" defer></script>
-  <script src="js/phrases.js?v=2026-12-26-1" defer></script>
-  <script src="js/portrait.js?v=2026-12-26-1" defer></script>
-  <script src="js/relais.js?v=2026-12-26-1" defer></script>
-  <script src="js/claudia.js?v=2026-12-26-1" defer></script>
-  <script src="js/noms.js?v=2026-12-26-1" defer></script>
-  <script src="js/personnes.js?v=2026-12-26-1" defer></script>
-  <script src="js/ecoute.js?v=2026-12-26-1" defer></script>
-  <script src="js/enregistre.js?v=2026-12-26-1" defer></script>
-  <script src="js/voix.js?v=2026-12-26-1" defer></script>
-  <script src="js/sons.js?v=2026-12-26-1" defer></script>
-  <script src="js/locuteur.js?v=2026-12-26-1" defer></script>
-  <script src="js/salon.js?v=2026-12-26-1" defer></script>
-  <script src="js/transport.js?v=2026-12-26-1" defer></script>
-  <script src="js/memoire.js?v=2026-12-26-1" defer></script>
-  <script src="js/musique.js?v=2026-12-26-1" defer></script>
-  <script src="js/rejeu.js?v=2026-12-26-1" defer></script>
-  <script src="js/vendor/qrcode.js?v=2026-12-26-1" defer></script>
-  <script src="js/partage.js?v=2026-12-26-1" defer></script>
-  <script src="js/app.js?v=2026-12-26-1" defer></script>
+  <script src="js/version.js?v=2026-12-26-2" defer></script>
+  <script src="js/config.js?v=2026-12-26-2" defer></script>
+  <script src="js/rapport.js?v=2026-12-26-2" defer></script>
+  <script src="js/phrases.js?v=2026-12-26-2" defer></script>
+  <script src="js/portrait.js?v=2026-12-26-2" defer></script>
+  <script src="js/relais.js?v=2026-12-26-2" defer></script>
+  <script src="js/claudia.js?v=2026-12-26-2" defer></script>
+  <script src="js/noms.js?v=2026-12-26-2" defer></script>
+  <script src="js/personnes.js?v=2026-12-26-2" defer></script>
+  <script src="js/ecoute.js?v=2026-12-26-2" defer></script>
+  <script src="js/enregistre.js?v=2026-12-26-2" defer></script>
+  <script src="js/voix.js?v=2026-12-26-2" defer></script>
+  <script src="js/sons.js?v=2026-12-26-2" defer></script>
+  <script src="js/locuteur.js?v=2026-12-26-2" defer></script>
+  <script src="js/salon.js?v=2026-12-26-2" defer></script>
+  <script src="js/transport.js?v=2026-12-26-2" defer></script>
+  <script src="js/memoire.js?v=2026-12-26-2" defer></script>
+  <script src="js/musique.js?v=2026-12-26-2" defer></script>
+  <script src="js/rejeu.js?v=2026-12-26-2" defer></script>
+  <script src="js/vendor/qrcode.js?v=2026-12-26-2" defer></script>
+  <script src="js/partage.js?v=2026-12-26-2" defer></script>
+  <script src="js/profil.js?v=2026-12-26-2" defer></script>
+  <script src="js/app.js?v=2026-12-26-2" defer></script>
 </body>
 </html>

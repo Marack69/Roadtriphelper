@@ -964,6 +964,11 @@
         folded === "score" || folded === "the score") {
       return { id: "pointage", rest: "" };
     }
+    if (folded === "mes statistiques" || folded === "mes stats" || folded === "my stats" ||
+        folded === "my statistics" || folded.indexOf("mes statistiques") !== -1 ||
+        folded.indexOf("my stats") !== -1) {
+      return { id: "stats", rest: "" };
+    }
     if (folded.indexOf("add a player") !== -1 || folded.indexOf("add player") !== -1) {
       return { id: "ajoute", rest: tailAfter(phrase, "player") };
     }

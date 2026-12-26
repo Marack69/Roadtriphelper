@@ -23,6 +23,7 @@
   var Rejeu = typeof window !== "undefined" ? window.Rejeu : require("./rejeu.js");
   if (typeof window === "undefined") require("./vendor/qrcode.js");
   var Partage = typeof window !== "undefined" ? window.Partage : require("./partage.js");
+  var Profil = typeof window !== "undefined" ? window.Profil : require("./profil.js");
   if (typeof globalThis !== "undefined") globalThis.Phrases = Phrases;
   var results = [];
   var pending = Promise.resolve();
@@ -518,45 +519,169 @@
     expect("texte de partage FR", Partage.texteResultat({
       lang: "fr",
       joueurs: [{ name: "Eric", points: 12 }, { name: "Mario", points: 9 }],
-      noms: 21
+      noms: 21,
+      sansPrenoms: false
     }), "Le jeu des noms 🎤 Eric 12 · Mario 9 — 21 noms !");
     expect("texte de partage EN", Partage.texteResultat({
       lang: "en",
       joueurs: [{ name: "Eric", points: 12 }, { name: "Mario", points: 9 }],
-      noms: 21
+      noms: 21,
+      sansPrenoms: false
     }), "The Name Game 🎤 Eric 12 · Mario 9 — 21 names!");
     expect("un seul nom en français", Partage.texteResultat({
-      lang: "fr", joueurs: [{ name: "Zoé", points: 4 }], noms: 1
+      lang: "fr", joueurs: [{ name: "Zoé", points: 4 }], noms: 1, sansPrenoms: false
     }), "Le jeu des noms 🎤 Zoé 4 — 1 nom !");
     expect("un seul nom en anglais", Partage.texteResultat({
-      lang: "en", joueurs: [{ name: "Zoé", points: 4 }], noms: 1
+      lang: "en", joueurs: [{ name: "Zoé", points: 4 }], noms: 1, sansPrenoms: false
     }), "The Name Game 🎤 Zoé 4 — 1 name!");
     expect("accents gardés dans le texte", Partage.texteResultat({
-      lang: "fr", joueurs: [{ name: "Éric", points: 8 }, { name: "Léa", points: 3 }], noms: 5
+      lang: "fr", joueurs: [{ name: "Éric", points: 8 }, { name: "Léa", points: 3 }], noms: 5, sansPrenoms: false
     }), "Le jeu des noms 🎤 Éric 8 · Léa 3 — 5 noms !");
     var paquetFr = Partage.paquet({
       lang: "fr",
       joueurs: [{ name: "Éric", points: 12 }, { name: "Mario", points: 9 }],
-      noms: 21
+      noms: 21,
+      sansPrenoms: false
     });
     expect("page du jeu", paquetFr.page, "https://marack69.github.io/Roadtriphelper/");
-    expect("lien X commence par l'intention", paquetFr.urlX.indexOf("https://twitter.com/intent/tweet?text=") === 0, true);
+    expect("lien X commence par l'intention", paquetFr.urlX.indexOf("https://x.com/intent/tweet?text=") === 0, true);
     expect("lien X encode le texte", paquetFr.urlX.indexOf(encodeURIComponent(paquetFr.texte)) !== -1, true);
     expect("lien X encode la page", paquetFr.urlX.indexOf("&url=" + encodeURIComponent(paquetFr.page)) !== -1, true);
     expect("accents encodés dans X", paquetFr.urlX.indexOf("%C3%89ric") !== -1 && paquetFr.urlX.indexOf("Éric") === -1, true);
     expect("lien Facebook n'a que l'URL", paquetFr.urlFacebook, "https://www.facebook.com/sharer/sharer.php?u=" + encodeURIComponent(paquetFr.page));
     expect("Facebook ignore le texte", paquetFr.urlFacebook.indexOf("text=") === -1 && paquetFr.urlFacebook.indexOf("Eric") === -1, true);
-    expect("QR vise l'intention X", paquetFr.qrTexte, paquetFr.urlX);
+    expect("QR du résultat contient #r=", paquetFr.qrResultat.indexOf("#r=") !== -1, true);
+    expect("QR du jeu est la page", paquetFr.qrJeu, paquetFr.page);
     var nJoueurs;
     for (nJoueurs = 1; nJoueurs <= 6; nJoueurs++) {
       var troupe = [];
       var p;
       for (p = 0; p < nJoueurs; p++) troupe.push({ name: "Joueur" + (p + 1), points: 10 - p });
-      var texteN = Partage.texteResultat({ lang: "fr", joueurs: troupe, noms: nJoueurs + 3 });
+      var texteN = Partage.texteResultat({ lang: "fr", joueurs: troupe, noms: nJoueurs + 3, sansPrenoms: false });
       expect("partage " + nJoueurs + " joueur(s)", texteN.indexOf("Joueur1 10") !== -1 && texteN.split(" · ").length === nJoueurs, true);
       expect("QR non vide " + nJoueurs + " joueur(s)", Partage.qrNonVide(Partage.paquet({ lang: "fr", joueurs: troupe, noms: nJoueurs + 3 }).qrTexte), true);
     }
     expect("QR vide refusé si générateur absent", typeof Partage.modulesQr(paquetFr.qrTexte).length === "number" && Partage.modulesQr(paquetFr.qrTexte).length > 10, true);
+    function tient280(label, options) {
+      var texte = Partage.texteResultat(options);
+      var paquet = Partage.paquet(options);
+      expect(label + " texte ≤ 280", texte.length <= 280, true);
+      expect(label + " texte + URL ≤ 280", Partage.longueurAvecUrl(paquet.texte, paquet.page) <= 280, true);
+    }
+    tient280("1 joueur", { lang: "fr", joueurs: [{ name: "Eric", points: 12 }], noms: 4, doubles: 1, meilleur: "Céline Dion" });
+    tient280("égalité", { lang: "fr", joueurs: [{ name: "Eric", points: 10 }, { name: "Mario", points: 10 }], noms: 8, doubles: 2, meilleur: "Madonna" });
+    var huit = [];
+    var hi;
+    for (hi = 0; hi < 8; hi++) huit.push({ name: "JoueurLong" + hi, points: 20 - hi });
+    tient280("8 joueurs", { lang: "fr", joueurs: huit, noms: 24, doubles: 3, meilleur: "Jean-Baptiste Poquelin dit Molière" });
+    tient280("noms longs", {
+      lang: "fr",
+      joueurs: [
+        { name: "Marie-Camille-Élisabeth", points: 18 },
+        { name: "Jean-Christophe-Alexandre", points: 11 }
+      ],
+      noms: 9,
+      doubles: 2,
+      meilleur: "Pierre-Elliot Trudeau de Maisonneuve"
+    });
+    tient280("anglais", { lang: "en", joueurs: [{ name: "Eric", points: 12 }, { name: "Mario", points: 9 }], noms: 21, doubles: 1, meilleur: "Celine Dion" });
+    var tropLong = Partage.texteResultat({
+      lang: "fr",
+      joueurs: huit,
+      noms: 30,
+      doubles: 4,
+      meilleur: "ABCDEFGHIJKLMNOPQRSTUVWXYZ ABCDEFGHIJKLMNOPQRSTUVWXYZ ABCDEFGHIJKLMNOPQRSTUVWXYZ ABCDEFGHIJKLMNOPQRSTUVWXYZ ABCDEFGHIJKLMNOPQRSTUVWXYZ ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+      sansPrenoms: false
+    });
+    expect("détails retirés si trop long", tropLong.indexOf("Meilleur") === -1 && tropLong.indexOf("doublé") === -1, true);
+    var sans = Partage.paquet({
+      lang: "fr",
+      joueurs: [{ name: "Éric", points: 12 }, { name: "Mario", points: 9 }],
+      noms: 21
+    });
+    expect("sans prénoms par défaut", sans.texte.indexOf("Joueur 1 12") !== -1 && sans.texte.indexOf("Éric") === -1 && sans.texte.indexOf("Mario") === -1, true);
+    expect("URL X sans prénom par défaut", sans.urlX.indexOf("ric") === -1 && sans.urlX.indexOf("Mario") === -1, true);
+    expect("QR résultat sans prénom par défaut", decodeURIComponent(sans.qrResultat).indexOf("Éric") === -1 && decodeURIComponent(sans.qrResultat).indexOf("Mario") === -1, true);
+    var encoded = Partage.encoderResultat({
+      lang: "fr",
+      joueurs: [{ name: "Éric", points: 12 }, { name: "Mario", points: 9 }],
+      noms: 21,
+      doubles: 2,
+      meilleur: "Céline Dion",
+      sansPrenoms: true
+    });
+    var decoded = Partage.decoderResultat(encoded);
+    expect("décodage #r= joueur 1", decoded.texte.indexOf("Joueur 1 12") !== -1, true);
+    expect("décodage #r= sans Éric", decoded.texte.indexOf("Éric") === -1, true);
+    var inject = Partage.decoderResultat(encodeURIComponent("<img src=x onerror=alert(1)>"));
+    expect("injection HTML reste du texte", inject.texte, "<img src=x onerror=alert(1)>");
+    var trop = "";
+    var ti;
+    for (ti = 0; ti < 400; ti++) trop += "a";
+    expect("hash limité à 300", Partage.decoderResultat(trop).brut.length, 300);
+    expect("texte hash limité à 300", Partage.decoderResultat(encodeURIComponent(trop)).texte.length <= 300, true);
+    expect("lireHash ignore un autre fragment", Partage.lireHash("#jeu"), null);
+    expect("lireHash lit r=", Partage.lireHash("#r=" + encoded).texte.indexOf("Joueur 1") !== -1, true);
+    function fauxStore(mode) {
+      var data = {};
+      return {
+        getItem: function (key) {
+          if (mode === "interdit") throw new Error("interdit");
+          if (mode === "corrompu") return "{pas-json";
+          return Object.prototype.hasOwnProperty.call(data, key) ? data[key] : null;
+        },
+        setItem: function (key, value) {
+          if (mode === "plein" || mode === "interdit") throw new Error(mode);
+          data[key] = String(value);
+        },
+        removeItem: function (key) {
+          if (mode === "interdit") throw new Error("interdit");
+          delete data[key];
+        }
+      };
+    }
+    var mem = Profil.creerMagasin(fauxStore("ok"));
+    mem.creer("Éric", 2000, 2026);
+    expect("profil créé", mem.lireProfil("Éric").prenom, "Éric");
+    expect("année gardée", mem.lireProfil("Éric").anneeNaissance, 2000);
+    expect("consentement parent faux", mem.lireProfil("Éric").consentementParent, false);
+    mem.enregistrerPartie({
+      date: "2026-12-26",
+      mode: "Chaîne des noms célèbres",
+      joueurs: [{ name: "Éric", points: 12 }, { name: "Mario", points: 9 }]
+    });
+    expect("partie comptée", mem.lireProfil("Éric").parties, 1);
+    expect("victoire comptée", mem.lireProfil("Éric").victoires, 1);
+    expect("meilleur score", mem.lireProfil("Éric").meilleurScore, 12);
+    expect("historique d'une partie", mem.lireProfil("Éric").historique.length, 1);
+    var k;
+    for (k = 0; k < 25; k++) {
+      mem.enregistrerPartie({
+        date: "2026-12-26",
+        mode: "Chaîne des noms célèbres",
+        joueurs: [{ name: "Éric", points: k }]
+      });
+    }
+    expect("20 dernières parties", mem.lireProfil("Éric").historique.length, 20);
+    expect("peutEnLigne 14 ans", Profil.peutEnLigne({ anneeNaissance: 2012 }, 2026), true);
+    expect("peutEnLigne 13 ans", Profil.peutEnLigne({ anneeNaissance: 2013 }, 2026), false);
+    expect("peutEnLigne inconnu", Profil.peutEnLigne({ anneeNaissance: null }, 2026), false);
+    expect("peutEnLigne profil vide", Profil.peutEnLigne({}, 2026), false);
+    var plein = Profil.creerMagasin(fauxStore("plein"));
+    var interdit = Profil.creerMagasin(fauxStore("interdit"));
+    var corrompu = Profil.creerMagasin(fauxStore("corrompu"));
+    var crashPlein = false;
+    var crashInterdit = false;
+    var crashCorrompu = false;
+    try { plein.creer("Léa", 2010, 2026); plein.enregistrerPartie({ joueurs: [{ name: "Léa", points: 3 }] }); } catch (e1) { crashPlein = true; }
+    try { interdit.lister(); interdit.creer("Sam"); interdit.effacer(); } catch (e2) { crashInterdit = true; }
+    try { corrompu.lister(); corrompu.creer("Zoé"); } catch (e3) { crashCorrompu = true; }
+    expect("stockage plein ne bloque pas", crashPlein, false);
+    expect("stockage interdit ne bloque pas", crashInterdit, false);
+    expect("JSON corrompu ne bloque pas", crashCorrompu, false);
+    expect("année extraite de la voix", Profil.extraireAnnee("je suis né en 1998", 2026), 1998);
+    expect("commande mes statistiques", Noms.commandOf("mes statistiques").id, "stats");
+    expect("commande my stats", Noms.commandOf("my stats").id, "stats");
     expect("Doirun devient Joueur 1", Noms.resoudreNomJoueur("Doirun", 0).nom, "Joueur 1");
     expect("Loire devient Joueur 1", Noms.resoudreNomJoueur("Loire.", 0).nom, "Joueur 1");
     expect("Voir deux devient Joueur 2", Noms.resoudreNomJoueur("Voir deux", 1).nom, "Joueur 2");
@@ -2295,7 +2420,16 @@
     expect("module rejeu chargé", pageJeu.indexOf("js/rejeu.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/rejeu.js?v=" + Version.VERSION) !== -1, true);
     expect("générateur QR local chargé", pageJeu.indexOf("js/vendor/qrcode.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/vendor/qrcode.js?v=" + Version.VERSION) !== -1, true);
     expect("module partage chargé", pageJeu.indexOf("js/partage.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/partage.js?v=" + Version.VERSION) !== -1, true);
+    expect("module profil chargé", pageJeu.indexOf("js/profil.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/profil.js?v=" + Version.VERSION) !== -1, true);
     expect("boutons de partage en fin de partie", pageJeu.indexOf('id="btn-partage-x"') !== -1 && pageJeu.indexOf('id="btn-partage-facebook"') !== -1 && pageJeu.indexOf('id="partage-qr"') !== -1 && pageJeu.indexOf("Partager sur X") !== -1 && pageJeu.indexOf("Partager sur Facebook") !== -1, true);
+    expect("option sans les prénoms", pageJeu.indexOf('id="partage-sans-prenoms"') !== -1 && /id="partage-sans-prenoms"[^>]*checked/.test(pageJeu), true);
+    expect("deux choix de QR", pageJeu.indexOf('id="btn-qr-jeu"') !== -1 && pageJeu.indexOf('id="btn-qr-resultat"') !== -1, true);
+    expect("page résultat #r=", pageJeu.indexOf('id="panel-resultat"') !== -1 && pageJeu.indexOf('id="resultat-texte"') !== -1, true);
+    expect("écran Mes parties", pageJeu.indexOf('id="btn-parties"') !== -1 && pageJeu.indexOf('id="panel-parties"') !== -1 && pageJeu.indexOf("Mes parties") !== -1, true);
+    expect("Open Graph complet", pageJeu.indexOf('property="og:title"') !== -1 && pageJeu.indexOf('property="og:description"') !== -1 && pageJeu.indexOf('property="og:url"') !== -1 && pageJeu.indexOf('property="og:type"') !== -1, true);
+    expect("intention X sur x.com", pageJeu.indexOf("https://x.com/intent/tweet") !== -1 && pageJeu.indexOf("https://twitter.com/intent/tweet") === -1, true);
+    expect("résultat affiché en texte", jeu.indexOf('resultat-texte")).textContent') !== -1 || jeu.indexOf('$("resultat-texte")') !== -1 && jeu.indexOf("textContent = texte") !== -1, true);
+    expect("résultat sans innerHTML", jeu.slice(jeu.indexOf("function montrerResultatPartage"), jeu.indexOf("function lirePageResultat")).indexOf("innerHTML") === -1, true);
     expect("partage ouvre un nouvel onglet", pageJeu.indexOf('id="btn-partage-x"') !== -1 && /id="btn-partage-x"[^>]*target="_blank"/.test(pageJeu) && /id="btn-partage-facebook"[^>]*target="_blank"/.test(pageJeu), true);
     var qrVendor = require("fs").readFileSync(require("path").join(__dirname, "vendor/qrcode.js"), "utf8");
     expect("avis MIT du générateur QR", qrVendor.indexOf("Copyright (c) 2009 Kazuhiko Arase") !== -1 && qrVendor.indexOf("Licensed under the MIT license") !== -1, true);
@@ -2710,7 +2844,8 @@
   expect("menu passe", menuIds.indexOf("passe") !== -1, true);
   expect("menu explique", menuIds.indexOf("explique") !== -1, true);
   expect("menu répète", menuIds.indexOf("repete") !== -1, true);
-  expect("menu suit le catalogue", menuIds.length, 8);
+    expect("menu suit le catalogue", menuIds.length, 9);
+    expect("menu statistiques", menuIds.indexOf("stats") !== -1, true);
     expect("grâce deux mots non finale", Ecoute.graceApres("Céline Dion", Config.DELAIS, false), 700);
     expect("grâce si les résultats arrivent", Ecoute.graceApres("Anthony", Config.DELAIS, false, { arrive: true }) >= 700, true);
     expect("en est trop court", Ecoute.tropCourt("en", { isFinal: true }), true);
@@ -3438,7 +3573,7 @@
                     }).then(function () {
                       return new Promise(function (r) { setTimeout(r, 800); });
                     }).then(function () {
-                      var exprFin = "(function(){var ids=['btn-partage-x','btn-partage-facebook','btn-replay-same','btn-other','partage-qr'];var bad=[];var i,el,r;for(i=0;i<ids.length;i++){el=document.getElementById(ids[i]);if(!el||el.hidden){bad.push(ids[i]+'?');continue;}r=el.getBoundingClientRect();if(r.height<8||r.bottom>window.innerHeight+1||r.top<0||r.right>window.innerWidth+1)bad.push(ids[i]);}var qr=document.getElementById('partage-qr');var svg=qr&&qr.querySelector('svg');return bad.join(',')+'|'+document.documentElement.scrollHeight+'|'+document.documentElement.clientHeight+'|'+(svg?'qr':'vide')+'|'+(document.getElementById('ranking-noms')||{}).textContent;})()";
+                      var exprFin = "(function(){var ids=['btn-partage-x','btn-partage-facebook','btn-replay-same','btn-other','partage-qr','partage-sans-prenoms','btn-qr-jeu','btn-qr-resultat'];var bad=[];var i,el,r;for(i=0;i<ids.length;i++){el=document.getElementById(ids[i]);if(!el||el.hidden){bad.push(ids[i]+'?');continue;}r=el.getBoundingClientRect();if(r.height<8||r.bottom>window.innerHeight+1||r.top<0||r.right>window.innerWidth+1)bad.push(ids[i]);}var qr=document.getElementById('partage-qr');var svg=qr&&qr.querySelector('svg');return bad.join(',')+'|'+document.documentElement.scrollHeight+'|'+document.documentElement.clientHeight+'|'+(svg?'qr':'vide')+'|'+(document.getElementById('ranking-noms')||{}).textContent;})()";
                       return send("Runtime.evaluate", { expression: exprFin, returnByValue: true }, sid);
                     }).then(function (res) {
                       var value = res.result && res.result.value ? String(res.result.value) : "erreur";

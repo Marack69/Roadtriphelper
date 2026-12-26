@@ -124,8 +124,25 @@
       rankingNamesMany: "{n} noms",
       shareX: "Partager sur X",
       shareFacebook: "Partager sur Facebook",
-      shareQrHint: "Scanne pour partager sur X",
-      shareQrLabel: "Code QR pour partager sur X",
+      shareQrHint: "Scanne pour ouvrir ce résultat",
+      shareQrHintGame: "Scanne pour ouvrir le jeu",
+      shareQrLabel: "Code QR du résultat",
+      shareQrLabelGame: "Code QR du jeu",
+      shareAnonymous: "Sans les prénoms",
+      shareQrGame: "Ouvrir le jeu sur le téléphone",
+      shareQrResult: "Partager ce résultat",
+      resultTitle: "Résultat partagé",
+      resultOpen: "Ouvrir le jeu",
+      myGames: "Mes parties",
+      myGamesEmpty: "Aucune partie enregistrée sur cet appareil.",
+      myGamesStats: "{parties} parties · {victoires} victoires · meilleur {score}",
+      birthYear: "Année de naissance (optionnelle)",
+      birthYearSave: "Enregistrer l'année",
+      birthYearLater: "Plus tard",
+      eraseData: "Effacer mes données",
+      eraseAsk: "Effacer mes données ?",
+      eraseYes: "Oui",
+      eraseNo: "Non",
       replaySame: "Rejouer",
       goHome: "Accueil",
       left: "{prenom} est parti.",
@@ -245,8 +262,25 @@
       rankingNamesMany: "{n} names",
       shareX: "Share on X",
       shareFacebook: "Share on Facebook",
-      shareQrHint: "Scan to share on X",
-      shareQrLabel: "QR code to share on X",
+      shareQrHint: "Scan to open this result",
+      shareQrHintGame: "Scan to open the game",
+      shareQrLabel: "QR code for this result",
+      shareQrLabelGame: "QR code for the game",
+      shareAnonymous: "Without first names",
+      shareQrGame: "Open the game on the phone",
+      shareQrResult: "Share this result",
+      resultTitle: "Shared result",
+      resultOpen: "Open the game",
+      myGames: "My games",
+      myGamesEmpty: "No games saved on this device.",
+      myGamesStats: "{parties} games · {victoires} wins · best {score}",
+      birthYear: "Year of birth (optional)",
+      birthYearSave: "Save the year",
+      birthYearLater: "Later",
+      eraseData: "Erase my data",
+      eraseAsk: "Erase my data?",
+      eraseYes: "Yes",
+      eraseNo: "No",
       replaySame: "Play again",
       goHome: "Home",
       left: "{name} has left.",
@@ -390,6 +424,9 @@
       .replace(/\{code\}/g, vars.code || "")
       .replace(/\{type\}/g, vars.type || "")
       .replace(/\{points\}/g, vars.points || "")
+      .replace(/\{parties\}/g, vars.parties != null ? String(vars.parties) : "")
+      .replace(/\{victoires\}/g, vars.victoires != null ? String(vars.victoires) : "")
+      .replace(/\{score\}/g, vars.score != null ? String(vars.score) : "")
       .replace(/\s+/g, " ")
       .trim();
   }
@@ -410,7 +447,8 @@
       explique: { titre: "Expliquer le jeu", dit: "« explique »" },
       repete: { titre: "Répéter", dit: "« répète »" },
       fin: { titre: "Terminer", dit: "« arrêter », « c'est fini », « terminer la partie »" },
-      pointage: { titre: "Le pointage", dit: "« pointage »" }
+      pointage: { titre: "Le pointage", dit: "« pointage »" },
+      stats: { titre: "Mes parties", dit: "« mes statistiques »" }
     },
     en: {
       pause: { titre: "Pause", dit: "« pause »" },
@@ -420,7 +458,8 @@
       explique: { titre: "Explain the game", dit: "« explain »" },
       repete: { titre: "Repeat", dit: "« repeat »" },
       fin: { titre: "End the game", dit: "« end the game », « finish the game »" },
-      pointage: { titre: "Score", dit: "« score »" }
+      pointage: { titre: "Score", dit: "« score »" },
+      stats: { titre: "My games", dit: "« my stats »" }
     }
   };
 

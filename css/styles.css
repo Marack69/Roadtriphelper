@@ -1242,10 +1242,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2026-12-26-1 */
+/* mur-pierre 2026-12-26-2 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-26-1");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-26-2");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;
@@ -1467,10 +1467,10 @@ body.partie-terminee.joueurs-nombreux .scores.ranking-list li {
   font-size: 1.05rem;
 }
 body.partie-terminee.joueurs-nombreux .partage-qr {
-  width: min(30vh, 200px);
-  height: min(30vh, 200px);
-  min-width: 156px;
-  min-height: 156px;
+  width: min(26vh, 168px);
+  height: min(26vh, 168px);
+  min-width: 148px;
+  min-height: 148px;
 }
 body.partie-terminee.joueurs-nombreux .claudia-hero {
   grid-template-columns: 80px minmax(0, 1fr);
@@ -1522,6 +1522,105 @@ body.partie-terminee #play-scores {
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
+.partage-anonyme {
+  grid-column: 1 / -1;
+  min-height: 44px;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+.partage-qr-choix {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  width: 100%;
+}
+.partage-qr-choix .btn {
+  min-height: 44px;
+  font-size: 0.92rem;
+  width: 100%;
+}
+.panel-resultat,
+.panel-parties {
+  width: min(720px, 100%);
+  margin: 8px auto 0;
+}
+.panel-resultat .card,
+.panel-parties .card {
+  padding: 16px;
+}
+.resultat-texte {
+  margin: 0;
+  font-size: clamp(1.15rem, 2.6vw, 1.5rem);
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.parties-liste {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.parties-liste .btn {
+  min-height: 56px;
+  font-size: 1.15rem;
+}
+.parties-stats {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--gold);
+}
+.parties-historique {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 4px;
+  font-size: 1.02rem;
+}
+.parties-annee-choix {
+  width: 100%;
+  min-height: 64px;
+  font-size: 1.45rem;
+  font-weight: 800;
+  border-radius: 14px;
+  border: 2px solid rgba(240, 196, 96, 0.8);
+  background: #1a120c;
+  color: #fff;
+  padding: 8px 12px;
+}
+body.page-resultat,
+body.page-parties {
+  height: 100dvh;
+  overflow: hidden;
+}
+body.page-resultat .wrap,
+body.page-parties .wrap {
+  height: 100dvh;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 8px 16px 8px;
+}
+body.page-resultat .lede,
+body.page-parties .lede,
+body.page-resultat #panel-jeu,
+body.page-parties #panel-jeu,
+body.page-resultat .claudia-hero,
+body.page-parties .claudia-hero { display: none; }
+body.page-resultat #panel-resultat,
+body.page-parties #panel-parties {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+body.page-resultat #panel-resultat .card,
+body.page-parties #panel-parties .card {
+  flex: 1 1 auto;
+  min-height: 0;
+}
 a.btn {
   display: inline-flex;
   align-items: center;
@@ -1542,10 +1641,10 @@ a.btn {
   gap: 4px;
 }
 .partage-qr {
-  width: min(38vh, 280px);
-  height: min(38vh, 280px);
-  min-width: 180px;
-  min-height: 180px;
+  width: min(30vh, 210px);
+  height: min(30vh, 210px);
+  min-width: 168px;
+  min-height: 168px;
   background: #fff;
   border-radius: 10px;
   padding: 6px;
@@ -1570,12 +1669,17 @@ a.btn {
   body.partie-terminee .wrap { padding: 8px 12px 8px; }
   body.partie-terminee .partage-fin { grid-template-columns: 1fr; justify-items: center; }
   body.partie-terminee .partage-actions { width: 100%; grid-template-columns: 1fr 1fr; }
+  body.partie-terminee .claudia-hero { display: none; }
   body.partie-terminee .partage-qr {
-    width: min(46vw, 210px);
-    height: min(46vw, 210px);
-    min-width: 168px;
-    min-height: 168px;
+    width: min(46vw, 176px);
+    height: min(46vw, 176px);
+    min-width: 156px;
+    min-height: 156px;
   }
+  body.partie-terminee .partage-qr-choix .btn { min-height: 44px; font-size: 0.82rem; }
+  body.partie-terminee #partage-qr-hint { display: none; }
+  body.partie-terminee .ranking-actions .btn { min-height: 44px; }
+  .parties-liste { grid-template-columns: 1fr; }
   body.partie-terminee .scores.ranking-list li { font-size: 1.05rem; padding: 4px 0; }
   body.partie-terminee.joueurs-nombreux .partage-qr {
     width: min(38vw, 156px);
@@ -1682,27 +1786,35 @@ a.btn {
   #play .stack { gap: 2px; }
 }
 @media (min-width: 701px) and (max-height: 740px) {
-  body.partie-terminee .claudia-hero { grid-template-columns: 88px minmax(0, 1fr); }
+  body.partie-terminee .claudia-hero { grid-template-columns: 72px minmax(0, 1fr); }
   body.partie-terminee .frame-row,
-  body.partie-terminee .cadre { width: 88px; max-width: 88px; }
+  body.partie-terminee .cadre { width: 72px; max-width: 72px; }
   body.partie-terminee .scores.ranking-list li { padding: 4px 0; font-size: 1.15rem; }
   body.partie-terminee .partage-qr {
-    width: min(34vh, 230px);
-    height: min(34vh, 230px);
+    width: min(26vh, 168px);
+    height: min(26vh, 168px);
+    min-width: 148px;
+    min-height: 148px;
   }
+  body.partie-terminee .partage-qr-choix .btn { min-height: 40px; font-size: 0.86rem; }
+  body.partie-terminee .partage-anonyme { min-height: 36px; font-size: 0.95rem; }
   body.partie-terminee .ranking-winner { font-size: 1.15rem; }
 }
 @media (min-width: 701px) and (max-height: 680px) {
   body.partie-terminee .wrap { padding: 4px 12px 4px; }
   body.partie-terminee header { margin-bottom: 2px; padding-bottom: 2px; }
   body.partie-terminee h1 { font-size: 1.35rem; }
+  body.partie-terminee .claudia-hero { display: none; }
   body.partie-terminee #ranking { gap: 4px; }
+  body.partie-terminee #partage-qr-hint { display: none; }
   body.partie-terminee .partage-qr {
-    width: min(32vh, 200px);
-    height: min(32vh, 200px);
+    width: min(30vh, 188px);
+    height: min(30vh, 188px);
     min-width: 168px;
     min-height: 168px;
   }
+  body.page-parties .parties-historique { font-size: 0.95rem; }
+  body.page-parties .btn { min-height: 48px; }
   body.partie-terminee .partage-actions .btn,
   body.partie-terminee .ranking-actions .btn { min-height: 44px; font-size: 0.98rem; }
 }
