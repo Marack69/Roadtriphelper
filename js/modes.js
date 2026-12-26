@@ -96,6 +96,17 @@
       ficheEn: "Two teams, front and back by default. Turns alternate from one team to the other. You need at least two players, and no empty team. Each team's total is shown large."
     },
     {
+      id: "vrai-faux",
+      bouton: "btn-vrai-faux",
+      jouable: true,
+      nomFr: "Vrai ou faux nom",
+      nomEn: "True or false name",
+      ligneFr: "Un nom : vrai connu, ou inventé?",
+      ligneEn: "A name: well-known, or made up?",
+      ficheFr: "Le jeu montre un nom et le lit à voix haute. Tu dis si c'est une personne connue de la liste, ou un nom inventé. Une bonne réponse donne un point, puis le nom est révélé. Tu peux aussi dire un nom pour piéger les autres.",
+      ficheEn: "The game shows a name and reads it aloud. You say whether it is a well-known person from the list, or a made-up name. A correct answer scores one point, then the name is revealed. You can also say a name to trap the others."
+    },
+    {
       id: "defi-ami",
       bouton: "btn-menu-defi-ami",
       jouable: false,

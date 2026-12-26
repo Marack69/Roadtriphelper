@@ -952,8 +952,127 @@
     });
   }
 
+  /* Validation STRICTE : nom ou alias exact, après pliage
+     accents/casse/ponctuation, ou ordre inversé prénom/nom.
+     Aucune tolérance phonétique, aucune lettre changée. */
+  function plierStrict(texte, voix) {
+    var brut = String(texte || "");
+    if (voix && voix.plier) return String(voix.plier(brut) || "").replace(/'/g, "").replace(/\s+/g, " ").trim();
+    var t = brut;
+    if (typeof t.normalize === "function") t = t.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return t.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  function clesOrdreStrict(joint) {
+    var mots = String(joint || "").split(" ").filter(Boolean);
+    var cles = [];
+    var vu = {};
+    function ajouter(s) {
+      if (s && !vu[s]) {
+        vu[s] = 1;
+        cles.push(s);
+      }
+    }
+    ajouter(mots.join(" "));
+    if (mots.length >= 2) {
+      ajouter(mots.slice().reverse().join(" "));
+      ajouter(mots.slice(1).concat([mots[0]]).join(" "));
+      ajouter([mots[mots.length - 1]].concat(mots.slice(0, -1)).join(" "));
+      if (mots.length > 2) {
+        var bouts = mots.slice();
+        var tmp = bouts[0];
+        bouts[0] = bouts[bouts.length - 1];
+        bouts[bouts.length - 1] = tmp;
+        ajouter(bouts.join(" "));
+      }
+    }
+    return cles;
+  }
+
+  function indexStrictDe(index, voix) {
+    var table = {};
+    var items = index && index.items ? index.items : [];
+    var i, f, c, cles, item;
+    for (i = 0; i < items.length; i++) {
+      item = items[i];
+      for (f = 0; f < item.formes.length; f++) {
+        cles = clesOrdreStrict(item.formes[f].joint || plierStrict(item.formes[f].joint, voix));
+        for (c = 0; c < cles.length; c++) {
+          if (!table[cles[c]]) table[cles[c]] = item;
+        }
+      }
+    }
+    return table;
+  }
+
+  function chercherStrict(index, phrase, options) {
+    options = options || {};
+    var outils = outilsDe(options);
+    if (index && index.Noms && !options.Noms) options.Noms = index.Noms;
+    if (index && index.Voix && !options.Voix) options.Voix = index.Voix;
+    outils = outilsDe(options);
+    var Noms = outils.Noms;
+    var Voix = outils.Voix;
+    var brut = String(phrase || "");
+    var extrait = Noms && Noms.extractSpokenName ? (Noms.extractSpokenName(brut) || "") : "";
+    if (!extrait) extrait = brut;
+    var q = plierStrict(extrait, Voix);
+    if (!q) q = plierStrict(brut, Voix);
+    if (!q) return { vide: true, normalise: "", item: null };
+    if (!index) return { vide: false, normalise: q, item: null };
+    if (!index._strict) index._strict = indexStrictDe(index, Voix);
+    var table = index._strict;
+    var cles = clesOrdreStrict(q);
+    var i, item;
+    for (i = 0; i < cles.length; i++) {
+      item = table[cles[i]];
+      if (item) return { vide: false, normalise: q, item: item };
+    }
+    return { vide: false, normalise: q, item: null };
+  }
+
+  function resoudreStrict(options) {
+    options = options || {};
+    var outils = outilsDe(options);
+    var Noms = outils.Noms;
+    if (Noms && Noms.precedeDeHey && Noms.precedeDeHey(options.phrase)) {
+      return Promise.resolve({ action: "inchange", raison: "hey", reseau: false, candidats: [], mode: "strict", nom: "", description: "" });
+    }
+    if (estVide(options.phrase, options)) {
+      return Promise.resolve({ action: "aucun", raison: "vide", reseau: false, candidats: [], mode: "strict", nom: "", description: "" });
+    }
+    var trouvaille = chercherStrict(options.index, options.phrase, options);
+    if (!trouvaille.item) {
+      return Promise.resolve({
+        action: "refuser",
+        raison: "strict",
+        nom: "",
+        description: "",
+        score: 0,
+        marge: 0,
+        reseau: false,
+        repli: "",
+        candidats: [],
+        mode: "strict"
+      });
+    }
+    return Promise.resolve({
+      action: "accepter",
+      raison: "strict",
+      nom: trouvaille.item.nom,
+      description: trouvaille.item.desc || "",
+      score: 1,
+      marge: 1,
+      reseau: false,
+      repli: "",
+      candidats: [{ nom: trouvaille.item.nom, desc: trouvaille.item.desc || "", score: 1 }],
+      mode: "strict"
+    });
+  }
+
   function resoudre(options) {
     options = options || {};
+    if (options.mode === "strict") return resoudreStrict(options);
     var outils = outilsDe(options);
     var Noms = outils.Noms;
     var mode = options.mode === "essentiel" ? "essentiel" : "pro";
@@ -1068,6 +1187,8 @@
     jugerEssentiel: jugerEssentiel,
     jugerPro: jugerPro,
     corpsValider: corpsValider,
+    chercherStrict: chercherStrict,
+    resoudreStrict: resoudreStrict,
     resoudre: resoudre
   };
 });

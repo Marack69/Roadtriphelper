@@ -275,6 +275,18 @@
       chrono: false,
       equipes: true,
       rules: "Deux équipes, avant et arrière par défaut. Les tours alternent. Totaux d'équipe, points individuels en petit. Minimum deux joueurs, aucune équipe vide."
+    },
+    {
+      id: "vrai-faux",
+      label: "Vrai ou faux nom",
+      labelEn: "True or false name",
+      spoken: "vrai ou faux nom",
+      spokenEn: "true or false name",
+      aliases: ["vrai ou faux", "vrai ou faux nom", "true or false", "true or false name", "psych"],
+      scoreMode: "strict",
+      chrono: false,
+      vraiFaux: true,
+      rules: "Un nom est montré et lu. Dis s'il est vrai ou inventé. Un point pour la bonne réponse. Un nom dit pour piéger est jugé sans tolérance."
     }
   ];
   var SPOKEN_NUMBERS = {
@@ -433,6 +445,7 @@
       elimination: false,
       coop: false,
       equipes: false,
+      vraiFaux: false,
       contre: false,
       categorie: false,
       objectifCoop: "",
@@ -462,6 +475,7 @@
       elimination: base.elimination === true,
       coop: base.coop === true,
       equipes: base.equipes === true,
+      vraiFaux: base.vraiFaux === true,
       contre: base.contre === true,
       categorie: base.categorie === true,
       objectifCoop: base.objectifCoop || "",
@@ -721,6 +735,8 @@
       return acceptType(state, partyType("coop") || { id: "coop", chrono: false, coop: true });
     } else if (state.equipes) {
       return acceptType(state, partyType("equipes") || { id: "equipes", chrono: false, equipes: true });
+    } else if (state.vraiFaux) {
+      return acceptType(state, partyType("vrai-faux") || { id: "vrai-faux", chrono: false, vraiFaux: true });
     } else if (state.contre) {
       return acceptType(state, partyType("contre") || { id: "contre", chrono: true });
     } else if (state.categorie) {
