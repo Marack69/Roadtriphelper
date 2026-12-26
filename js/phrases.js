@@ -136,6 +136,9 @@
       myGames: "Mes parties",
       myGamesEmpty: "Aucune partie enregistrée sur cet appareil.",
       myGamesStats: "{parties} parties · {victoires} victoires · meilleur {score}",
+      myGamesStatsOneParty: "{parties} partie · {victoires} victoires · meilleur {score}",
+      myGamesStatsOneWin: "{parties} parties · {victoires} victoire · meilleur {score}",
+      myGamesStatsOneBoth: "{parties} partie · {victoires} victoire · meilleur {score}",
       birthYear: "Année de naissance (optionnelle)",
       birthYearSave: "Enregistrer l'année",
       birthYearLater: "Plus tard",
@@ -170,6 +173,7 @@
       partyContre: "Contre-la-montre",
       partyClassic: "Chaîne des noms célèbres",
       partyDefi: "Défi du jour",
+      partyCategorie: "Catégorie imposée",
       dailyChallenge: "Défi du jour",
       dailyAnnounce: "Défi du jour numéro {n} : dix noms, en commençant par la lettre {lettre}.",
       dailyReplay: "Tu peux rejouer pour le plaisir. Le résultat du jour reste le même.",
@@ -293,6 +297,9 @@
       myGames: "My games",
       myGamesEmpty: "No games saved on this device.",
       myGamesStats: "{parties} games · {victoires} wins · best {score}",
+      myGamesStatsOneParty: "{parties} game · {victoires} wins · best {score}",
+      myGamesStatsOneWin: "{parties} games · {victoires} win · best {score}",
+      myGamesStatsOneBoth: "{parties} game · {victoires} win · best {score}",
       birthYear: "Year of birth (optional)",
       birthYearSave: "Save the year",
       birthYearLater: "Later",
@@ -327,6 +334,7 @@
       partyContre: "Time attack",
       partyClassic: "Chain of famous names",
       partyDefi: "Daily challenge",
+      partyCategorie: "Imposed category",
       dailyChallenge: "Daily challenge",
       dailyAnnounce: "Daily challenge number {n}: ten names, starting with the letter {letter}.",
       dailyReplay: "You can play again for fun. Today's result stays the same.",
@@ -478,6 +486,16 @@
     return fill(raw, vars);
   }
 
+  function statsMesParties(parties, victoires, score, langCode) {
+    var nParties = typeof parties === "number" && isFinite(parties) ? Math.max(0, Math.floor(parties)) : 0;
+    var nVictoires = typeof victoires === "number" && isFinite(victoires) ? Math.max(0, Math.floor(victoires)) : 0;
+    var key = "myGamesStats";
+    if (nParties === 1 && nVictoires === 1) key = "myGamesStatsOneBoth";
+    else if (nParties === 1) key = "myGamesStatsOneParty";
+    else if (nVictoires === 1) key = "myGamesStatsOneWin";
+    return t(key, { parties: nParties, victoires: nVictoires, score: score }, langCode);
+  }
+
   var COMMANDES = {
     fr: {
       pause: { titre: "Pause", dit: "« pause »" },
@@ -536,6 +554,7 @@
     setLang: setLang,
     lang: lang,
     t: t,
+    statsMesParties: statsMesParties,
     commande: commande,
     fill: fill,
     lines: lines,

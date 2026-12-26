@@ -215,6 +215,18 @@
       chrono: false,
       defi: true,
       rules: "Chaque jour, le même défi pour tout le monde : dix noms, à partir de la lettre du jour. Points habituels, moins deux par nom refusé ou par passe. Fin après dix noms ou trois erreurs."
+    },
+    {
+      id: "categorie",
+      label: "Catégorie imposée",
+      labelEn: "Imposed category",
+      spoken: "la catégorie imposée",
+      spokenEn: "the imposed category",
+      aliases: ["categorie imposee", "catégorie imposée", "categorie", "imposed category", "category"],
+      scoreMode: "strict",
+      chrono: false,
+      categorie: true,
+      rules: "Même chaîne, avec une catégorie choisie avant la partie. Un nom hors catégorie est refusé, la lettre ne change pas. Points habituels, plus trois si le nom est peu courant."
     }
   ];
   var SPOKEN_NUMBERS = {
@@ -369,6 +381,7 @@
       pendingTypeId: "",
       chronoSec: 15,
       defi: false,
+      categorieId: "",
       prompt: uiLang() === "en" && globalThis.Phrases ? globalThis.Phrases.t("howMany") : "Combien de joueurs?"
     };
   }
@@ -386,6 +399,7 @@
       pendingTypeId: base.pendingTypeId,
       chronoSec: base.chronoSec || 15,
       defi: base.defi === true,
+      categorieId: base.categorieId || "",
       prompt: base.prompt
     };
   }
@@ -425,6 +439,14 @@
   function dureeQuestion() {
     if (uiLang() === "en" && globalThis.Phrases) return globalThis.Phrases.t("chronoAsk");
     return "Combien de secondes? Dix, quinze ou vingt.";
+  }
+
+  function categorieQuestion() {
+    if (globalThis.Categorie && globalThis.Categorie.questionCategorie) {
+      return globalThis.Categorie.questionCategorie(uiLang());
+    }
+    if (uiLang() === "en") return "Which category? Actors, singers, or athletes.";
+    return "Quelle catégorie? Acteurs, chanteurs ou sportifs.";
   }
 
   function matchPartyType(phrase, types) {
@@ -489,6 +511,17 @@
       state.prompt = dureeQuestion();
       return state;
     }
+    if (type && type.categorie) {
+      if (state.categorieId && globalThis.Categorie && globalThis.Categorie.valide(state.categorieId)) {
+        state.phase = "done";
+        state.prompt = "";
+        return state;
+      }
+      state.phase = "ask-categorie";
+      state.prompt = categorieQuestion();
+      return state;
+    }
+    state.categorieId = "";
     state.phase = "done";
     state.prompt = "";
     return state;
@@ -587,7 +620,25 @@
         next.prompt = (uiLang() === "en" ? "I didn't catch the game. " : "Je n'ai pas reconnu le type. ") + typeQuestion(types);
         return next;
       }
+      if (matched && matched.categorie && globalThis.Categorie && globalThis.Categorie.matchCategorie) {
+        var dite = globalThis.Categorie.matchCategorie(text);
+        if (dite) next.categorieId = dite.id;
+      }
       return acceptType(next, matched, globalThis.Chrono && globalThis.Chrono.parseDuree ? globalThis.Chrono.parseDuree(text) : null);
+    }
+
+    if (phase === "ask-categorie") {
+      var choisie = globalThis.Categorie && globalThis.Categorie.matchCategorie
+        ? globalThis.Categorie.matchCategorie(text)
+        : null;
+      if (!choisie) {
+        next.prompt = (uiLang() === "en" ? "I didn't catch the category. " : "Je n'ai pas reconnu la catégorie. ") + categorieQuestion();
+        return next;
+      }
+      next.categorieId = choisie.id;
+      next.phase = "done";
+      next.prompt = "";
+      return next;
     }
 
     if (phase === "ask-duree") {
@@ -1340,6 +1391,7 @@
     typeSpoken: typeSpoken,
     typeQuestion: typeQuestion,
     dureeQuestion: dureeQuestion,
+    categorieQuestion: categorieQuestion,
     blankSetup: blankSetup,
     applySetup: applySetup,
     setupSequence: setupSequence,

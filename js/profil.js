@@ -65,6 +65,7 @@
         hist.push({
           date: String(item.date || ""),
           mode: String(item.mode || ""),
+          categorie: item.categorie == null || item.categorie === "" ? "" : String(item.categorie).slice(0, 40),
           joueurs: Array.isArray(item.joueurs) ? item.joueurs.map(function (n) { return propreNom(n); }).filter(Boolean) : [],
           points: typeof item.points === "number" && isFinite(item.points) ? item.points : 0
         });
@@ -271,6 +272,7 @@
       var joueurs = Array.isArray(partie.joueurs) ? partie.joueurs : [];
       var date = String(partie.date || "");
       var mode = String(partie.mode || "");
+      var categorie = partie.categorie == null || partie.categorie === "" ? "" : String(partie.categorie).slice(0, 40);
       var noms = [];
       var i, row, got, pts, tops, nom;
       var nouveaux = [];
@@ -296,6 +298,7 @@
         got.profil.historique.unshift({
           date: date,
           mode: mode,
+          categorie: categorie,
           joueurs: noms.slice(),
           points: pts
         });

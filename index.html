@@ -13,7 +13,7 @@
   <meta property="og:type" content="website">
   <meta name="apple-mobile-web-app-title" content="Le jeu des noms">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%23f0b429' width='16' height='16' rx='3'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/styles.css?v=2026-12-26-4">
+  <link rel="stylesheet" href="css/styles.css?v=2026-12-26-5">
 </head>
 <body>
   <div class="lueurs" aria-hidden="true">
@@ -22,11 +22,11 @@
   </div>
   <div class="torches" aria-hidden="true">
     <div class="torche torche-gauche">
-      <img src="assets/decor/torche_gauche.png?v=2026-12-26-4" alt="">
+      <img src="assets/decor/torche_gauche.png?v=2026-12-26-5" alt="">
       <span class="flamme"></span>
     </div>
     <div class="torche torche-droite">
-      <img src="assets/decor/torche_droite.png?v=2026-12-26-4" alt="">
+      <img src="assets/decor/torche_droite.png?v=2026-12-26-5" alt="">
       <span class="flamme"></span>
     </div>
   </div>
@@ -157,11 +157,11 @@
           <div class="cadre">
             <div class="cadre-ouverture">
               <div id="portrait" class="portrait">
-                <video id="portrait-video" playsinline preload="metadata" poster="assets/claudia/portrait.jpg?v=2026-12-26-4"></video>
+                <video id="portrait-video" playsinline preload="metadata" poster="assets/claudia/portrait.jpg?v=2026-12-26-5"></video>
                 <div class="portrait-empty" hidden></div>
               </div>
             </div>
-            <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-26-4" alt="">
+            <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-26-5" alt="">
           </div>
           <svg viewBox="0 0 220 280" class="claudia-svg">
             <defs>
@@ -224,7 +224,7 @@
               </figcaption>
             </figure>
           </div>
-          <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-26-4" alt="">
+          <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-26-5" alt="">
         </div>
         </div>
         <div class="claudia-side stack">
@@ -301,6 +301,17 @@
             <p id="defi-progres" class="defi-progres" aria-live="polite">0 / 10 noms · 0 erreur</p>
             <p id="defi-note" class="hint" hidden></p>
           </div>
+          <div id="categorie-box" class="categorie-box" hidden>
+            <p id="categorie-caption" class="eyebrow">Catégorie</p>
+            <p id="categorie-nom" class="categorie-nom">Sportifs</p>
+          </div>
+          <div id="categorie-confirm" class="fin-jeu" hidden>
+            <p id="categorie-confirm-question">C'est bien un sportif ?</p>
+            <div class="fin-jeu-actions">
+              <button type="button" class="btn" id="btn-categorie-oui">Oui</button>
+              <button type="button" class="btn secondary" id="btn-categorie-non">Non</button>
+            </div>
+          </div>
           <div id="chrono-box" class="chrono-box" hidden>
             <p id="chrono-caption" class="eyebrow">Temps</p>
             <p id="chrono-reste" class="chrono-reste" aria-live="polite">15</p>
@@ -338,6 +349,7 @@
             <h2 id="ranking-title">Classement</h2>
             <p id="ranking-winner" class="ranking-winner"></p>
             <p id="ranking-defi" class="ranking-defi" hidden></p>
+            <p id="ranking-categorie" class="ranking-categorie" hidden></p>
             <p id="ranking-serie" class="ranking-serie" hidden></p>
             <p id="ranking-rejeu" class="hint ranking-rejeu" hidden></p>
             <ol id="ranking-list" class="scores ranking-list"></ol>
@@ -409,30 +421,31 @@
     </div>
 
   </div>
-  <script src="js/version.js?v=2026-12-26-4" defer></script>
-  <script src="js/config.js?v=2026-12-26-4" defer></script>
-  <script src="js/rapport.js?v=2026-12-26-4" defer></script>
-  <script src="js/phrases.js?v=2026-12-26-4" defer></script>
-  <script src="js/portrait.js?v=2026-12-26-4" defer></script>
-  <script src="js/relais.js?v=2026-12-26-4" defer></script>
-  <script src="js/claudia.js?v=2026-12-26-4" defer></script>
-  <script src="js/noms.js?v=2026-12-26-4" defer></script>
-  <script src="js/personnes.js?v=2026-12-26-4" defer></script>
-  <script src="js/ecoute.js?v=2026-12-26-4" defer></script>
-  <script src="js/enregistre.js?v=2026-12-26-4" defer></script>
-  <script src="js/voix.js?v=2026-12-26-4" defer></script>
-  <script src="js/sons.js?v=2026-12-26-4" defer></script>
-  <script src="js/locuteur.js?v=2026-12-26-4" defer></script>
-  <script src="js/salon.js?v=2026-12-26-4" defer></script>
-  <script src="js/transport.js?v=2026-12-26-4" defer></script>
-  <script src="js/memoire.js?v=2026-12-26-4" defer></script>
-  <script src="js/musique.js?v=2026-12-26-4" defer></script>
-  <script src="js/rejeu.js?v=2026-12-26-4" defer></script>
-  <script src="js/vendor/qrcode.js?v=2026-12-26-4" defer></script>
-  <script src="js/partage.js?v=2026-12-26-4" defer></script>
-  <script src="js/defi.js?v=2026-12-26-4" defer></script>
-  <script src="js/profil.js?v=2026-12-26-4" defer></script>
-  <script src="js/chrono.js?v=2026-12-26-4" defer></script>
-  <script src="js/app.js?v=2026-12-26-4" defer></script>
+  <script src="js/version.js?v=2026-12-26-5" defer></script>
+  <script src="js/config.js?v=2026-12-26-5" defer></script>
+  <script src="js/rapport.js?v=2026-12-26-5" defer></script>
+  <script src="js/phrases.js?v=2026-12-26-5" defer></script>
+  <script src="js/portrait.js?v=2026-12-26-5" defer></script>
+  <script src="js/relais.js?v=2026-12-26-5" defer></script>
+  <script src="js/claudia.js?v=2026-12-26-5" defer></script>
+  <script src="js/noms.js?v=2026-12-26-5" defer></script>
+  <script src="js/personnes.js?v=2026-12-26-5" defer></script>
+  <script src="js/ecoute.js?v=2026-12-26-5" defer></script>
+  <script src="js/enregistre.js?v=2026-12-26-5" defer></script>
+  <script src="js/voix.js?v=2026-12-26-5" defer></script>
+  <script src="js/sons.js?v=2026-12-26-5" defer></script>
+  <script src="js/locuteur.js?v=2026-12-26-5" defer></script>
+  <script src="js/salon.js?v=2026-12-26-5" defer></script>
+  <script src="js/transport.js?v=2026-12-26-5" defer></script>
+  <script src="js/memoire.js?v=2026-12-26-5" defer></script>
+  <script src="js/musique.js?v=2026-12-26-5" defer></script>
+  <script src="js/rejeu.js?v=2026-12-26-5" defer></script>
+  <script src="js/vendor/qrcode.js?v=2026-12-26-5" defer></script>
+  <script src="js/partage.js?v=2026-12-26-5" defer></script>
+  <script src="js/defi.js?v=2026-12-26-5" defer></script>
+  <script src="js/categorie.js?v=2026-12-26-5" defer></script>
+  <script src="js/profil.js?v=2026-12-26-5" defer></script>
+  <script src="js/chrono.js?v=2026-12-26-5" defer></script>
+  <script src="js/app.js?v=2026-12-26-5" defer></script>
 </body>
 </html>

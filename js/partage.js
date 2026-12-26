@@ -77,7 +77,9 @@
       : 0;
     var meilleur = String(options.meilleur || "").replace(/\s+/g, " ").trim();
     var mode = String(options.mode || "").replace(/\s+/g, " ").trim();
+    var categorie = String(options.categorie || "").replace(/\s+/g, " ").trim();
     if (mode) bits.push(mode);
+    if (categorie) bits.push(categorie);
     if (doubles > 0) {
       if (lang === "en") bits.push(doubles + (doubles === 1 ? " doubled name" : " doubled names"));
       else bits.push(doubles + (doubles === 1 ? " nom doublé" : " noms doublés"));
@@ -209,6 +211,7 @@
       m: String(options.meilleur || "").replace(/\s+/g, " ").trim().slice(0, 40)
     };
     if (options.sansPrenoms === false) charge.p = 1;
+    if (options.categorie) charge.c = String(options.categorie).replace(/\s+/g, " ").trim().slice(0, 40);
     if (options.defi) {
       charge.f = 1;
       charge.u = typeof options.numero === "number" ? Math.max(1, Math.floor(options.numero)) : 1;
@@ -224,7 +227,7 @@
     var titre = lang === "en" ? "The Name Game" : "Le jeu des noms";
     var noms = compteNoms(charge.n, lang);
     var scores = String(charge.j || "").replace(/\s+/g, " ").trim();
-    var details = ligneDetails({ lang: lang, doubles: charge.d, meilleur: charge.m });
+    var details = ligneDetails({ lang: lang, doubles: charge.d, meilleur: charge.m, categorie: charge.c });
     var texte;
     if (charge.f) {
       return texteDefi({
@@ -308,6 +311,7 @@
       doubles: options.doubles,
       meilleur: options.meilleur,
       mode: options.mode,
+      categorie: options.categorie,
       sansPrenoms: sans,
       page: page,
       defi: !!options.defi,
@@ -323,6 +327,7 @@
       doubles: options.doubles,
       meilleur: options.meilleur,
       mode: options.mode,
+      categorie: options.categorie,
       sansPrenoms: sans,
       page: page,
       defi: !!options.defi,
