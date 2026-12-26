@@ -119,6 +119,8 @@
     coopBonusDonne: false,
     coopVictoire: false,
     coopDoitFinir: false,
+    nomsEquipes: ["", ""],
+    derniersEquipe: { derniers: [null, null] },
     sens: 1,
     sensInverse: false
   };
@@ -1331,6 +1333,10 @@
     return !!(window.Coop && window.Coop.actif(game.typeId));
   }
 
+  function equipesActif() {
+    return !!(window.Equipes && window.Equipes.actif(game.typeId));
+  }
+
   function sensInverseOn() {
     var box = $("sens-inverse");
     if (box) return !!box.checked;
@@ -1344,6 +1350,9 @@
 
   function prochainTourIndex(depuis) {
     if (!game.players.length) return 0;
+    if (equipesActif() && window.Equipes) {
+      return window.Equipes.prochainIndex(game.players, depuis, game.sens === -1 ? -1 : 1, game.derniersEquipe);
+    }
     if (window.Coop && window.Coop.prochainIndex) {
       return window.Coop.prochainIndex(game.players, depuis, game.sens === -1 ? -1 : 1, eliminationActif());
     }
@@ -1355,6 +1364,16 @@
     var idx = (depuis + step) % n;
     if (idx < 0) idx += n;
     return idx;
+  }
+
+  function noterTourEquipe() {
+    if (!equipesActif() || !window.Equipes) return;
+    game.derniersEquipe = window.Equipes.noterDernier(game.derniersEquipe, game.players[game.turn]);
+  }
+
+  function passerAuSuivant() {
+    noterTourEquipe();
+    game.turn = prochainTourIndex(game.turn);
   }
 
   function suivantEnJeu() {
@@ -1766,6 +1785,21 @@
     }
   }
 
+  function peindreEquipes() {
+    var box = $("equipes-box");
+    var caption = $("equipes-caption");
+    var tour = $("equipes-tour");
+    var montrer = !!(equipesActif() && game.started);
+    var player, eq, nom;
+    if (box) box.hidden = !montrer;
+    if (!montrer) return;
+    player = game.players[game.turn];
+    eq = player && player.equipe === 1 ? 1 : 0;
+    nom = (game.nomsEquipes && game.nomsEquipes[eq]) || (window.Equipes ? window.Equipes.nomsDefaut(langUi())[eq] : "");
+    if (caption) caption.textContent = langUi() === "en" ? "Teams" : "Équipes";
+    if (tour) tour.textContent = nom + (player ? " · " + player.name : "");
+  }
+
   function peindreSens() {
     var node = $("sens-indicateur");
     var montrer = !!(game.sensInverse && (game.started || game.finished));
@@ -2019,7 +2053,7 @@
       sortirJoueur("temps", phrase);
       return;
     }
-    game.turn = prochainTourIndex(game.turn);
+    passerAuSuivant();
     speakerIndex = null;
     var fini = noterTourFait();
     saveGame();
@@ -2121,6 +2155,31 @@
     clearNode(list);
     if (!game.players.length) {
       addText(list, "li", "empty", "Ajoute des joueurs pour voir le pointage.");
+      return;
+    }
+    if (equipesActif() && window.Equipes) {
+      var lignesEq = window.Equipes.lignesScore(game.players, game.scores, game.nomsEquipes, langUi());
+      var tourEq = game.players[game.turn] ? (game.players[game.turn].equipe === 1 ? 1 : 0) : 0;
+      var ei, liEqB, tete, membresTxt, bitsM, mj;
+      for (ei = 0; ei < lignesEq.length; ei++) {
+        liEqB = document.createElement("li");
+        liEqB.className = "score-equipe-bloc" + (game.started && ei === tourEq ? " is-current" : "");
+        tete = document.createElement("div");
+        tete.className = "score-equipe-tete";
+        addText(tete, "span", "score-name", lignesEq[ei].nom);
+        addText(tete, "strong", "score-figure", window.Noms.formatPoints(lignesEq[ei].total));
+        liEqB.appendChild(tete);
+        bitsM = [];
+        for (mj = 0; mj < lignesEq[ei].joueurs.length; mj++) {
+          bitsM.push(lignesEq[ei].joueurs[mj].name + " " + window.Noms.formatPoints(lignesEq[ei].joueurs[mj].points));
+        }
+        membresTxt = document.createElement("p");
+        membresTxt.className = "score-equipe-membres";
+        membresTxt.textContent = bitsM.join(" · ");
+        liEqB.appendChild(membresTxt);
+        list.appendChild(liEqB);
+      }
+      if ($("scores-title")) $("scores-title").textContent = langUi() === "en" ? "Team scores" : "Pointage des équipes";
       return;
     }
     if (coopActif()) {
@@ -2235,6 +2294,9 @@
       if (coopActif() && game.finished) {
         titre.textContent += " · " + (window.Coop ? window.Coop.modeHistorique(langUi()) : "Coopératif");
       }
+      if (equipesActif() && game.finished) {
+        titre.textContent += " · " + (window.Equipes ? window.Equipes.modeHistorique(langUi()) : "Équipes");
+      }
     }
     var ligneCat = $("ranking-categorie");
     if (ligneCat) {
@@ -2262,6 +2324,20 @@
           survivant: (window.Elimination.dernierSurvivant(game.players) || {}).name,
           survie: window.Elimination.survie(game.players),
           sansPrenoms: false
+        })
+        : "";
+    }
+    var ligneEquipes = $("ranking-equipes");
+    if (ligneEquipes) {
+      var montrerEqFin = !!(equipesActif() && game.finished && !game.started && window.Equipes);
+      var totFin = montrerEqFin ? window.Equipes.totaux(game.scores, game.players) : { 0: 0, 1: 0 };
+      ligneEquipes.hidden = !montrerEqFin;
+      ligneEquipes.textContent = montrerEqFin
+        ? window.Equipes.textePartage({
+          lang: langUi(),
+          nomsEquipes: game.nomsEquipes,
+          total0: totFin[0],
+          total1: totFin[1]
         })
         : "";
     }
@@ -2303,6 +2379,15 @@
         victoire: !!game.coopVictoire
       });
     }
+    if (gagnant && equipesActif() && window.Equipes) {
+      var totG = window.Equipes.totaux(game.scores, game.players);
+      gagnant.textContent = window.Equipes.textePartage({
+        lang: langUi(),
+        nomsEquipes: game.nomsEquipes,
+        total0: totG[0],
+        total1: totG[1]
+      });
+    }
     if (gagnant && gagnant.textContent) setBubble(gagnant.textContent);
     peindreFinDefi();
     if (coopActif() && window.Coop) {
@@ -2311,6 +2396,32 @@
       addText(liCoop, "span", "score-name", langUi() === "en" ? "Team" : "Équipe");
       addText(liCoop, "strong", "score-figure", window.Noms.formatPoints(window.Coop.totalEquipe(game.scores, game.players)));
       list.appendChild(liCoop);
+      peindreResultatDefiAmi(rows);
+      renderPartage(rows);
+      return;
+    }
+    if (equipesActif() && window.Equipes) {
+      var lignesFin = window.Equipes.lignesScore(game.players, game.scores, game.nomsEquipes, langUi());
+      var gagnEq = window.Equipes.gagnante(game.scores, game.players);
+      var fi, liFin, teteFin, bitsFin, fj, memFin;
+      for (fi = 0; fi < lignesFin.length; fi++) {
+        liFin = document.createElement("li");
+        liFin.className = "score-equipe-bloc" + (gagnEq === fi || gagnEq === -1 ? " rank-lead" : "");
+        teteFin = document.createElement("div");
+        teteFin.className = "score-equipe-tete";
+        addText(teteFin, "span", "score-name", lignesFin[fi].nom);
+        addText(teteFin, "strong", "score-figure", window.Noms.formatPoints(lignesFin[fi].total));
+        liFin.appendChild(teteFin);
+        bitsFin = [];
+        for (fj = 0; fj < lignesFin[fi].joueurs.length; fj++) {
+          bitsFin.push(lignesFin[fi].joueurs[fj].name + " " + window.Noms.formatPoints(lignesFin[fi].joueurs[fj].points));
+        }
+        memFin = document.createElement("p");
+        memFin.className = "score-equipe-membres";
+        memFin.textContent = bitsFin.join(" · ");
+        liFin.appendChild(memFin);
+        list.appendChild(liFin);
+      }
       peindreResultatDefiAmi(rows);
       renderPartage(rows);
       return;
@@ -2386,6 +2497,13 @@
       solo: soloActif(),
       elimination: eliminationActif(),
       coop: coopActif(),
+      equipes: equipesActif(),
+      texteEquipes: equipesActif() && window.Equipes ? window.Equipes.textePartage({
+        lang: langUi(),
+        nomsEquipes: game.nomsEquipes,
+        total0: window.Equipes.totaux(game.scores, game.players)[0],
+        total1: window.Equipes.totaux(game.scores, game.players)[1]
+      }) : "",
       texteCoop: coopActif() && window.Coop ? window.Coop.textePartage({
         lang: langUi(),
         points: window.Coop.totalEquipe(game.scores, game.players),
@@ -2819,6 +2937,9 @@
     if (eliminationActif() && window.Elimination) {
       rows = window.Elimination.rangs(game.players, game.scores, game.ordreElimination);
     }
+    if (equipesActif() && window.Equipes) {
+      rows = window.Equipes.rangsProfil(game.players, game.scores);
+    }
     party = window.Noms.partyType(game.typeId);
     try {
       result = store.enregistrerPartie({
@@ -2831,11 +2952,14 @@
               ? window.Elimination.modeHistorique(game.players, langUi())
               : (coopActif() && window.Coop
                 ? window.Coop.modeHistorique(langUi())
-                : (libelleMode(party) || (game.mode || ""))))),
+                : (equipesActif() && window.Equipes
+                  ? window.Equipes.modeHistorique(langUi())
+                  : (libelleMode(party) || (game.mode || "")))))),
         categorie: window.Categorie && game.categorieId && (window.Categorie.actif(game.typeId) || soloActif())
           ? window.Categorie.libelle(game.categorieId, langUi())
           : "",
         solo: soloActif(),
+        equipes: equipesActif(),
         joueurs: rows
       });
       nouveauxProfils = result && result.nouveaux ? result.nouveaux : [];
@@ -3129,6 +3253,8 @@
         $("scores-hint").textContent = window.Elimination.hint(game.players, langUi());
       } else if (coopActif() && window.Coop) {
         $("scores-hint").textContent = window.Coop.hint(game.objectifCoop, window.Coop.objectifPour(game.players, game.objectifCoop), langUi());
+      } else if (equipesActif() && window.Equipes) {
+        $("scores-hint").textContent = window.Equipes.hint(langUi());
       } else {
         $("scores-hint").textContent = window.Phrases && window.Phrases.lang() === "en"
           ? "A name scores the Scrabble sum of its letters. Same first letter for first and last name doubles the points. A name counts once."
@@ -3140,6 +3266,7 @@
     peindreCategorie();
     peindreSolo();
     peindreCoop();
+    peindreEquipes();
     peindreSens();
     if (game.finished && !game.started) {
       $("turn-name").textContent = "Partie terminée";
@@ -3215,6 +3342,8 @@
     document.body.classList.toggle("solo-contre-claudia", !!(soloActif() && (started || finished)));
     document.body.classList.toggle("elimination-mode", !!(eliminationActif() && (started || finished)));
     document.body.classList.toggle("coop-mode", !!(coopActif() && (started || finished)));
+    document.body.classList.toggle("equipes-mode", !!(equipesActif() && (started || finished)));
+    document.body.classList.toggle("config-equipes", !!(setup && setup.phase === "ask-equipes"));
     document.body.classList.toggle("sens-inverse", !!(game.sensInverse && (started || finished)));
     document.body.classList.toggle("joueurs-nombreux", finished && game.players.length >= 4);
     if ($("btn-replay-same")) {
@@ -3289,7 +3418,8 @@
         name: name,
         cpu: item.cpu === true || (window.Solo && name === window.Solo.NOM_CLAUDIA && data.typeId === "solo"),
         elimine: item.elimine === true,
-        erreursSuite: typeof item.erreursSuite === "number" && item.erreursSuite > 0 ? Math.floor(item.erreursSuite) : 0
+        erreursSuite: typeof item.erreursSuite === "number" && item.erreursSuite > 0 ? Math.floor(item.erreursSuite) : 0,
+        equipe: item.equipe === 1 ? 1 : 0
       });
     }
     game.players = players;
@@ -3333,6 +3463,12 @@
     game.coopBonusDonne = data.coopBonusDonne === true;
     game.coopVictoire = data.coopVictoire === true;
     game.coopDoitFinir = false;
+    game.nomsEquipes = Array.isArray(data.nomsEquipes) && data.nomsEquipes.length === 2
+      ? [String(data.nomsEquipes[0] || ""), String(data.nomsEquipes[1] || "")]
+      : ["", ""];
+    game.derniersEquipe = window.Equipes && window.Equipes.copierEtatTour
+      ? window.Equipes.copierEtatTour(data.derniersEquipe)
+      : { derniers: [null, null] };
     game.sens = data.sens === -1 ? -1 : 1;
     game.sensInverse = data.sensInverse === true;
     game.finished = data.finished === true && game.started !== true;
@@ -3374,8 +3510,12 @@
     game.coopBonusDonne = false;
     game.coopVictoire = false;
     game.coopDoitFinir = false;
+    game.derniersEquipe = window.Equipes ? window.Equipes.etatTourVide() : { derniers: [null, null] };
     game.sens = 1;
     game.sensInverse = sensInverseOn();
+    if (equipesActif() && window.Equipes) {
+      game.turn = window.Equipes.premierIndex(game.players, 1);
+    }
     if (soloTimer) {
       clearTimeout(soloTimer);
       soloTimer = 0;
@@ -3456,6 +3596,14 @@
         speak(ditCoop, function () {
           if (game.started) announceTurn();
         }, "coop-annonce");
+        return;
+      }
+      if (equipesActif() && window.Equipes) {
+        var ditEq = langUi() === "en" ? "Team mode. Turns alternate." : "Mode équipes. Les tours alternent.";
+        setBubble(ditEq);
+        speak(ditEq, function () {
+          if (game.started) announceTurn();
+        }, "equipes-annonce");
         return;
       }
       announceTurn();
@@ -4428,7 +4576,7 @@
     }
     var changeSens = window.Coop && window.Coop.doitInverser(game.sensInverse, award.doubled);
     if (changeSens) game.sens = window.Coop.inverserSens(game.sens);
-    game.turn = prochainTourIndex(game.turn);
+    passerAuSuivant();
     speakerIndex = null;
     var finiMontre = noterTourFait();
     var finiDefi = noterNomDefi();
@@ -4443,7 +4591,9 @@
     }
     var message = coopActif()
       ? ("L'équipe marque " + window.Noms.formatPoints(points) + ".")
-      : (player.name + " marque " + window.Noms.formatPoints(points) + ".");
+      : (equipesActif() && window.Equipes
+        ? ((game.nomsEquipes && game.nomsEquipes[player.equipe === 1 ? 1 : 0]) || player.name) + " marque " + window.Noms.formatPoints(points) + "."
+        : (player.name + " marque " + window.Noms.formatPoints(points) + "."));
     if (messageBonusCoop) message += messageBonusCoop;
     if (bonus) message += " " + (window.Phrases ? window.Phrases.t("chronoBonus") : "Bonus rapidité, plus deux.");
     if (bonusCategorie) {
@@ -4547,6 +4697,15 @@
         noms: game.history ? game.history.length : 0,
         objectif: game.objectifCoop,
         victoire: !!game.coopVictoire
+      });
+    }
+    if (equipesActif() && window.Equipes) {
+      var totSpeech = window.Equipes.totaux(game.scores, game.players);
+      speech = window.Equipes.textePartage({
+        lang: langUi(),
+        nomsEquipes: game.nomsEquipes,
+        total0: totSpeech[0],
+        total1: totSpeech[1]
       });
     }
     debug("partie · classement · " + speech);
@@ -7266,6 +7425,11 @@
     if (soloActif() && window.Solo && window.Solo.annonceTour) {
       return window.Solo.annonceTour(player.name, game.required, game.niveauId, game.categorieId, langUi());
     }
+    if (equipesActif() && window.Equipes) {
+      var eqTour = player.equipe === 1 ? 1 : 0;
+      var nomEq = (game.nomsEquipes && game.nomsEquipes[eqTour]) || window.Equipes.nomsDefaut(langUi())[eqTour];
+      return window.Equipes.annonceTour(nomEq, player.name, game.required, langUi());
+    }
     return window.Noms.turnCue(player.name, game.required);
   }
 
@@ -7901,7 +8065,7 @@
       announceTurn();
       return;
     }
-    game.turn = prochainTourIndex(game.turn);
+    passerAuSuivant();
     var finiMontre = noterTourFait();
     var finiSolo = false;
     if (soloActif() && !joueurClaudia(passeur)) {
@@ -8000,6 +8164,14 @@
         return true;
       }
       lancerCoop();
+      return true;
+    }
+    if (cmd.id === "equipes") {
+      if (game.started) {
+        listenTurn();
+        return true;
+      }
+      lancerEquipes();
       return true;
     }
     if (cmd.id === "aide") {
@@ -8721,6 +8893,7 @@
     if (phase.indexOf("duree") !== -1) return "type";
     if (phase.indexOf("categorie") !== -1) return "type";
     if (phase.indexOf("niveau") !== -1) return "type";
+    if (phase.indexOf("equipes") !== -1) return "type";
     return "nombre";
   }
 
@@ -8743,6 +8916,92 @@
     non.addEventListener("click", refuserMemesJoueurs);
     box.appendChild(oui);
     box.appendChild(non);
+  }
+
+  function lireNomsEquipesSetup() {
+    var a = $("equipe-nom-0");
+    var b = $("equipe-nom-1");
+    if (!setup) return;
+    if (!setup.nomsEquipes) setup.nomsEquipes = window.Equipes ? window.Equipes.nomsDefaut(langUi()) : ["Équipe avant", "Équipe arrière"];
+    if (a) setup.nomsEquipes[0] = window.Equipes ? window.Equipes.nettoyerNom(a.value, langUi(), 0) : a.value;
+    if (b) setup.nomsEquipes[1] = window.Equipes ? window.Equipes.nettoyerNom(b.value, langUi(), 1) : b.value;
+  }
+
+  function peindreConfigEquipes(box) {
+    var noms, affect, i, eq, col, titre, btn, label, input, row, ok;
+    if (!box || !setup) return;
+    clearNode(box);
+    box.hidden = false;
+    if (!window.Equipes) return;
+    if (!setup.nomsEquipes || setup.nomsEquipes.length !== 2) setup.nomsEquipes = window.Equipes.nomsDefaut(langUi());
+    if (!setup.affectationEquipes || setup.affectationEquipes.length !== setup.names.length) {
+      setup.affectationEquipes = window.Equipes.repartirAlternance(setup.names);
+    }
+    noms = setup.nomsEquipes;
+    affect = setup.affectationEquipes;
+    row = document.createElement("div");
+    row.className = "equipes-config";
+    var nomsBox = document.createElement("div");
+    nomsBox.className = "equipes-noms";
+    for (i = 0; i < 2; i++) {
+      label = document.createElement("label");
+      label.setAttribute("for", "equipe-nom-" + i);
+      label.textContent = langUi() === "en" ? (i === 0 ? "Front team" : "Back team") : (i === 0 ? "Équipe avant" : "Équipe arrière");
+      input = document.createElement("input");
+      input.type = "text";
+      input.id = "equipe-nom-" + i;
+      input.maxLength = window.Equipes.NOM_MAX;
+      input.autocomplete = "off";
+      input.spellcheck = false;
+      input.value = noms[i] || window.Equipes.nomsDefaut(langUi())[i];
+      input.addEventListener("change", lireNomsEquipesSetup);
+      input.addEventListener("input", lireNomsEquipesSetup);
+      label.appendChild(input);
+      nomsBox.appendChild(label);
+    }
+    row.appendChild(nomsBox);
+    var cols = document.createElement("div");
+    cols.className = "equipes-colonnes";
+    for (eq = 0; eq < 2; eq++) {
+      col = document.createElement("div");
+      col.className = "equipes-colonne";
+      for (i = 0; i < setup.names.length; i++) {
+        if ((affect[i] === 1 ? 1 : 0) !== eq) continue;
+        (function (index) {
+          btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "btn secondary equipes-joueur";
+          btn.textContent = setup.names[index];
+          btn.addEventListener("click", function () {
+            var suite;
+            lireNomsEquipesSetup();
+            suite = window.Equipes.basculerJoueur(setup.affectationEquipes, index, setup.names);
+            if (!suite.ok) {
+              setup.prompt = window.Equipes.questionVide(langUi());
+              $("enroll-title").textContent = setup.prompt;
+              setBubble(setup.prompt);
+              return;
+            }
+            setup.affectationEquipes = suite.affectation;
+            renderGame();
+          });
+          col.appendChild(btn);
+        })(i);
+      }
+      cols.appendChild(col);
+    }
+    row.appendChild(cols);
+    ok = document.createElement("button");
+    ok.type = "button";
+    ok.className = "btn block";
+    ok.id = "btn-equipes-ok";
+    ok.textContent = langUi() === "en" ? "Ready" : "C'est bon";
+    ok.addEventListener("click", function () {
+      lireNomsEquipesSetup();
+      answerSetup(langUi() === "en" ? "ready" : "c'est bon");
+    });
+    row.appendChild(ok);
+    box.appendChild(row);
   }
 
   function renderTypeChoices() {
@@ -8796,6 +9055,10 @@
           box.appendChild(btn);
         })(niveaux[n]);
       }
+      return;
+    }
+    if (setup && setup.phase === "ask-equipes") {
+      peindreConfigEquipes(box);
       return;
     }
     if (setup && setup.phase === "ask-objectif-coop") {
@@ -8916,6 +9179,10 @@
       $("btn-coop").hidden = actif || finie;
       $("btn-coop").textContent = window.Phrases ? window.Phrases.t("coopButton") : "Coopératif";
     }
+    if ($("btn-equipes")) {
+      $("btn-equipes").hidden = actif || finie;
+      $("btn-equipes").textContent = window.Phrases ? window.Phrases.t("equipesButton") : "Équipes";
+    }
     var fin = $("btn-terminer");
     if (fin) fin.hidden = !actif;
     var finir = $("btn-finir");
@@ -8940,6 +9207,9 @@
     var heardNode = $("enroll-heard");
     heardNode.textContent = "";
     heardNode.hidden = true;
+    if ($("enroll-transcript")) {
+      $("enroll-transcript").hidden = setup.phase === "ask-equipes";
+    }
     renderTypeChoices();
     peindreMemesJoueurs();
   }
@@ -9074,6 +9344,10 @@
       lancerEliminationDepuisSetup();
       return;
     }
+    if (window.Equipes && window.Equipes.estLancement(heard)) {
+      lancerEquipesDepuisSetup();
+      return;
+    }
     if (cmd && cmd.id !== "ajoute" && cmd.id !== "retire" && cmd.id !== "passe") {
       cmd.brut = heard;
       runCommand(cmd);
@@ -9130,6 +9404,13 @@
     game.categorieId = done && done.categorieId ? done.categorieId : "";
     game.niveauId = done && done.niveauId ? done.niveauId : "";
     game.objectifCoop = done && done.objectifCoop === "noms" ? "noms" : (done && done.objectifCoop === "points" ? "points" : "");
+    game.nomsEquipes = window.Equipes
+      ? [
+        window.Equipes.nettoyerNom(done && done.nomsEquipes && done.nomsEquipes[0], langUi(), 0),
+        window.Equipes.nettoyerNom(done && done.nomsEquipes && done.nomsEquipes[1], langUi(), 1)
+      ]
+      : ["Équipe avant", "Équipe arrière"];
+    game.derniersEquipe = window.Equipes ? window.Equipes.etatTourVide() : { derniers: [null, null] };
     game.chronoSec = done && done.chronoSec ? done.chronoSec : 15;
     if (defiAmiCharge && defiAmiCharge.m === "contre" && defiAmiCharge.t) game.chronoSec = defiAmiCharge.t;
     game.mode = type && type.scoreMode ? type.scoreMode : "strict";
@@ -9141,7 +9422,8 @@
           id: game.nextId++,
           name: nomsSetup[i],
           seat: "car",
-          connected: true
+          connected: true,
+          equipe: done && done.affectationEquipes && done.affectationEquipes[i] === 1 ? 1 : 0
         });
       }
       if (window.Solo && window.Solo.actif(game.typeId)) {
@@ -9275,6 +9557,63 @@
     speak(phrase, function () {
       if (game.started) listenTurn();
     }, "aide");
+  }
+
+  function lancerEquipes() {
+    debug("démarrage · équipes");
+    oublierDefiAmiLance();
+    unlockAudio();
+    planMusique("commencer");
+    if (game.started) {
+      hush();
+      game.started = false;
+      game.finished = false;
+    }
+    chargerSons();
+    inscription = { voixFinie: 0, ecouteDepuis: 0, ecouteMs: 0, relances: 0, silence: false, niveau: 0 };
+    var anciens = lireJoueursSauves();
+    if (anciens.length) {
+      setup = {
+        phase: "ask-same",
+        names: anciens,
+        equipes: true,
+        prompt: window.Noms.questionMemesJoueurs(anciens, window.Phrases && window.Phrases.lang() === "en")
+      };
+    } else {
+      setup = window.Noms.blankSetup();
+      setup.equipes = true;
+    }
+    preparerParole(setup.prompt);
+    envoyerRapportImportant();
+    setSetupMsg("");
+    speakStep();
+  }
+
+  function lancerEquipesDepuisSetup() {
+    if (!setup) {
+      lancerEquipes();
+      return;
+    }
+    setup.equipes = true;
+    if (setup.phase === "ask-same") {
+      accepterMemesJoueurs();
+      return;
+    }
+    if (setup.names && setup.count && setup.names.length >= setup.count) {
+      if (setup.names.length < 2) {
+        setup.prompt = window.Equipes ? window.Equipes.questionMinimum(langUi()) : "Le mode équipes demande au moins deux joueurs.";
+        speakStep();
+        return;
+      }
+      setup.typeId = "equipes";
+      setup.nomsEquipes = window.Equipes ? window.Equipes.nomsDefaut(langUi()) : ["Équipe avant", "Équipe arrière"];
+      setup.affectationEquipes = window.Equipes ? window.Equipes.repartirAlternance(setup.names) : [];
+      setup.phase = "ask-equipes";
+      setup.prompt = window.Equipes ? window.Equipes.questionConfig(langUi()) : "Équipes : touche un joueur.";
+      speakStep();
+      return;
+    }
+    speakStep();
   }
 
   function lancerCoop() {
@@ -9469,7 +9808,10 @@
       solo: !!(setup && setup.solo),
       elimination: !!(setup && setup.elimination),
       coop: !!(setup && setup.coop),
+      equipes: !!(setup && setup.equipes),
       objectifCoop: "",
+      nomsEquipes: ["", ""],
+      affectationEquipes: [],
       categorieId: "",
       niveauId: "",
       soloCatFaite: false,
@@ -9494,6 +9836,21 @@
       setup.typeId = "elimination";
       setup.phase = "done";
       finishSetup();
+      return;
+    }
+    if (setup.equipes) {
+      setup.typeId = "equipes";
+      if (!setup.names || setup.names.length < 2) {
+        setup.phase = "ask-count";
+        setup.prompt = window.Equipes ? window.Equipes.questionMinimum(langUi()) : "Le mode équipes demande au moins deux joueurs.";
+        speakStep();
+        return;
+      }
+      setup.nomsEquipes = window.Equipes ? window.Equipes.nomsDefaut(langUi()) : ["Équipe avant", "Équipe arrière"];
+      setup.affectationEquipes = window.Equipes ? window.Equipes.repartirAlternance(setup.names) : [];
+      setup.phase = "ask-equipes";
+      setup.prompt = window.Equipes ? window.Equipes.questionConfig(langUi()) : "Équipes : touche un joueur pour changer de côté.";
+      speakStep();
       return;
     }
     if (setup.coop) {
@@ -9894,6 +10251,10 @@
     if ($("btn-coop")) $("btn-coop").addEventListener("click", function () {
       unlockAudio();
       lancerCoop();
+    });
+    if ($("btn-equipes")) $("btn-equipes").addEventListener("click", function () {
+      unlockAudio();
+      lancerEquipes();
     });
     if ($("btn-coop-aide")) $("btn-coop-aide").addEventListener("click", function () {
       direAide();
@@ -10466,10 +10827,10 @@
       "panel-jeu", "panel-propos", "btn-about", "btn-back-game",
       "panel-conditions", "btn-conditions", "btn-conditions-fermer",
       "conditions-titre", "conditions-passager", "conditions-voix", "conditions-droits",
-      "setup", "setup-msg", "btn-new-game", "btn-defi-jour", "btn-solo-claudia", "btn-elimination", "btn-coop", "btn-coop-aide", "btn-explain", "btn-invite", "room-card", "room-code", "room-link",
+      "setup", "setup-msg", "btn-new-game", "btn-defi-jour", "btn-solo-claudia", "btn-elimination", "btn-coop", "btn-equipes", "btn-coop-aide", "btn-explain", "btn-invite", "room-card", "room-code", "room-link",
       "room-people", "room-hint", "guest-join", "guest-code", "guest-form", "guest-name",
       "guest-send", "guest-error", "guest-wait", "room-status",
-      "play", "mode-label", "defi-box", "defi-caption", "defi-progres", "categorie-box", "categorie-caption", "categorie-nom", "categorie-confirm", "btn-categorie-oui", "btn-categorie-non", "solo-box", "solo-caption", "solo-niveau", "coop-box", "coop-caption", "coop-progres", "sens-indicateur", "chrono-box", "chrono-caption", "chrono-reste", "chrono-durees", "speaker-pills", "turn-name", "next-name",
+      "play", "mode-label", "defi-box", "defi-caption", "defi-progres", "categorie-box", "categorie-caption", "categorie-nom", "categorie-confirm", "btn-categorie-oui", "btn-categorie-non", "solo-box", "solo-caption", "solo-niveau", "coop-box", "coop-caption", "coop-progres", "equipes-box", "equipes-caption", "equipes-tour", "sens-indicateur", "chrono-box", "chrono-caption", "chrono-reste", "chrono-durees", "speaker-pills", "turn-name", "next-name",
       "letter-caption", "letter", "letter-why",
       "voice-state", "btn-reessayer", "pause-bandeau", "pause-titre", "pause-consigne", "btn-reprendre", "open-chrome", "debug-log",
       "claudia", "portrait", "portrait-video", "btn-lang-fr", "btn-lang-en", "claudia-son", "musique-fond", "sens-inverse",
@@ -10481,7 +10842,7 @@
       "game-msg",
       "score-list", "history",
       "btn-replay-same", "btn-other",
-      "ranking", "ranking-title", "ranking-winner", "ranking-defi", "ranking-serie", "ranking-categorie", "ranking-solo", "ranking-elimination", "ranking-coop", "ranking-rejeu", "ranking-list",
+      "ranking", "ranking-title", "ranking-winner", "ranking-defi", "ranking-serie", "ranking-categorie", "ranking-solo", "ranking-elimination", "ranking-coop", "ranking-equipes", "ranking-rejeu", "ranking-list",
       "ranking-noms", "ranking-defi-ami", "defi-ami-fin", "btn-defi-ami", "defi-ami-inclure-surnom", "defi-ami-surnom-label", "defi-ami-surnom",
       "partage-fin", "btn-partage-x", "btn-partage-facebook",
       "partage-qr", "partage-qr-hint", "partage-sans-prenoms", "btn-qr-jeu", "btn-qr-resultat",

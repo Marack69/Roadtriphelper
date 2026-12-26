@@ -760,7 +760,10 @@ input[type="text"] {
 }
 
 #btn-defi-jour,
-#btn-solo-claudia {
+#btn-solo-claudia,
+#btn-elimination,
+#btn-coop,
+#btn-equipes {
   margin-top: 10px;
   min-height: 56px;
   font-size: 1.2rem;
@@ -827,6 +830,113 @@ input[type="text"] {
 }
 .score-equipe {
   font-size: 1.35rem;
+}
+.equipes-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: #120c08;
+  border: 2px solid #f0d48a;
+}
+.equipes-tour {
+  margin: 0;
+  font-size: clamp(1.05rem, 2.8vh, 1.35rem);
+  font-weight: 800;
+  color: #fff8dc;
+}
+.ranking-equipes {
+  margin: 0;
+  font-weight: 800;
+  color: var(--gold);
+}
+.scores li.score-equipe-bloc,
+.scores.ranking-list li.score-equipe-bloc {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  grid-template-columns: none;
+  gap: 2px;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.score-equipe-tete {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  font-size: 1.45rem;
+  font-weight: 800;
+}
+.score-equipe-tete .score-name {
+  white-space: nowrap;
+}
+.score-equipe-tete .score-figure {
+  font-size: 1.7rem;
+  white-space: nowrap;
+}
+.score-equipe-membres {
+  margin: 0;
+  width: 100%;
+  font-size: 0.82rem;
+  color: #c5ced8;
+}
+body.equipes-mode.partie-terminee.joueurs-nombreux .ranking-list {
+  display: flex;
+  flex-direction: column;
+}
+.score-equipe-bloc.is-current .score-equipe-tete {
+  color: var(--gold);
+}
+.equipes-config {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.equipes-noms {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.equipes-noms label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.equipes-noms input {
+  min-height: 44px;
+  font: inherit;
+  color: #f3e6c8;
+  background: #1a140c;
+  border: 1px solid rgba(255, 215, 138, 0.45);
+  border-radius: 8px;
+  padding: 4px 8px;
+}
+.equipes-colonnes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.equipes-colonne {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.equipes-colonne h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+.equipes-joueur {
+  min-height: 44px;
+  font-size: 1rem;
+}
+#btn-equipes-ok {
+  min-height: 48px;
 }
 .ranking-defi,
 .ranking-serie {
@@ -1394,10 +1504,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2026-12-26-10 */
+/* mur-pierre 2026-12-26-11 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-26-10");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-26-11");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;
@@ -2232,6 +2342,33 @@ a.btn {
   body.elimination-mode.partie-en-cours #scores-hint { display: none; }
   body.elimination-mode.partie-terminee .ranking-list li { padding: 4px 0; }
 }
+@media (min-width: 701px) and (max-height: 800px) {
+  #btn-defi-jour,
+  #btn-solo-claudia,
+  #btn-elimination,
+  #btn-coop,
+  #btn-equipes {
+    margin-top: 6px;
+    min-height: 44px;
+    font-size: 1.02rem;
+  }
+}
+@media (min-width: 701px) and (max-height: 740px) {
+  #btn-coop,
+  #btn-equipes { min-height: 44px; margin-top: 4px; font-size: 1.02rem; }
+  body.equipes-mode.partie-en-cours .claudia-hero {
+    grid-template-columns: minmax(200px, 420px) minmax(0, 1fr);
+    margin-bottom: 2px;
+  }
+  body.equipes-mode.partie-en-cours .letter { font-size: clamp(2.4rem, 8vh, 5rem); }
+  body.equipes-mode.partie-en-cours .turn { font-size: clamp(1.6rem, 4.2vh, 2.4rem); }
+  body.equipes-mode.partie-en-cours #btn-finir { min-height: 36px; }
+  body.equipes-mode.partie-en-cours .equipes-box { padding: 4px 8px; }
+  body.equipes-mode.partie-en-cours #play .stack { gap: 2px; }
+  body.equipes-mode.partie-en-cours #scores-hint { display: none; }
+  body.config-equipes .claudia-hero { margin-bottom: 2px; }
+  body.config-equipes #enroll-panel { padding: 6px 8px; gap: 4px; }
+}
 @media (min-width: 701px) and (max-height: 740px) {
   #btn-coop { min-height: 48px; margin-top: 6px; font-size: 1.05rem; }
   body.coop-mode.partie-en-cours .claudia-hero {
@@ -2245,6 +2382,56 @@ a.btn {
   body.coop-mode.partie-en-cours #play .stack { gap: 2px; }
   body.coop-mode.partie-en-cours #scores-hint { display: none; }
   body.coop-mode.partie-en-cours #btn-coop-aide { min-height: 36px; }
+}
+@media (min-width: 701px) and (max-height: 680px) {
+  body.equipes-mode.partie-en-cours .claudia-hero {
+    grid-template-columns: minmax(180px, 360px) minmax(0, 1fr);
+    margin-bottom: 2px;
+  }
+  body.equipes-mode.partie-en-cours .letter { font-size: clamp(2.1rem, 7vh, 4.2rem); }
+  body.equipes-mode.partie-en-cours .turn { font-size: clamp(1.4rem, 3.8vh, 2.1rem); }
+  body.equipes-mode.partie-en-cours #btn-finir { min-height: 34px; }
+  body.equipes-mode.partie-en-cours .equipes-box { padding: 3px 8px; }
+  body.equipes-mode.partie-en-cours #play .card { padding: 6px 10px; }
+  body.equipes-mode.partie-en-cours #letter-why,
+  body.equipes-mode.partie-en-cours #next-name { display: none; }
+  body.equipes-mode.partie-terminee .claudia-hero { display: none; }
+  body.config-equipes .claudia-hero { display: none; }
+}
+@media (max-width: 700px) {
+  #btn-equipes { min-height: 52px; }
+  body.config-equipes .claudia-hero { display: none; }
+  body.config-equipes header { margin-bottom: 4px; }
+  body.config-equipes .wrap { padding: 6px 8px; }
+  body.config-equipes #enroll-panel { padding: 8px; gap: 6px; }
+  body.config-equipes .equipes-joueur,
+  body.config-equipes .equipes-noms input,
+  body.config-equipes #btn-equipes-ok,
+  body.config-equipes .enroll-actions .btn { min-height: 44px; }
+  body.equipes-mode.partie-en-cours .score-equipe-tete { font-size: 1.15rem; }
+  body.equipes-mode.partie-en-cours .score-equipe-tete .score-figure { font-size: 1.3rem; }
+  body.equipes-mode.partie-terminee .score-equipe-tete { font-size: 1.2rem; }
+  body.equipes-mode.partie-terminee .claudia-hero { display: none; }
+  body.equipes-mode.partie-en-cours .frame-row { width: min(100%, 148px); }
+  body.equipes-mode.partie-en-cours .claudia-hero { gap: 4px; margin-bottom: 4px; }
+  body.equipes-mode.partie-en-cours .claudia-bubble { min-height: 32px; padding: 4px 8px; font-size: 0.95rem; }
+  body.equipes-mode.partie-en-cours .btn-mic { min-height: 44px; }
+  body.equipes-mode.partie-en-cours .heard-line,
+  body.equipes-mode.partie-en-cours .ai-note,
+  body.equipes-mode.partie-en-cours #next-name,
+  body.equipes-mode.partie-en-cours #letter-why { display: none; }
+  body.equipes-mode.partie-en-cours .letter { font-size: clamp(1.9rem, 8vw, 2.8rem); }
+  body.equipes-mode.partie-en-cours .turn { font-size: clamp(1.2rem, 5.5vw, 1.7rem); }
+  body.equipes-mode.partie-en-cours #play { margin-top: 2px; }
+  body.equipes-mode.partie-en-cours #play .card { padding: 5px 8px; }
+  body.equipes-mode.partie-en-cours #play .stack { gap: 2px; }
+  body.equipes-mode.partie-en-cours .wrap { padding-bottom: 2px; }
+  body.equipes-mode.partie-en-cours header { margin-bottom: 2px; }
+  body.equipes-mode.partie-en-cours .scores li.score-equipe-bloc { padding: 3px 0; }
+  body.equipes-mode.partie-en-cours #btn-finir { min-height: 36px; }
+  body.equipes-mode.partie-en-cours #scores-hint { display: none; }
+  body.equipes-mode.partie-en-cours .found-frame figcaption { display: none; }
+  .equipes-noms input, .equipes-joueur, #btn-equipes-ok { min-height: 44px; }
 }
 @media (min-width: 701px) and (max-height: 680px) {
   body.coop-mode.partie-en-cours .claudia-hero {

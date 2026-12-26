@@ -320,7 +320,14 @@
         pts = typeof row.points === "number" && isFinite(row.points) ? row.points : 0;
         got.profil.parties += 1;
         if (pts > got.profil.meilleurScore) got.profil.meilleurScore = pts;
-        if (tops.length === 1 && cleNom(tops[0]) === cleNom(got.profil.prenom)) {
+        var gagne = false;
+        var ti;
+        if (tops.length === 1 || partie.equipes === true) {
+          for (ti = 0; ti < tops.length; ti++) {
+            if (cleNom(tops[ti]) === cleNom(got.profil.prenom)) gagne = true;
+          }
+        }
+        if (gagne) {
           got.profil.victoires += 1;
           if (solo) got.profil.victoiresClaudia = (got.profil.victoiresClaudia || 0) + 1;
         }

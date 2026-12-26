@@ -33,6 +33,7 @@
   var Elimination = typeof window !== "undefined" ? window.Elimination : require("./elimination.js");
   var DefiAmi = typeof window !== "undefined" ? window.DefiAmi : require("./defi-ami.js");
   var Coop = typeof window !== "undefined" ? window.Coop : require("./coop.js");
+  var Equipes = typeof window !== "undefined" ? window.Equipes : require("./equipes.js");
   if (typeof globalThis !== "undefined") {
     globalThis.Phrases = Phrases;
     globalThis.Chrono = Chrono;
@@ -42,6 +43,7 @@
     globalThis.Elimination = Elimination;
     globalThis.DefiAmi = DefiAmi;
     globalThis.Coop = Coop;
+    globalThis.Equipes = Equipes;
     globalThis.Noms = Noms;
   }
   var results = [];
@@ -766,7 +768,7 @@
     );
 
     expect("maximum joueurs", Noms.playerMax(), 8);
-    expect("sept types", Noms.partyTypes().length, 7);
+    expect("huit types", Noms.partyTypes().length, 8);
     expect("type chaîne", Noms.partyTypes()[0].id, "chaine");
     expect("type contre-la-montre", Noms.partyTypes()[1].id, "contre");
     expect("type défi du jour", Noms.partyTypes()[2].id, "defi");
@@ -774,6 +776,7 @@
     expect("type solo contre Claudia", Noms.partyTypes()[4].id, "solo");
     expect("type élimination", Noms.partyTypes()[5].id, "elimination");
     expect("type coopératif", Noms.partyTypes()[6].id, "coop");
+    expect("type équipes", Noms.partyTypes()[7].id, "equipes");
     expect("séquence 0", Noms.setupSequence(0), null);
     expect("séquence 9", Noms.setupSequence(9), null);
     expect(
@@ -2428,7 +2431,7 @@
     var debutMusique = jeu.slice(jeu.indexOf("function beginNewGame"), jeu.indexOf("function replaySetup"));
     expect("musique au bouton commencer", commencerMusique.indexOf('planMusique("commencer")') !== -1, true);
     expect("départ sans longue explication", commencerMusique.indexOf("reglesCourtes") === -1 && commencerMusique.indexOf("cestParti") !== -1 && commencerMusique.indexOf("dernière lettre") === -1, true);
-    expect("une seule demande au bouton", jeu.split('planMusique("commencer")').length, 7);
+    expect("une seule demande au bouton", jeu.split('planMusique("commencer")').length, 8);
     expect("chargement ne lance pas", bootMusique.indexOf('planMusique("chargement")') !== -1 && bootMusique.indexOf('planMusique("commencer")') === -1 && bootMusique.indexOf("lancerMusique") === -1, true);
     expect("fin de partie coupe la musique", finMusique.indexOf('planMusique("accueil")') !== -1, true);
     var commandeFin = jeu.slice(jeu.indexOf("function runCommand"), jeu.indexOf("function demanderConfirmation"));
@@ -2479,6 +2482,7 @@
     expect("module solo chargé", pageJeu.indexOf("js/solo.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/solo.js?v=" + Version.VERSION) !== -1, true);
     expect("module élimination chargé", pageJeu.indexOf("js/elimination.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/elimination.js?v=" + Version.VERSION) !== -1, true);
     expect("module coop chargé", pageJeu.indexOf("js/coop.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/coop.js?v=" + Version.VERSION) !== -1, true);
+    expect("module équipes chargé", pageJeu.indexOf("js/equipes.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/equipes.js?v=" + Version.VERSION) !== -1, true);
     expect("module amis chargé", pageJeu.indexOf("js/amis.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/amis.js?v=" + Version.VERSION) !== -1, true);
     expect("menu Amis", pageJeu.indexOf('id="btn-amis"') !== -1 && pageJeu.indexOf('id="panel-amis"') !== -1, true);
     expect("j'accepte décoché", pageJeu.indexOf('id="amis-accepte-case"') !== -1 && !/id="amis-accepte-case"[^>]*checked/.test(pageJeu), true);
@@ -2504,6 +2508,8 @@
     expect("bouton contre Claudia", pageJeu.indexOf('id="btn-solo-claudia"') !== -1, true);
     expect("bouton élimination", pageJeu.indexOf('id="btn-elimination"') !== -1, true);
     expect("bouton coopératif", pageJeu.indexOf('id="btn-coop"') !== -1, true);
+    expect("bouton équipes", pageJeu.indexOf('id="btn-equipes"') !== -1, true);
+    expect("boîte équipes dans la page", pageJeu.indexOf('id="equipes-box"') !== -1 && pageJeu.indexOf('id="ranking-equipes"') !== -1, true);
     expect("boîte coop dans la page", pageJeu.indexOf('id="coop-box"') !== -1 && pageJeu.indexOf('id="coop-progres"') !== -1, true);
     expect("sens inversé décoché par défaut", pageJeu.indexOf('id="sens-inverse"') !== -1 && !/id="sens-inverse"[^>]*checked/.test(pageJeu), true);
     expect("ligne de fin élimination", pageJeu.indexOf('id="ranking-elimination"') !== -1, true);
@@ -3775,6 +3781,105 @@
     expect("Cantona plus acteur", Categorie.dansTable(tableCatFix, "Éric Cantona", "acteurs"), false);
   }
   expect("Hey Loïc toujours refusé après coop", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
+
+  expect("équipes actif seulement ce mode", Equipes.actif("equipes") && !Equipes.actif("chaine") && !Equipes.actif("coop"), true);
+  expect("noms par défaut avant/arrière", Equipes.nomsDefaut("fr").join("|"), "Équipe avant|Équipe arrière");
+  expect("répartition 2 joueurs", Equipes.repartirAlternance(["Anne", "Marc"]).join(","), "0,1");
+  expect("répartition 3 joueurs", Equipes.repartirAlternance(["Anne", "Marc", "Léa"]).join(","), "0,1,0");
+  expect("répartition 4 joueurs", Equipes.repartirAlternance(["A", "B", "C", "D"]).join(","), "0,1,0,1");
+  expect("répartition 5 joueurs", Equipes.repartirAlternance(["A", "B", "C", "D", "E"]).join(","), "0,1,0,1,0");
+  expect("minimum deux joueurs", Equipes.assezDeJoueurs(["Anne"]) , false);
+  expect("deux joueurs suffisent", Equipes.assezDeJoueurs(["Anne", "Marc"]), true);
+  var basculeVide = Equipes.basculerJoueur([0, 1], 0, ["Anne", "Marc"]);
+  expect("équipe vide refusée", basculeVide.ok, false);
+  expect("équipe vide garde l'affectation", basculeVide.affectation.join(","), "0,1");
+  expect("affectation 2 joueurs valide", Equipes.affectationValide([0, 1], ["Anne", "Marc"]), true);
+  expect("affectation vide invalide", Equipes.affectationValide([0, 0], ["Anne", "Marc"]), false);
+  var basculeOk = Equipes.basculerJoueur([0, 1, 0], 2, ["Anne", "Marc", "Léa"]);
+  expect("bascule 3 joueurs", basculeOk.ok && basculeOk.affectation.join(","), "0,1,1");
+
+  function joueursEquipes(n) {
+    var out = [];
+    var i;
+    for (i = 0; i < n; i++) out.push({ id: i + 1, name: "J" + i, equipe: i % 2 });
+    return out;
+  }
+  function suiteTours(n, tours, sensDepart, inverserApres) {
+    var joueurs = joueursEquipes(n);
+    var etat = Equipes.etatTourVide();
+    var sens = sensDepart === -1 ? -1 : 1;
+    var turn = Equipes.premierIndex(joueurs, 1);
+    var noms = [joueurs[turn].name];
+    var k;
+    for (k = 1; k < tours; k++) {
+      etat = Equipes.noterDernier(etat, joueurs[turn]);
+      if (inverserApres && k === inverserApres) sens = sens === -1 ? 1 : -1;
+      turn = Equipes.prochainIndex(joueurs, turn, sens, etat);
+      noms.push(joueurs[turn].name);
+    }
+    return noms.join(",");
+  }
+  expect("alternance 2 joueurs", suiteTours(2, 4, 1, 0), "J0,J1,J0,J1");
+  expect("alternance 3 joueurs", suiteTours(3, 6, 1, 0), "J0,J1,J2,J1,J0,J1");
+  expect("alternance 4 joueurs", suiteTours(4, 8, 1, 0), "J0,J1,J2,J3,J0,J1,J2,J3");
+  expect("alternance 5 joueurs", suiteTours(5, 8, 1, 0), "J0,J1,J2,J3,J4,J1,J0,J3");
+  expect("sens inversé 2 joueurs", suiteTours(2, 4, 1, 1), "J0,J1,J0,J1");
+  expect("sens inversé 4 joueurs", suiteTours(4, 5, 1, 1), "J0,J3,J2,J1,J0");
+  expect("sens inversé 3 joueurs", suiteTours(3, 5, 1, 1), "J0,J1,J2,J1,J0");
+  expect("sens inversé 5 joueurs", suiteTours(5, 6, 1, 1), "J0,J3,J4,J1,J2,J3");
+
+  var joueursTot = [
+    { id: 1, name: "Marc", equipe: 0 },
+    { id: 2, name: "Anne", equipe: 1 },
+    { id: 3, name: "Léa", equipe: 0 },
+    { id: 4, name: "Paul", equipe: 1 }
+  ];
+  var scoresTot = { 1: 40, 2: 30, 3: 44, 4: 31 };
+  expect("total équipe avant", Equipes.totalEquipe(scoresTot, joueursTot, 0), 84);
+  expect("total équipe arrière", Equipes.totalEquipe(scoresTot, joueursTot, 1), 61);
+  expect("équipe gagnante", Equipes.gagnante(scoresTot, joueursTot), 0);
+  expect("texte de partage", Equipes.textePartage({ lang: "fr", nomsEquipes: ["Équipe avant", "Équipe arrière"], total0: 84, total1: 61 }), "L'équipe avant gagne 84 à 61");
+  expect("texte résultat équipes", Partage.texteResultat({ lang: "fr", equipes: true, texteEquipes: "L'équipe avant gagne 84 à 61" }), "L'équipe avant gagne 84 à 61");
+  expect("annonce Claudia", Equipes.annonceTour("Équipe avant", "Marc", "", "fr"), "Équipe avant, à toi Marc !");
+  expect("défi ami masqué en équipes", DefiAmi.pertinent("equipes"), false);
+  expect("voix équipes", Equipes.estLancement("équipes"), true);
+  expect("commande équipes", Noms.commandOf("équipes").id, "equipes");
+  expect("setup équipes après les noms", Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "2"), "Anne"), "Marc").phase, "ask-type");
+  var setupEq = Noms.blankSetup();
+  setupEq.equipes = true;
+  setupEq = Noms.applySetup(setupEq, "2");
+  setupEq = Noms.applySetup(setupEq, "Anne");
+  setupEq = Noms.applySetup(setupEq, "Marc");
+  expect("équipes demandent la config", setupEq.phase, "ask-equipes");
+  setupEq = Noms.applySetup(setupEq, "c'est bon");
+  expect("setup équipes terminé", setupEq.phase, "done");
+  expect("type équipes retenu", setupEq.typeId, "equipes");
+  var setupUn = Noms.blankSetup();
+  setupUn.equipes = true;
+  setupUn = Noms.applySetup(setupUn, "1");
+  setupUn = Noms.applySetup(setupUn, "Anne");
+  expect("un joueur refuse le mode équipes", setupUn.phase, "ask-count");
+  var memEq = Profil.creerMagasin({
+    data: {},
+    getItem: function (k) { return this.data[k] || null; },
+    setItem: function (k, v) { this.data[k] = String(v); },
+    removeItem: function (k) { delete this.data[k]; }
+  });
+  memEq.enregistrerPartie({
+    date: "2026-12-26",
+    mode: "Équipes",
+    equipes: true,
+    joueurs: Equipes.rangsProfil(joueursTot, scoresTot)
+  });
+  expect("historique mode équipes", memEq.lireProfil("Marc").historique[0].mode, "Équipes");
+  expect("victoire d'équipe pour Marc", memEq.lireProfil("Marc").victoires, 1);
+  expect("défaite d'équipe pour Anne", memEq.lireProfil("Anne").victoires, 0);
+  if (typeof window === "undefined") {
+    var eqSrc = require("fs").readFileSync(require("path").join(__dirname, "equipes.js"), "utf8");
+    expect("equipes.js sans fetch", eqSrc.indexOf("fetch(") === -1 && eqSrc.indexOf("XMLHttpRequest") === -1, true);
+    expect("equipes.js sans Grok", eqSrc.indexOf("grok") === -1 && eqSrc.indexOf("Grok") === -1, true);
+  }
+  expect("Hey Loïc toujours refusé après équipes", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
 
   function finishTests() {
     var failed = [];

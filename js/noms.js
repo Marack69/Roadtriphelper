@@ -263,6 +263,18 @@
       chrono: false,
       coop: true,
       rules: "Toute la voiture forme une équipe. Objectif choisi au départ : un total de points, ou N noms, avant 3 erreurs. Un nom refusé ou « je passe » compte comme erreur. « Aide » rappelle la lettre, sans erreur."
+    },
+    {
+      id: "equipes",
+      label: "Équipes",
+      labelEn: "Teams",
+      spoken: "le mode équipes",
+      spokenEn: "team mode",
+      aliases: ["equipes", "équipes", "equipe", "équipe", "teams", "team mode", "mode equipes", "mode équipes"],
+      scoreMode: "strict",
+      chrono: false,
+      equipes: true,
+      rules: "Deux équipes, avant et arrière par défaut. Les tours alternent. Totaux d'équipe, points individuels en petit. Minimum deux joueurs, aucune équipe vide."
     }
   ];
   var SPOKEN_NUMBERS = {
@@ -420,7 +432,10 @@
       solo: false,
       elimination: false,
       coop: false,
+      equipes: false,
       objectifCoop: "",
+      nomsEquipes: ["", ""],
+      affectationEquipes: [],
       categorieId: "",
       niveauId: "",
       soloCatFaite: false,
@@ -444,7 +459,10 @@
       solo: base.solo === true,
       elimination: base.elimination === true,
       coop: base.coop === true,
+      equipes: base.equipes === true,
       objectifCoop: base.objectifCoop || "",
+      nomsEquipes: Array.isArray(base.nomsEquipes) ? base.nomsEquipes.slice(0, 2) : ["", ""],
+      affectationEquipes: Array.isArray(base.affectationEquipes) ? base.affectationEquipes.slice() : [],
       categorieId: base.categorieId || "",
       niveauId: base.niveauId || "",
       soloCatFaite: base.soloCatFaite === true,
@@ -585,6 +603,34 @@
       state.prompt = categorieQuestion();
       return state;
     }
+    if (type && type.equipes) {
+      state.equipes = true;
+      if (!state.names || state.names.length < 2) {
+        state.phase = "ask-count";
+        state.prompt = globalThis.Equipes && globalThis.Equipes.questionMinimum
+          ? globalThis.Equipes.questionMinimum(uiLang())
+          : (uiLang() === "en" ? "Team mode needs at least two players." : "Le mode équipes demande au moins deux joueurs.");
+        return state;
+      }
+      if (globalThis.Equipes) {
+        if (!state.nomsEquipes || !state.nomsEquipes[0] || !state.nomsEquipes[1]) {
+          state.nomsEquipes = globalThis.Equipes.nomsDefaut(uiLang());
+        }
+        if (!state.affectationEquipes || state.affectationEquipes.length !== state.names.length) {
+          state.affectationEquipes = globalThis.Equipes.repartirAlternance(state.names);
+        }
+      } else {
+        state.affectationEquipes = [];
+        for (var ei = 0; ei < state.names.length; ei++) state.affectationEquipes.push(ei % 2);
+      }
+      state.phase = "ask-equipes";
+      state.prompt = globalThis.Equipes && globalThis.Equipes.questionConfig
+        ? globalThis.Equipes.questionConfig(uiLang())
+        : (uiLang() === "en"
+          ? "Teams: tap a player to switch sides. Say ready when both teams have someone."
+          : "Équipes : touche un joueur pour changer de côté. Dis c'est bon quand chaque équipe a quelqu'un.");
+      return state;
+    }
     if (type && type.coop) {
       state.coop = true;
       if (state.objectifCoop && globalThis.Coop && globalThis.Coop.objectifValide(state.objectifCoop)) {
@@ -669,6 +715,8 @@
       return acceptType(state, partyType("elimination") || { id: "elimination", chrono: false, elimination: true });
     } else if (state.coop) {
       return acceptType(state, partyType("coop") || { id: "coop", chrono: false, coop: true });
+    } else if (state.equipes) {
+      return acceptType(state, partyType("equipes") || { id: "equipes", chrono: false, equipes: true });
     } else {
       enterType(state, types);
     }
@@ -780,6 +828,25 @@
       next.categorieId = choisie.id;
       next.phase = "done";
       next.prompt = "";
+      return next;
+    }
+
+    if (phase === "ask-equipes") {
+      if (globalThis.Equipes && globalThis.Equipes.estConfirmation && globalThis.Equipes.estConfirmation(text)) {
+        if (!globalThis.Equipes.affectationValide(next.affectationEquipes, next.names)) {
+          next.prompt = globalThis.Equipes.equipeVide(next.affectationEquipes)
+            ? globalThis.Equipes.questionVide(uiLang())
+            : globalThis.Equipes.questionMinimum(uiLang());
+          return next;
+        }
+        next.phase = "done";
+        next.prompt = "";
+        return next;
+      }
+      next.prompt = (uiLang() === "en" ? "Say ready to start. " : "Dis c'est bon pour commencer. ") +
+        (globalThis.Equipes && globalThis.Equipes.questionConfig
+          ? globalThis.Equipes.questionConfig(uiLang())
+          : "Équipes : touche un joueur pour changer de côté.");
       return next;
     }
 
@@ -1281,6 +1348,11 @@
     if (folded === "coop" || folded === "cooperatif" || folded === "cooperative" ||
         folded.indexOf("cooperatif") !== -1 || folded.indexOf("cooperative") !== -1) {
       return { id: "coop", rest: "" };
+    }
+    if (folded === "equipes" || folded === "equipe" || folded === "teams" ||
+        folded.indexOf("mode equipes") !== -1 || folded.indexOf("team mode") !== -1 ||
+        folded.indexOf("en equipes") !== -1) {
+      return { id: "equipes", rest: "" };
     }
     if (folded === "aide" || folded === "aide moi" || folded === "aidez moi" ||
         folded === "help" || folded === "help me" || folded === "indice" || folded === "un indice") {

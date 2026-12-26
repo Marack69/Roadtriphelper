@@ -141,6 +141,16 @@
     options = options || {};
     var page = pageJeu(options.page);
     var base, details, complet, coupe;
+    if (options.equipes) {
+      base = String(options.texteEquipes || "").replace(/\s+/g, " ").trim();
+      if (!base) base = langOf(options.lang) === "en" ? "Front team wins" : "L'équipe avant gagne";
+      if (longueurAvecUrl(base, page) <= LIMITE_TEXTE) return base;
+      coupe = base;
+      while (coupe.length && longueurAvecUrl(coupe, page) > LIMITE_TEXTE) {
+        coupe = coupe.slice(0, -1);
+      }
+      return coupe.replace(/\s+$/g, "");
+    }
     if (options.coop) {
       base = String(options.texteCoop || "").replace(/\s+/g, " ").trim();
       if (!base) base = langOf(options.lang) === "en" ? "We scored points together" : "On a fait des points ensemble";
@@ -255,6 +265,10 @@
       charge.k = 1;
       charge.t = String(options.texteCoop || "").replace(/\s+/g, " ").trim().slice(0, 80);
     }
+    if (options.equipes) {
+      charge.q = 1;
+      charge.t = String(options.texteEquipes || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    }
     if (options.defi) {
       charge.f = 1;
       charge.u = typeof options.numero === "number" ? Math.max(1, Math.floor(options.numero)) : 1;
@@ -286,6 +300,11 @@
       var coopTexte = String(charge.t || "").replace(/\s+/g, " ").trim();
       if (coopTexte) return coopTexte;
       return lang === "en" ? "We scored points together" : "On a fait des points ensemble";
+    }
+    if (charge.q) {
+      var equipesTexte = String(charge.t || "").replace(/\s+/g, " ").trim();
+      if (equipesTexte) return equipesTexte;
+      return lang === "en" ? "Front team wins" : "L'équipe avant gagne";
     }
     if (charge.f) {
       return texteDefi({
@@ -379,6 +398,8 @@
       texteElimination: options.texteElimination,
       coop: !!options.coop,
       texteCoop: options.texteCoop,
+      equipes: !!options.equipes,
+      texteEquipes: options.texteEquipes,
       niveau: options.niveau,
       numero: options.numero,
       points: options.points,
@@ -402,6 +423,8 @@
       texteElimination: options.texteElimination,
       coop: !!options.coop,
       texteCoop: options.texteCoop,
+      equipes: !!options.equipes,
+      texteEquipes: options.texteEquipes,
       niveau: options.niveau,
       numero: options.numero,
       points: options.points,
