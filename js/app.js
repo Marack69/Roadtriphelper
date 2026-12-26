@@ -122,7 +122,8 @@
     nomsEquipes: ["", ""],
     derniersEquipe: { derniers: [null, null] },
     sens: 1,
-    sensInverse: false
+    sensInverse: false,
+    vote: null
   };
 
   var speechVoice = null;
@@ -137,6 +138,7 @@
   var journalBackoff = 0;
   var currentTab = "micro";
   var speakerIndex = null;
+  var voteApercu = "";
   var roomRole = "solo";
   var roomCode = "";
   var roomBroker = "";
@@ -144,6 +146,7 @@
   var roomLink = null;
   var guestPulse = 0;
   var guestSpokenTurn = -1;
+  var guestVote = "";
   var idleSweep = 0;
   var micDenied = false;
   var micEmbedded = false;
@@ -1343,6 +1346,20 @@
     return game.sensInverse === true;
   }
 
+  function votePassagersOn() {
+    var box = $("vote-passagers-opt");
+    if (box) return !!box.checked;
+    try { return window.Vote && window.Vote.souvenir(localStorage.getItem(window.Vote.CLE)); } catch (error) { return false; }
+  }
+
+  function voteOuvert() {
+    return !!(window.Vote && game.vote && game.vote.ouvert && game.finished && !game.started);
+  }
+
+  function langVote() {
+    return window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr";
+  }
+
   function joueurEnJeu(player) {
     if (!eliminationActif()) return !!player;
     return !!(window.Elimination && window.Elimination.encoreEnJeu(player));
@@ -2398,6 +2415,7 @@
       list.appendChild(liCoop);
       peindreResultatDefiAmi(rows);
       renderPartage(rows);
+      peindreVoteClassement();
       return;
     }
     if (equipesActif() && window.Equipes) {
@@ -2424,6 +2442,7 @@
       }
       peindreResultatDefiAmi(rows);
       renderPartage(rows);
+      peindreVoteClassement();
       return;
     }
     for (i = 0; i < rows.length; i++) {
@@ -2440,6 +2459,120 @@
     }
     peindreResultatDefiAmi(rows);
     renderPartage(rows);
+    peindreVoteClassement();
+  }
+
+  function peindreVoteClassement() {
+    var ligne = $("ranking-vote");
+    if (!ligne) return;
+    var texte = "";
+    if (window.Vote && game.vote && !game.vote.ouvert && (game.vote.gagnant || game.vote.egalite || (game.vote.candidats && game.vote.candidats.length))) {
+      texte = window.Vote.texteResultat(game.vote, langVote());
+    }
+    ligne.hidden = !texte || voteOuvert();
+    ligne.textContent = texte;
+  }
+
+  function renderVote() {
+    var box = $("vote-passagers");
+    var liste = $("vote-liste");
+    var titre = $("vote-titre");
+    var kicker = $("vote-kicker");
+    var consigne = $("vote-consigne");
+    var compte = $("vote-compte");
+    var resultat = $("vote-resultat");
+    var attente = $("vote-attente");
+    var clore = $("btn-vote-clore");
+    var i;
+    var guest = roomRole === "guest" || voteApercu === "telephone";
+    if (!box || !liste) return;
+    if (!voteOuvert() || !window.Vote) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    if (kicker) kicker.textContent = window.Phrases ? window.Phrases.t("voteKicker") : "Vote des passagers";
+    if (titre) titre.textContent = window.Phrases ? window.Phrases.t("voteTitle") : "Meilleur nom de la partie";
+    if (consigne) {
+      consigne.textContent = guest
+        ? (window.Phrases ? window.Phrases.t("voteHintGuest") : "Touche le nom que tu préfères.")
+        : (window.Phrases ? window.Phrases.t("voteHintHost") : "Les cellulaires votent. La majorité tranche.");
+    }
+    clearNode(liste);
+    var bulletin = window.Vote.bulletin(game.vote, game.players);
+    var totaux = bulletin.totaux || {};
+    for (i = 0; i < bulletin.candidats.length; i++) {
+      var nom = bulletin.candidats[i];
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn secondary vote-choix" + (guest && guestVote === nom ? " vote-mien" : "");
+      btn.setAttribute("data-nom", nom);
+      if (!guest) btn.disabled = true;
+      addText(btn, "span", "vote-nom", nom);
+      if (!guest) addText(btn, "span", "vote-n", String(totaux[nom] || 0));
+      liste.appendChild(btn);
+    }
+    if (compte) compte.textContent = window.Vote.texteCompte(bulletin.recus, bulletin.attendus, langVote());
+    if (resultat) {
+      resultat.hidden = true;
+      resultat.textContent = "";
+    }
+    if (attente) {
+      attente.hidden = !(guest && guestVote);
+      attente.textContent = window.Phrases ? window.Phrases.t("voteSent") : "Vote envoyé. En attente des autres.";
+    }
+    if (clore) {
+      clore.hidden = guest;
+      clore.textContent = window.Phrases ? window.Phrases.t("voteClose") : "Clore le vote";
+    }
+  }
+
+  function ouvrirVoteFin() {
+    if (!window.Vote) return;
+    game.vote = window.Vote.etatVide();
+    guestVote = "";
+    if (!window.Vote.doitOuvrir(votePassagersOn(), game.players, game.history, true)) return;
+    if (roomRole !== "host" && voteApercu !== "voiture") return;
+    game.vote = window.Vote.ouvrir(game.history);
+  }
+
+  function cloreVote() {
+    if (!window.Vote || !voteOuvert()) return;
+    if (roomRole === "guest" || voteApercu === "telephone") return;
+    game.vote = window.Vote.clore(game.vote);
+    saveGame();
+    renderGame();
+    publishRoom();
+    var dit = window.Vote.texteResultat(game.vote, langVote());
+    if (dit) {
+      setBubble(dit);
+      if (claudiaOn()) speak(dit, function () {}, "vote");
+    }
+  }
+
+  function recevoirVote(message) {
+    if (roomRole !== "host" || !window.Vote) return;
+    if (!window.Vote.accepterMessage(game, message, game.vote)) return;
+    game.vote = window.Vote.enregistrer(game.vote, message.from, message.nom, game.players);
+    if (window.Vote.tousOntVote(game.vote, game.players)) {
+      game.vote = window.Vote.clore(game.vote);
+    }
+    saveGame();
+    renderGame();
+    publishRoom();
+  }
+
+  function envoyerVote(nom) {
+    if (!voteOuvert() || !window.Vote) return;
+    var choisi = nom;
+    guestVote = choisi;
+    if (voteApercu === "telephone") {
+      renderGame();
+      return;
+    }
+    if (roomRole !== "guest" || !roomLink || !guestId) return;
+    roomLink.publish(window.Vote.messageVote(guestId, choisi, roomCode));
+    renderGame();
   }
 
   function dessinerQr(host, texte) {
@@ -3345,6 +3478,8 @@
     document.body.classList.toggle("equipes-mode", !!(equipesActif() && (started || finished)));
     document.body.classList.toggle("config-equipes", !!(setup && setup.phase === "ask-equipes"));
     document.body.classList.toggle("sens-inverse", !!(game.sensInverse && (started || finished)));
+    document.body.classList.toggle("vote-en-cours", voteOuvert());
+    document.body.classList.toggle("vote-invite", voteOuvert() && (roomRole === "guest" || voteApercu === "telephone"));
     document.body.classList.toggle("joueurs-nombreux", finished && game.players.length >= 4);
     if ($("btn-replay-same")) {
       $("btn-replay-same").hidden = !finished || roomRole === "guest";
@@ -3361,6 +3496,7 @@
     renderHistory();
     renderBillboard();
     renderRanking();
+    renderVote();
     renderTurn();
     renderFound();
     renderSpeaker();
@@ -3419,7 +3555,10 @@
         cpu: item.cpu === true || (window.Solo && name === window.Solo.NOM_CLAUDIA && data.typeId === "solo"),
         elimine: item.elimine === true,
         erreursSuite: typeof item.erreursSuite === "number" && item.erreursSuite > 0 ? Math.floor(item.erreursSuite) : 0,
-        equipe: item.equipe === 1 ? 1 : 0
+        equipe: item.equipe === 1 ? 1 : 0,
+        seat: item.seat === "phone" ? "phone" : (item.seat === "car" ? "car" : undefined),
+        clientId: typeof item.clientId === "string" ? item.clientId : "",
+        connected: item.connected !== false
       });
     }
     game.players = players;
@@ -3471,6 +3610,10 @@
       : { derniers: [null, null] };
     game.sens = data.sens === -1 ? -1 : 1;
     game.sensInverse = data.sensInverse === true;
+    game.vote = window.Vote ? window.Vote.lireEtat(data.vote) : null;
+    if (data.voteApercu === "voiture" || data.voteApercu === "telephone") {
+      voteApercu = data.voteApercu;
+    }
     game.finished = data.finished === true && game.started !== true;
     if (!game.started && !game.finished) {
       game.history = [];
@@ -3513,6 +3656,8 @@
     game.derniersEquipe = window.Equipes ? window.Equipes.etatTourVide() : { derniers: [null, null] };
     game.sens = 1;
     game.sensInverse = sensInverseOn();
+    game.vote = window.Vote ? window.Vote.etatVide() : null;
+    guestVote = "";
     if (equipesActif() && window.Equipes) {
       game.turn = window.Equipes.premierIndex(game.players, 1);
     }
@@ -4717,6 +4862,8 @@
     saveGame();
     enregistrerProfilsFin();
     if (defiActif() && compteSerieDefiAmi()) enregistrerDefiFin();
+    ouvrirVoteFin();
+    saveGame();
     renderGame();
     publishRoom();
     setClaudia("content");
@@ -10262,6 +10409,17 @@
     if ($("sens-inverse")) $("sens-inverse").addEventListener("change", function () {
       try { localStorage.setItem("rth-sens-inverse", $("sens-inverse").checked ? "1" : "0"); } catch (error) {}
     });
+    if ($("vote-passagers-opt")) $("vote-passagers-opt").addEventListener("change", function () {
+      try { localStorage.setItem(window.Vote.CLE, window.Vote.memoriser($("vote-passagers-opt").checked)); } catch (error) {}
+    });
+    if ($("btn-vote-clore")) $("btn-vote-clore").addEventListener("click", function () {
+      cloreVote();
+    });
+    if ($("vote-liste")) $("vote-liste").addEventListener("click", function (event) {
+      var btn = event.target && event.target.closest ? event.target.closest("[data-nom]") : null;
+      if (!btn || btn.disabled) return;
+      envoyerVote(btn.getAttribute("data-nom") || "");
+    });
     if ($("btn-finir")) $("btn-finir").addEventListener("click", function () {
       endGame();
     });
@@ -10800,6 +10958,7 @@
         !window.Musique || typeof window.Musique.plan !== "function" ||
         !window.Sons || typeof window.Sons.chercher !== "function" ||
         !window.Chrono || typeof window.Chrono.creer !== "function" ||
+        !window.Vote || typeof window.Vote.ouvrir !== "function" ||
         !window.Defi || typeof window.Defi.duJour !== "function") {
       var bootError = $("boot-error");
       bootError.hidden = false;
@@ -10842,7 +11001,8 @@
       "game-msg",
       "score-list", "history",
       "btn-replay-same", "btn-other",
-      "ranking", "ranking-title", "ranking-winner", "ranking-defi", "ranking-serie", "ranking-categorie", "ranking-solo", "ranking-elimination", "ranking-coop", "ranking-equipes", "ranking-rejeu", "ranking-list",
+      "ranking", "ranking-title", "ranking-winner", "ranking-defi", "ranking-serie", "ranking-categorie", "ranking-solo", "ranking-elimination", "ranking-coop", "ranking-equipes", "ranking-vote", "ranking-rejeu", "ranking-list",
+      "vote-passagers", "vote-kicker", "vote-titre", "vote-consigne", "vote-liste", "vote-compte", "vote-resultat", "vote-attente", "btn-vote-clore", "vote-passagers-opt",
       "ranking-noms", "ranking-defi-ami", "defi-ami-fin", "btn-defi-ami", "defi-ami-inclure-surnom", "defi-ami-surnom-label", "defi-ami-surnom",
       "partage-fin", "btn-partage-x", "btn-partage-facebook",
       "partage-qr", "partage-qr-hint", "partage-sans-prenoms", "btn-qr-jeu", "btn-qr-resultat",
@@ -10877,6 +11037,11 @@
     mic.supported = !!(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function");
     var restored = restoreJournal();
     restoreGame();
+    if (voteApercu === "voiture") roomRole = "host";
+    if (voteApercu === "telephone") {
+      roomRole = "guest";
+      guestId = guestId || "apercu";
+    }
     restaurerDefiAmiPartie();
     magasin();
     if (appliquerHash()) {
@@ -10980,6 +11145,11 @@
       try { sensSauve = localStorage.getItem("rth-sens-inverse") || ""; } catch (error) { sensSauve = ""; }
       $("sens-inverse").checked = sensSauve === "1";
     }
+    if ($("vote-passagers-opt")) {
+      var voteSauve = "";
+      try { voteSauve = localStorage.getItem(window.Vote.CLE) || ""; } catch (error) { voteSauve = ""; }
+      $("vote-passagers-opt").checked = window.Vote.souvenir(voteSauve);
+    }
     if ($("musique-fond")) {
       $("musique-fond").checked = musiqueActive;
       $("musique-fond").addEventListener("change", function () {
@@ -11070,6 +11240,9 @@
     if (fond) fond.lastChild.nodeValue = " " + window.Phrases.t("backgroundMusic");
     var sensLab = document.querySelector("label[for='sens-inverse']");
     if (sensLab) sensLab.lastChild.nodeValue = " " + window.Phrases.t("reverseToggle");
+    var voteLab = document.querySelector("label[for='vote-passagers-opt']");
+    if (voteLab) voteLab.lastChild.nodeValue = " " + window.Phrases.t("voteToggle");
+    if ($("vote-passagers-note")) $("vote-passagers-note").textContent = window.Phrases.t("voteNote");
     if ($("recherche-label")) $("recherche-label").textContent = window.Phrases.t("soundSearch");
     if ($("recherche-note")) $("recherche-note").textContent = window.Phrases.t("soundHint");
     document.documentElement.lang = window.Phrases.lang() === "en" ? "en-CA" : "fr-CA";
@@ -11124,7 +11297,8 @@
       ask: pendingQui ? "qui:" + pendingQui.spoken : "",
       langue: window.Phrases ? window.Phrases.lang() : "fr",
       courtier: roomBroker,
-      notice: $("game-msg") ? $("game-msg").textContent : ""
+      notice: $("game-msg") ? $("game-msg").textContent : "",
+      vote: window.Vote ? window.Vote.bulletin(game.vote, game.players) : null
     });
     renderRoom();
   }
@@ -11495,6 +11669,10 @@
       if (remoteTurn()) holdHostMic(game.players[game.turn]);
       return;
     }
+    if (message.type === "vote") {
+      recevoirVote(message);
+      return;
+    }
     if (message.type === "play" || message.type === "context") {
       if (!window.Salon.acceptRemotePlay(game, message.from)) return;
       if (pendingQui) {
@@ -11563,6 +11741,9 @@
         var gone = current && swept.players.indexOf(current) === -1;
         game.players = swept.players;
         game.turn = swept.turn;
+        if (voteOuvert() && window.Vote && window.Vote.tousOntVote(game.vote, game.players)) {
+          game.vote = window.Vote.clore(game.vote);
+        }
         saveGame();
         renderGame();
         publishRoom();
@@ -11614,6 +11795,12 @@
     game.started = !!message.started;
     game.finished = !!message.finished;
     game.remoteAsk = message.ask || "";
+    if (window.Vote) {
+      game.vote = window.Vote.lireEtat(message.vote);
+      if (message.vote && message.vote.totaux) game.vote.totaux = message.vote.totaux;
+      if (message.vote && typeof message.vote.recus === "number") game.vote.recus = message.vote.recus;
+      if (message.vote && typeof message.vote.attendus === "number") game.vote.attendus = message.vote.attendus;
+    }
     if (message.langue === "en" || message.langue === "fr") {
       roomLang = message.langue;
       if (!langPinned && window.Phrases && window.Phrases.lang() !== message.langue) applyLang(message.langue, false);
