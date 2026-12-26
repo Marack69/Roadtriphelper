@@ -26,6 +26,7 @@ L'en-tête doit afficher PASS. En ligne de commande, si Node est installé :
 ```bash
 node js/tests.js
 node tools/banc-validation.js
+node tools/banc-validation.js . 20261226 strict
 ```
 
 ## Héberger en HTTPS
@@ -78,6 +79,8 @@ Si un hébergeur réagit mal à l'isolation, retirer les deux lignes COOP / COEP
 
 Le journal de l'onglet est gardé dans `sessionStorage` : un rechargement de la même page ne l'efface pas. Fermer l'onglet l'efface. **Effacer le journal** demande une confirmation, pour ne pas perdre l'essai par un faux toucher.
 
+Liste à cocher, mode par mode, pour le passager : [docs/essai-tesla.md](docs/essai-tesla.md).
+
 ## Sur un téléphone
 
 1. Publier en HTTPS, puis ouvrir l'adresse dans Chrome ou Edge. Safari iOS reconnaît parfois la parole sur l'appareil. Chrome et Edge passent souvent par un serveur : le rapport le dit.
@@ -118,6 +121,7 @@ Modes, choisis dans le menu d'accueil (même gabarit : nom court et une ligne), 
 - **Coopératif** — toute la voiture forme une équipe. Au départ, on choisit l'objectif : un total de points, ou enchaîner N noms, avant 3 erreurs. L'objectif suit le nombre de joueurs : pour 3 joueurs, 150 points ou 20 noms ; sinon `arrondi(150 × n / 3)` points ou `arrondi(20 × n / 3)` noms. Un seul total d'équipe s'affiche. Bonus +10 si chaque joueur a trouvé au moins un nom. Un nom refusé ou « je passe » compte comme erreur. Dire « aide » : Claudia rappelle la lettre (et la catégorie s'il y en a une), sans donner de nom et sans compter d'erreur. Fin : objectif atteint (victoire) ou 3 erreurs (défaite). Partage : « On a fait 162 points ensemble ». **Défier un ami** reste disponible : le lien `#defi=` porte le mode coopératif et le total d'équipe à battre. Lancement par le bouton **Coopératif** ou en disant « coopératif », « coop » ou « cooperative ».
 - **Sens inversé** — option dans le menu des modes, désactivée par défaut. Si elle est cochée, un nom dont le prénom et le nom commencent par la même lettre (déjà doublé au pointage) inverse l'ordre des tours. Claudia dit « On change de sens ! » et l'écran l'indique. À 2 joueurs, le suivant ne change pas, mais l'annonce reste. En élimination, les joueurs hors jeu sont sautés dans les deux sens.
 - **Vote des passagers** — option dans le menu des modes, désactivée par défaut. Si elle est cochée et qu'au moins un cellulaire est dans le salon (`?partie=CODE`), la fin de partie ouvre un vote pour le meilleur nom. Chaque cellulaire envoie un nom sur le même canal MQTT que le salon. L'écran de l'auto compte les votes ; la majorité tranche. En cas d'égalité, l'écran l'indique. L'hôte peut clore le vote. Sans cellulaire, ou si l'option est décochée, la fin de partie reste celle d'avant. Aucun appel au relais Grok.
+- **Vrai ou faux nom** — hors ligne, à choisir dans le menu (ce n'est pas le mode par défaut). Le jeu montre un nom et le lit. Les joueurs disent si c'est une personne connue de `data/celebrites.json` ou un nom inventé. Un point pour la bonne réponse. Ensuite : vrai = nom et description ; faux = « Inventé ». Les faux sont fabriqués dans l'appareil (prénom d'une célébrité + nom d'une autre, nom québécois ou français inventé, une lettre changée) et jetés s'ils collent encore à une vraie entrée. Un joueur peut dire ou taper un nom pour piéger les autres : ce nom est jugé en validation stricte (nom ou alias exact, accents/casse/ponctuation pliés, ou ordre inversé). Aucune tolérance phonétique.
 
 Le pointage Strict / Dégressif / Libre ci-dessous reste celui des répétitions, inchangé pour la chaîne classique.
 
@@ -142,7 +146,9 @@ Le portrait de Claudia est une vidéo, sous `assets/claudia/` : `arrivee`, `depa
 - `data/categories.json` — table nom → catégories, tirée des descriptions locales. Un dramaturge, un politicien ou un écrivain n'entre pas chez les acteurs du seul fait d'avoir joué ; un compositeur n'entre pas chez les chanteurs.
 - `tools/generer-celebrites.js` — reconstruit cette liste
 - `tools/generer-categories.js` — reconstruit `data/categories.json` sans réseau
-- `tools/banc-validation.js` — banc hors ligne de la validation Essentiel (vrais noms, faux noms). `node tools/banc-validation.js` depuis la racine ; une 2e graine : `node tools/banc-validation.js . 31415926`
+- `tools/banc-validation.js` — banc hors ligne de la validation Essentiel (vrais noms, faux noms). `node tools/banc-validation.js` depuis la racine ; une 2e graine : `node tools/banc-validation.js . 31415926`. Mode strict : `node tools/banc-validation.js . 20261226 strict`
+- `js/vrai-faux.js` — mode Vrai ou faux nom : questions, faux locaux et pièges, sans interface ni réseau
+- `docs/essai-tesla.md` — liste à cocher pour un essai dans la Tesla
 - `js/categorie.js` — catégorie imposée : table, mots-clés, bonus et phrases, sans interface
 - `js/solo.js` — solo contre Claudia : niveaux, choix local, échec, fin et phrases, sans interface
 - `js/elimination.js` — élimination et survie : tours, erreurs, classement et phrases, sans interface

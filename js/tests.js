@@ -36,6 +36,7 @@
   var Equipes = typeof window !== "undefined" ? window.Equipes : require("./equipes.js");
   var Vote = typeof window !== "undefined" ? window.Vote : require("./vote.js");
   var Modes = typeof window !== "undefined" ? window.Modes : require("./modes.js");
+  var VraiFaux = typeof window !== "undefined" ? window.VraiFaux : require("./vrai-faux.js");
   if (typeof globalThis !== "undefined") {
     globalThis.Phrases = Phrases;
     globalThis.Chrono = Chrono;
@@ -48,6 +49,7 @@
     globalThis.Equipes = Equipes;
     globalThis.Vote = Vote;
     globalThis.Modes = Modes;
+    globalThis.VraiFaux = VraiFaux;
     globalThis.Noms = Noms;
   }
   var results = [];
@@ -772,7 +774,7 @@
     );
 
     expect("maximum joueurs", Noms.playerMax(), 8);
-    expect("huit types", Noms.partyTypes().length, 8);
+    expect("neuf types", Noms.partyTypes().length, 9);
     expect("type chaîne", Noms.partyTypes()[0].id, "chaine");
     expect("type contre-la-montre", Noms.partyTypes()[1].id, "contre");
     expect("type défi du jour", Noms.partyTypes()[2].id, "defi");
@@ -781,6 +783,7 @@
     expect("type élimination", Noms.partyTypes()[5].id, "elimination");
     expect("type coopératif", Noms.partyTypes()[6].id, "coop");
     expect("type équipes", Noms.partyTypes()[7].id, "equipes");
+    expect("type vrai ou faux nom", Noms.partyTypes()[8].id, "vrai-faux");
     expect("séquence 0", Noms.setupSequence(0), null);
     expect("séquence 9", Noms.setupSequence(9), null);
     expect(
@@ -2342,7 +2345,7 @@
     expect("petit bouton terminer", entete.indexOf('id="btn-terminer"') !== -1 && entete.indexOf('id="btn-fin-oui"') !== -1 && entete.indexOf("Terminer la partie ?") !== -1, true);
     var champs = entete.match(/<input[^>]*type="text"[^>]*>/g) || [];
     var champNom = false;
-    for (var ci = 0; ci < champs.length; ci++) if (champs[ci].indexOf('id="guest-name"') === -1 && champs[ci].indexOf('id="defi-ami-surnom"') === -1 && champs[ci].indexOf('id="amis-code-saisie"') === -1 && champs[ci].indexOf('id="amis-surnom-saisie"') === -1 && champs[ci].indexOf('id="amis-restaurer-saisie"') === -1) champNom = true;
+    for (var ci = 0; ci < champs.length; ci++) if (champs[ci].indexOf('id="guest-name"') === -1 && champs[ci].indexOf('id="defi-ami-surnom"') === -1 && champs[ci].indexOf('id="amis-code-saisie"') === -1 && champs[ci].indexOf('id="amis-surnom-saisie"') === -1 && champs[ci].indexOf('id="amis-restaurer-saisie"') === -1 && champs[ci].indexOf('id="vf-piege-nom"') === -1) champNom = true;
     expect("plus de champ de nom sauf l'invité", champNom, false);
     expect("plus de Banc Tesla", entete.indexOf("Banc Tesla") === -1, true);
     expect("un seul bouton d'écoute", entete.indexOf('id="btn-mic-game"') !== -1 && entete.indexOf('id="btn-mic-phone"') === -1, true);
@@ -2435,7 +2438,7 @@
     var debutMusique = jeu.slice(jeu.indexOf("function beginNewGame"), jeu.indexOf("function replaySetup"));
     expect("musique au bouton commencer", commencerMusique.indexOf('planMusique("commencer")') !== -1, true);
     expect("départ sans longue explication", commencerMusique.indexOf("reglesCourtes") === -1 && commencerMusique.indexOf("cestParti") !== -1 && commencerMusique.indexOf("dernière lettre") === -1, true);
-    expect("une seule demande au bouton", jeu.split('planMusique("commencer")').length, 10);
+    expect("une seule demande au bouton", jeu.split('planMusique("commencer")').length, 11);
     expect("chargement ne lance pas", bootMusique.indexOf('planMusique("chargement")') !== -1 && bootMusique.indexOf('planMusique("commencer")') === -1 && bootMusique.indexOf("lancerMusique") === -1, true);
     expect("fin de partie coupe la musique", finMusique.indexOf('planMusique("accueil")') !== -1, true);
     var commandeFin = jeu.slice(jeu.indexOf("function runCommand"), jeu.indexOf("function demanderConfirmation"));
@@ -3956,7 +3959,8 @@
     expect("pas de fichier LICENSE", require("fs").existsSync(require("path").join(__dirname, "../LICENSE")), false);
   }
 
-  expect("onze entrées du menu", Modes.ids().length, 11);
+  expect("douze entrées du menu", Modes.ids().length, 12);
+  expect("vrai ou faux dans le menu", Modes.nom("vrai-faux", "fr"), "Vrai ou faux nom");
   expect("classique dans le menu", Modes.nom("chaine", "fr"), "Classique");
   expect("contre dans le menu", Modes.nom("contre", "fr"), "Contre-la-montre");
   expect("défi ami dans le menu", Modes.nom("defi-ami", "fr"), "Défi d'un ami");
@@ -3987,14 +3991,14 @@
     var pageMenu = require("fs").readFileSync(require("path").join(__dirname, "../index.html"), "utf8");
     var cssMenu = require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8");
     var jeuMenu = require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8");
-    expect("menu des modes dans la page", pageMenu.indexOf('id="menu-modes"') !== -1 && pageMenu.indexOf('id="btn-contre"') !== -1 && pageMenu.indexOf('id="btn-categorie"') !== -1 && pageMenu.indexOf('id="btn-menu-defi-ami"') !== -1, true);
+    expect("menu des modes dans la page", pageMenu.indexOf('id="menu-modes"') !== -1 && pageMenu.indexOf('id="btn-contre"') !== -1 && pageMenu.indexOf('id="btn-categorie"') !== -1 && pageMenu.indexOf('id="btn-menu-defi-ami"') !== -1 && pageMenu.indexOf('id="btn-vrai-faux"') !== -1, true);
     expect("fiche comment jouer dans la page", pageMenu.indexOf('id="panel-comment"') !== -1 && pageMenu.indexOf('id="btn-comment-ecouter"') !== -1 && pageMenu.indexOf('id="btn-comment-passer"') !== -1, true);
     expect("module modes chargé", pageMenu.indexOf("js/modes.js?v=" + Version.VERSION) !== -1 && require("fs").readFileSync(require("path").join(__dirname, "../tests.html"), "utf8").indexOf("js/modes.js?v=" + Version.VERSION) !== -1, true);
     expect("cibles 48 px", cssMenu.indexOf("--tap-min: 48px") !== -1 && cssMenu.indexOf("min-height: 48px") !== -1, true);
     expect("menu tactile 48 px", cssMenu.indexOf(".menu-fab") !== -1 && /\.menu-fab \{[\s\S]*min-height: 48px/.test(cssMenu), true);
     expect("fiche sans phrase Grok", jeuMenu.indexOf("function parlerFiche") !== -1 && jeuMenu.slice(jeuMenu.indexOf("function parlerFiche"), jeuMenu.indexOf("function montrerFiche")).indexOf("relaisClient") === -1 && jeuMenu.slice(jeuMenu.indexOf("function parlerFiche"), jeuMenu.indexOf("function montrerFiche")).indexOf("/phrase") === -1, true);
     expect("fiche sans préparer le relais", jeuMenu.slice(jeuMenu.indexOf("function parlerFiche"), jeuMenu.indexOf("function montrerFiche")).indexOf("preparerParole") === -1, true);
-    var modulesMode = ["coop.js", "equipes.js", "vote.js", "defi-ami.js", "categorie.js", "solo.js", "elimination.js", "chrono.js", "defi.js", "modes.js", "partage.js"];
+    var modulesMode = ["coop.js", "equipes.js", "vote.js", "defi-ami.js", "categorie.js", "solo.js", "elimination.js", "chrono.js", "defi.js", "modes.js", "partage.js", "vrai-faux.js"];
     var fuiteMode = "";
     var mm;
     for (mm = 0; mm < modulesMode.length; mm++) {
@@ -4012,7 +4016,7 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2026-12-26-14");
+    expect("version demandée", Version.VERSION, "2026-12-26-15");
     expect("libellé du petit cadre masqué à l'accueil", cssMenu.indexOf("body.accueil-modes #found-kicker { display: none; }") !== -1, true);
     expect("libellé du petit cadre masqué en partie étroite", cssMenu.indexOf("body.partie-en-cours #found-kicker { display: none; }") !== -1, true);
     expect("état Oui/Non des options", pageMenu.indexOf('id="sens-inverse-etat"') !== -1 && pageMenu.indexOf('id="vote-passagers-etat"') !== -1, true);
@@ -4616,6 +4620,61 @@
     }
     verifierCibles(lancerBanc(20261226), "banc 20261226");
     verifierCibles(lancerBanc(31415926), "banc 31415926");
+    function lancerBancStrict(graine) {
+      var brut = childBanc.execFileSync(process.execPath, [pathBanc.join(rootBanc, "tools/banc-validation.js"), rootBanc, String(graine), "strict"], {
+        encoding: "utf8",
+        timeout: 120000
+      });
+      return JSON.parse(brut);
+    }
+    function verifierCiblesStrict(banc, etiquette) {
+      expect(etiquette + " mode strict", banc.mode, "strict");
+      expect(etiquette + " sans réseau", banc.tentatives_reseau, 0);
+      expect(etiquette + " faux positifs globaux sous 2 % (" + banc.faux.GLOBAL.taux_faux_positifs + ")", banc.faux.GLOBAL.taux_faux_positifs < 2, true);
+      expect(etiquette + " croisés faux positifs", typeof banc.faux.prenom_nom_croises.taux_faux_positifs, "number");
+      expect(etiquette + " altération faux positifs", typeof banc.faux.alteration_une_lettre.taux_faux_positifs, "number");
+      expect(etiquette + " inventés faux positifs", typeof banc.faux.quebecois_francais_invente.taux_faux_positifs, "number");
+      expect(etiquette + " exact refusés ≤ 3 %", banc.vrais.exact.taux_faux_negatifs <= 3, true);
+      expect(etiquette + " sans accents refusés ≤ 3 %", banc.vrais.sans_accents.taux_faux_negatifs <= 3, true);
+      expect(etiquette + " inversés refusés ≤ 3 %", banc.vrais.inverse.taux_faux_negatifs <= 3, true);
+      expect(etiquette + " cibles tenues", banc.cibles_strict && banc.cibles_strict.tenues, true);
+    }
+    verifierCiblesStrict(lancerBancStrict(20261226), "banc strict 20261226");
+    verifierCiblesStrict(lancerBancStrict(31415926), "banc strict 31415926");
+  }
+
+  expect("vrai-faux actif seulement ce mode", VraiFaux.actif("vrai-faux") && !VraiFaux.actif("chaine"), true);
+  expect("décision vrai", VraiFaux.lireDecision("vrai"), "vrai");
+  expect("décision faux", VraiFaux.lireDecision("Faux!"), "faux");
+  expect("révélation inventé", VraiFaux.revelation({ vrai: false, nom: "Olivier Tremblay" }, "fr"), "Inventé.");
+  expect("révélation vrai", VraiFaux.revelation({ vrai: true, nom: "Céline Dion", desc: "chanteuse" }, "fr").indexOf("Céline Dion") !== -1, true);
+  expect("fiche vrai ou faux", Modes.ficheValide(Modes.fiche("vrai-faux", "fr")), true);
+  expect("Hey Loïc toujours refusé après vrai-faux", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
+  if (typeof window === "undefined") {
+    var vfSrc = require("fs").readFileSync(require("path").join(__dirname, "vrai-faux.js"), "utf8");
+    expect("vrai-faux.js sans fetch", vfSrc.indexOf("fetch(") === -1 && vfSrc.indexOf("XMLHttpRequest") === -1, true);
+    expect("vrai-faux.js sans relais", vfSrc.indexOf("jeu-des-noms-relais") === -1, true);
+    var listeVf = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "../data/celebrites.json"), "utf8"));
+    var indexVf = Sons.preparer(listeVf, { Noms: Noms, Voix: Voix });
+    var optsVf = { index: indexVf, Sons: Sons, Noms: Noms, Voix: Voix };
+    expect("strict accepte Céline Dion", Sons.chercherStrict(indexVf, "Céline Dion", { Noms: Noms, Voix: Voix }).item.nom, "Céline Dion");
+    expect("strict accepte sans accents", !!Sons.chercherStrict(indexVf, "Celine Dion", { Noms: Noms, Voix: Voix }).item, true);
+    expect("strict accepte inversé", !!Sons.chercherStrict(indexVf, "Dion Céline", { Noms: Noms, Voix: Voix }).item, true);
+    expect("strict refuse lettre changée", !!Sons.chercherStrict(indexVf, "Celine Dionn", { Noms: Noms, Voix: Voix }).item, false);
+    var fauxVf = VraiFaux.fabriquerFaux(listeVf, optsVf, function () { return 0.17; });
+    expect("faux fabriqué rejeté par le strict", VraiFaux.estVraiStrict(fauxVf.nom, optsVf), false);
+    expect("piège inventé jugé faux", VraiFaux.questionDepuisPiege("Zébulon Trapu", optsVf).vrai, false);
+    expect("piège réel jugé vrai", VraiFaux.questionDepuisPiege("Céline Dion", optsVf).vrai, true);
+    var essEncore = null;
+    pending = pending.then(function () {
+      return Sons.resoudre({ index: indexVf, phrase: "Celine Dion", lettre: "", mode: "essentiel", Noms: Noms, Voix: Voix }).then(function (d) {
+        essEncore = d;
+        expect("Essentiel inchangé pour Celine Dion", d.action === "accepter" && d.nom, "Céline Dion");
+        return Sons.resoudre({ index: indexVf, phrase: "Hey Loïc", lettre: "L", mode: "essentiel", Noms: Noms, Voix: Voix });
+      }).then(function (hey) {
+        expect("Hey Loïc inchangé en Essentiel", hey.action, "inchange");
+      });
+    });
   }
 
   if (typeof window === "undefined") {

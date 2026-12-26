@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-/* Banc B16 « Vrai ou faux nom » : fiabilité de la validation locale (mode Essentiel).
+/* Banc B16 « Vrai ou faux nom » : fiabilité de la validation locale.
+   Mode par défaut : Essentiel (cibles déjà tenues).
+   Mode strict : node tools/banc-validation.js [chemin] [graine] strict
    Hors ligne : fetch/http/https/net sont bloqués ; aucune URL n'est appelée.
-   Usage : node tools/banc-validation.js [chemin/du/depot] [graine]
-   Défaut : racine du dépôt, graine 20261226.
+   Usage : node tools/banc-validation.js [chemin/du/depot] [graine] [strict]
+   Défaut : racine du dépôt, graine 20261226, mode Essentiel.
    N'écrit rien dans le dépôt. BANC_SORTIE=/tmp/banc écrit resultats.json et resultats.csv. */
 "use strict";
 const path = require("path");
@@ -19,7 +21,9 @@ for (const m of ["http", "https", "net", "tls", "dns", "dgram"]) {
   }
 }
 
-const REPO = path.resolve(process.argv[2] || path.join(__dirname, ".."));
+const ARGS = process.argv.slice(2).filter((a) => a !== "strict" && a !== "--strict");
+const MODE_STRICT = process.argv.indexOf("strict") !== -1 || process.argv.indexOf("--strict") !== -1 || process.env.BANC_MODE === "strict";
+const REPO = path.resolve(ARGS[0] || path.join(__dirname, ".."));
 const OUT = process.env.BANC_SORTIE ? path.resolve(process.env.BANC_SORTIE) : "";
 const Noms = require(path.join(REPO, "js/noms.js"));
 require(path.join(REPO, "js/voix.js"));
@@ -29,7 +33,7 @@ const liste = JSON.parse(fs.readFileSync(path.join(REPO, "data/celebrites.json")
 const index = Sons.preparer(liste, { Noms: Noms, Voix: Voix });
 
 // --- Générateur pseudo-aléatoire déterministe ---
-let graine = process.argv[3] ? Number(process.argv[3]) : 20261226;
+let graine = ARGS[1] ? Number(ARGS[1]) : 20261226;
 if (!graine) graine = 20261226;
 function rnd() { graine |= 0; graine = (graine + 0x6D2B79F5) | 0; let t = Math.imul(graine ^ (graine >>> 15), 1 | graine); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
 function choix(a) { return a[Math.floor(rnd() * a.length)]; }
@@ -52,8 +56,13 @@ const estReel = (s) => reels.has(plier(s)) || reelsSansEspaces.has(plier(s).repl
 // --- Appel de la validation locale ---
 async function juger(phrase) {
   const vide = Sons.estVide(phrase, { Noms: Noms, Voix: Voix, lettre: "" });
-  const d = await Sons.resoudre({ index: index, phrase: phrase, lettre: "", counts: {}, mode: "essentiel", Noms: Noms, Voix: Voix, langue: "fr" });
-  const t = Sons.chercher(index, phrase, { Noms: Noms, Voix: Voix, lettre: "" });
+  const mode = MODE_STRICT ? "strict" : "essentiel";
+  const d = MODE_STRICT
+    ? await Sons.resoudreStrict({ index: index, phrase: phrase, lettre: "", counts: {}, Noms: Noms, Voix: Voix, langue: "fr" })
+    : await Sons.resoudre({ index: index, phrase: phrase, lettre: "", counts: {}, mode: "essentiel", Noms: Noms, Voix: Voix, langue: "fr" });
+  const t = MODE_STRICT
+    ? { candidats: d.nom ? [{ nom: d.nom, score: 1 }] : [] }
+    : Sons.chercher(index, phrase, { Noms: Noms, Voix: Voix, lettre: "" });
   const top = t.candidats[0];
   return {
     accepte: !vide && d.action === "accepter",
@@ -62,8 +71,14 @@ async function juger(phrase) {
     nom: d.action === "accepter" ? d.nom : "",
     score: d.score, marge: d.marge, reseau: !!d.reseau,
     candidat: top ? top.nom : "",
-    candidats: t.candidats.map((c) => c.nom + ":" + c.score)
+    candidats: t.candidats.map((c) => c.nom + ":" + c.score),
+    mode: mode
   };
+}
+
+async function estVraiStrict(nom) {
+  const d = await Sons.resoudreStrict({ index: index, phrase: nom, lettre: "", counts: {}, Noms: Noms, Voix: Voix, langue: "fr" });
+  return d.action === "accepter";
 }
 
 // --- Formes des vrais noms ---
@@ -156,7 +171,7 @@ const PRENOMS_QC = ["Olivier", "Félix", "William", "Thomas", "Nathan", "Samuel"
 const NOMS_QC = ["Tremblay", "Gagnon", "Roy", "Côté", "Bouchard", "Gauthier", "Morin", "Lavoie", "Fortin", "Gagné", "Ouellet", "Pelletier", "Bélanger", "Lévesque", "Bergeron", "Leblanc", "Paquette", "Girard", "Simard", "Boucher", "Caron", "Beaulieu", "Cloutier", "Dubé", "Poirier", "Fournier", "Lapointe", "Leclerc", "Lefebvre", "Poulin", "Nadeau", "Thériault", "Grenier", "Perron", "Martel", "Bédard", "Landry", "Couture", "Desjardins", "Turcotte", "Lachance", "Dupuis", "Allard", "Houle", "Veilleux", "Charron", "Bilodeau", "Lessard", "Deschênes", "Proulx", "Martin", "Bernard", "Dubois", "Durand", "Moreau", "Laurent", "Michel", "Roux", "Fournier", "Mercier"];
 
 async function main() {
-  const resultats = { depot: REPO, graine: graine, commit: null, liste: liste.length, index: index.items.length, seuils: { SEUIL: Sons.SEUIL, SEUIL_SURNOM: Sons.SEUIL_SURNOM, SEUIL_MONO: Sons.SEUIL_MONO, MARGE: Sons.MARGE } };
+  const resultats = { depot: REPO, graine: graine, mode: MODE_STRICT ? "strict" : "essentiel", commit: null, liste: liste.length, index: index.items.length, seuils: { SEUIL: Sons.SEUIL, SEUIL_SURNOM: Sons.SEUIL_SURNOM, SEUIL_MONO: Sons.SEUIL_MONO, MARGE: Sons.MARGE } };
 
   // ===== Vrais noms =====
   const eligibles = liste.filter((e) => e.nom && e.nom.length <= 60 && /\p{L}/u.test(e.nom));
@@ -177,9 +192,10 @@ async function main() {
   // ===== Faux noms =====
   const faux = [];
   const vusFaux = new Set();
-  function ajouterFaux(type, nom, detail) {
+  async function ajouterFaux(type, nom, detail) {
     const k = plier(nom);
     if (!k || vusFaux.has(k) || estReel(nom)) return false;
+    if (MODE_STRICT && await estVraiStrict(nom)) return false;
     vusFaux.add(k);
     faux.push({ type: type, saisie: nom, detail: detail || "" });
     return true;
@@ -193,20 +209,20 @@ async function main() {
     if (a.nom === b.nom) continue;
     if (plier(a.d.prenom) === plier(b.d.prenom)) continue;
     const nom = a.d.prenom + " " + b.d.famille;
-    ajouterFaux("prenom_nom_croises", nom, a.nom + " + " + b.nom);
+    await ajouterFaux("prenom_nom_croises", nom, a.nom + " + " + b.nom);
   }
   // 2. altération d'une lettre d'un vrai nom
   const sourcesAlt = melanger(liste.filter((e) => e.nom.trim().split(/\s+/).length >= 2 && !/\d/.test(e.nom)));
   for (const e of sourcesAlt) {
     if (faux.filter((f) => f.type === "alteration_une_lettre").length >= 150) break;
     const alt = alterationLettre(e.nom);
-    if (alt) ajouterFaux("alteration_une_lettre", alt, e.nom);
+    if (alt) await ajouterFaux("alteration_une_lettre", alt, e.nom);
   }
   // 3. noms québécois/français inventés
   const combos = melanger(PRENOMS_QC.flatMap((p) => NOMS_QC.map((n) => p + " " + n)));
   for (const c of combos) {
     if (faux.filter((f) => f.type === "quebecois_francais_invente").length >= 150) break;
-    ajouterFaux("quebecois_francais_invente", c, "");
+    await ajouterFaux("quebecois_francais_invente", c, "");
   }
   for (const f of faux) Object.assign(f, await juger(f.saisie));
 
@@ -245,6 +261,21 @@ async function main() {
   resultats.faux = statsFaux;
   resultats.cas_particuliers = cas;
   resultats.sous_5_pourcent = statsFaux.GLOBAL.taux_faux_positifs < 5;
+  if (MODE_STRICT) {
+    const exactFn = statsVrais.exact ? statsVrais.exact.taux_faux_negatifs : 100;
+    const accFn = statsVrais.sans_accents ? statsVrais.sans_accents.taux_faux_negatifs : 100;
+    const invFn = statsVrais.inverse ? statsVrais.inverse.taux_faux_negatifs : 100;
+    resultats.cibles_strict = {
+      faux_positifs_sous_2: statsFaux.GLOBAL.taux_faux_positifs < 2,
+      exact_refuses_max_3: exactFn <= 3,
+      sans_accents_refuses_max_3: accFn <= 3,
+      inverses_refuses_max_3: invFn <= 3
+    };
+    resultats.cibles_strict.tenues = resultats.cibles_strict.faux_positifs_sous_2
+      && resultats.cibles_strict.exact_refuses_max_3
+      && resultats.cibles_strict.sans_accents_refuses_max_3
+      && resultats.cibles_strict.inverses_refuses_max_3;
+  }
 
   if (OUT) {
     fs.mkdirSync(OUT, { recursive: true });

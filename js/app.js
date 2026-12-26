@@ -123,7 +123,8 @@
     derniersEquipe: { derniers: [null, null] },
     sens: 1,
     sensInverse: false,
-    vote: null
+    vote: null,
+    vf: null
   };
 
   var speechVoice = null;
@@ -1340,6 +1341,137 @@
     return !!(window.Equipes && window.Equipes.actif(game.typeId));
   }
 
+  function vraiFauxActif() {
+    return !!(window.VraiFaux && window.VraiFaux.actif(game.typeId));
+  }
+
+  function listeVraiFaux() {
+    return sonsIndex && sonsIndex.items ? sonsIndex.items : [];
+  }
+
+  function optionsVraiFaux() {
+    return { index: sonsIndex, Sons: window.Sons, Noms: window.Noms, Voix: window.Voix };
+  }
+
+  function etatVf() {
+    if (!game.vf) game.vf = window.VraiFaux ? window.VraiFaux.etatVide() : { question: null, phase: "question", toursFaits: 0, revelation: "" };
+    return game.vf;
+  }
+
+  function preparerQuestionVf() {
+    var vf = etatVf();
+    if (!window.VraiFaux) return;
+    if (vf.question && vf.phase === "question") return;
+    vf.question = window.VraiFaux.tirerQuestion(listeVraiFaux(), optionsVraiFaux());
+    vf.phase = "question";
+    vf.revelation = "";
+    vf.saisiePiege = false;
+  }
+
+  function peindreVraiFaux() {
+    var box = $("vf-box");
+    var montrer = !!(vraiFauxActif() && game.started);
+    var vf = etatVf();
+    var q = vf.question;
+    var lang = langUi();
+    var n = game.players.length || 1;
+    var total = window.VraiFaux ? window.VraiFaux.TOURS_CHACUN * n : 3;
+    if (!box) return;
+    box.hidden = !montrer;
+    if (!montrer) return;
+    if ($("vf-caption")) $("vf-caption").textContent = lang === "en" ? "True or false name" : "Vrai ou faux nom";
+    if ($("vf-progres")) $("vf-progres").textContent = (vf.toursFaits || 0) + " / " + total;
+    if ($("vf-nom")) $("vf-nom").textContent = q && q.nom ? q.nom : "—";
+    if ($("vf-revelation")) {
+      $("vf-revelation").hidden = vf.phase !== "revele";
+      $("vf-revelation").textContent = vf.revelation || "";
+    }
+    if ($("vf-actions")) $("vf-actions").hidden = vf.phase !== "question";
+    if ($("btn-vf-vrai")) $("btn-vf-vrai").textContent = lang === "en" ? "True" : "Vrai";
+    if ($("btn-vf-faux")) $("btn-vf-faux").textContent = lang === "en" ? "False" : "Faux";
+    if ($("btn-vf-piege")) {
+      $("btn-vf-piege").hidden = vf.phase !== "question" || game.players.length < 2;
+      $("btn-vf-piege").textContent = lang === "en" ? "Trap the others" : "Piéger les autres";
+    }
+    if ($("vf-piege-saisie")) $("vf-piege-saisie").hidden = !vf.saisiePiege || vf.phase !== "question";
+    if ($("vf-piege-label")) $("vf-piege-label").textContent = lang === "en" ? "Type a name to trap" : "Tape un nom pour piéger";
+    if ($("btn-vf-piege-ok")) $("btn-vf-piege-ok").textContent = lang === "en" ? "Offer this name" : "Proposer ce nom";
+    if ($("btn-vf-suite")) {
+      $("btn-vf-suite").hidden = vf.phase !== "revele";
+      $("btn-vf-suite").textContent = lang === "en" ? "Continue" : "Continuer";
+    }
+  }
+
+  function revelerVraiFaux(decision) {
+    var vf = etatVf();
+    var q = vf.question;
+    var player = scoringPlayer();
+    var ok, phrase;
+    if (!game.started || !vraiFauxActif() || !q || vf.phase !== "question") return;
+    if (decision !== "vrai" && decision !== "faux") return;
+    ok = window.VraiFaux.bonneReponse(q, decision);
+    if (ok && player) game.scores[player.id] = (game.scores[player.id] || 0) + 1;
+    vf.phase = "revele";
+    vf.revelation = window.VraiFaux.revelation(q, langUi());
+    vf.saisiePiege = false;
+    phrase = (ok
+      ? (langUi() === "en" ? "Correct. " : "Bonne réponse. ")
+      : (langUi() === "en" ? "Wrong. " : "Mauvaise réponse. ")) + vf.revelation;
+    game.history.push({
+      playerId: player ? player.id : 0,
+      playerName: player ? player.name : "",
+      name: q.nom,
+      letter: "",
+      kind: q.vrai ? "vrai" : "faux",
+      source: q.nom,
+      points: ok ? 1 : 0
+    });
+    vf.toursFaits = (vf.toursFaits || 0) + 1;
+    game.toursFaits = vf.toursFaits;
+    saveGame();
+    renderGame();
+    setBubble(phrase);
+    setGameMsg(phrase, ok ? "ok" : "bad");
+    speak(phrase, function () {}, "vf-revele");
+  }
+
+  function proposerPiegeVf(nom) {
+    var vf = etatVf();
+    var propre = String(nom || "").replace(/\s+/g, " ").trim();
+    var question;
+    if (!game.started || !vraiFauxActif() || vf.phase !== "question") return;
+    if (!propre) {
+      setGameMsg(langUi() === "en" ? "Say or type a name." : "Dis ou tape un nom.", "bad");
+      return;
+    }
+    question = window.VraiFaux.questionDepuisPiege(propre, optionsVraiFaux());
+    vf.question = question;
+    vf.saisiePiege = false;
+    vf.phase = "question";
+    game.turn = prochainTourIndex(game.turn);
+    speakerIndex = null;
+    saveGame();
+    renderGame();
+    announceTurn();
+  }
+
+  function suiteVraiFaux() {
+    var vf = etatVf();
+    if (!game.started || !vraiFauxActif()) return;
+    if (window.VraiFaux.partieFinie(vf.toursFaits, game.players.length)) {
+      endGame();
+      return;
+    }
+    vf.question = null;
+    vf.phase = "question";
+    game.turn = prochainTourIndex(game.turn);
+    speakerIndex = null;
+    preparerQuestionVf();
+    saveGame();
+    renderGame();
+    announceTurn();
+  }
+
   function sensInverseOn() {
     var box = $("sens-inverse");
     if (box) return !!box.checked;
@@ -2313,6 +2445,9 @@
       }
       if (equipesActif() && game.finished) {
         titre.textContent += " · " + (window.Equipes ? window.Equipes.modeHistorique(langUi()) : "Équipes");
+      }
+      if (vraiFauxActif() && game.finished) {
+        titre.textContent += " · " + (langUi() === "en" ? "True or false name" : "Vrai ou faux nom");
       }
     }
     var ligneCat = $("ranking-categorie");
@@ -3388,6 +3523,8 @@
         $("scores-hint").textContent = window.Coop.hint(game.objectifCoop, window.Coop.objectifPour(game.players, game.objectifCoop), langUi());
       } else if (equipesActif() && window.Equipes) {
         $("scores-hint").textContent = window.Equipes.hint(langUi());
+      } else if (vraiFauxActif() && window.VraiFaux) {
+        $("scores-hint").textContent = window.VraiFaux.hint(langUi());
       } else {
         $("scores-hint").textContent = window.Phrases && window.Phrases.lang() === "en"
           ? "A name scores the Scrabble sum of its letters. Same first letter for first and last name doubles the points. A name counts once."
@@ -3400,6 +3537,7 @@
     peindreSolo();
     peindreCoop();
     peindreEquipes();
+    peindreVraiFaux();
     peindreSens();
     if (game.finished && !game.started) {
       $("turn-name").textContent = "Partie terminée";
@@ -3476,6 +3614,7 @@
     document.body.classList.toggle("elimination-mode", !!(eliminationActif() && (started || finished)));
     document.body.classList.toggle("coop-mode", !!(coopActif() && (started || finished)));
     document.body.classList.toggle("equipes-mode", !!(equipesActif() && (started || finished)));
+    document.body.classList.toggle("vrai-faux-mode", !!(vraiFauxActif() && (started || finished)));
     document.body.classList.toggle("config-equipes", !!(setup && setup.phase === "ask-equipes"));
     document.body.classList.toggle("sens-inverse", !!(game.sensInverse && (started || finished)));
     document.body.classList.toggle("vote-en-cours", voteOuvert());
@@ -3611,6 +3750,7 @@
     game.sens = data.sens === -1 ? -1 : 1;
     game.sensInverse = data.sensInverse === true;
     game.vote = window.Vote ? window.Vote.lireEtat(data.vote) : null;
+    game.vf = data.vf && typeof data.vf === "object" ? data.vf : (window.VraiFaux ? window.VraiFaux.etatVide() : null);
     if (data.voteApercu === "voiture" || data.voteApercu === "telephone") {
       voteApercu = data.voteApercu;
     }
@@ -3657,6 +3797,7 @@
     game.sens = 1;
     game.sensInverse = sensInverseOn();
     game.vote = window.Vote ? window.Vote.etatVide() : null;
+    game.vf = window.VraiFaux ? window.VraiFaux.etatVide() : null;
     guestVote = "";
     if (equipesActif() && window.Equipes) {
       game.turn = window.Equipes.premierIndex(game.players, 1);
@@ -3698,6 +3839,7 @@
     if (!game.chronoSec) game.chronoSec = 15;
     if (eliminationActif()) game.chronoSec = window.Elimination ? window.Elimination.DUREE : 15;
     if (!coopActif()) game.objectifCoop = game.objectifCoop || "";
+    if (vraiFauxActif()) chargerSons();
     appliquerLettreDefiAmi();
     for (var ei = 0; ei < game.players.length; ei++) {
       game.players[ei].elimine = false;
@@ -3749,6 +3891,14 @@
         speak(ditEq, function () {
           if (game.started) announceTurn();
         }, "equipes-annonce");
+        return;
+      }
+      if (vraiFauxActif()) {
+        chargerSons().then(function () {
+          if (!game.started) return;
+          preparerQuestionVf();
+          announceTurn();
+        });
         return;
       }
       announceTurn();
@@ -8410,6 +8560,34 @@
     if (noterAnneeEntendue(raw)) return;
     if (!game.started) return;
     if (tourDeClaudia()) return;
+    if (vraiFauxActif() && window.VraiFaux) {
+      var vfTour = etatVf();
+      var decisionVf = window.VraiFaux.lireDecision(raw);
+      if (vfTour.phase === "revele") {
+        suiteVraiFaux();
+        return;
+      }
+      if (vfTour.saisiePiege) {
+        proposerPiegeVf(window.Noms.extractSpokenName(raw) || raw);
+        return;
+      }
+      if (decisionVf === "vrai" || decisionVf === "faux") {
+        revelerVraiFaux(decisionVf);
+        return;
+      }
+      if (decisionVf === "piege") {
+        vfTour.saisiePiege = true;
+        renderGame();
+        speak(langUi() === "en" ? "Say the trap name." : "Dis le nom du piège.", function () {
+          if (game.started) listenTurn();
+        }, "vf-piege");
+        return;
+      }
+      speak(langUi() === "en" ? "Say true or false." : "Dis vrai ou faux.", function () {
+        if (game.started) listenTurn();
+      }, "vf-aide");
+      return;
+    }
     if (window.Ecoute && window.Ecoute.tropCourt && window.Ecoute.tropCourt(raw, { isFinal: true })) {
       debug("écoute · trop court · " + raw);
       listenTurn();
@@ -8924,6 +9102,22 @@
 
   function announceTurn(force) {
     if (!game.started) return;
+    if (vraiFauxActif() && window.VraiFaux) {
+      var vfAnnonce = etatVf();
+      var joueurVf = game.players[game.turn];
+      var promptVf;
+      if (!vfAnnonce.question) preparerQuestionVf();
+      promptVf = window.VraiFaux.annonce(vfAnnonce.question, joueurVf ? joueurVf.name : "", langUi());
+      setBubble(promptVf);
+      setClaudia("parle");
+      renderGame();
+      speak(promptVf, function () {
+        if (!game.started) return;
+        setClaudia("ecoute");
+        listenTurn();
+      }, "vf-tour");
+      return;
+    }
     if (tourDeClaudia()) {
       jouerTourClaudia();
       return;
@@ -9432,6 +9626,9 @@
     if ($("btn-equipes")) {
       $("btn-equipes").hidden = actif || finie;
     }
+    if ($("btn-vrai-faux")) {
+      $("btn-vrai-faux").hidden = actif || finie;
+    }
     var fin = $("btn-terminer");
     if (fin) fin.hidden = !actif;
     var finir = $("btn-finir");
@@ -9595,6 +9792,10 @@
     }
     if (window.Equipes && window.Equipes.estLancement(heard)) {
       lancerEquipesDepuisSetup();
+      return;
+    }
+    if (window.VraiFaux && /vrai ou faux|true or false/.test(String(heard || "").toLowerCase())) {
+      lancerVraiFauxDepuisSetup();
       return;
     }
     if (cmd && cmd.id !== "ajoute" && cmd.id !== "retire" && cmd.id !== "passe") {
@@ -9898,6 +10099,55 @@
     speakStep();
   }
 
+  function lancerVraiFaux() {
+    debug("démarrage · vrai ou faux nom");
+    oublierDefiAmiLance();
+    unlockAudio();
+    planMusique("commencer");
+    if (game.started) {
+      hush();
+      game.started = false;
+      game.finished = false;
+    }
+    chargerSons();
+    inscription = { voixFinie: 0, ecouteDepuis: 0, ecouteMs: 0, relances: 0, silence: false, niveau: 0 };
+    var anciens = lireJoueursSauves();
+    if (anciens.length) {
+      setup = {
+        phase: "ask-same",
+        names: anciens,
+        vraiFaux: true,
+        prompt: window.Noms.questionMemesJoueurs(anciens, window.Phrases && window.Phrases.lang() === "en")
+      };
+    } else {
+      setup = window.Noms.blankSetup();
+      setup.vraiFaux = true;
+    }
+    preparerParole(setup.prompt);
+    envoyerRapportImportant();
+    setSetupMsg("");
+    speakStep();
+  }
+
+  function lancerVraiFauxDepuisSetup() {
+    if (!setup) {
+      lancerVraiFaux();
+      return;
+    }
+    setup.vraiFaux = true;
+    if (setup.phase === "ask-same") {
+      accepterMemesJoueurs();
+      return;
+    }
+    if (setup.names && setup.count && setup.names.length >= setup.count) {
+      setup.typeId = "vrai-faux";
+      setup.phase = "done";
+      finishSetup();
+      return;
+    }
+    speakStep();
+  }
+
   function lancerEquipesDepuisSetup() {
     if (!setup) {
       lancerEquipes();
@@ -10118,6 +10368,7 @@
       elimination: !!(setup && setup.elimination),
       coop: !!(setup && setup.coop),
       equipes: !!(setup && setup.equipes),
+      vraiFaux: !!(setup && setup.vraiFaux),
       contre: !!(setup && setup.contre),
       categorie: !!(setup && setup.categorie),
       objectifCoop: "",
@@ -10162,6 +10413,12 @@
       setup.phase = "ask-equipes";
       setup.prompt = window.Equipes ? window.Equipes.questionConfig(langUi()) : "Équipes : touche un joueur pour changer de côté.";
       speakStep();
+      return;
+    }
+    if (setup.vraiFaux) {
+      setup.typeId = "vrai-faux";
+      setup.phase = "done";
+      finishSetup();
       return;
     }
     if (setup.contre) {
@@ -10210,6 +10467,7 @@
     setup.elimination = !!flags.elimination;
     setup.coop = !!flags.coop;
     setup.equipes = !!flags.equipes;
+    setup.vraiFaux = !!flags.vraiFaux;
     setup.contre = !!flags.contre;
     setup.categorie = !!flags.categorie;
     if (setup.solo) {
@@ -10596,6 +10854,37 @@
     });
     if ($("btn-equipes")) $("btn-equipes").addEventListener("click", function () {
       ouvrirMode("equipes", lancerEquipes);
+    });
+    if ($("btn-vrai-faux")) $("btn-vrai-faux").addEventListener("click", function () {
+      ouvrirMode("vrai-faux", lancerVraiFaux);
+    });
+    if ($("btn-vf-vrai")) $("btn-vf-vrai").addEventListener("click", function () {
+      revelerVraiFaux("vrai");
+    });
+    if ($("btn-vf-faux")) $("btn-vf-faux").addEventListener("click", function () {
+      revelerVraiFaux("faux");
+    });
+    if ($("btn-vf-suite")) $("btn-vf-suite").addEventListener("click", function () {
+      suiteVraiFaux();
+    });
+    if ($("btn-vf-piege")) $("btn-vf-piege").addEventListener("click", function () {
+      var vf = etatVf();
+      vf.saisiePiege = true;
+      renderGame();
+      speak(langUi() === "en" ? "Say or type the trap name." : "Dis ou tape le nom du piège.", function () {
+        if (game.started) listenTurn();
+      }, "vf-piege");
+    });
+    if ($("btn-vf-piege-ok")) $("btn-vf-piege-ok").addEventListener("click", function () {
+      proposerPiegeVf($("vf-piege-nom") ? $("vf-piege-nom").value : "");
+      if ($("vf-piege-nom")) $("vf-piege-nom").value = "";
+    });
+    if ($("vf-piege-nom")) $("vf-piege-nom").addEventListener("keydown", function (event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        proposerPiegeVf($("vf-piege-nom").value);
+        $("vf-piege-nom").value = "";
+      }
     });
     if ($("btn-comment-ecouter")) $("btn-comment-ecouter").addEventListener("click", function () {
       unlockAudio();
@@ -11198,10 +11487,10 @@
       "panel-jeu", "panel-propos", "btn-about", "btn-back-game",
       "panel-conditions", "btn-conditions", "btn-conditions-fermer",
       "conditions-titre", "conditions-passager", "conditions-voix", "conditions-droits",
-      "setup", "setup-msg", "menu-modes", "menu-modes-titre", "btn-new-game", "btn-contre", "btn-categorie", "btn-menu-defi-ami", "btn-defi-jour", "btn-solo-claudia", "btn-elimination", "btn-coop", "btn-equipes", "btn-coop-aide", "panel-comment", "comment-kicker", "comment-titre", "comment-texte", "btn-comment-ecouter", "btn-comment-passer", "btn-explain", "btn-invite", "room-card", "room-code", "room-link",
+      "setup", "setup-msg", "menu-modes", "menu-modes-titre", "btn-new-game", "btn-contre", "btn-categorie", "btn-menu-defi-ami", "btn-vrai-faux", "btn-defi-jour", "btn-solo-claudia", "btn-elimination", "btn-coop", "btn-equipes", "btn-coop-aide", "panel-comment", "comment-kicker", "comment-titre", "comment-texte", "btn-comment-ecouter", "btn-comment-passer", "btn-explain", "btn-invite", "room-card", "room-code", "room-link",
       "room-people", "room-hint", "guest-join", "guest-code", "guest-form", "guest-name",
       "guest-send", "guest-error", "guest-wait", "room-status",
-      "play", "mode-label", "defi-box", "defi-caption", "defi-progres", "categorie-box", "categorie-caption", "categorie-nom", "categorie-confirm", "btn-categorie-oui", "btn-categorie-non", "solo-box", "solo-caption", "solo-niveau", "coop-box", "coop-caption", "coop-progres", "equipes-box", "equipes-caption", "equipes-tour", "sens-indicateur", "chrono-box", "chrono-caption", "chrono-reste", "chrono-durees", "speaker-pills", "turn-name", "next-name",
+      "play", "mode-label", "defi-box", "defi-caption", "defi-progres", "categorie-box", "categorie-caption", "categorie-nom", "categorie-confirm", "btn-categorie-oui", "btn-categorie-non", "solo-box", "solo-caption", "solo-niveau", "coop-box", "coop-caption", "coop-progres", "equipes-box", "equipes-caption", "equipes-tour", "vf-box", "vf-caption", "vf-progres", "vf-nom", "vf-revelation", "btn-vf-vrai", "btn-vf-faux", "btn-vf-piege", "vf-piege-saisie", "vf-piege-nom", "btn-vf-piege-ok", "btn-vf-suite", "sens-indicateur", "chrono-box", "chrono-caption", "chrono-reste", "chrono-durees", "speaker-pills", "turn-name", "next-name",
       "letter-caption", "letter", "letter-why",
       "voice-state", "btn-reessayer", "pause-bandeau", "pause-titre", "pause-consigne", "btn-reprendre", "open-chrome", "debug-log",
       "claudia", "portrait", "portrait-video", "btn-lang-fr", "btn-lang-en", "claudia-son", "musique-fond", "sens-inverse",
