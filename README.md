@@ -120,7 +120,7 @@ Le pointage Strict / Dégressif / Libre ci-dessous reste celui des répétitions
 - **Dégressif** — chaque répétition vaut la moitié de la précédente (1, puis 0,5, puis 0,25…).
 - **Libre** — les répétitions comptent 1 point.
 
-Le pointage est la somme Scrabble francophone des lettres du nom, sans accents : A E I L N O R S T U valent 1, D G M valent 2, B C P valent 3, F H V valent 4, J Q valent 8, K W X Y Z valent 10. Les espaces et les traits d'union ne comptent pas. Si le prénom et le nom commencent par la même lettre, comme Tina Turner, ce total est doublé. Un nom déjà dit dans la partie est refusé, sans point et sans changer la lettre. La liste repart à zéro à chaque nouvelle partie. Un ami rejoint avec le lien ?partie=CODE, sans refaire la configuration. Pendant son tour, l'auto n'écoute pas. Quand un cellulaire est dans la partie, la prise enregistrée au micro est déposée sur le relais le temps de la partie et rejouée aux autres appareils. L'appareil qui vient de parler ne se la réécoute pas, et une partie sans cellulaire ne rejoue rien. Le micro ne s'ouvre pas pendant cette lecture. La musique de fond se tait le temps de la voix. Rien de cet extrait n'entre dans le journal. Les délais sont regroupés dans Config.DELAIS. Un nom ambigu déclenche une question « Qui ? » au lieu de boutons.
+Le pointage est la somme Scrabble francophone des lettres du nom, sans accents : A E I L N O R S T U valent 1, D G M valent 2, B C P valent 3, F H V valent 4, J Q valent 8, K W X Y Z valent 10. Les espaces et les traits d'union ne comptent pas. Si le prénom et le nom commencent par la même lettre, comme Tina Turner, ce total est doublé. Un nom déjà dit dans la partie est refusé, sans point et sans changer la lettre. La liste repart à zéro à chaque nouvelle partie. Un ami rejoint avec le lien ?partie=CODE, sans refaire la configuration. En fin de partie, **Défier un ami** crée un lien `#defi=` (lettre, mode, score à battre) et un QR, sans serveur. Le surnom n'entre dans le lien que si la case est cochée. Un défi d'ami basé sur le défi du jour ne compte pas pour la série. Pendant son tour, l'auto n'écoute pas. Quand un cellulaire est dans la partie, la prise enregistrée au micro est déposée sur le relais le temps de la partie et rejouée aux autres appareils. L'appareil qui vient de parler ne se la réécoute pas, et une partie sans cellulaire ne rejoue rien. Le micro ne s'ouvre pas pendant cette lecture. La musique de fond se tait le temps de la voix. Rien de cet extrait n'entre dans le journal. Les délais sont regroupés dans Config.DELAIS. Un nom ambigu déclenche une question « Qui ? » au lieu de boutons.
 
 ## Portrait et langue
 
@@ -154,6 +154,7 @@ Le portrait de Claudia est une vidéo, sous `assets/claudia/` : `arrivee`, `depa
 - `js/profil.js` — profils et historique locaux, dans le navigateur seulement
 - `js/chrono.js` — contre-la-montre : durée, bonus, pause et fin, sans interface
 - `js/defi.js` — défi du jour : date de l'Est, lettre, points, fin et série, sans interface
+- `js/defi-ami.js` — défi lancé à un ami par lien `#defi=`, sans serveur
 - `js/vendor/qrcode.js` — générateur QR local (Kazuhiko Arase, MIT)
 - `assets/musique/fond-claudia-synthwave.ogg` — boucle jouée telle quelle
 

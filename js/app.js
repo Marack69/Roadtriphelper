@@ -159,6 +159,11 @@
   var partageSansPrenoms = true;
   var qrMode = "resultat";
   var pageResultat = false;
+  var pageDefiAmi = false;
+  var defiAmiCharge = null;
+  var defiAmiPartie = null;
+  var defiAmiInclureSurnom = false;
+  var DEFI_AMI_KEY = "rth-defi-ami";
   var magasinProfil = null;
   var profilActif = "";
   var partiesOuvertes = false;
@@ -2190,6 +2195,7 @@
       addText(li, "strong", "score-figure", window.Noms.formatPoints(rows[i].points));
       list.appendChild(li);
     }
+    peindreResultatDefiAmi(rows);
     renderPartage(rows);
   }
 
@@ -2314,18 +2320,24 @@
     if (hint) {
       hint.textContent = qrMode === "jeu"
         ? (window.Phrases ? window.Phrases.t("shareQrHintGame") : "Scanne pour ouvrir le jeu")
-        : (window.Phrases ? window.Phrases.t("shareQrHint") : "Scanne pour ouvrir ce résultat");
+        : (qrMode === "ami"
+          ? (window.Phrases ? window.Phrases.t("shareQrHintFriend") : "Scanne pour ouvrir ce défi")
+          : (window.Phrases ? window.Phrases.t("shareQrHint") : "Scanne pour ouvrir ce résultat"));
     }
     if (qrHost) {
       qrHost.setAttribute("aria-label", qrMode === "jeu"
         ? (window.Phrases ? window.Phrases.t("shareQrLabelGame") : "Code QR du jeu")
-        : (window.Phrases ? window.Phrases.t("shareQrLabel") : "Code QR du résultat"));
+        : (qrMode === "ami"
+          ? (window.Phrases ? window.Phrases.t("shareQrLabelFriend") : "Code QR du défi")
+          : (window.Phrases ? window.Phrases.t("shareQrLabel") : "Code QR du résultat")));
     }
+    peindreDefiAmiFin(rows);
     if (!window.Partage) return;
     paquet = window.Partage.paquet(optionsPartage(rows));
     if (lienX) lienX.href = paquet.urlX;
     if (lienFb) lienFb.href = paquet.urlFacebook;
     qrTexte = qrMode === "jeu" ? paquet.qrJeu : paquet.qrResultat;
+    if (qrMode === "ami") qrTexte = urlDefiAmiCourant(rows) || qrTexte;
     dessinerQr(qrHost, qrTexte);
   }
 
@@ -2557,10 +2569,24 @@
   }
 
   function appliquerHash() {
-    var lu = lirePageResultat();
+    var defiLu = lirePageDefiAmi();
+    var lu;
+    if (defiLu && defiLu.present) {
+      if (defiLu.ok) {
+        montrerAccueilDefiAmi(defiLu.charge);
+        return true;
+      }
+      ignorerDefiAmiInvalide();
+      return true;
+    }
+    lu = lirePageResultat();
     if (lu) {
       montrerResultatPartage(lu);
       return true;
+    }
+    if (pageDefiAmi) {
+      cacherAccueilDefiAmi();
+      renderGame();
     }
     if (pageResultat) {
       pageResultat = false;
@@ -2705,6 +2731,10 @@
   }
 
   function renderGame() {
+    if (pageDefiAmi) {
+      peindreAccueilDefiAmi();
+      return;
+    }
     if (pageResultat) {
       appliquerHash();
       return;
@@ -2882,6 +2912,10 @@
       game.defiLettre = defiStart ? defiStart.lettre : "A";
       game.defiCategorie = defiStart ? defiStart.categorie : null;
       game.required = game.defiLettre;
+      if (defiAmiPartie && defiAmiPartie.l) {
+        game.defiLettre = defiAmiPartie.l;
+        game.required = defiAmiPartie.l;
+      }
       game.defiRejeu = !!(window.Defi && window.Defi.dejaCompte(etatDefi, game.defiJour));
       game.defiSerie = window.Defi && window.Defi.serieAffichee ? window.Defi.serieAffichee(etatDefi, game.defiJour) : 0;
     } else {
@@ -2902,6 +2936,7 @@
     cacherConfirmCategorie();
     if (!game.chronoSec) game.chronoSec = 15;
     if (eliminationActif()) game.chronoSec = window.Elimination ? window.Elimination.DUREE : 15;
+    appliquerLettreDefiAmi();
     for (var ei = 0; ei < game.players.length; ei++) {
       game.players[ei].elimine = false;
       game.players[ei].erreursSuite = 0;
@@ -3982,7 +4017,7 @@
     hidePerson();
     saveGame();
     enregistrerProfilsFin();
-    if (defiActif()) enregistrerDefiFin();
+    if (defiActif() && compteSerieDefiAmi()) enregistrerDefiFin();
     renderGame();
     publishRoom();
     setClaudia("content");
@@ -4003,6 +4038,236 @@
     hush();
     game.finished = false;
     startGame();
+  }
+
+  function compteSerieDefiAmi() {
+    if (!defiAmiPartie) return true;
+    if (window.DefiAmi && window.DefiAmi.compteSerie) return window.DefiAmi.compteSerie(defiAmiPartie);
+    return defiAmiPartie.m !== "defi";
+  }
+
+  function appliquerLettreDefiAmi() {
+    if (!defiAmiPartie || !defiAmiPartie.l) return;
+    game.required = defiAmiPartie.l;
+    if (defiActif()) game.defiLettre = defiAmiPartie.l;
+  }
+
+  function restaurerDefiAmiPartie() {
+    var brut, charge;
+    try { brut = sessionStorage.getItem(DEFI_AMI_KEY); } catch (error) { brut = ""; }
+    if (!brut || !window.DefiAmi) return;
+    try { charge = window.DefiAmi.validerCharge(JSON.parse(brut)); } catch (error) { charge = null; }
+    defiAmiPartie = charge;
+  }
+
+  function lirePageDefiAmi() {
+    if (!window.DefiAmi || !window.DefiAmi.lireHash) return { present: false, ok: false, charge: null };
+    try {
+      return window.DefiAmi.lireHash(location.hash || "");
+    } catch (error) {
+      return { present: String(location.hash || "").indexOf("defi=") !== -1, ok: false, charge: null };
+    }
+  }
+
+  function pageDuJeu() {
+    try {
+      return (location.origin || "") + (location.pathname || "/");
+    } catch (error) {
+      return window.DefiAmi ? window.DefiAmi.PAGE : "https://marack69.github.io/Roadtriphelper/";
+    }
+  }
+
+  function optionsDefiAmi(rows) {
+    var champ = $("defi-ami-surnom");
+    var prenom = game.players && game.players[0] ? game.players[0].name : "";
+    var points = 0;
+    if (defiActif()) points = totalPointsDefi();
+    else if (soloActif()) points = (joueurHumainSolo() && game.scores[joueurHumainSolo().id]) || 0;
+    return {
+      mode: game.typeId || "chaine",
+      typeId: game.typeId || "chaine",
+      history: game.history,
+      lettreDefi: game.defiLettre || "",
+      lettre: window.DefiAmi ? window.DefiAmi.lettreDepuisHistorique(game.history, defiActif() ? game.defiLettre : "") : "",
+      joueurs: rows || [],
+      points: points,
+      chrono: game.chronoSec,
+      categorie: game.categorieId || "",
+      niveau: game.niveauId || "",
+      inclureSurnom: !!defiAmiInclureSurnom,
+      surnom: champ ? champ.value : "",
+      prenom: prenom,
+      page: pageDuJeu()
+    };
+  }
+
+  function urlDefiAmiCourant(rows) {
+    if (!window.DefiAmi) return "";
+    return window.DefiAmi.urlDefi(optionsDefiAmi(rows));
+  }
+
+  function peindreChampSurnomDefiAmi() {
+    var champ = $("defi-ami-surnom");
+    var check = $("defi-ami-inclure-surnom");
+    var prenom;
+    if (check) check.checked = !!defiAmiInclureSurnom;
+    if (!champ) return;
+    champ.hidden = !defiAmiInclureSurnom;
+    if (defiAmiInclureSurnom && !champ.value) {
+      prenom = game.players && game.players[0] ? game.players[0].name : "";
+      champ.value = window.DefiAmi ? window.DefiAmi.prenomCourt(prenom) : "";
+    }
+  }
+
+  function peindreDefiAmiFin(rows) {
+    var box = $("defi-ami-fin");
+    var btn = $("btn-defi-ami");
+    var label = $("defi-ami-surnom-label");
+    var montrer = !!(game.finished && !game.started && window.DefiAmi && window.DefiAmi.pertinent(game.typeId || "chaine"));
+    if (box) box.hidden = !montrer;
+    if (btn) btn.textContent = window.Phrases ? window.Phrases.t("challengeFriend") : "Défier un ami";
+    if (label) label.textContent = window.Phrases ? window.Phrases.t("challengeNickname") : "Inclure mon surnom";
+    peindreChampSurnomDefiAmi();
+    if (btn) btn.classList.toggle("secondary", qrMode !== "ami");
+  }
+
+  function lancerDefiAmi() {
+    qrMode = "ami";
+    renderRanking();
+  }
+
+  function scoreAmiCourant(rows) {
+    if (defiActif()) return totalPointsDefi();
+    if (soloActif()) return (joueurHumainSolo() && game.scores[joueurHumainSolo().id]) || 0;
+    return window.DefiAmi ? window.DefiAmi.scoreDepuisPartie({ joueurs: rows || [] }) : 0;
+  }
+
+  function peindreResultatDefiAmi(rows) {
+    var node = $("ranking-defi-ami");
+    var score, texte;
+    if (!node) return;
+    if (!defiAmiPartie || !game.finished || game.started || !window.DefiAmi) {
+      node.hidden = true;
+      node.textContent = "";
+      return;
+    }
+    score = scoreAmiCourant(rows);
+    texte = window.DefiAmi.texteResultat(score, defiAmiPartie.s, langUi());
+    node.hidden = false;
+    node.textContent = texte;
+    if (texte) setBubble(texte);
+  }
+
+  function cacherAccueilDefiAmi() {
+    pageDefiAmi = false;
+    document.body.classList.remove("page-defi-ami");
+    if ($("panel-defi-ami")) $("panel-defi-ami").hidden = true;
+    if ($("panel-jeu")) $("panel-jeu").hidden = false;
+  }
+
+  function peindreAccueilDefiAmi() {
+    var titre = $("defi-ami-titre");
+    var texte = $("defi-ami-texte");
+    var relever = $("btn-defi-ami-relever");
+    var accueil = $("btn-defi-ami-accueil");
+    if (titre) titre.textContent = window.Phrases ? window.Phrases.t("challengeTitle") : "Défi d'un ami";
+    if (texte && window.DefiAmi) texte.textContent = window.DefiAmi.texteAccueil(defiAmiCharge, langUi());
+    if (relever) relever.textContent = window.Phrases ? window.Phrases.t("challengeAccept") : "Relever le défi";
+    if (accueil) accueil.textContent = window.Phrases ? window.Phrases.t("goHome") : "Accueil";
+  }
+
+  function montrerAccueilDefiAmi(charge) {
+    defiAmiCharge = charge;
+    pageDefiAmi = true;
+    pageResultat = false;
+    partiesOuvertes = false;
+    document.body.classList.add("page-defi-ami");
+    document.body.classList.remove("page-resultat", "page-parties", "partie-terminee", "partie-en-cours");
+    if ($("panel-defi-ami")) $("panel-defi-ami").hidden = false;
+    if ($("panel-resultat")) $("panel-resultat").hidden = true;
+    if ($("panel-parties")) $("panel-parties").hidden = true;
+    if ($("panel-jeu")) $("panel-jeu").hidden = true;
+    if ($("panel-propos")) $("panel-propos").hidden = true;
+    peindreAccueilDefiAmi();
+  }
+
+  function ignorerDefiAmiInvalide() {
+    var message = window.DefiAmi ? window.DefiAmi.texteInvalide(langUi()) : "Ce lien de défi n'est pas valide.";
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (error) {
+      location.hash = "";
+    }
+    cacherAccueilDefiAmi();
+    setSetupMsg(message);
+    renderGame();
+  }
+
+  function quitterAccueilDefiAmi() {
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (error) {
+      location.hash = "";
+    }
+    defiAmiCharge = null;
+    cacherAccueilDefiAmi();
+    renderGame();
+  }
+
+  function appliquerDefiAmiAuSetup(etat) {
+    var type;
+    if (!etat || !defiAmiCharge || !window.Noms) return false;
+    type = window.Noms.partyType(defiAmiCharge.m);
+    if (!type) return false;
+    etat.typeId = defiAmiCharge.m;
+    etat.pendingTypeId = defiAmiCharge.m;
+    etat.chronoSec = defiAmiCharge.t || etat.chronoSec || 15;
+    etat.categorieId = defiAmiCharge.c || "";
+    etat.niveauId = defiAmiCharge.k || "";
+    etat.defi = defiAmiCharge.m === "defi";
+    etat.solo = defiAmiCharge.m === "solo";
+    etat.elimination = defiAmiCharge.m === "elimination";
+    etat.soloCatFaite = true;
+    if (etat.solo && etat.names && etat.names.length > 1) {
+      etat.names = [etat.names[0]];
+      etat.count = 1;
+    }
+    etat.phase = "done";
+    etat.prompt = "";
+    return true;
+  }
+
+  function releverDefiAmi() {
+    if (!defiAmiCharge) return;
+    unlockAudio();
+    planMusique("commencer");
+    cacherAccueilDefiAmi();
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (error) {
+      location.hash = "";
+    }
+    if (game.started) {
+      hush();
+      game.started = false;
+      game.finished = false;
+    }
+    chargerSons();
+    inscription = { voixFinie: 0, ecouteDepuis: 0, ecouteMs: 0, relances: 0, silence: false, niveau: 0 };
+    var anciens = lireJoueursSauves();
+    if (defiAmiCharge.m === "solo" && anciens.length) anciens = [anciens[0]];
+    if (anciens.length) {
+      setup = {
+        phase: "ask-same",
+        names: anciens,
+        prompt: window.Noms.questionMemesJoueurs(anciens, window.Phrases && window.Phrases.lang() === "en")
+      };
+    } else {
+      setup = window.Noms.blankSetup();
+      if (defiAmiCharge.m === "solo") {
+        setup.solo = true;
+        setup.count = 1;
+      }
+    }
+    preparerParole(setup.prompt);
+    setSetupMsg("");
+    buildNumpad();
+    renderGame();
+    speakStep();
   }
 
   function quitterSalon() {
@@ -4057,6 +4322,8 @@
     game.required = null;
     game.last = null;
     game.turn = 0;
+    defiAmiPartie = null;
+    try { sessionStorage.removeItem(DEFI_AMI_KEY); } catch (error) {}
     setGameMsg("", "");
     showTranscript("", false);
     setBubble("Dis un nom. Je m'occupe du reste.");
@@ -4081,6 +4348,8 @@
     hush();
     game.started = false;
     game.finished = false;
+    defiAmiPartie = null;
+    try { sessionStorage.removeItem(DEFI_AMI_KEY); } catch (error) {}
     setGameMsg("", "");
     showTranscript("", false);
     personToken += 1;
@@ -8245,6 +8514,10 @@
     hush();
     setup = window.Noms.applySetup(setup, raw);
     if (noted) setBubble(noted + (noted > 1 ? " joueurs." : " joueur."));
+    if (setup && setup.phase === "ask-type" && appliquerDefiAmiAuSetup(setup)) {
+      finishSetup();
+      return;
+    }
     if (setup.phase === "done") finishSetup();
     else speakStep();
   }
@@ -8263,6 +8536,7 @@
     game.categorieId = done && done.categorieId ? done.categorieId : "";
     game.niveauId = done && done.niveauId ? done.niveauId : "";
     game.chronoSec = done && done.chronoSec ? done.chronoSec : 15;
+    if (defiAmiCharge && defiAmiCharge.m === "contre" && defiAmiCharge.t) game.chronoSec = defiAmiCharge.t;
     game.mode = type && type.scoreMode ? type.scoreMode : "strict";
     if (done) {
       var nomsSetup = done.names.slice();
@@ -8288,12 +8562,23 @@
     for (i = 0; i < kept.length; i++) game.players.push(kept[i]);
     showTranscript("", false);
     sauverJoueurs(game.players);
+    if (defiAmiCharge) {
+      defiAmiPartie = defiAmiCharge;
+      try { sessionStorage.setItem(DEFI_AMI_KEY, JSON.stringify(defiAmiPartie)); } catch (error) {}
+    }
     startGame();
     publishRoom();
   }
 
+  function oublierDefiAmiLance() {
+    defiAmiCharge = null;
+    defiAmiPartie = null;
+    try { sessionStorage.removeItem(DEFI_AMI_KEY); } catch (error) {}
+  }
+
   function lancerDefi() {
     debug("démarrage · défi du jour");
+    oublierDefiAmiLance();
     unlockAudio();
     planMusique("commencer");
     if (game.started) {
@@ -8323,6 +8608,7 @@
 
   function lancerSolo() {
     debug("démarrage · solo contre Claudia");
+    oublierDefiAmiLance();
     unlockAudio();
     planMusique("commencer");
     if (game.started) {
@@ -8380,6 +8666,7 @@
 
   function lancerElimination() {
     debug("démarrage · élimination");
+    oublierDefiAmiLance();
     unlockAudio();
     planMusique("commencer");
     if (game.started) {
@@ -8481,6 +8768,9 @@
     } else {
       setup = window.Noms.blankSetup();
     }
+    defiAmiCharge = null;
+    defiAmiPartie = null;
+    try { sessionStorage.removeItem(DEFI_AMI_KEY); } catch (error) {}
     preparerParole(setup.prompt);
     envoyerRapportImportant();
     setSetupMsg("");
@@ -8558,6 +8848,10 @@
     if (setup.elimination) {
       setup.typeId = "elimination";
       setup.phase = "done";
+      finishSetup();
+      return;
+    }
+    if (appliquerDefiAmiAuSetup(setup)) {
       finishSetup();
       return;
     }
@@ -9011,6 +9305,19 @@
       qrMode = "resultat";
       renderRanking();
     });
+    if ($("btn-defi-ami")) $("btn-defi-ami").addEventListener("click", lancerDefiAmi);
+    if ($("defi-ami-inclure-surnom")) $("defi-ami-inclure-surnom").addEventListener("change", function () {
+      defiAmiInclureSurnom = !!$("defi-ami-inclure-surnom").checked;
+      peindreChampSurnomDefiAmi();
+      if (qrMode === "ami") renderRanking();
+    });
+    if ($("defi-ami-surnom")) $("defi-ami-surnom").addEventListener("input", function () {
+      if (qrMode === "ami") renderRanking();
+    });
+    if ($("btn-defi-ami-relever")) $("btn-defi-ami-relever").addEventListener("click", releverDefiAmi);
+    if ($("btn-defi-ami-accueil")) $("btn-defi-ami-accueil").addEventListener("click", function () {
+      quitterAccueilDefiAmi();
+    });
     if ($("btn-resultat-jeu")) $("btn-resultat-jeu").addEventListener("click", function () {
       try { history.replaceState(null, "", location.pathname + location.search); } catch (error) {
         location.hash = "";
@@ -9331,8 +9638,10 @@
       "score-list", "history",
       "btn-replay-same", "btn-other",
       "ranking", "ranking-title", "ranking-winner", "ranking-defi", "ranking-serie", "ranking-categorie", "ranking-solo", "ranking-elimination", "ranking-rejeu", "ranking-list",
-      "ranking-noms", "partage-fin", "btn-partage-x", "btn-partage-facebook",
+      "ranking-noms", "ranking-defi-ami", "defi-ami-fin", "btn-defi-ami", "defi-ami-inclure-surnom", "defi-ami-surnom-label", "defi-ami-surnom",
+      "partage-fin", "btn-partage-x", "btn-partage-facebook",
       "partage-qr", "partage-qr-hint", "partage-sans-prenoms", "btn-qr-jeu", "btn-qr-resultat",
+      "panel-defi-ami", "defi-ami-titre", "defi-ami-texte", "btn-defi-ami-relever", "btn-defi-ami-accueil",
       "panel-resultat", "resultat-titre", "resultat-texte", "btn-resultat-x", "btn-resultat-facebook", "btn-resultat-jeu",
       "panel-parties", "btn-parties", "parties-titre", "parties-defi", "parties-solo", "parties-liste", "btn-effacer-donnees", "btn-parties-fermer",
       "play-turn", "play-scores", "scores-title", "scores-hint",
@@ -9355,8 +9664,12 @@
     mic.supported = !!(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function");
     var restored = restoreJournal();
     restoreGame();
+    restaurerDefiAmiPartie();
     magasin();
     if (appliquerHash()) {
+      if ($("btn-categorie-oui")) $("btn-categorie-oui").addEventListener("click", function () { onCategorieConfirmHeard("oui"); });
+      if ($("btn-categorie-non")) $("btn-categorie-non").addEventListener("click", function () { onCategorieConfirmHeard("non"); });
+      buildNumpad();
       bindEvents();
       bindPageLife();
       bootLang();
