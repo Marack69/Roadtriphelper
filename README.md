@@ -155,6 +155,8 @@ Le portrait de Claudia est une vidéo, sous `assets/claudia/` : `arrivee`, `depa
 - `js/rejeu.js` — quand rejouer une prise aux joueurs qui ne sont pas au même endroit
 - `js/partage.js` — texte et liens de partage en fin de partie
 - `js/profil.js` — profils et historique locaux, dans le navigateur seulement
+- `js/amis.js` — code d'ami, liste d'amis et classement du défi du jour. Seul fichier client qui joint `https://jeu-des-noms-amis.marack.workers.dev`.
+- `amis-worker/` — Worker Cloudflare séparé (D1) pour B12 et B13. Distinct du relais `jeu-des-noms-relais`.
 - `js/chrono.js` — contre-la-montre : durée, bonus, pause et fin, sans interface
 - `js/defi.js` — défi du jour : date de l'Est, lettre, points, fin et série, sans interface
 - `js/defi-ami.js` — défi lancé à un ami par lien `#defi=`, sans serveur
@@ -166,6 +168,33 @@ Claudia est un personnage ouvert d'[anabology](https://claudia.gallery), génér
 - `tests.html` et `js/tests.js` — essais de la règle
 - `_headers`, `vercel.json` — en-têtes HTTPS pour l'isolation
 - `.nojekyll` — pour GitHub Pages
+
+## Amis et classement (B12, B13)
+
+Les fonctions en ligne sont **désactivées par défaut**. À la création du profil en ligne, le jeu demande seulement l'année de naissance. Cette année reste dans l'appareil : elle n'est pas envoyée au serveur.
+
+Loi 25 : un renseignement d'un mineur de moins de 14 ans demande le consentement d'un parent. Comme seule l'année est connue, une personne née en (année en cours − 14) peut encore avoir 13 ans. Choix prudent : 14 ans certains seulement si `année en cours − année de naissance ≥ 15`. Exemple en 2026 : née en 2011 = 14 ans certains, case « J'accepte » ; née en 2012 ou 2013 = écran « Demande à un parent ».
+
+Données envoyées, seulement après consentement : surnom, code d'ami, scores du défi du jour. Aucun prénom réel, aucune voix, aucune position. Pas de classement public mondial : le classement du jour et de la semaine ne montre que les amis acceptés.
+
+Si le serveur ne répond pas, ou s'il n'est pas encore déployé, le menu Amis l'indique et le jeu continue.
+
+### Déployer `amis-worker` (forfait gratuit)
+
+Ne pas toucher au Worker `jeu-des-noms-relais`. Dans le dossier `amis-worker/` :
+
+```bash
+npx wrangler d1 create jeu-des-noms-amis
+```
+
+Copier le `database_id` renvoyé dans `amis-worker/wrangler.toml` (remplacer `A_REMPLIR`). Puis :
+
+```bash
+npx wrangler d1 execute jeu-des-noms-amis --remote --file=./schema.sql
+npx wrangler deploy
+```
+
+L'adresse prévue est `https://jeu-des-noms-amis.marack.workers.dev`. CORS : seulement l'origine `https://marack69.github.io`. Essais sans déployer : `node amis-worker/test.js`.
 
 ## Version des fichiers
 
