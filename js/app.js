@@ -105,7 +105,8 @@
     defiRejeu: false,
     defiDoitFinir: false,
     defiCompte: false,
-    defiSerie: 0
+    defiSerie: 0,
+    categorieId: ""
   };
 
   var speechVoice = null;
@@ -1288,6 +1289,148 @@
     return !!(window.Defi && window.Defi.actif(game.typeId));
   }
 
+  function categorieActif() {
+    return !!(window.Categorie && window.Categorie.actif(game.typeId) && game.categorieId);
+  }
+
+  var categoriesTable = null;
+  var categoriesChargement = null;
+  var pendingCategorie = null;
+
+  function chargerCategories() {
+    if (categoriesTable) return Promise.resolve(categoriesTable);
+    if (categoriesChargement) return categoriesChargement;
+    if (typeof window.fetch !== "function") {
+      categoriesTable = { noms: {} };
+      return Promise.resolve(categoriesTable);
+    }
+    var url = window.Version && window.Version.asset ? window.Version.asset("data/categories.json") : "data/categories.json";
+    categoriesChargement = window.fetch(url, { headers: { Accept: "application/json" } }).then(function (res) {
+      if (!res.ok) throw new Error("categories");
+      return res.json();
+    }).then(function (data) {
+      categoriesTable = data && typeof data === "object" ? data : { noms: {} };
+      debug("categorie · table · " + (categoriesTable.noms ? Object.keys(categoriesTable.noms).length : 0));
+      return categoriesTable;
+    }, function () {
+      categoriesTable = { noms: {} };
+      debug("categorie · table · indisponible");
+      return categoriesTable;
+    });
+    return categoriesChargement;
+  }
+
+  function poidsNom(nom) {
+    var items = sonsIndex && sonsIndex.items ? sonsIndex.items : [];
+    var cle = window.Noms && window.Noms.normalizeName ? window.Noms.normalizeName(nom) : "";
+    var i;
+    if (!cle) return 0;
+    for (i = 0; i < items.length; i++) {
+      if (window.Noms.normalizeName(items[i].nom) === cle) return items[i].poids || 0;
+    }
+    return 0;
+  }
+
+  function connuLocal(nom) {
+    return poidsNom(nom) > 0 || !!(window.Categorie && categoriesTable && window.Categorie.nomDansTable(categoriesTable, nom));
+  }
+
+  function langUi() {
+    return window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr";
+  }
+
+  function cacherConfirmCategorie() {
+    pendingCategorie = null;
+    if ($("categorie-confirm")) $("categorie-confirm").hidden = true;
+  }
+
+  function montrerConfirmCategorie(pending) {
+    pendingCategorie = pending;
+    var box = $("categorie-confirm");
+    var question = $("categorie-confirm-question");
+    if (question) question.textContent = pending && pending.question ? pending.question : "";
+    if (box) box.hidden = false;
+    setGameMsg(pending && pending.question ? pending.question : "", "");
+    setBubble(pending && pending.question ? pending.question : "");
+    speak(pending && pending.question ? pending.question : "", function () {
+      if (pendingCategorie && game.started) listen("reglage", onCategorieConfirmHeard);
+    }, "categorie-confirm");
+  }
+
+  function onCategorieConfirmHeard(heard) {
+    var pending = pendingCategorie;
+    var pole;
+    if (!pending) return;
+    pole = window.Noms && window.Noms.spokenPolarity ? window.Noms.spokenPolarity(heard) : "";
+    if (pole === "oui") {
+      cacherConfirmCategorie();
+      acceptPlayed(pending.played, pending.info, pending.person, pending.player);
+      return;
+    }
+    if (pole === "non") {
+      cacherConfirmCategorie();
+      refuserCategorie(pending.phraseRefus || (window.Categorie ? window.Categorie.juger({
+        categorieId: game.categorieId,
+        nom: pending.played,
+        local: true,
+        lang: langUi()
+      }).phrase : "Ce n'est pas dans la catégorie."));
+      return;
+    }
+    listen("reglage", onCategorieConfirmHeard);
+  }
+
+  function refuserCategorie(phrase) {
+    var texte = phrase || "Ce n'est pas dans la catégorie.";
+    setVoiceState("");
+    setClaudia("decu");
+    setGameMsg(texte, "bad");
+    retryTurn(texte);
+  }
+
+  function proposerNom(played, info, person, player) {
+    var suite;
+    if (!categorieActif()) return acceptPlayed(played, info, person, player);
+    suite = function () {
+      var local = !!(person && (person.source === "son" || person.source === "local")) || connuLocal(played);
+      var verdict = window.Categorie.juger({
+        categorieId: game.categorieId,
+        nom: played,
+        description: person && person.description ? person.description : "",
+        table: categoriesTable,
+        local: local,
+        connuLocal: local,
+        lang: langUi()
+      });
+      if (window.Noms.alreadySaid(game.counts, played) || lettreRefusee(played)) {
+        return acceptPlayed(played, info, person, player);
+      }
+      if (verdict.action === "refuser") {
+        refuserCategorie(verdict.phrase);
+        return false;
+      }
+      if (verdict.action === "confirmer") {
+        montrerConfirmCategorie({
+          played: played,
+          info: info,
+          person: person,
+          player: player,
+          question: verdict.phrase,
+          phraseRefus: window.Categorie.parId(game.categorieId)
+            ? (langUi() === "en" ? window.Categorie.parId(game.categorieId).refusEn : window.Categorie.parId(game.categorieId).refusFr)
+            : ""
+        });
+        return false;
+      }
+      return acceptPlayed(played, info, person, player);
+    };
+    if (!categoriesTable) {
+      chargerCategories().then(suite);
+      return false;
+    }
+    return suite();
+  }
+
   function defiDuJour() {
     try {
       return window.Defi && window.Defi.duJour ? window.Defi.duJour() : null;
@@ -1347,6 +1490,17 @@
         ? (window.Phrases ? window.Phrases.t("dailyReplay") : "Tu peux rejouer pour le plaisir. Le résultat du jour reste le même.")
         : "";
     }
+  }
+
+  function peindreCategorie() {
+    var box = $("categorie-box");
+    var caption = $("categorie-caption");
+    var nom = $("categorie-nom");
+    var montrer = !!(window.Categorie && window.Categorie.actif(game.typeId) && game.categorieId && game.started);
+    if (box) box.hidden = !montrer;
+    if (!montrer) return;
+    if (caption) caption.textContent = langUi() === "en" ? "Category" : "Catégorie";
+    if (nom) nom.textContent = window.Categorie.libelle(game.categorieId, langUi());
   }
 
   function penaliteDefi() {
@@ -1734,6 +1888,15 @@
       if (defiActif()) {
         titre.textContent += " · " + (libelleMode(window.Noms.partyType(game.typeId)) || "Défi du jour");
       }
+      if (categorieActif() || (window.Categorie && window.Categorie.actif(game.typeId) && game.finished)) {
+        titre.textContent += " · " + (libelleMode(window.Noms.partyType(game.typeId)) || "Catégorie imposée");
+      }
+    }
+    var ligneCat = $("ranking-categorie");
+    if (ligneCat) {
+      var montrerCat = !!(window.Categorie && window.Categorie.actif(game.typeId) && game.categorieId && game.finished && !game.started);
+      ligneCat.hidden = !montrerCat;
+      ligneCat.textContent = montrerCat ? window.Categorie.texteFin(game.categorieId, langUi()) : "";
     }
     if (gagnant) gagnant.textContent = window.Noms.annonceClassement ? window.Noms.annonceClassement(rows) : "";
     if (gagnant && window.Chrono && window.Chrono.actif(game.typeId)) {
@@ -1798,6 +1961,11 @@
       sansPrenoms: partageSansPrenoms,
       mode: window.Chrono && window.Chrono.actif(game.typeId)
         ? (window.Phrases && window.Phrases.lang() === "en" ? window.Phrases.t("partyContre") : "Contre-la-montre")
+        : (window.Categorie && window.Categorie.actif(game.typeId)
+          ? (window.Phrases ? window.Phrases.t("partyCategorie") : "Catégorie imposée")
+          : ""),
+      categorie: window.Categorie && window.Categorie.actif(game.typeId) && game.categorieId
+        ? window.Categorie.libelle(game.categorieId, langUi())
         : "",
       defi: defiActif(),
       numero: game.defiNumero || 0,
@@ -1885,7 +2053,12 @@
     try {
       result = store.enregistrerPartie({
         date: dateDuJour(),
-        mode: libelleMode(party) || (game.mode || ""),
+        mode: window.Categorie && window.Categorie.actif(game.typeId)
+          ? window.Categorie.modeHistorique(game.categorieId, langUi())
+          : (libelleMode(party) || (game.mode || "")),
+        categorie: window.Categorie && window.Categorie.actif(game.typeId) && game.categorieId
+          ? window.Categorie.libelle(game.categorieId, langUi())
+          : "",
         joueurs: rows
       });
       nouveauxProfils = result && result.nouveaux ? result.nouveaux : [];
@@ -1965,9 +2138,9 @@
     try { profil = store && profilActif ? store.lireProfil(profilActif) : null; } catch (error) { profil = null; }
     if (detail) detail.hidden = !profil;
     if (profil && stats) {
-      stats.textContent = window.Phrases
-        ? window.Phrases.t("myGamesStats", { parties: profil.parties, victoires: profil.victoires, score: profil.meilleurScore })
-        : (profil.parties + " parties");
+      stats.textContent = window.Phrases && window.Phrases.statsMesParties
+        ? window.Phrases.statsMesParties(profil.parties, profil.victoires, profil.meilleurScore)
+        : (profil.parties + (profil.parties === 1 ? " partie" : " parties"));
     }
     if (hist) {
       clearNode(hist);
@@ -1975,8 +2148,9 @@
         for (j = 0; j < profil.historique.length && j < 4; j++) {
           ligne = profil.historique[j];
           li = document.createElement("li");
-          li.textContent = (ligne.date || "") + " · " + (ligne.mode || "") + " · " +
-            (ligne.joueurs || []).join(", ") + " · " + ligne.points;
+          li.textContent = (ligne.date || "") + " · " + (ligne.mode || "") +
+            (ligne.categorie && String(ligne.mode || "").indexOf(ligne.categorie) === -1 ? " · " + ligne.categorie : "") +
+            " · " + (ligne.joueurs || []).join(", ") + " · " + ligne.points;
           hist.appendChild(li);
         }
       }
@@ -2140,6 +2314,10 @@
         $("scores-hint").textContent = window.Phrases && window.Phrases.lang() === "en"
           ? "Scrabble points, plus 2 if you answer in under 5 seconds. Time's up: 0 points, same letter."
           : "Points Scrabble, plus 2 si tu réponds en moins de 5 s. Temps écoulé : 0 point, la lettre ne change pas.";
+      } else if (window.Categorie && window.Categorie.actif(game.typeId)) {
+        $("scores-hint").textContent = langUi() === "en"
+          ? "Usual points, plus 3 for an uncommon name. A name outside the category is refused, same letter."
+          : "Points habituels, plus 3 pour un nom peu courant. Un nom hors catégorie est refusé, la lettre ne change pas.";
       } else {
         $("scores-hint").textContent = window.Phrases && window.Phrases.lang() === "en"
           ? "A name scores the Scrabble sum of its letters. Same first letter for first and last name doubles the points. A name counts once."
@@ -2148,6 +2326,7 @@
     }
     peindreChrono();
     peindreDefi();
+    peindreCategorie();
     if (game.finished && !game.started) {
       $("turn-name").textContent = "Partie terminée";
       $("next-name").textContent = "";
@@ -2209,6 +2388,7 @@
     document.body.classList.toggle("partie-terminee", finished);
     document.body.classList.toggle("contre-montre", !!(window.Chrono && window.Chrono.actif(game.typeId) && (started || finished)));
     document.body.classList.toggle("defi-jour", !!(defiActif() && (started || finished)));
+    document.body.classList.toggle("categorie-imposee", !!(window.Categorie && window.Categorie.actif(game.typeId) && (started || finished)));
     document.body.classList.toggle("joueurs-nombreux", finished && game.players.length >= 4);
     if ($("btn-replay-same")) {
       $("btn-replay-same").hidden = !finished || roomRole === "guest";
@@ -2303,6 +2483,9 @@
     game.defiDoitFinir = false;
     game.defiCompte = data.defiCompte === true;
     game.defiSerie = typeof data.defiSerie === "number" && data.defiSerie > 0 ? Math.floor(data.defiSerie) : 0;
+    game.categorieId = typeof data.categorieId === "string" && window.Categorie && window.Categorie.valide(data.categorieId)
+      ? data.categorieId
+      : "";
     game.finished = data.finished === true && game.started !== true;
     if (!game.started && !game.finished) {
       game.history = [];
@@ -2350,6 +2533,9 @@
       game.defiRejeu = false;
       game.defiSerie = 0;
     }
+    if (!(window.Categorie && window.Categorie.actif(game.typeId))) game.categorieId = "";
+    if (window.Categorie && window.Categorie.actif(game.typeId)) chargerCategories();
+    cacherConfirmCategorie();
     if (!game.chronoSec) game.chronoSec = 15;
     arreterChrono();
     chronoEtat = null;
@@ -2635,7 +2821,7 @@
     };
     debug("son · accepté · " + nom);
     setClaudia("content");
-    if (acceptPlayed(nom, info, person, scoringPlayer()) && window.Personnes) {
+    if (proposerNom(nom, info, person, scoringPlayer()) && window.Personnes) {
       window.Personnes.illustrate(nom, personOptions(personToken));
     }
   }
@@ -2741,7 +2927,7 @@
               var info = window.Noms.chainInfo(person.name);
               if (!info) { suite({ grok: false }); return; }
               setClaudia("content");
-              acceptPlayed(person.name, info, person, scoringPlayer());
+              proposerNom(person.name, info, person, scoringPlayer());
             });
             return;
           }
@@ -2985,7 +3171,7 @@
           playedInfo = window.Noms.chainInfo(played) || renamed;
         }
       }
-      if (acceptPlayed(played, playedInfo, person, player) && !person.image && window.Personnes) {
+      if (proposerNom(played, playedInfo, person, player) && !person.image && window.Personnes) {
         window.Personnes.illustrate(cleaned, opts);
       }
     }
@@ -3132,7 +3318,7 @@
         return;
       }
       setClaudia("content");
-      acceptPlayed(plan.nom, playedInfo, person, player);
+      proposerNom(plan.nom, playedInfo, person, player);
       return;
     }
     if (plan && plan.action === "refuser") {
@@ -3155,7 +3341,7 @@
         return;
       }
       setClaudia("content");
-      acceptPlayed(decision.nom, secoursInfo, secours, player);
+      proposerNom(decision.nom, secoursInfo, secours, player);
       return;
     }
     refuserNom();
@@ -3290,6 +3476,11 @@
     var points = window.Chrono && window.Chrono.actif(game.typeId)
       ? window.Chrono.pointsTour(award.total, elapsed, "ok")
       : award.total;
+    var bonusCategorie = 0;
+    if (categorieActif() && window.Categorie) {
+      bonusCategorie = window.Categorie.bonusPeuCourant(poidsNom(played));
+      points += bonusCategorie;
+    }
     var bonus = window.Chrono && window.Chrono.actif(game.typeId) && window.Chrono.bonusRapide(elapsed);
     if (award.doubled) window.Noms.claimCelebration(game.celebrated, window.Noms.identityKey(played));
     game.counts[window.Noms.identityKey(played)] = 1;
@@ -3316,6 +3507,9 @@
     var finiDefi = noterNomDefi();
     var message = player.name + " marque " + window.Noms.formatPoints(points) + ".";
     if (bonus) message += " " + (window.Phrases ? window.Phrases.t("chronoBonus") : "Bonus rapidité, plus deux.");
+    if (bonusCategorie) {
+      message += langUi() === "en" ? " Uncommon name, plus three." : " Nom peu courant, plus trois.";
+    }
     setGameMsg(message, "ok");
     if ($("celebrity")) $("celebrity").value = "";
     showTranscript(played, false);
@@ -5843,6 +6037,9 @@
   function turnPrompt() {
     var player = game.players[game.turn];
     if (!player) return "";
+    if (categorieActif() && window.Categorie && window.Categorie.annonceTour) {
+      return window.Categorie.annonceTour(game.categorieId, player.name, game.required, langUi());
+    }
     return window.Noms.turnCue(player.name, game.required);
   }
 
@@ -6313,7 +6510,7 @@
       sitelinks: choice.sitelinks || 0,
       query: choice.name
     };
-    acceptPlayed(choice.name, info, person, pending.player);
+    proposerNom(choice.name, info, person, pending.player);
   }
 
   function onChoiceHeard(heard) {
@@ -6760,7 +6957,7 @@
         if (info && (!game.required || window.Noms.firstNameMatches(nomTrouve, game.required))) {
           debug("nom proche · " + entendu + " → " + nomTrouve);
           setClaudia("content");
-          acceptPlayed(nomTrouve, info, person, scoringPlayer());
+          proposerNom(nomTrouve, info, person, scoringPlayer());
           return;
         }
       }
@@ -7007,7 +7204,7 @@
           uneFois(function () {
             debug("réponse locale sans attendre le relais · " + name);
             setClaudia("content");
-            acceptPlayed(name, info, person, scoringPlayer());
+            proposerNom(name, info, person, scoringPlayer());
           });
           return;
         }
@@ -7064,7 +7261,7 @@
       }
       person.name = name;
       setClaudia("content");
-      acceptPlayed(name, info, person, scoringPlayer());
+      proposerNom(name, info, person, scoringPlayer());
     }, function () {
       if (token !== personToken || !game.started) return;
       startQui(spoken, token, 0);
@@ -7220,6 +7417,7 @@
     if (phase.indexOf("name") !== -1) return "joueur";
     if (phase.indexOf("type") !== -1) return "type";
     if (phase.indexOf("duree") !== -1) return "type";
+    if (phase.indexOf("categorie") !== -1) return "type";
     return "nombre";
   }
 
@@ -7262,6 +7460,22 @@
           btn.addEventListener("click", function () { answerSetup(String(sec)); });
           box.appendChild(btn);
         })(durees[d]);
+      }
+      return;
+    }
+    if (setup && setup.phase === "ask-categorie") {
+      box.hidden = false;
+      var cats = window.Categorie ? window.Categorie.liste() : [];
+      var c;
+      for (c = 0; c < cats.length; c++) {
+        (function (cat) {
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "btn block";
+          btn.textContent = langUi() === "en" ? cat.labelEn : cat.label;
+          btn.addEventListener("click", function () { answerSetup(cat.spoken); });
+          box.appendChild(btn);
+        })(cats[c]);
       }
       return;
     }
@@ -7529,6 +7743,7 @@
     setup = null;
     game.players = [];
     game.typeId = done && done.typeId ? done.typeId : "";
+    game.categorieId = done && done.categorieId ? done.categorieId : "";
     game.chronoSec = done && done.chronoSec ? done.chronoSec : 15;
     game.mode = type && type.scoreMode ? type.scoreMode : "strict";
     if (done) {
@@ -7684,6 +7899,7 @@
       pendingTypeId: "",
       chronoSec: 15,
       defi: !!(setup && setup.defi),
+      categorieId: "",
       prompt: ""
     };
     if (setup.defi) {
@@ -8441,7 +8657,7 @@
       "setup", "setup-msg", "btn-new-game", "btn-defi-jour", "btn-explain", "btn-invite", "room-card", "room-code", "room-link",
       "room-people", "room-hint", "guest-join", "guest-code", "guest-form", "guest-name",
       "guest-send", "guest-error", "guest-wait", "room-status",
-      "play", "mode-label", "defi-box", "defi-caption", "defi-progres", "chrono-box", "chrono-caption", "chrono-reste", "chrono-durees", "speaker-pills", "turn-name", "next-name",
+      "play", "mode-label", "defi-box", "defi-caption", "defi-progres", "categorie-box", "categorie-caption", "categorie-nom", "categorie-confirm", "btn-categorie-oui", "btn-categorie-non", "chrono-box", "chrono-caption", "chrono-reste", "chrono-durees", "speaker-pills", "turn-name", "next-name",
       "letter-caption", "letter", "letter-why",
       "voice-state", "btn-reessayer", "pause-bandeau", "pause-titre", "pause-consigne", "btn-reprendre", "open-chrome", "debug-log",
       "claudia", "portrait", "portrait-video", "btn-lang-fr", "btn-lang-en", "claudia-son", "musique-fond",
@@ -8453,7 +8669,7 @@
       "game-msg",
       "score-list", "history",
       "btn-replay-same", "btn-other",
-      "ranking", "ranking-title", "ranking-winner", "ranking-defi", "ranking-serie", "ranking-rejeu", "ranking-list",
+      "ranking", "ranking-title", "ranking-winner", "ranking-defi", "ranking-serie", "ranking-categorie", "ranking-rejeu", "ranking-list",
       "ranking-noms", "partage-fin", "btn-partage-x", "btn-partage-facebook",
       "partage-qr", "partage-qr-hint", "partage-sans-prenoms", "btn-qr-jeu", "btn-qr-resultat",
       "panel-resultat", "resultat-titre", "resultat-texte", "btn-resultat-x", "btn-resultat-facebook", "btn-resultat-jeu",
@@ -8486,6 +8702,9 @@
       return;
     }
     if (game.started) chargerSons();
+    if (game.started && window.Categorie && window.Categorie.actif(game.typeId)) chargerCategories();
+    if ($("btn-categorie-oui")) $("btn-categorie-oui").addEventListener("click", function () { onCategorieConfirmHeard("oui"); });
+    if ($("btn-categorie-non")) $("btn-categorie-non").addEventListener("click", function () { onCategorieConfirmHeard("non"); });
     buildNumpad();
     bindEvents();
     bindPageLife();

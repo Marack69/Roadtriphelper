@@ -27,10 +27,12 @@
   if (typeof globalThis !== "undefined") globalThis.Defi = Defi;
   var Profil = typeof window !== "undefined" ? window.Profil : require("./profil.js");
   var Chrono = typeof window !== "undefined" ? window.Chrono : require("./chrono.js");
+  var Categorie = typeof window !== "undefined" ? window.Categorie : require("./categorie.js");
   if (typeof globalThis !== "undefined") {
     globalThis.Phrases = Phrases;
     globalThis.Chrono = Chrono;
     globalThis.Defi = Defi;
+    globalThis.Categorie = Categorie;
   }
   var results = [];
   var pending = Promise.resolve();
@@ -730,10 +732,11 @@
     );
 
     expect("maximum joueurs", Noms.playerMax(), 8);
-    expect("trois types", Noms.partyTypes().length, 3);
+    expect("quatre types", Noms.partyTypes().length, 4);
     expect("type chaîne", Noms.partyTypes()[0].id, "chaine");
     expect("type contre-la-montre", Noms.partyTypes()[1].id, "contre");
     expect("type défi du jour", Noms.partyTypes()[2].id, "defi");
+    expect("type catégorie imposée", Noms.partyTypes()[3].id, "categorie");
     expect("séquence 0", Noms.setupSequence(0), null);
     expect("séquence 9", Noms.setupSequence(9), null);
     expect(
@@ -2434,6 +2437,8 @@
     expect("module profil chargé", pageJeu.indexOf("js/profil.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/profil.js?v=" + Version.VERSION) !== -1, true);
     expect("module chrono chargé", pageJeu.indexOf("js/chrono.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/chrono.js?v=" + Version.VERSION) !== -1, true);
     expect("module défi chargé", pageJeu.indexOf("js/defi.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/defi.js?v=" + Version.VERSION) !== -1, true);
+    expect("module catégorie chargé", pageJeu.indexOf("js/categorie.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/categorie.js?v=" + Version.VERSION) !== -1, true);
+    expect("boîte catégorie dans la page", pageJeu.indexOf('id="categorie-box"') !== -1 && pageJeu.indexOf('id="ranking-categorie"') !== -1, true);
     expect("bouton défi du jour", pageJeu.indexOf('id="btn-defi-jour"') !== -1, true);
     expect("boîte défi visible dans la page", pageJeu.indexOf('id="defi-box"') !== -1 && pageJeu.indexOf('id="defi-progres"') !== -1, true);
     expect("série dans Mes parties", pageJeu.indexOf('id="parties-defi"') !== -1, true);
@@ -3074,6 +3079,134 @@
   Phrases.setLang("fr");
   expect("défi du jour en français", Phrases.t("dailyChallenge"), "Défi du jour");
   expect("annonce UI française", Phrases.t("dailyAnnounce", { n: 3, lettre: "B" }), "Défi du jour numéro 3 : dix noms, en commençant par la lettre B.");
+
+  expect("seuil peu courant", Categorie.SEUIL_PEU_COURANT, 40);
+  expect("bonus peu courant", Categorie.BONUS_PEU_COURANT, 3);
+  expect("bonus si p faible", Categorie.bonusPeuCourant(40), 3);
+  expect("pas de bonus si p 41", Categorie.bonusPeuCourant(41), 0);
+  expect("points plus bonus", Categorie.pointsTour(13, 30), 16);
+  expect("points sans bonus", Categorie.pointsTour(13, 88), 13);
+  expect("trois catégories jouables", Categorie.liste().length, 3);
+  expect("québécois absent", Categorie.parId("quebecois"), null);
+  expect("voix sportifs", Categorie.matchCategorie("sportifs").id, "sportifs");
+  expect("voix athletes", Categorie.matchCategorie("athletes").id, "sportifs");
+  expect("voix chanteurs", Categorie.matchCategorie("chanteuses").id, "musique");
+  expect("voix acteurs", Categorie.matchCategorie("actrices").id, "acteurs");
+  expect("annonce catégorie française", Categorie.annonceTour("sportifs", "Anne", "D", "fr"), "Catégorie : sportifs. À toi, Anne, un sportif qui commence par D.");
+  expect("annonce catégorie anglaise", Categorie.annonceTour("sportifs", "Anne", "D", "en"), "Category: athletes. Your turn, Anne, an athlete whose name starts with D.");
+  expect("classique inchangé après le nom", Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Alex").phase, "ask-type");
+  expect("classique toujours chaîne", Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Alex"), "classique").typeId, "chaine");
+  expect("contre-la-montre encore la durée", Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Alex"), "contre-la-montre").phase, "ask-duree");
+  expect("défi saute encore le type", Noms.applySetup(Noms.applySetup(Object.assign(Noms.blankSetup(), { defi: true }), "1"), "Alex").typeId, "defi");
+  var catAsk = Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Alex"), "catégorie imposée");
+  expect("catégorie demande le choix", catAsk.phase, "ask-categorie");
+  var catSport = Noms.applySetup(catAsk, "sportifs");
+  expect("sportifs retenus", catSport.categorieId, "sportifs");
+  expect("catégorie terminée", catSport.phase, "done");
+  expect("type catégorie retenu", catSport.typeId, "categorie");
+  expect("pluriel 1 partie 1 victoire", Phrases.statsMesParties(1, 1, 12), "1 partie · 1 victoire · meilleur 12");
+  expect("pluriel 1 partie plusieurs victoires", Phrases.statsMesParties(1, 2, 12), "1 partie · 2 victoires · meilleur 12");
+  expect("pluriel plusieurs parties 1 victoire", Phrases.statsMesParties(3, 1, 12), "3 parties · 1 victoire · meilleur 12");
+  expect("pluriel plusieurs", Phrases.statsMesParties(3, 2, 12), "3 parties · 2 victoires · meilleur 12");
+  Phrases.setLang("en");
+  expect("plural 1 game 1 win", Phrases.statsMesParties(1, 1, 12), "1 game · 1 win · best 12");
+  expect("plural 2 games 1 win", Phrases.statsMesParties(2, 1, 12), "2 games · 1 win · best 12");
+  expect("plural 1 game 2 wins", Phrases.statsMesParties(1, 2, 12), "1 game · 2 wins · best 12");
+  Phrases.setLang("fr");
+  expect("partage avec catégorie", Partage.texteResultat({
+    lang: "fr",
+    joueurs: [{ name: "Anne", points: 16 }],
+    noms: 2,
+    sansPrenoms: false,
+    mode: "Catégorie imposée",
+    categorie: "Sportifs"
+  }).indexOf("Sportifs") !== -1, true);
+  expect("défi garde la catégorie vide", Defi.duJour().categorie, null);
+  if (typeof window === "undefined") {
+    var tableCat = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "../data/categories.json"), "utf8"));
+    var celebsCat = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "../data/celebrites.json"), "utf8"));
+    var pParNom = {};
+    var ci;
+    for (ci = 0; ci < celebsCat.length; ci++) pParNom[celebsCat[ci].nom] = celebsCat[ci].p;
+    expect("Céline Dion chanteuse", Categorie.dansTable(tableCat, "Céline Dion", "musique"), true);
+    expect("Céline Dion pas sportive", Categorie.dansTable(tableCat, "Céline Dion", "sportifs"), false);
+    expect("Sidney Crosby sportif", Categorie.dansTable(tableCat, "Sidney Crosby", "sportifs"), true);
+    expect("Garou multi catégorie", Categorie.dansTable(tableCat, "Garou", "acteurs") && Categorie.dansTable(tableCat, "Garou", "musique"), true);
+    var refusLocal = Categorie.juger({
+      categorieId: "sportifs",
+      nom: "Céline Dion",
+      description: "chanteuse canadienne",
+      table: tableCat,
+      local: true,
+      lang: "fr"
+    });
+    expect("refus hors catégorie sans réseau", refusLocal.action, "refuser");
+    expect("lettre inchangée après refus", refusLocal.lettreInchangee, true);
+    expect("phrase de refus sportif", refusLocal.phrase, "Ce n'est pas un sportif.");
+    var accepteLocal = Categorie.juger({
+      categorieId: "sportifs",
+      nom: "Sidney Crosby",
+      description: "joueur de hockey sur glace canadien",
+      table: tableCat,
+      local: true,
+      lang: "fr"
+    });
+    expect("sportif local accepté", accepteLocal.action, "accepter");
+    var multi = Categorie.juger({
+      categorieId: "acteurs",
+      nom: "Garou",
+      table: tableCat,
+      local: true,
+      lang: "fr"
+    });
+    expect("multi-catégorie accepté comme acteur", multi.action, "accepter");
+    var wikiClair = Categorie.juger({
+      categorieId: "sportifs",
+      nom: "Lionel Messi",
+      description: "footballeur argentin",
+      table: tableCat,
+      local: false,
+      lang: "fr"
+    });
+    expect("wikidata clair accepté", wikiClair.action, "accepter");
+    var wikiFlou = Categorie.juger({
+      categorieId: "sportifs",
+      nom: "Personne Inconnue",
+      description: "",
+      table: tableCat,
+      local: false,
+      lang: "fr"
+    });
+    expect("wikidata flou demande confirmation", wikiFlou.action, "confirmer");
+    expect("confirmation laisse la lettre", wikiFlou.lettreInchangee, true);
+    var wikiHors = Categorie.juger({
+      categorieId: "sportifs",
+      nom: "Quelquun",
+      description: "actrice américaine",
+      table: tableCat,
+      local: false,
+      lang: "fr"
+    });
+    expect("wikidata hors catégorie refusé", wikiHors.action, "refuser");
+    expect("fichier catégories léger", require("fs").statSync(require("path").join(__dirname, "../data/categories.json")).size < 80000, true);
+    expect("générateur catégories présent", require("fs").existsSync(require("path").join(__dirname, "../tools/generer-categories.js")), true);
+    expect("p de Céline Dion connu", typeof pParNom["Céline Dion"], "number");
+    var rare = null;
+    for (ci = 0; ci < celebsCat.length; ci++) {
+      if (Categorie.dansTable(tableCat, celebsCat[ci].nom, "sportifs") && celebsCat[ci].p <= 40) {
+        rare = celebsCat[ci];
+        break;
+      }
+    }
+    expect("un sportif peu courant existe", !!rare, true);
+    if (rare) expect("bonus +3 sur ce sportif", Categorie.bonusPeuCourant(rare.p), 3);
+    var catsSrc = require("fs").readFileSync(require("path").join(__dirname, "categorie.js"), "utf8");
+    expect("catégorie sans réseau", catsSrc.indexOf("fetch(") === -1 && catsSrc.indexOf("XMLHttpRequest") === -1, true);
+    expect("générateur sans réseau", require("fs").readFileSync(require("path").join(__dirname, "../tools/generer-categories.js"), "utf8").indexOf("https") === -1, true);
+  }
+  expect("Hey Loïc toujours refusé après catégorie", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
+  expect("classique sans chrono encore", Chrono.actif("chaine"), false);
+  expect("défi encore actif", Defi.actif("defi"), true);
 
   function finishTests() {
     var failed = [];
