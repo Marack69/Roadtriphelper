@@ -30,6 +30,7 @@
   var Categorie = typeof window !== "undefined" ? window.Categorie : require("./categorie.js");
   var Solo = typeof window !== "undefined" ? window.Solo : require("./solo.js");
   var Elimination = typeof window !== "undefined" ? window.Elimination : require("./elimination.js");
+  var DefiAmi = typeof window !== "undefined" ? window.DefiAmi : require("./defi-ami.js");
   if (typeof globalThis !== "undefined") {
     globalThis.Phrases = Phrases;
     globalThis.Chrono = Chrono;
@@ -37,6 +38,7 @@
     globalThis.Categorie = Categorie;
     globalThis.Solo = Solo;
     globalThis.Elimination = Elimination;
+    globalThis.DefiAmi = DefiAmi;
     globalThis.Noms = Noms;
   }
   var results = [];
@@ -2305,7 +2307,7 @@
     expect("petit bouton terminer", entete.indexOf('id="btn-terminer"') !== -1 && entete.indexOf('id="btn-fin-oui"') !== -1 && entete.indexOf("Terminer la partie ?") !== -1, true);
     var champs = entete.match(/<input[^>]*type="text"[^>]*>/g) || [];
     var champNom = false;
-    for (var ci = 0; ci < champs.length; ci++) if (champs[ci].indexOf('id="guest-name"') === -1) champNom = true;
+    for (var ci = 0; ci < champs.length; ci++) if (champs[ci].indexOf('id="guest-name"') === -1 && champs[ci].indexOf('id="defi-ami-surnom"') === -1) champNom = true;
     expect("plus de champ de nom sauf l'invité", champNom, false);
     expect("plus de Banc Tesla", entete.indexOf("Banc Tesla") === -1, true);
     expect("un seul bouton d'écoute", entete.indexOf('id="btn-mic-game"') !== -1 && entete.indexOf('id="btn-mic-phone"') === -1, true);
@@ -2398,7 +2400,7 @@
     var debutMusique = jeu.slice(jeu.indexOf("function beginNewGame"), jeu.indexOf("function replaySetup"));
     expect("musique au bouton commencer", commencerMusique.indexOf('planMusique("commencer")') !== -1, true);
     expect("départ sans longue explication", commencerMusique.indexOf("reglesCourtes") === -1 && commencerMusique.indexOf("cestParti") !== -1 && commencerMusique.indexOf("dernière lettre") === -1, true);
-    expect("une seule demande au bouton", jeu.split('planMusique("commencer")').length, 5);
+    expect("une seule demande au bouton", jeu.split('planMusique("commencer")').length, 6);
     expect("chargement ne lance pas", bootMusique.indexOf('planMusique("chargement")') !== -1 && bootMusique.indexOf('planMusique("commencer")') === -1 && bootMusique.indexOf("lancerMusique") === -1, true);
     expect("fin de partie coupe la musique", finMusique.indexOf('planMusique("accueil")') !== -1, true);
     var commandeFin = jeu.slice(jeu.indexOf("function runCommand"), jeu.indexOf("function demanderConfirmation"));
@@ -2444,6 +2446,7 @@
     expect("module profil chargé", pageJeu.indexOf("js/profil.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/profil.js?v=" + Version.VERSION) !== -1, true);
     expect("module chrono chargé", pageJeu.indexOf("js/chrono.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/chrono.js?v=" + Version.VERSION) !== -1, true);
     expect("module défi chargé", pageJeu.indexOf("js/defi.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/defi.js?v=" + Version.VERSION) !== -1, true);
+    expect("module défi ami chargé", pageJeu.indexOf("js/defi-ami.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/defi-ami.js?v=" + Version.VERSION) !== -1, true);
     expect("module catégorie chargé", pageJeu.indexOf("js/categorie.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/categorie.js?v=" + Version.VERSION) !== -1, true);
     expect("module solo chargé", pageJeu.indexOf("js/solo.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/solo.js?v=" + Version.VERSION) !== -1, true);
     expect("module élimination chargé", pageJeu.indexOf("js/elimination.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/elimination.js?v=" + Version.VERSION) !== -1, true);
@@ -2458,6 +2461,9 @@
     expect("série à l'écran de fin", pageJeu.indexOf('id="ranking-serie"') !== -1 && pageJeu.indexOf('id="ranking-defi"') !== -1, true);
     expect("chrono visible dans la page", pageJeu.indexOf('id="chrono-box"') !== -1 && pageJeu.indexOf('id="chrono-reste"') !== -1, true);
     expect("boutons de partage en fin de partie", pageJeu.indexOf('id="btn-partage-x"') !== -1 && pageJeu.indexOf('id="btn-partage-facebook"') !== -1 && pageJeu.indexOf('id="partage-qr"') !== -1 && pageJeu.indexOf("Partager sur X") !== -1 && pageJeu.indexOf("Partager sur Facebook") !== -1, true);
+    expect("bouton défier un ami", pageJeu.indexOf('id="btn-defi-ami"') !== -1 && pageJeu.indexOf("Défier un ami") !== -1, true);
+    expect("surnom du défi décoché", pageJeu.indexOf('id="defi-ami-inclure-surnom"') !== -1 && !/id="defi-ami-inclure-surnom"[^>]*checked/.test(pageJeu), true);
+    expect("accueil du défi", pageJeu.indexOf('id="panel-defi-ami"') !== -1 && pageJeu.indexOf('id="btn-defi-ami-relever"') !== -1 && pageJeu.indexOf("Relever le défi") !== -1, true);
     expect("option sans les prénoms", pageJeu.indexOf('id="partage-sans-prenoms"') !== -1 && /id="partage-sans-prenoms"[^>]*checked/.test(pageJeu), true);
     expect("deux choix de QR", pageJeu.indexOf('id="btn-qr-jeu"') !== -1 && pageJeu.indexOf('id="btn-qr-resultat"') !== -1, true);
     expect("page résultat #r=", pageJeu.indexOf('id="panel-resultat"') !== -1 && pageJeu.indexOf('id="resultat-texte"') !== -1, true);
@@ -2472,6 +2478,8 @@
     expect("pas de CDN pour le QR", pageJeu.indexOf("cdn.") === -1 && pageJeu.indexOf("unpkg.com") === -1 && pageJeu.indexOf("jsdelivr") === -1, true);
     var partageSrc = require("fs").readFileSync(require("path").join(__dirname, "partage.js"), "utf8");
     expect("partage sans réseau", partageSrc.indexOf("fetch(") === -1 && partageSrc.indexOf("XMLHttpRequest") === -1, true);
+    var defiAmiSrc = require("fs").readFileSync(require("path").join(__dirname, "defi-ami.js"), "utf8");
+    expect("défi ami sans réseau", defiAmiSrc.indexOf("fetch(") === -1 && defiAmiSrc.indexOf("XMLHttpRequest") === -1, true);
     var renduPartage = jeu.indexOf("function renderPartage");
     expect("partage sans journal ni relais", renduPartage !== -1 && jeu.slice(renduPartage, jeu.indexOf("function renderBillboard")).indexOf("posterJournal") === -1 && jeu.slice(renduPartage, jeu.indexOf("function renderBillboard")).indexOf("fetch(") === -1, true);
     var corpsPartage = jeu.slice(jeu.indexOf("function partagerExtrait"), jeu.indexOf("function retenirVoix"));
@@ -3558,6 +3566,63 @@
   expect("défi encore actif après élimination", Defi.actif("defi"), true);
   expect("solo encore actif après élimination", Solo.actif("solo"), true);
 
+  var chargeAmi = DefiAmi.chargeDepuisPartie({
+    mode: "chaine",
+    history: [{ name: "Diane Dufresne" }],
+    joueurs: [{ name: "Eric", points: 42 }, { name: "Mario", points: 18 }],
+    inclureSurnom: false,
+    prenom: "Eric"
+  });
+  expect("charge classique", chargeAmi && chargeAmi.m + chargeAmi.l + chargeAmi.s, "chaineD42");
+  expect("aucune donnée perso par défaut", chargeAmi && chargeAmi.n, undefined);
+  var fragAmi = DefiAmi.fragmentDefi({ charge: chargeAmi });
+  expect("fragment defi=", fragAmi.indexOf("#defi="), 0);
+  var luAmi = DefiAmi.lireHash(fragAmi);
+  expect("aller-retour valide", luAmi.ok, true);
+  expect("aller-retour lettre", luAmi.charge && luAmi.charge.l, "D");
+  expect("aller-retour score", luAmi.charge && luAmi.charge.s, 42);
+  expect("aller-retour sans surnom", luAmi.charge && luAmi.charge.n, undefined);
+  var contreAmi = DefiAmi.lireHash(DefiAmi.fragmentDefi({
+    mode: "contre", lettre: "M", points: 30, chrono: 20
+  }));
+  expect("chrono aller-retour", contreAmi.ok && contreAmi.charge.t, 20);
+  var catAmi = DefiAmi.lireHash(DefiAmi.fragmentDefi({
+    mode: "categorie", lettre: "A", points: 55, categorie: "sportifs"
+  }));
+  expect("catégorie aller-retour", catAmi.ok && catAmi.charge.c, "sportifs");
+  expect("fragment altéré", DefiAmi.lireHash("#defi=%%%").ok, false);
+  expect("fragment JSON cassé", DefiAmi.lireHash("#defi=" + DefiAmi.encoderCharge({ v: 1 })).ok, false);
+  expect("mode hors liste", DefiAmi.validerCharge({ v: 1, m: "pirate", l: "A", s: 10 }), null);
+  expect("lettre hors A-Z", DefiAmi.validerCharge({ v: 1, m: "chaine", l: "a", s: 10 }), null);
+  expect("score trop haut", DefiAmi.validerCharge({ v: 1, m: "chaine", l: "A", s: 10000 }), null);
+  expect("score négatif", DefiAmi.validerCharge({ v: 1, m: "chaine", l: "A", s: -1 }), null);
+  expect("chrono hors liste", DefiAmi.validerCharge({ v: 1, m: "contre", l: "A", s: 10, t: 12 }), null);
+  expect("catégorie hors liste", DefiAmi.validerCharge({ v: 1, m: "categorie", l: "A", s: 10, c: "quebecois" }), null);
+  expect("version inconnue", DefiAmi.validerCharge({ v: 2, m: "chaine", l: "A", s: 10 }), null);
+  expect("surnom nettoyé", DefiAmi.nettoyerSurnom("  Éric<script>  "), "Éric");
+  expect("surnom max 20", DefiAmi.nettoyerSurnom("ABCDEFGHIJKLMNOPQRSTUVWXYZ").length, 20);
+  var avecNom = DefiAmi.chargeDepuisPartie({
+    mode: "chaine", lettre: "D", points: 12, inclureSurnom: true, surnom: "  Loïc!!  "
+  });
+  expect("surnom inclus seulement si demandé", avecNom && avecNom.n, "Loïc");
+  var sansNom = DefiAmi.chargeDepuisPartie({
+    mode: "chaine", lettre: "D", points: 12, inclureSurnom: false, surnom: "Eric", prenom: "Eric"
+  });
+  expect("pas de surnom si case décochée", sansNom && sansNom.n, undefined);
+  expect("accueil sans surnom", DefiAmi.texteAccueil({ v: 1, m: "chaine", l: "D", s: 42 }, "fr"), "Défi de un ami : battre 42 points en classique, lettre de départ D");
+  expect("accueil avec surnom", DefiAmi.texteAccueil({ v: 1, m: "contre", l: "M", s: 30, t: 15, n: "Eric" }, "fr").indexOf("Défi de Eric : battre 30 points en contre-la-montre") === 0, true);
+  expect("défi battu", DefiAmi.battu(43, 42), true);
+  expect("défi non battu à égalité", DefiAmi.battu(42, 42), false);
+  var etatSerie = Defi.etatVide();
+  var compteJour = Defi.enregistrerEssai(etatSerie, { jour: "2026-12-26", numero: 1, points: 87, noms: 10, erreurs: 1, passes: 0, lettre: "M", termine: true });
+  expect("série officielle avant défi ami", compteJour.serie, 1);
+  expect("défi ami du jour ne compte pas", DefiAmi.compteSerie({ v: 1, m: "defi", l: "M", s: 87 }), false);
+  expect("série inchangée après défi ami", Defi.serieAffichee(compteJour.etat, "2026-12-26"), 1);
+  expect("essai du jour inchangé", Defi.essaiDuJour(compteJour.etat, "2026-12-26").points, 87);
+  var encoreOfficiel = Defi.enregistrerEssai(compteJour.etat, { jour: "2026-12-26", numero: 1, points: 10, noms: 3, erreurs: 3, passes: 0, lettre: "M", termine: true });
+  expect("deuxième essai officiel toujours ignoré", encoreOfficiel.compte, false);
+  expect("résultat du jour toujours 87", encoreOfficiel.etat.essais["2026-12-26"].points, 87);
+
   function finishTests() {
     var failed = [];
     for (var r = 0; r < results.length; r++) {
@@ -4259,7 +4324,7 @@
                     }).then(function () {
                       return new Promise(function (r) { setTimeout(r, 800); });
                     }).then(function () {
-                      var exprFin = "(function(){var ids=['btn-partage-x','btn-partage-facebook','btn-replay-same','btn-other','partage-qr','partage-sans-prenoms','btn-qr-jeu','btn-qr-resultat'];var bad=[];var i,el,r;for(i=0;i<ids.length;i++){el=document.getElementById(ids[i]);if(!el||el.hidden){bad.push(ids[i]+'?');continue;}r=el.getBoundingClientRect();if(r.height<8||r.bottom>window.innerHeight+1||r.top<0||r.right>window.innerWidth+1)bad.push(ids[i]);}var qr=document.getElementById('partage-qr');var svg=qr&&qr.querySelector('svg');return bad.join(',')+'|'+document.documentElement.scrollHeight+'|'+document.documentElement.clientHeight+'|'+(svg?'qr':'vide')+'|'+(document.getElementById('ranking-noms')||{}).textContent;})()";
+                      var exprFin = "(function(){var ids=['btn-partage-x','btn-partage-facebook','btn-replay-same','btn-other','partage-qr','partage-sans-prenoms','btn-qr-jeu','btn-qr-resultat','btn-defi-ami','defi-ami-inclure-surnom'];var bad=[];var i,el,r;for(i=0;i<ids.length;i++){el=document.getElementById(ids[i]);if(!el||el.hidden){bad.push(ids[i]+'?');continue;}r=el.getBoundingClientRect();if(r.height<8||r.bottom>window.innerHeight+1||r.top<0||r.right>window.innerWidth+1)bad.push(ids[i]);}var qr=document.getElementById('partage-qr');var svg=qr&&qr.querySelector('svg');return bad.join(',')+'|'+document.documentElement.scrollHeight+'|'+document.documentElement.clientHeight+'|'+(svg?'qr':'vide')+'|'+(document.getElementById('ranking-noms')||{}).textContent;})()";
                       return send("Runtime.evaluate", { expression: exprFin, returnByValue: true }, sid);
                     }).then(function (res) {
                       var value = res.result && res.result.value ? String(res.result.value) : "erreur";
