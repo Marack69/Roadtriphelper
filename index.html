@@ -13,7 +13,7 @@
   <meta property="og:type" content="website">
   <meta name="apple-mobile-web-app-title" content="Le jeu des noms">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%23f0b429' width='16' height='16' rx='3'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/styles.css?v=2026-12-26-11">
+  <link rel="stylesheet" href="css/styles.css?v=2026-12-26-12">
 </head>
 <body>
   <div class="lueurs" aria-hidden="true">
@@ -22,11 +22,11 @@
   </div>
   <div class="torches" aria-hidden="true">
     <div class="torche torche-gauche">
-      <img src="assets/decor/torche_gauche.png?v=2026-12-26-11" alt="">
+      <img src="assets/decor/torche_gauche.png?v=2026-12-26-12" alt="">
       <span class="flamme"></span>
     </div>
     <div class="torche torche-droite">
-      <img src="assets/decor/torche_droite.png?v=2026-12-26-11" alt="">
+      <img src="assets/decor/torche_droite.png?v=2026-12-26-12" alt="">
       <span class="flamme"></span>
     </div>
   </div>
@@ -101,6 +101,8 @@
         <label class="switch" for="musique-fond"><input type="checkbox" id="musique-fond" checked> Musique de fond</label>
         <label class="switch" for="sens-inverse"><input type="checkbox" id="sens-inverse"> Sens inversé</label>
         <p class="hint" id="sens-inverse-note">Désactivé par défaut. Un nom comme Tina Turner inverse alors l'ordre des tours.</p>
+        <label class="switch" for="vote-passagers-opt"><input type="checkbox" id="vote-passagers-opt"> Vote des passagers</label>
+        <p class="hint" id="vote-passagers-note">Désactivé par défaut. En fin de partie, les cellulaires du salon votent pour le meilleur nom. Sans cellulaire, rien ne change.</p>
         <label class="switch ecoute-mode" for="recherche-mode"><span id="recherche-label">Recherche par le son</span>
           <select id="recherche-mode">
             <option value="pro">Pro</option>
@@ -260,11 +262,11 @@
           <div class="cadre">
             <div class="cadre-ouverture">
               <div id="portrait" class="portrait">
-                <video id="portrait-video" playsinline preload="metadata" poster="assets/claudia/portrait.jpg?v=2026-12-26-11"></video>
+                <video id="portrait-video" playsinline preload="metadata" poster="assets/claudia/portrait.jpg?v=2026-12-26-12"></video>
                 <div class="portrait-empty" hidden></div>
               </div>
             </div>
-            <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-26-11" alt="">
+            <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-26-12" alt="">
           </div>
           <svg viewBox="0 0 220 280" class="claudia-svg">
             <defs>
@@ -327,7 +329,7 @@
               </figcaption>
             </figure>
           </div>
-          <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-26-11" alt="">
+          <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-26-12" alt="">
         </div>
         </div>
         <div class="claudia-side stack">
@@ -463,6 +465,16 @@
           <button type="button" class="btn secondary block" id="btn-finir" hidden>Terminer</button>
         </section>
         <section class="card stack" id="play-scores">
+          <section id="vote-passagers" class="vote-passagers stack" hidden>
+            <p class="eyebrow" id="vote-kicker">Vote des passagers</p>
+            <h2 id="vote-titre">Meilleur nom de la partie</h2>
+            <p id="vote-consigne" class="hint">Les cellulaires votent. La majorité tranche.</p>
+            <div id="vote-liste" class="vote-liste"></div>
+            <p id="vote-compte" class="vote-compte" aria-live="polite"></p>
+            <p id="vote-resultat" class="vote-resultat" hidden></p>
+            <p id="vote-attente" class="hint" hidden>Vote envoyé. En attente des autres.</p>
+            <button type="button" class="btn block" id="btn-vote-clore">Clore le vote</button>
+          </section>
           <h2 id="scores-title">Pointage</h2>
           <p id="scores-hint" class="hint">Un nom vaut la somme Scrabble de ses lettres. Si le prénom et le nom commencent par la même lettre, les points sont doublés. Un nom ne compte qu'une fois.</p>
           <ul id="score-list" class="scores"></ul>
@@ -475,6 +487,7 @@
             <p id="ranking-elimination" class="ranking-elimination" hidden></p>
             <p id="ranking-coop" class="ranking-coop" hidden></p>
             <p id="ranking-equipes" class="ranking-equipes" hidden></p>
+            <p id="ranking-vote" class="ranking-vote" hidden></p>
             <p id="ranking-serie" class="ranking-serie" hidden></p>
             <p id="ranking-rejeu" class="hint ranking-rejeu" hidden></p>
             <p id="ranking-defi-ami" class="ranking-defi-ami" hidden></p>
@@ -559,37 +572,38 @@
     </div>
 
   </div>
-  <script src="js/version.js?v=2026-12-26-11" defer></script>
-  <script src="js/config.js?v=2026-12-26-11" defer></script>
-  <script src="js/rapport.js?v=2026-12-26-11" defer></script>
-  <script src="js/phrases.js?v=2026-12-26-11" defer></script>
-  <script src="js/portrait.js?v=2026-12-26-11" defer></script>
-  <script src="js/relais.js?v=2026-12-26-11" defer></script>
-  <script src="js/claudia.js?v=2026-12-26-11" defer></script>
-  <script src="js/noms.js?v=2026-12-26-11" defer></script>
-  <script src="js/personnes.js?v=2026-12-26-11" defer></script>
-  <script src="js/ecoute.js?v=2026-12-26-11" defer></script>
-  <script src="js/enregistre.js?v=2026-12-26-11" defer></script>
-  <script src="js/voix.js?v=2026-12-26-11" defer></script>
-  <script src="js/sons.js?v=2026-12-26-11" defer></script>
-  <script src="js/locuteur.js?v=2026-12-26-11" defer></script>
-  <script src="js/salon.js?v=2026-12-26-11" defer></script>
-  <script src="js/transport.js?v=2026-12-26-11" defer></script>
-  <script src="js/memoire.js?v=2026-12-26-11" defer></script>
-  <script src="js/musique.js?v=2026-12-26-11" defer></script>
-  <script src="js/rejeu.js?v=2026-12-26-11" defer></script>
-  <script src="js/vendor/qrcode.js?v=2026-12-26-11" defer></script>
-  <script src="js/partage.js?v=2026-12-26-11" defer></script>
-  <script src="js/defi.js?v=2026-12-26-11" defer></script>
-  <script src="js/defi-ami.js?v=2026-12-26-11" defer></script>
-  <script src="js/categorie.js?v=2026-12-26-11" defer></script>
-  <script src="js/solo.js?v=2026-12-26-11" defer></script>
-  <script src="js/elimination.js?v=2026-12-26-11" defer></script>
-  <script src="js/coop.js?v=2026-12-26-11" defer></script>
-  <script src="js/equipes.js?v=2026-12-26-11" defer></script>
-  <script src="js/profil.js?v=2026-12-26-11" defer></script>
-  <script src="js/amis.js?v=2026-12-26-11" defer></script>
-  <script src="js/chrono.js?v=2026-12-26-11" defer></script>
-  <script src="js/app.js?v=2026-12-26-11" defer></script>
+  <script src="js/version.js?v=2026-12-26-12" defer></script>
+  <script src="js/config.js?v=2026-12-26-12" defer></script>
+  <script src="js/rapport.js?v=2026-12-26-12" defer></script>
+  <script src="js/phrases.js?v=2026-12-26-12" defer></script>
+  <script src="js/portrait.js?v=2026-12-26-12" defer></script>
+  <script src="js/relais.js?v=2026-12-26-12" defer></script>
+  <script src="js/claudia.js?v=2026-12-26-12" defer></script>
+  <script src="js/noms.js?v=2026-12-26-12" defer></script>
+  <script src="js/personnes.js?v=2026-12-26-12" defer></script>
+  <script src="js/ecoute.js?v=2026-12-26-12" defer></script>
+  <script src="js/enregistre.js?v=2026-12-26-12" defer></script>
+  <script src="js/voix.js?v=2026-12-26-12" defer></script>
+  <script src="js/sons.js?v=2026-12-26-12" defer></script>
+  <script src="js/locuteur.js?v=2026-12-26-12" defer></script>
+  <script src="js/salon.js?v=2026-12-26-12" defer></script>
+  <script src="js/transport.js?v=2026-12-26-12" defer></script>
+  <script src="js/memoire.js?v=2026-12-26-12" defer></script>
+  <script src="js/musique.js?v=2026-12-26-12" defer></script>
+  <script src="js/rejeu.js?v=2026-12-26-12" defer></script>
+  <script src="js/vendor/qrcode.js?v=2026-12-26-12" defer></script>
+  <script src="js/partage.js?v=2026-12-26-12" defer></script>
+  <script src="js/defi.js?v=2026-12-26-12" defer></script>
+  <script src="js/defi-ami.js?v=2026-12-26-12" defer></script>
+  <script src="js/categorie.js?v=2026-12-26-12" defer></script>
+  <script src="js/solo.js?v=2026-12-26-12" defer></script>
+  <script src="js/elimination.js?v=2026-12-26-12" defer></script>
+  <script src="js/coop.js?v=2026-12-26-12" defer></script>
+  <script src="js/equipes.js?v=2026-12-26-12" defer></script>
+  <script src="js/vote.js?v=2026-12-26-12" defer></script>
+  <script src="js/profil.js?v=2026-12-26-12" defer></script>
+  <script src="js/amis.js?v=2026-12-26-12" defer></script>
+  <script src="js/chrono.js?v=2026-12-26-12" defer></script>
+  <script src="js/app.js?v=2026-12-26-12" defer></script>
 </body>
 </html>

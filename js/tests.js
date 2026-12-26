@@ -34,6 +34,7 @@
   var DefiAmi = typeof window !== "undefined" ? window.DefiAmi : require("./defi-ami.js");
   var Coop = typeof window !== "undefined" ? window.Coop : require("./coop.js");
   var Equipes = typeof window !== "undefined" ? window.Equipes : require("./equipes.js");
+  var Vote = typeof window !== "undefined" ? window.Vote : require("./vote.js");
   if (typeof globalThis !== "undefined") {
     globalThis.Phrases = Phrases;
     globalThis.Chrono = Chrono;
@@ -44,6 +45,7 @@
     globalThis.DefiAmi = DefiAmi;
     globalThis.Coop = Coop;
     globalThis.Equipes = Equipes;
+    globalThis.Vote = Vote;
     globalThis.Noms = Noms;
   }
   var results = [];
@@ -2483,6 +2485,9 @@
     expect("module élimination chargé", pageJeu.indexOf("js/elimination.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/elimination.js?v=" + Version.VERSION) !== -1, true);
     expect("module coop chargé", pageJeu.indexOf("js/coop.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/coop.js?v=" + Version.VERSION) !== -1, true);
     expect("module équipes chargé", pageJeu.indexOf("js/equipes.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/equipes.js?v=" + Version.VERSION) !== -1, true);
+    expect("module vote chargé", pageJeu.indexOf("js/vote.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/vote.js?v=" + Version.VERSION) !== -1, true);
+    expect("vote des passagers décoché par défaut", pageJeu.indexOf('id="vote-passagers-opt"') !== -1 && !/id="vote-passagers-opt"[^>]*checked/.test(pageJeu), true);
+    expect("écran de vote dans la page", pageJeu.indexOf('id="vote-passagers"') !== -1 && pageJeu.indexOf('id="btn-vote-clore"') !== -1 && pageJeu.indexOf('id="vote-liste"') !== -1, true);
     expect("module amis chargé", pageJeu.indexOf("js/amis.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/amis.js?v=" + Version.VERSION) !== -1, true);
     expect("menu Amis", pageJeu.indexOf('id="btn-amis"') !== -1 && pageJeu.indexOf('id="panel-amis"') !== -1, true);
     expect("j'accepte décoché", pageJeu.indexOf('id="amis-accepte-case"') !== -1 && !/id="amis-accepte-case"[^>]*checked/.test(pageJeu), true);
@@ -3880,6 +3885,74 @@
     expect("equipes.js sans Grok", eqSrc.indexOf("grok") === -1 && eqSrc.indexOf("Grok") === -1, true);
   }
   expect("Hey Loïc toujours refusé après équipes", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
+
+  expect("clé du vote", Vote.CLE, "rth-vote-passagers");
+  expect("vote souvenir off", Vote.souvenir(""), false);
+  expect("vote souvenir on", Vote.souvenir("1"), true);
+  expect("vote mémorisé off", Vote.memoriser(false), "0");
+  var histVote = [
+    { name: "Céline Dion" },
+    { name: "Marc Messier" },
+    { name: "Céline Dion" },
+    { name: "Madonna" }
+  ];
+  expect("candidats uniques", Vote.candidats(histVote).join("|"), "Céline Dion|Marc Messier|Madonna");
+  var trop = [];
+  var vi;
+  for (vi = 0; vi < 9; vi++) trop.push({ name: "Nom" + vi });
+  expect("candidats plafonnés", Vote.candidats(trop).length, 6);
+  expect("candidats gardent les derniers", Vote.candidats(trop)[0], "Nom3");
+  var tableVote = [
+    { id: 1, name: "Mario", seat: "car", connected: true },
+    { id: 2, name: "Sophie", seat: "phone", clientId: "sophie", connected: true },
+    { id: 3, name: "Léa", seat: "phone", clientId: "lea", connected: true }
+  ];
+  expect("pas de vote si option off", Vote.doitOuvrir(false, tableVote, histVote, true), false);
+  expect("pas de vote sans cellulaire", Vote.doitOuvrir(true, [{ id: 1, name: "Mario", seat: "car" }], histVote, true), false);
+  expect("pas de vote avant la fin", Vote.doitOuvrir(true, tableVote, histVote, false), false);
+  expect("vote ouvert en fin avec cellulaires", Vote.doitOuvrir(true, tableVote, histVote, true), true);
+  var salonVote = Vote.ouvrir(histVote);
+  expect("ouverture du vote", salonVote.ouvert && salonVote.candidats.length === 3, true);
+  salonVote = Vote.enregistrer(salonVote, "sophie", "Madonna", tableVote);
+  expect("vote Sophie", salonVote.votes.sophie, "Madonna");
+  salonVote = Vote.enregistrer(salonVote, "mario", "Madonna", tableVote);
+  expect("l'auto ne vote pas", salonVote.votes.mario, undefined);
+  salonVote = Vote.enregistrer(salonVote, "lea", "Céline Dion", tableVote);
+  expect("deux votes reçus", Vote.recus(salonVote, tableVote), 2);
+  expect("tous les cellulaires ont voté", Vote.tousOntVote(salonVote, tableVote), true);
+  var major = Vote.majorite(salonVote);
+  expect("égalité Céline et Madonna", major.egalite, true);
+  salonVote = Vote.enregistrer(salonVote, "lea", "Madonna", tableVote);
+  expect("Léa change d'avis", salonVote.votes.lea, "Madonna");
+  expect("majorité Madonna", Vote.majorite(salonVote).gagnant, "Madonna");
+  var clos = Vote.clore(salonVote);
+  expect("vote clos", clos.ouvert, false);
+  expect("gagnant gardé", clos.gagnant, "Madonna");
+  expect("texte du gagnant", Vote.texteResultat(clos, "fr"), "Meilleur nom : Madonna");
+  expect("compte français", Vote.texteCompte(1, 2, "fr"), "Votes reçus : 1 / 2");
+  var msgVote = Vote.messageVote("sophie", "Madonna", "AB3K7");
+  expect("message salon vote", msgVote.type === "vote" && msgVote.from === "sophie" && msgVote.nom === "Madonna", true);
+  expect("hôte accepte le vote", Vote.accepterMessage({ finished: true, started: false, players: tableVote }, msgVote, Vote.ouvrir(histVote)), true);
+  expect("hôte refuse hors vote", Vote.accepterMessage({ finished: false, started: true, players: tableVote }, msgVote, Vote.ouvrir(histVote)), false);
+  var pairVote = Transport.createMemoryPair();
+  var vuVote = null;
+  pairVote.host.subscribe(function (message) { vuVote = message; });
+  pairVote.guest.publish(msgVote);
+  expect("vote passe par le salon mémoire", vuVote && vuVote.type === "vote" && vuVote.nom === "Madonna", true);
+  var bulletinVote = Vote.bulletin(salonVote, tableVote);
+  expect("bulletin sans identités", bulletinVote.votes, undefined);
+  expect("bulletin totaux Madonna", bulletinVote.totaux.Madonna, 2);
+  var reluVote = Vote.lireEtat(bulletinVote);
+  expect("invité relit le total", Vote.totaux(reluVote).Madonna, 2);
+  expect("Hey Loïc toujours refusé après vote", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
+  if (typeof window === "undefined") {
+    var voteSrc = require("fs").readFileSync(require("path").join(__dirname, "vote.js"), "utf8");
+    expect("vote.js sans fetch", voteSrc.indexOf("fetch(") === -1 && voteSrc.indexOf("XMLHttpRequest") === -1, true);
+    expect("vote.js sans Grok", voteSrc.indexOf("grok") === -1 && voteSrc.indexOf("Grok") === -1 && voteSrc.indexOf("xAI") === -1, true);
+    var readmeVote = require("fs").readFileSync(require("path").join(__dirname, "../README.md"), "utf8");
+    expect("avis de droit d'auteur intact", readmeVote.indexOf("© 2026 Eric Massicotte. Tous droits réservés. Aucune licence n'est accordée pour copier, modifier ou redistribuer ce code.") !== -1, true);
+    expect("pas de fichier LICENSE", require("fs").existsSync(require("path").join(__dirname, "../LICENSE")), false);
+  }
 
   function finishTests() {
     var failed = [];
