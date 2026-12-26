@@ -1356,6 +1356,61 @@
       addText(li, "strong", "score-figure", window.Noms.formatPoints(rows[i].points));
       list.appendChild(li);
     }
+    renderPartage(rows);
+  }
+
+  function renderPartage(rows) {
+    var nomsEl = $("ranking-noms");
+    var qrHost = $("partage-qr");
+    var lienX = $("btn-partage-x");
+    var lienFb = $("btn-partage-facebook");
+    var hint = $("partage-qr-hint");
+    var lang = window.Phrases ? window.Phrases.lang() : "fr";
+    var n = game.history ? game.history.length : 0;
+    var paquet, svg, grid, ns, fond, r, c, cell;
+    if (nomsEl) {
+      if (window.Phrases) {
+        nomsEl.textContent = n === 1 ? window.Phrases.t("rankingNamesOne") : window.Phrases.t("rankingNamesMany", { n: n });
+      } else {
+        nomsEl.textContent = n === 1 ? "1 nom" : n + " noms";
+      }
+    }
+    if (lienX) lienX.textContent = window.Phrases ? window.Phrases.t("shareX") : "Partager sur X";
+    if (lienFb) lienFb.textContent = window.Phrases ? window.Phrases.t("shareFacebook") : "Partager sur Facebook";
+    if (hint) hint.textContent = window.Phrases ? window.Phrases.t("shareQrHint") : "Scanne pour partager sur X";
+    if (qrHost) qrHost.setAttribute("aria-label", window.Phrases ? window.Phrases.t("shareQrLabel") : "Code QR pour partager sur X");
+    if (!window.Partage) return;
+    paquet = window.Partage.paquet({ lang: lang, joueurs: rows || [], noms: n });
+    if (lienX) lienX.href = paquet.urlX;
+    if (lienFb) lienFb.href = paquet.urlFacebook;
+    if (!qrHost) return;
+    clearNode(qrHost);
+    grid = window.Partage.modulesQr(paquet.qrTexte);
+    if (!grid.length) return;
+    ns = "http://www.w3.org/2000/svg";
+    svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 " + grid.length + " " + grid.length);
+    svg.setAttribute("width", "100%");
+    svg.setAttribute("height", "100%");
+    svg.setAttribute("aria-hidden", "true");
+    fond = document.createElementNS(ns, "rect");
+    fond.setAttribute("width", String(grid.length));
+    fond.setAttribute("height", String(grid.length));
+    fond.setAttribute("fill", "#ffffff");
+    svg.appendChild(fond);
+    for (r = 0; r < grid.length; r++) {
+      for (c = 0; c < grid[r].length; c++) {
+        if (!grid[r][c]) continue;
+        cell = document.createElementNS(ns, "rect");
+        cell.setAttribute("x", String(c));
+        cell.setAttribute("y", String(r));
+        cell.setAttribute("width", "1");
+        cell.setAttribute("height", "1");
+        cell.setAttribute("fill", "#111111");
+        svg.appendChild(cell);
+      }
+    }
+    qrHost.appendChild(svg);
   }
 
   function renderBillboard() {
@@ -1467,6 +1522,7 @@
     $("play").hidden = !(started || finished);
     document.body.classList.toggle("partie-en-cours", started);
     document.body.classList.toggle("partie-terminee", finished);
+    document.body.classList.toggle("joueurs-nombreux", finished && game.players.length >= 4);
     if ($("btn-replay-same")) {
       $("btn-replay-same").hidden = !finished || roomRole === "guest";
       $("btn-replay-same").textContent = window.Phrases ? window.Phrases.t("replaySame") : "Rejouer";
@@ -7407,6 +7463,8 @@
       "score-list", "history",
       "btn-replay-same", "btn-other",
       "ranking", "ranking-title", "ranking-winner", "ranking-list",
+      "ranking-noms", "partage-fin", "btn-partage-x", "btn-partage-facebook",
+      "partage-qr", "partage-qr-hint",
       "play-turn", "play-scores", "scores-title", "scores-hint",
       "enroll-panel", "enroll-title", "enroll-heard", "enroll-transcript", "enroll-numpad",
       "enroll-choices", "btn-terminer", "btn-finir", "fin-confirm", "btn-fin-oui", "btn-fin-non",
