@@ -28,11 +28,14 @@
   var Profil = typeof window !== "undefined" ? window.Profil : require("./profil.js");
   var Chrono = typeof window !== "undefined" ? window.Chrono : require("./chrono.js");
   var Categorie = typeof window !== "undefined" ? window.Categorie : require("./categorie.js");
+  var Solo = typeof window !== "undefined" ? window.Solo : require("./solo.js");
   if (typeof globalThis !== "undefined") {
     globalThis.Phrases = Phrases;
     globalThis.Chrono = Chrono;
     globalThis.Defi = Defi;
     globalThis.Categorie = Categorie;
+    globalThis.Solo = Solo;
+    globalThis.Noms = Noms;
   }
   var results = [];
   var pending = Promise.resolve();
@@ -732,11 +735,12 @@
     );
 
     expect("maximum joueurs", Noms.playerMax(), 8);
-    expect("quatre types", Noms.partyTypes().length, 4);
+    expect("cinq types", Noms.partyTypes().length, 5);
     expect("type chaîne", Noms.partyTypes()[0].id, "chaine");
     expect("type contre-la-montre", Noms.partyTypes()[1].id, "contre");
     expect("type défi du jour", Noms.partyTypes()[2].id, "defi");
     expect("type catégorie imposée", Noms.partyTypes()[3].id, "categorie");
+    expect("type solo contre Claudia", Noms.partyTypes()[4].id, "solo");
     expect("séquence 0", Noms.setupSequence(0), null);
     expect("séquence 9", Noms.setupSequence(9), null);
     expect(
@@ -2391,7 +2395,7 @@
     var debutMusique = jeu.slice(jeu.indexOf("function beginNewGame"), jeu.indexOf("function replaySetup"));
     expect("musique au bouton commencer", commencerMusique.indexOf('planMusique("commencer")') !== -1, true);
     expect("départ sans longue explication", commencerMusique.indexOf("reglesCourtes") === -1 && commencerMusique.indexOf("cestParti") !== -1 && commencerMusique.indexOf("dernière lettre") === -1, true);
-    expect("une seule demande au bouton", jeu.split('planMusique("commencer")').length, 3);
+    expect("une seule demande au bouton", jeu.split('planMusique("commencer")').length, 4);
     expect("chargement ne lance pas", bootMusique.indexOf('planMusique("chargement")') !== -1 && bootMusique.indexOf('planMusique("commencer")') === -1 && bootMusique.indexOf("lancerMusique") === -1, true);
     expect("fin de partie coupe la musique", finMusique.indexOf('planMusique("accueil")') !== -1, true);
     var commandeFin = jeu.slice(jeu.indexOf("function runCommand"), jeu.indexOf("function demanderConfirmation"));
@@ -2438,6 +2442,9 @@
     expect("module chrono chargé", pageJeu.indexOf("js/chrono.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/chrono.js?v=" + Version.VERSION) !== -1, true);
     expect("module défi chargé", pageJeu.indexOf("js/defi.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/defi.js?v=" + Version.VERSION) !== -1, true);
     expect("module catégorie chargé", pageJeu.indexOf("js/categorie.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/categorie.js?v=" + Version.VERSION) !== -1, true);
+    expect("module solo chargé", pageJeu.indexOf("js/solo.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/solo.js?v=" + Version.VERSION) !== -1, true);
+    expect("bouton contre Claudia", pageJeu.indexOf('id="btn-solo-claudia"') !== -1, true);
+    expect("boîte solo dans la page", pageJeu.indexOf('id="solo-box"') !== -1 && pageJeu.indexOf('id="ranking-solo"') !== -1, true);
     expect("boîte catégorie dans la page", pageJeu.indexOf('id="categorie-box"') !== -1 && pageJeu.indexOf('id="ranking-categorie"') !== -1, true);
     expect("bouton défi du jour", pageJeu.indexOf('id="btn-defi-jour"') !== -1, true);
     expect("boîte défi visible dans la page", pageJeu.indexOf('id="defi-box"') !== -1 && pageJeu.indexOf('id="defi-progres"') !== -1, true);
@@ -2867,7 +2874,8 @@
   expect("menu passe", menuIds.indexOf("passe") !== -1, true);
   expect("menu explique", menuIds.indexOf("explique") !== -1, true);
   expect("menu répète", menuIds.indexOf("repete") !== -1, true);
-    expect("menu suit le catalogue", menuIds.length, 10);
+    expect("menu suit le catalogue", menuIds.length, 11);
+    expect("menu solo contre Claudia", menuIds.indexOf("solo") !== -1, true);
     expect("menu défi du jour", menuIds.indexOf("defi") !== -1, true);
     expect("menu statistiques", menuIds.indexOf("stats") !== -1, true);
     expect("grâce deux mots non finale", Ecoute.graceApres("Céline Dion", Config.DELAIS, false), 700);
@@ -3207,6 +3215,178 @@
   expect("Hey Loïc toujours refusé après catégorie", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
   expect("classique sans chrono encore", Chrono.actif("chaine"), false);
   expect("défi encore actif", Defi.actif("defi"), true);
+
+  expect("seuil facile", Solo.SEUIL_FACILE, 120);
+  expect("seuil moyen min", Solo.SEUIL_MOYEN_MIN, 70);
+  expect("seuil moyen max", Solo.SEUIL_MOYEN_MAX, 119);
+  expect("seuil difficile", Solo.SEUIL_DIFFICILE, 69);
+  expect("échec facile un sur quatre", Solo.ECHEC_FACILE, 0.25);
+  expect("échec moyen un sur huit", Solo.ECHEC_MOYEN, 0.125);
+  expect("bonus échec", Solo.BONUS_ECHEC, 5);
+  expect("dix tours chacun", Solo.TOURS_CHACUN, 10);
+  expect("pause une seconde", Solo.PAUSE_MS, 1000);
+  expect("voix contre Claudia", Solo.estSolo("contre Claudia"), true);
+  expect("voix solo", Solo.estSolo("solo"), true);
+  expect("voix against Claudia", Solo.estSolo("against Claudia"), true);
+  expect("classique n'est pas solo", Solo.estSolo("classique"), false);
+  expect("commande contre Claudia", Noms.commandOf("contre Claudia").id, "solo");
+  expect("commande solo", Noms.commandOf("solo").id, "solo");
+  expect("commande against Claudia", Noms.commandOf("against Claudia").id, "solo");
+  expect("niveau facile", Solo.matchNiveau("facile").id, "facile");
+  expect("niveau hard", Solo.matchNiveau("hard").id, "difficile");
+  expect("niveaux distincts facile", Solo.dansNiveau(120, "facile") && !Solo.dansNiveau(119, "facile"), true);
+  expect("niveaux distincts moyen", Solo.dansNiveau(70, "moyen") && Solo.dansNiveau(119, "moyen") && !Solo.dansNiveau(120, "moyen") && !Solo.dansNiveau(69, "moyen"), true);
+  expect("niveaux distincts difficile", Solo.dansNiveau(69, "difficile") && !Solo.dansNiveau(70, "difficile"), true);
+  expect("taux facile", Solo.tauxEchec("facile"), 0.25);
+  expect("taux moyen", Solo.tauxEchec("moyen"), 0.125);
+  expect("taux difficile rare", Solo.tauxEchec("difficile") < Solo.tauxEchec("moyen"), true);
+  var soloAsk = Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Alex"), "contre Claudia");
+  expect("solo demande le niveau", soloAsk.phase, "ask-niveau");
+  var soloNiv = Noms.applySetup(soloAsk, "difficile");
+  expect("solo demande la catégorie facultative", soloNiv.phase, "ask-categorie-solo");
+  expect("niveau difficile retenu", soloNiv.niveauId, "difficile");
+  var soloSans = Noms.applySetup(soloNiv, "aucune");
+  expect("solo sans catégorie terminé", soloSans.phase, "done");
+  expect("type solo retenu", soloSans.typeId, "solo");
+  var soloSport = Noms.applySetup(soloNiv, "sportifs");
+  expect("solo sportifs retenus", soloSport.categorieId, "sportifs");
+  expect("classique encore ask-type", Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Alex").phase, "ask-type");
+  expect("catégorie encore ask-categorie", Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Alex"), "catégorie imposée").phase, "ask-categorie");
+  expect("fin après deux passes", Solo.partieFinie({ passes: 2, toursJoueur: 1, toursClaudia: 1 }), true);
+  expect("une passe ne finit pas", Solo.partieFinie({ passes: 1, toursJoueur: 3, toursClaudia: 3 }), false);
+  expect("fin après dix tours chacun", Solo.partieFinie({ passes: 0, toursJoueur: 10, toursClaudia: 10 }), true);
+  expect("neuf tours ne finissent pas", Solo.partieFinie({ passes: 0, toursJoueur: 9, toursClaudia: 9 }), false);
+  expect("partage victoire difficile", Solo.textePartage({ lang: "fr", pointsJoueur: 64, pointsClaudia: 51, niveauId: "difficile" }), "J'ai battu Claudia 64 à 51 en difficile");
+  expect("partage sans prénom identique", Solo.textePartage({ lang: "fr", pointsJoueur: 64, pointsClaudia: 51, niveauId: "difficile", sansPrenoms: true }), "J'ai battu Claudia 64 à 51 en difficile");
+  expect("partage anglais", Solo.textePartage({ lang: "en", pointsJoueur: 64, pointsClaudia: 51, niveauId: "difficile" }), "I beat Claudia 64 to 51 on hard");
+  if (typeof window === "undefined") {
+    var celebsSolo = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "../data/celebrites.json"), "utf8"));
+    var tableSolo = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "../data/categories.json"), "utf8"));
+    var suiteAlea = [0.9, 0.1, 0.9, 0.2, 0.9, 0.3, 0.99, 0.4];
+    var ia = 0;
+    function aleaSoloTest() {
+      var v = suiteAlea[ia % suiteAlea.length];
+      ia += 1;
+      return v;
+    }
+    var ditSolo = [];
+    var countsSolo = {};
+    var tourS, repS, infoS, lettreS = "C";
+    for (tourS = 0; tourS < 6; tourS++) {
+      repS = Solo.repondre({
+        liste: celebsSolo,
+        lettre: lettreS,
+        niveauId: "facile",
+        counts: countsSolo,
+        Noms: Noms,
+        alea: aleaSoloTest
+      });
+      if (!repS.ok) continue;
+      expect("Claudia respecte la lettre " + tourS, Noms.firstNameLetter(repS.nom), lettreS);
+      expect("Claudia facile nom très connu " + tourS, repS.p >= Solo.SEUIL_FACILE, true);
+      expect("Claudia ne répète pas " + tourS, ditSolo.indexOf(repS.nom) === -1, true);
+      ditSolo.push(repS.nom);
+      countsSolo[Noms.identityKey(repS.nom)] = 1;
+      infoS = Noms.chainInfo(repS.nom);
+      lettreS = infoS ? infoS.letter : lettreS;
+    }
+    expect("Claudia a trouvé au moins un nom facile", ditSolo.length > 0, true);
+    var catRep = Solo.repondre({
+      liste: celebsSolo,
+      lettre: "S",
+      niveauId: "moyen",
+      categorieId: "sportifs",
+      table: tableSolo,
+      counts: {},
+      Noms: Noms,
+      Categorie: Categorie,
+      alea: function () { return 0.9; }
+    });
+    expect("Claudia trouve un sportif", catRep.ok, true);
+    if (catRep.ok) {
+      expect("Claudia respecte la catégorie", Categorie.dansTable(tableSolo, catRep.nom, "sportifs"), true);
+      expect("Claudia sportif lettre S", Noms.firstNameLetter(catRep.nom), "S");
+    }
+    var aucun = Solo.repondre({
+      liste: [{ nom: "Céline Dion", p: 200, desc: "chanteuse" }],
+      lettre: "Z",
+      niveauId: "difficile",
+      counts: {},
+      Noms: Noms,
+      alea: function () { return 0.99; }
+    });
+    expect("aucun nom possible échoue", aucun.ok, false);
+    expect("aucun nom raison aucun", aucun.raison, "aucun");
+    var deja = Solo.repondre({
+      liste: [{ nom: "Céline Dion", p: 200, desc: "chanteuse" }],
+      lettre: "C",
+      niveauId: "facile",
+      counts: (function () { var c = {}; c[Noms.identityKey("Céline Dion")] = 1; return c; })(),
+      Noms: Noms,
+      alea: function () { return 0.99; }
+    });
+    expect("nom déjà dit exclu", deja.ok, false);
+    var forceEchec = Solo.repondre({
+      liste: celebsSolo,
+      lettre: "A",
+      niveauId: "facile",
+      counts: {},
+      Noms: Noms,
+      alea: function () { return 0.01; }
+    });
+    expect("échec volontaire en facile", forceEchec.ok, false);
+    expect("échec volontaire raison", forceEchec.raison, "echec");
+    var forceOk = Solo.repondre({
+      liste: celebsSolo,
+      lettre: "A",
+      niveauId: "facile",
+      counts: {},
+      Noms: Noms,
+      alea: function () { return 0.99; }
+    });
+    expect("succès si aléa haut", forceOk.ok, true);
+    var dur = Solo.candidats({ liste: celebsSolo, lettre: "A", niveauId: "difficile", Noms: Noms, filtreNiveau: true });
+    var fac = Solo.candidats({ liste: celebsSolo, lettre: "A", niveauId: "facile", Noms: Noms, filtreNiveau: true });
+    expect("facile et difficile distincts", fac.length !== dur.length, true);
+    if (dur.length) expect("difficile p bas", dur[0].p <= Solo.SEUIL_DIFFICILE, true);
+    if (fac.length) expect("facile p haut", fac[0].p >= Solo.SEUIL_FACILE, true);
+    var durRep = Solo.repondre({
+      liste: celebsSolo,
+      lettre: "D",
+      niveauId: "difficile",
+      counts: {},
+      Noms: Noms,
+      alea: function () { return 0.99; }
+    });
+    expect("difficile trouve un nom en D", durRep.ok, true);
+    expect("difficile sans élargir si la bande a des noms", durRep.elargi, false);
+    expect("difficile p ≤ 69", durRep.p <= Solo.SEUIL_DIFFICILE, true);
+    expect("Radcliffe trop connu pour difficile", durRep.nom === "Daniel Radcliffe", false);
+    var infoDur = durRep.ok ? Noms.chainInfo(durRep.nom) : null;
+    expect("après Claudia la source vient de son nom", !!(infoDur && infoDur.source), true);
+    expect("Radcliffe donne Radcliffe", Noms.chainInfo("Daniel Radcliffe").source, "Radcliffe");
+    expect("Radcliffe hors bande difficile", Solo.dansNiveau(113, "difficile"), false);
+    var soloSrc = require("fs").readFileSync(require("path").join(__dirname, "solo.js"), "utf8");
+    expect("solo sans fetch", soloSrc.indexOf("fetch(") === -1 && soloSrc.indexOf("XMLHttpRequest") === -1, true);
+    expect("solo sans Grok", soloSrc.indexOf("grok") === -1 && soloSrc.indexOf("wikidata") === -1 && soloSrc.indexOf("Wikidata") === -1, true);
+    var storeSolo = Profil.creerMagasin({
+      data: {},
+      getItem: function (k) { return this.data[k] || null; },
+      setItem: function (k, v) { this.data[k] = String(v); },
+      removeItem: function (k) { delete this.data[k]; }
+    });
+    storeSolo.enregistrerPartie({
+      date: "2026-12-26",
+      mode: "Solo contre Claudia · Difficile",
+      solo: true,
+      joueurs: [{ name: "Alex", points: 64 }, { name: "Claudia", points: 51 }]
+    });
+    expect("victoire contre Claudia comptée", storeSolo.lireProfil("Alex").victoiresClaudia, 1);
+    expect("Claudia sans profil", storeSolo.lireProfil("Claudia"), null);
+  }
+  expect("Hey Loïc toujours refusé après solo", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
+  expect("catégorie encore active", Categorie.actif("categorie"), true);
+  expect("solo actif seulement solo", Solo.actif("solo") && !Solo.actif("chaine"), true);
 
   function finishTests() {
     var failed = [];

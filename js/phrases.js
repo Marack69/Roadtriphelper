@@ -174,6 +174,8 @@
       partyClassic: "Chaîne des noms célèbres",
       partyDefi: "Défi du jour",
       partyCategorie: "Catégorie imposée",
+      partySolo: "Solo contre Claudia",
+      soloButton: "Contre Claudia",
       dailyChallenge: "Défi du jour",
       dailyAnnounce: "Défi du jour numéro {n} : dix noms, en commençant par la lettre {lettre}.",
       dailyReplay: "Tu peux rejouer pour le plaisir. Le résultat du jour reste le même.",
@@ -335,6 +337,8 @@
       partyClassic: "Chain of famous names",
       partyDefi: "Daily challenge",
       partyCategorie: "Imposed category",
+      partySolo: "Solo vs Claudia",
+      soloButton: "Against Claudia",
       dailyChallenge: "Daily challenge",
       dailyAnnounce: "Daily challenge number {n}: ten names, starting with the letter {letter}.",
       dailyReplay: "You can play again for fun. Today's result stays the same.",
@@ -507,7 +511,8 @@
       fin: { titre: "Terminer", dit: "« arrêter », « c'est fini », « terminer la partie »" },
       pointage: { titre: "Le pointage", dit: "« pointage »" },
       stats: { titre: "Mes parties", dit: "« mes statistiques »" },
-      defi: { titre: "Défi du jour", dit: "« défi du jour »" }
+      defi: { titre: "Défi du jour", dit: "« défi du jour »" },
+      solo: { titre: "Solo contre Claudia", dit: "« contre Claudia », « solo »" }
     },
     en: {
       pause: { titre: "Pause", dit: "« pause »" },
@@ -519,7 +524,8 @@
       fin: { titre: "End the game", dit: "« end the game », « finish the game »" },
       pointage: { titre: "Score", dit: "« score »" },
       stats: { titre: "My games", dit: "« my stats »" },
-      defi: { titre: "Daily challenge", dit: "« daily challenge »" }
+      defi: { titre: "Daily challenge", dit: "« daily challenge »" },
+      solo: { titre: "Solo vs Claudia", dit: "« against Claudia », « solo »" }
     }
   };
 

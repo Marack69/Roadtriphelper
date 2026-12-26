@@ -106,7 +106,11 @@
     defiDoitFinir: false,
     defiCompte: false,
     defiSerie: 0,
-    categorieId: ""
+    categorieId: "",
+    niveauId: "",
+    soloPasses: 0,
+    soloToursJoueur: 0,
+    soloToursClaudia: 0
   };
 
   var speechVoice = null;
@@ -1293,6 +1297,29 @@
     return !!(window.Categorie && window.Categorie.actif(game.typeId) && game.categorieId);
   }
 
+  function soloActif() {
+    return !!(window.Solo && window.Solo.actif(game.typeId));
+  }
+
+  function joueurClaudia(player) {
+    return !!(player && (player.cpu === true || (window.Solo && player.name === window.Solo.NOM_CLAUDIA)));
+  }
+
+  function tourDeClaudia() {
+    return soloActif() && game.started && joueurClaudia(game.players[game.turn]);
+  }
+
+  function joueurHumainSolo() {
+    var i;
+    for (i = 0; i < game.players.length; i++) {
+      if (!joueurClaudia(game.players[i])) return game.players[i];
+    }
+    return game.players[0] || null;
+  }
+
+  var soloTimer = 0;
+  var soloAlea = null;
+
   var categoriesTable = null;
   var categoriesChargement = null;
   var pendingCategorie = null;
@@ -1390,7 +1417,7 @@
 
   function proposerNom(played, info, person, player) {
     var suite;
-    if (!categorieActif()) return acceptPlayed(played, info, person, player);
+    if (!categorieActif() && !soloCategorieActif()) return acceptPlayed(played, info, person, player);
     suite = function () {
       var local = !!(person && (person.source === "son" || person.source === "local")) || connuLocal(played);
       var verdict = window.Categorie.juger({
@@ -1501,6 +1528,128 @@
     if (!montrer) return;
     if (caption) caption.textContent = langUi() === "en" ? "Category" : "Catégorie";
     if (nom) nom.textContent = window.Categorie.libelle(game.categorieId, langUi());
+  }
+
+  function soloCategorieActif() {
+    return !!(soloActif() && game.categorieId && window.Categorie && window.Categorie.valide(game.categorieId));
+  }
+
+  function peindreSolo() {
+    var box = $("solo-box");
+    var caption = $("solo-caption");
+    var niveau = $("solo-niveau");
+    var montrer = !!(soloActif() && game.started);
+    if (box) box.hidden = !montrer;
+    if (!montrer) return;
+    if (caption) caption.textContent = langUi() === "en" ? "Solo vs Claudia" : "Solo contre Claudia";
+    if (niveau) {
+      var texte = window.Solo.libelleNiveau(game.niveauId, langUi()) || "";
+      if (game.categorieId && window.Categorie) {
+        texte += (texte ? " · " : "") + window.Categorie.libelle(game.categorieId, langUi());
+      }
+      niveau.textContent = texte;
+    }
+    if (soloCategorieActif()) {
+      var boxCat = $("categorie-box");
+      var capCat = $("categorie-caption");
+      var nomCat = $("categorie-nom");
+      if (boxCat) boxCat.hidden = false;
+      if (capCat) capCat.textContent = langUi() === "en" ? "Category" : "Catégorie";
+      if (nomCat) nomCat.textContent = window.Categorie.libelle(game.categorieId, langUi());
+    }
+  }
+
+  function listeLocaleSolo() {
+    var items = sonsIndex && sonsIndex.items ? sonsIndex.items : [];
+    var out = [];
+    var i;
+    for (i = 0; i < items.length; i++) {
+      out.push({
+        nom: items[i].nom,
+        p: items[i].poids || 0,
+        desc: items[i].desc || ""
+      });
+    }
+    return out;
+  }
+
+  function partieSoloFinie() {
+    if (!soloActif() || !window.Solo) return false;
+    return window.Solo.partieFinie({
+      passes: game.soloPasses || 0,
+      toursJoueur: game.soloToursJoueur || 0,
+      toursClaudia: game.soloToursClaudia || 0
+    });
+  }
+
+  function noterTourSolo(player) {
+    if (!soloActif()) return false;
+    if (joueurClaudia(player)) game.soloToursClaudia = (game.soloToursClaudia || 0) + 1;
+    else game.soloToursJoueur = (game.soloToursJoueur || 0) + 1;
+    return partieSoloFinie();
+  }
+
+  function aleaSolo() {
+    if (typeof soloAlea === "function") return soloAlea();
+    if (typeof window.__soloAlea === "function") return window.__soloAlea();
+    return Math.random();
+  }
+
+  function jouerTourClaudia() {
+    if (!tourDeClaudia() || !window.Solo) return;
+    stopListening();
+    clearNudges();
+    setClaudia("reflechit");
+    setBubble(langUi() === "en" ? "My turn…" : "À moi…");
+    if (soloTimer) clearTimeout(soloTimer);
+    soloTimer = setTimeout(function () {
+      soloTimer = 0;
+      if (!game.started || !tourDeClaudia()) return;
+      var pret = chargerSons();
+      var cats = game.categorieId ? chargerCategories() : Promise.resolve(categoriesTable);
+      Promise.all([pret, cats]).then(function () {
+        if (!game.started || !tourDeClaudia()) return;
+        var verdict = window.Solo.repondre({
+          liste: listeLocaleSolo(),
+          lettre: game.required,
+          niveauId: game.niveauId || "moyen",
+          categorieId: game.categorieId || "",
+          counts: game.counts,
+          table: categoriesTable,
+          Noms: window.Noms,
+          Categorie: window.Categorie,
+          alea: aleaSolo
+        });
+        var claudia = game.players[game.turn];
+        var humain = joueurHumainSolo();
+        if (!verdict.ok) {
+          var phrase = window.Solo.phraseEchec(langUi(), aleaSolo);
+          if (humain) game.scores[humain.id] = (game.scores[humain.id] || 0) + window.Solo.BONUS_ECHEC;
+          game.turn = (game.turn + 1) % game.players.length;
+          var finiEchec = noterTourSolo(claudia);
+          setGameMsg(phrase, "ok");
+          setBubble(phrase);
+          saveGame();
+          renderGame();
+          speak(phrase, function () {
+            if (finiEchec) endGame();
+            else if (game.started) announceTurn();
+          }, "solo-echec");
+          return;
+        }
+        var info = window.Noms.chainInfo(verdict.nom);
+        if (!info) {
+          announceTurn();
+          return;
+        }
+        acceptPlayed(verdict.nom, info, {
+          name: verdict.nom,
+          description: verdict.desc || "",
+          sitelinks: verdict.p || 0,
+          source: "local"
+        }, claudia);
+      });
+    }, window.Solo.PAUSE_MS);
   }
 
   function penaliteDefi() {
@@ -1891,12 +2040,23 @@
       if (categorieActif() || (window.Categorie && window.Categorie.actif(game.typeId) && game.finished)) {
         titre.textContent += " · " + (libelleMode(window.Noms.partyType(game.typeId)) || "Catégorie imposée");
       }
+      if (soloActif() && game.finished) {
+        titre.textContent += " · " + (libelleMode(window.Noms.partyType(game.typeId)) || "Solo contre Claudia");
+      }
     }
     var ligneCat = $("ranking-categorie");
     if (ligneCat) {
       var montrerCat = !!(window.Categorie && window.Categorie.actif(game.typeId) && game.categorieId && game.finished && !game.started);
       ligneCat.hidden = !montrerCat;
       ligneCat.textContent = montrerCat ? window.Categorie.texteFin(game.categorieId, langUi()) : "";
+    }
+    var ligneSolo = $("ranking-solo");
+    if (ligneSolo) {
+      var montrerSolo = !!(soloActif() && game.finished && !game.started);
+      ligneSolo.hidden = !montrerSolo;
+      ligneSolo.textContent = montrerSolo && window.Solo
+        ? window.Solo.texteFin(game.niveauId, game.categorieId, langUi(), window.Categorie)
+        : "";
     }
     if (gagnant) gagnant.textContent = window.Noms.annonceClassement ? window.Noms.annonceClassement(rows) : "";
     if (gagnant && window.Chrono && window.Chrono.actif(game.typeId)) {
@@ -1963,11 +2123,25 @@
         ? (window.Phrases && window.Phrases.lang() === "en" ? window.Phrases.t("partyContre") : "Contre-la-montre")
         : (window.Categorie && window.Categorie.actif(game.typeId)
           ? (window.Phrases ? window.Phrases.t("partyCategorie") : "Catégorie imposée")
-          : ""),
-      categorie: window.Categorie && window.Categorie.actif(game.typeId) && game.categorieId
+          : (soloActif() ? (window.Phrases ? window.Phrases.t("partySolo") : "Solo contre Claudia") : "")),
+      categorie: (window.Categorie && game.categorieId && (window.Categorie.actif(game.typeId) || soloActif()))
         ? window.Categorie.libelle(game.categorieId, langUi())
         : "",
       defi: defiActif(),
+      solo: soloActif(),
+      niveau: soloActif() && window.Solo ? window.Solo.libelleNiveau(game.niveauId, langUi()) : "",
+      texteSolo: soloActif() && window.Solo ? window.Solo.textePartage({
+        lang: langUi(),
+        pointsJoueur: (joueurHumainSolo() && game.scores[joueurHumainSolo().id]) || 0,
+        pointsClaudia: (function () {
+          var i;
+          for (i = 0; i < game.players.length; i++) {
+            if (joueurClaudia(game.players[i])) return game.scores[game.players[i].id] || 0;
+          }
+          return 0;
+        })(),
+        niveauId: game.niveauId
+      }) : "",
       numero: game.defiNumero || 0,
       points: defiActif() ? totalPointsDefi() : 0,
       erreurs: game.defiErreurs || 0
@@ -2055,10 +2229,13 @@
         date: dateDuJour(),
         mode: window.Categorie && window.Categorie.actif(game.typeId)
           ? window.Categorie.modeHistorique(game.categorieId, langUi())
-          : (libelleMode(party) || (game.mode || "")),
-        categorie: window.Categorie && window.Categorie.actif(game.typeId) && game.categorieId
+          : (soloActif() && window.Solo
+            ? window.Solo.modeHistorique(game.niveauId, langUi())
+            : (libelleMode(party) || (game.mode || ""))),
+        categorie: window.Categorie && game.categorieId && (window.Categorie.actif(game.typeId) || soloActif())
           ? window.Categorie.libelle(game.categorieId, langUi())
           : "",
+        solo: soloActif(),
         joueurs: rows
       });
       nouveauxProfils = result && result.nouveaux ? result.nouveaux : [];
@@ -2141,6 +2318,16 @@
       stats.textContent = window.Phrases && window.Phrases.statsMesParties
         ? window.Phrases.statsMesParties(profil.parties, profil.victoires, profil.meilleurScore)
         : (profil.parties + (profil.parties === 1 ? " partie" : " parties"));
+    }
+    var soloStats = $("parties-solo");
+    if (soloStats) {
+      var nClaudia = profil && typeof profil.victoiresClaudia === "number" ? profil.victoiresClaudia : 0;
+      soloStats.hidden = !profil;
+      if (profil) {
+        soloStats.textContent = langUi() === "en"
+          ? (nClaudia === 1 ? "1 win against Claudia" : nClaudia + " wins against Claudia")
+          : (nClaudia === 1 ? "1 victoire contre Claudia" : nClaudia + " victoires contre Claudia");
+      }
     }
     if (hist) {
       clearNode(hist);
@@ -2318,6 +2505,10 @@
         $("scores-hint").textContent = langUi() === "en"
           ? "Usual points, plus 3 for an uncommon name. A name outside the category is refused, same letter."
           : "Points habituels, plus 3 pour un nom peu courant. Un nom hors catégorie est refusé, la lettre ne change pas.";
+      } else if (soloActif()) {
+        $("scores-hint").textContent = langUi() === "en"
+          ? "Usual points. Claudia answers from the local list. Two passes, or ten turns each, end the game."
+          : "Points habituels. Claudia répond avec la liste locale. Deux passes, ou dix tours chacun, terminent la partie.";
       } else {
         $("scores-hint").textContent = window.Phrases && window.Phrases.lang() === "en"
           ? "A name scores the Scrabble sum of its letters. Same first letter for first and last name doubles the points. A name counts once."
@@ -2327,6 +2518,7 @@
     peindreChrono();
     peindreDefi();
     peindreCategorie();
+    peindreSolo();
     if (game.finished && !game.started) {
       $("turn-name").textContent = "Partie terminée";
       $("next-name").textContent = "";
@@ -2389,6 +2581,7 @@
     document.body.classList.toggle("contre-montre", !!(window.Chrono && window.Chrono.actif(game.typeId) && (started || finished)));
     document.body.classList.toggle("defi-jour", !!(defiActif() && (started || finished)));
     document.body.classList.toggle("categorie-imposee", !!(window.Categorie && window.Categorie.actif(game.typeId) && (started || finished)));
+    document.body.classList.toggle("solo-contre-claudia", !!(soloActif() && (started || finished)));
     document.body.classList.toggle("joueurs-nombreux", finished && game.players.length >= 4);
     if ($("btn-replay-same")) {
       $("btn-replay-same").hidden = !finished || roomRole === "guest";
@@ -2457,7 +2650,11 @@
       if (seen[id]) continue;
       seen[id] = 1;
       if (id > maxId) maxId = id;
-      players.push({ id: id, name: name });
+      players.push({
+        id: id,
+        name: name,
+        cpu: item.cpu === true || (window.Solo && name === window.Solo.NOM_CLAUDIA && data.typeId === "solo")
+      });
     }
     game.players = players;
     game.nextId = Math.max(maxId + 1, typeof data.nextId === "number" ? data.nextId : 1);
@@ -2486,6 +2683,12 @@
     game.categorieId = typeof data.categorieId === "string" && window.Categorie && window.Categorie.valide(data.categorieId)
       ? data.categorieId
       : "";
+    game.niveauId = typeof data.niveauId === "string" && window.Solo && window.Solo.niveauValide(data.niveauId)
+      ? data.niveauId
+      : "";
+    game.soloPasses = typeof data.soloPasses === "number" && data.soloPasses > 0 ? Math.floor(data.soloPasses) : 0;
+    game.soloToursJoueur = typeof data.soloToursJoueur === "number" && data.soloToursJoueur > 0 ? Math.floor(data.soloToursJoueur) : 0;
+    game.soloToursClaudia = typeof data.soloToursClaudia === "number" && data.soloToursClaudia > 0 ? Math.floor(data.soloToursClaudia) : 0;
     game.finished = data.finished === true && game.started !== true;
     if (!game.started && !game.finished) {
       game.history = [];
@@ -2515,6 +2718,13 @@
     game.defiPasses = 0;
     game.defiDoitFinir = false;
     game.defiCompte = false;
+    game.soloPasses = 0;
+    game.soloToursJoueur = 0;
+    game.soloToursClaudia = 0;
+    if (soloTimer) {
+      clearTimeout(soloTimer);
+      soloTimer = 0;
+    }
     if (defiActif()) {
       var defiStart = defiDuJour();
       var etatDefi = lireEtatDefi();
@@ -2533,8 +2743,13 @@
       game.defiRejeu = false;
       game.defiSerie = 0;
     }
-    if (!(window.Categorie && window.Categorie.actif(game.typeId))) game.categorieId = "";
+    if (!(window.Categorie && window.Categorie.actif(game.typeId)) && !soloActif()) game.categorieId = "";
+    if (!soloActif()) game.niveauId = "";
     if (window.Categorie && window.Categorie.actif(game.typeId)) chargerCategories();
+    if (soloActif()) {
+      chargerSons();
+      if (game.categorieId) chargerCategories();
+    }
     cacherConfirmCategorie();
     if (!game.chronoSec) game.chronoSec = 15;
     arreterChrono();
@@ -3505,6 +3720,7 @@
     speakerIndex = null;
     var finiMontre = noterTourFait();
     var finiDefi = noterNomDefi();
+    var finiSolo = noterTourSolo(player);
     var message = player.name + " marque " + window.Noms.formatPoints(points) + ".";
     if (bonus) message += " " + (window.Phrases ? window.Phrases.t("chronoBonus") : "Bonus rapidité, plus deux.");
     if (bonusCategorie) {
@@ -3519,8 +3735,8 @@
     billboardIndex = 0;
     publishRoom();
     setClaudia("content");
-    if (finiMontre || finiDefi) {
-      speak(message, function () { endGame(); }, finiDefi ? "fin-defi" : "fin-montre");
+    if (finiMontre || finiDefi || finiSolo) {
+      speak(message, function () { endGame(); }, finiDefi ? "fin-defi" : (finiSolo ? "fin-solo" : "fin-montre"));
       return true;
     }
     if (award.doubled && window.Claudia && window.Claudia.direBonNom && window.Claudia.direBonNom(true)) {
@@ -3534,6 +3750,14 @@
       try { animerDouble(played); } catch (error) {
         debug("doublé · animation fin · " + played);
       }
+    } else if (soloActif() && joueurClaudia(player)) {
+      var lettreSuiv = info.letter;
+      var humainSuiv = joueurHumainSolo();
+      var dit = window.Solo.phraseNom(played, lettreSuiv, humainSuiv ? humainSuiv.name : "", langUi());
+      setBubble(dit);
+      speak(dit, function () {
+        if (game.started) announceTurn();
+      }, "solo-nom");
     } else {
       announceTurn();
     }
@@ -3562,6 +3786,15 @@
         points: totalPointsDefi(),
         noms: game.history ? game.history.length : 0,
         erreurs: game.defiErreurs || 0
+      });
+    }
+    if (soloActif() && window.Solo) {
+      var scoresFin = window.Solo.scoresSolo(rows);
+      speech = window.Solo.textePartage({
+        lang: langUi(),
+        pointsJoueur: scoresFin.joueur,
+        pointsClaudia: scoresFin.claudia,
+        niveauId: game.niveauId
       });
     }
     debug("partie · classement · " + speech);
@@ -6040,6 +6273,9 @@
     if (categorieActif() && window.Categorie && window.Categorie.annonceTour) {
       return window.Categorie.annonceTour(game.categorieId, player.name, game.required, langUi());
     }
+    if (soloActif() && window.Solo && window.Solo.annonceTour) {
+      return window.Solo.annonceTour(player.name, game.required, game.niveauId, game.categorieId, langUi());
+    }
     return window.Noms.turnCue(player.name, game.required);
   }
 
@@ -6340,6 +6576,7 @@
 
   function listenTurn() {
     if (!game.started) return;
+    if (tourDeClaudia()) return;
     var current = game.players[game.turn];
     if (chronoActif()) {
       if (!chronoEtat || chronoEtat.etat === "arrete" || chronoEtat.etat === "fini") {
@@ -6648,11 +6885,17 @@
     avancerTour("passe");
     personToken += 1;
     noterPasseDefi();
+    var passeur = scoringPlayer();
     game.turn = (game.turn + 1) % game.players.length;
     var finiMontre = noterTourFait();
+    var finiSolo = false;
+    if (soloActif() && !joueurClaudia(passeur)) {
+      game.soloPasses = window.Solo.noterPasse(game.soloPasses || 0);
+      finiSolo = noterTourSolo(passeur);
+    }
     saveGame();
     publishRoom();
-    if (finiMontre) {
+    if (finiMontre || finiSolo) {
       endGame();
       return;
     }
@@ -6718,6 +6961,14 @@
         return true;
       }
       lancerDefi();
+      return true;
+    }
+    if (cmd.id === "solo") {
+      if (game.started) {
+        listenTurn();
+        return true;
+      }
+      lancerSolo();
       return true;
     }
     if (cmd.id === "ajoute") {
@@ -6803,6 +7054,7 @@
   function takeTurnUtterance(raw) {
     if (noterAnneeEntendue(raw)) return;
     if (!game.started) return;
+    if (tourDeClaudia()) return;
     if (window.Ecoute && window.Ecoute.tropCourt && window.Ecoute.tropCourt(raw, { isFinal: true })) {
       debug("écoute · trop court · " + raw);
       listenTurn();
@@ -7312,6 +7564,10 @@
 
   function announceTurn(force) {
     if (!game.started) return;
+    if (tourDeClaudia()) {
+      jouerTourClaudia();
+      return;
+    }
     arreterChrono();
     chronoEtat = window.Chrono ? window.Chrono.creer({ duree: game.chronoSec, actif: window.Chrono.actif(game.typeId) }) : null;
     chronoGeleMs = null;
@@ -7418,6 +7674,7 @@
     if (phase.indexOf("type") !== -1) return "type";
     if (phase.indexOf("duree") !== -1) return "type";
     if (phase.indexOf("categorie") !== -1) return "type";
+    if (phase.indexOf("niveau") !== -1) return "type";
     return "nombre";
   }
 
@@ -7477,6 +7734,44 @@
           box.appendChild(btn);
         })(cats[c]);
       }
+      return;
+    }
+    if (setup && setup.phase === "ask-niveau") {
+      box.hidden = false;
+      var niveaux = window.Solo ? window.Solo.listeNiveaux() : [];
+      var n;
+      for (n = 0; n < niveaux.length; n++) {
+        (function (niv) {
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "btn block";
+          btn.textContent = langUi() === "en" ? niv.labelEn : niv.label;
+          btn.addEventListener("click", function () { answerSetup(niv.spoken); });
+          box.appendChild(btn);
+        })(niveaux[n]);
+      }
+      return;
+    }
+    if (setup && setup.phase === "ask-categorie-solo") {
+      box.hidden = false;
+      var catsSolo = window.Categorie ? window.Categorie.liste() : [];
+      var cs;
+      for (cs = 0; cs < catsSolo.length; cs++) {
+        (function (cat) {
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "btn block";
+          btn.textContent = langUi() === "en" ? cat.labelEn : cat.label;
+          btn.addEventListener("click", function () { answerSetup(cat.spoken); });
+          box.appendChild(btn);
+        })(catsSolo[cs]);
+      }
+      var aucune = document.createElement("button");
+      aucune.type = "button";
+      aucune.className = "btn secondary block";
+      aucune.textContent = langUi() === "en" ? "No category" : "Aucune";
+      aucune.addEventListener("click", function () { answerSetup(langUi() === "en" ? "none" : "aucune"); });
+      box.appendChild(aucune);
       return;
     }
     if (!setup || setup.phase !== "ask-type") {
@@ -7543,6 +7838,10 @@
     if ($("btn-defi-jour")) {
       $("btn-defi-jour").hidden = actif || finie;
       $("btn-defi-jour").textContent = window.Phrases ? window.Phrases.t("dailyChallenge") : "Défi du jour";
+    }
+    if ($("btn-solo-claudia")) {
+      $("btn-solo-claudia").hidden = actif || finie;
+      $("btn-solo-claudia").textContent = window.Phrases ? window.Phrases.t("soloButton") : "Contre Claudia";
     }
     var fin = $("btn-terminer");
     if (fin) fin.hidden = !actif;
@@ -7694,6 +7993,10 @@
       lancerDefiDepuisSetup();
       return;
     }
+    if (window.Solo && window.Solo.estSolo(heard)) {
+      lancerSoloDepuisSetup();
+      return;
+    }
     if (cmd && cmd.id !== "ajoute" && cmd.id !== "retire" && cmd.id !== "passe") {
       cmd.brut = heard;
       runCommand(cmd);
@@ -7744,15 +8047,27 @@
     game.players = [];
     game.typeId = done && done.typeId ? done.typeId : "";
     game.categorieId = done && done.categorieId ? done.categorieId : "";
+    game.niveauId = done && done.niveauId ? done.niveauId : "";
     game.chronoSec = done && done.chronoSec ? done.chronoSec : 15;
     game.mode = type && type.scoreMode ? type.scoreMode : "strict";
     if (done) {
-      for (i = 0; i < done.names.length; i++) {
+      var nomsSetup = done.names.slice();
+      if (window.Solo && window.Solo.actif(game.typeId) && nomsSetup.length > 1) nomsSetup = [nomsSetup[0]];
+      for (i = 0; i < nomsSetup.length; i++) {
         game.players.push({
           id: game.nextId++,
-          name: done.names[i],
+          name: nomsSetup[i],
           seat: "car",
           connected: true
+        });
+      }
+      if (window.Solo && window.Solo.actif(game.typeId)) {
+        game.players.push({
+          id: game.nextId++,
+          name: window.Solo.NOM_CLAUDIA,
+          seat: "car",
+          connected: true,
+          cpu: true
         });
       }
     }
@@ -7789,6 +8104,63 @@
     preparerParole(setup.prompt);
     envoyerRapportImportant();
     setSetupMsg("");
+    speakStep();
+  }
+
+  function lancerSolo() {
+    debug("démarrage · solo contre Claudia");
+    unlockAudio();
+    planMusique("commencer");
+    if (game.started) {
+      hush();
+      game.started = false;
+      game.finished = false;
+    }
+    chargerSons();
+    inscription = { voixFinie: 0, ecouteDepuis: 0, ecouteMs: 0, relances: 0, silence: false, niveau: 0 };
+    var anciens = lireJoueursSauves();
+    if (anciens.length) {
+      setup = {
+        phase: "ask-same",
+        names: anciens,
+        solo: true,
+        prompt: window.Noms.questionMemesJoueurs(anciens, window.Phrases && window.Phrases.lang() === "en")
+      };
+    } else {
+      setup = window.Noms.blankSetup();
+      setup.solo = true;
+      setup.count = 1;
+      setup.phase = "ask-name";
+      setup.prompt = window.Noms.applySetup(window.Noms.blankSetup(), "1").prompt;
+    }
+    preparerParole(setup.prompt);
+    envoyerRapportImportant();
+    setSetupMsg("");
+    speakStep();
+  }
+
+  function lancerSoloDepuisSetup() {
+    if (!setup) {
+      lancerSolo();
+      return;
+    }
+    setup.solo = true;
+    if (setup.phase === "ask-same") {
+      accepterMemesJoueurs();
+      return;
+    }
+    if (setup.names && setup.names.length) {
+      setup.names = [setup.names[0]];
+      setup.count = 1;
+      setup.typeId = "solo";
+      setup.phase = "ask-niveau";
+      setup.prompt = window.Noms.niveauQuestion ? window.Noms.niveauQuestion() : "Quel niveau? Facile, moyen ou difficile.";
+      speakStep();
+      return;
+    }
+    setup.count = 1;
+    setup.phase = "ask-name";
+    setup.prompt = window.Noms.applySetup(window.Noms.blankSetup(), "1").prompt;
     speakStep();
   }
 
@@ -7869,7 +8241,7 @@
     } catch (error) {}
     if (!noms.length && game.players && game.players.length) {
       for (i = 0; i < game.players.length; i++) {
-        if (game.players[i] && game.players[i].name) noms.push(game.players[i].name);
+        if (game.players[i] && game.players[i].name && !joueurClaudia(game.players[i])) noms.push(game.players[i].name);
       }
     }
     return noms;
@@ -7879,7 +8251,7 @@
     var noms = [];
     var i;
     for (i = 0; i < (players || []).length; i++) {
-      if (players[i] && players[i].name) noms.push(players[i].name);
+      if (players[i] && players[i].name && !joueurClaudia(players[i])) noms.push(players[i].name);
     }
     try { localStorage.setItem(JOUEURS_KEY, JSON.stringify(noms)); } catch (error) {}
   }
@@ -7899,13 +8271,25 @@
       pendingTypeId: "",
       chronoSec: 15,
       defi: !!(setup && setup.defi),
+      solo: !!(setup && setup.solo),
       categorieId: "",
+      niveauId: "",
+      soloCatFaite: false,
       prompt: ""
     };
     if (setup.defi) {
       setup.typeId = "defi";
       setup.phase = "done";
       finishSetup();
+      return;
+    }
+    if (setup.solo) {
+      setup.names = setup.names.length ? [setup.names[0]] : setup.names;
+      setup.count = 1;
+      setup.typeId = "solo";
+      setup.phase = "ask-niveau";
+      setup.prompt = window.Noms.niveauQuestion ? window.Noms.niveauQuestion() : (window.Solo ? window.Solo.questionNiveau(langUi()) : "Quel niveau?");
+      speakStep();
       return;
     }
     if (window.Noms.partyTypes().length === 1) {
@@ -8281,6 +8665,10 @@
       unlockAudio();
       lancerDefi();
     });
+    if ($("btn-solo-claudia")) $("btn-solo-claudia").addEventListener("click", function () {
+      unlockAudio();
+      lancerSolo();
+    });
     if ($("btn-finir")) $("btn-finir").addEventListener("click", function () {
       endGame();
     });
@@ -8654,10 +9042,10 @@
       "panel-jeu", "panel-propos", "btn-about", "btn-back-game",
       "panel-conditions", "btn-conditions", "btn-conditions-fermer",
       "conditions-titre", "conditions-passager", "conditions-voix", "conditions-droits",
-      "setup", "setup-msg", "btn-new-game", "btn-defi-jour", "btn-explain", "btn-invite", "room-card", "room-code", "room-link",
+      "setup", "setup-msg", "btn-new-game", "btn-defi-jour", "btn-solo-claudia", "btn-explain", "btn-invite", "room-card", "room-code", "room-link",
       "room-people", "room-hint", "guest-join", "guest-code", "guest-form", "guest-name",
       "guest-send", "guest-error", "guest-wait", "room-status",
-      "play", "mode-label", "defi-box", "defi-caption", "defi-progres", "categorie-box", "categorie-caption", "categorie-nom", "categorie-confirm", "btn-categorie-oui", "btn-categorie-non", "chrono-box", "chrono-caption", "chrono-reste", "chrono-durees", "speaker-pills", "turn-name", "next-name",
+      "play", "mode-label", "defi-box", "defi-caption", "defi-progres", "categorie-box", "categorie-caption", "categorie-nom", "categorie-confirm", "btn-categorie-oui", "btn-categorie-non", "solo-box", "solo-caption", "solo-niveau", "chrono-box", "chrono-caption", "chrono-reste", "chrono-durees", "speaker-pills", "turn-name", "next-name",
       "letter-caption", "letter", "letter-why",
       "voice-state", "btn-reessayer", "pause-bandeau", "pause-titre", "pause-consigne", "btn-reprendre", "open-chrome", "debug-log",
       "claudia", "portrait", "portrait-video", "btn-lang-fr", "btn-lang-en", "claudia-son", "musique-fond",
@@ -8669,11 +9057,11 @@
       "game-msg",
       "score-list", "history",
       "btn-replay-same", "btn-other",
-      "ranking", "ranking-title", "ranking-winner", "ranking-defi", "ranking-serie", "ranking-categorie", "ranking-rejeu", "ranking-list",
+      "ranking", "ranking-title", "ranking-winner", "ranking-defi", "ranking-serie", "ranking-categorie", "ranking-solo", "ranking-rejeu", "ranking-list",
       "ranking-noms", "partage-fin", "btn-partage-x", "btn-partage-facebook",
       "partage-qr", "partage-qr-hint", "partage-sans-prenoms", "btn-qr-jeu", "btn-qr-resultat",
       "panel-resultat", "resultat-titre", "resultat-texte", "btn-resultat-x", "btn-resultat-facebook", "btn-resultat-jeu",
-      "panel-parties", "btn-parties", "parties-titre", "parties-defi", "parties-liste", "btn-effacer-donnees", "btn-parties-fermer",
+      "panel-parties", "btn-parties", "parties-titre", "parties-defi", "parties-solo", "parties-liste", "btn-effacer-donnees", "btn-parties-fermer",
       "play-turn", "play-scores", "scores-title", "scores-hint",
       "enroll-panel", "enroll-title", "enroll-heard", "enroll-transcript", "enroll-numpad",
       "enroll-choices", "btn-terminer", "btn-finir", "fin-confirm", "btn-fin-oui", "btn-fin-non",
@@ -8703,6 +9091,7 @@
     }
     if (game.started) chargerSons();
     if (game.started && window.Categorie && window.Categorie.actif(game.typeId)) chargerCategories();
+    if (game.started && window.Solo && window.Solo.actif(game.typeId) && game.categorieId) chargerCategories();
     if ($("btn-categorie-oui")) $("btn-categorie-oui").addEventListener("click", function () { onCategorieConfirmHeard("oui"); });
     if ($("btn-categorie-non")) $("btn-categorie-non").addEventListener("click", function () { onCategorieConfirmHeard("non"); });
     buildNumpad();

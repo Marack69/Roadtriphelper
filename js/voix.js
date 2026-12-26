@@ -23,7 +23,8 @@
     { id: "pointage", etiquette: "le pointage", phrases: ["pointage", "le pointage", "les points", "le score", "score", "the score"] },
     { id: "explique", etiquette: "explique le jeu", phrases: ["explique le jeu", "explique moi le jeu", "explain the game"] },
     { id: "stats", etiquette: "mes statistiques", phrases: ["mes statistiques", "mes stats", "my stats", "my statistics"] },
-    { id: "defi", etiquette: "défi du jour", phrases: ["defi du jour", "le defi du jour", "daily challenge", "the daily challenge"] }
+    { id: "defi", etiquette: "défi du jour", phrases: ["defi du jour", "le defi du jour", "daily challenge", "the daily challenge"] },
+    { id: "solo", etiquette: "solo contre Claudia", phrases: ["contre claudia", "solo", "against claudia", "solo contre claudia", "solo against claudia"] }
   ];
 
   function plier(value) {

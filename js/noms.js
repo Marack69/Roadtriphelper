@@ -227,6 +227,18 @@
       chrono: false,
       categorie: true,
       rules: "Même chaîne, avec une catégorie choisie avant la partie. Un nom hors catégorie est refusé, la lettre ne change pas. Points habituels, plus trois si le nom est peu courant."
+    },
+    {
+      id: "solo",
+      label: "Solo contre Claudia",
+      labelEn: "Solo vs Claudia",
+      spoken: "solo contre Claudia",
+      spokenEn: "solo against Claudia",
+      aliases: ["contre claudia", "solo", "against claudia", "solo contre claudia", "solo vs claudia"],
+      scoreMode: "strict",
+      chrono: false,
+      solo: true,
+      rules: "Un joueur contre Claudia. Même chaîne. Claudia répond avec un nom de la liste locale. Trois niveaux. Fin après deux passes du joueur, ou dix tours chacun."
     }
   ];
   var SPOKEN_NUMBERS = {
@@ -381,7 +393,10 @@
       pendingTypeId: "",
       chronoSec: 15,
       defi: false,
+      solo: false,
       categorieId: "",
+      niveauId: "",
+      soloCatFaite: false,
       prompt: uiLang() === "en" && globalThis.Phrases ? globalThis.Phrases.t("howMany") : "Combien de joueurs?"
     };
   }
@@ -399,7 +414,10 @@
       pendingTypeId: base.pendingTypeId,
       chronoSec: base.chronoSec || 15,
       defi: base.defi === true,
+      solo: base.solo === true,
       categorieId: base.categorieId || "",
+      niveauId: base.niveauId || "",
+      soloCatFaite: base.soloCatFaite === true,
       prompt: base.prompt
     };
   }
@@ -447,6 +465,22 @@
     }
     if (uiLang() === "en") return "Which category? Actors, singers, or athletes.";
     return "Quelle catégorie? Acteurs, chanteurs ou sportifs.";
+  }
+
+  function niveauQuestion() {
+    if (globalThis.Solo && globalThis.Solo.questionNiveau) {
+      return globalThis.Solo.questionNiveau(uiLang());
+    }
+    if (uiLang() === "en") return "Which level? Easy, medium, or hard.";
+    return "Quel niveau? Facile, moyen ou difficile.";
+  }
+
+  function categorieSoloQuestion() {
+    if (globalThis.Solo && globalThis.Solo.questionCategorie) {
+      return globalThis.Solo.questionCategorie(uiLang());
+    }
+    if (uiLang() === "en") return "A category? Actors, singers, athletes, or none.";
+    return "Une catégorie? Acteurs, chanteurs, sportifs, ou aucune.";
   }
 
   function matchPartyType(phrase, types) {
@@ -521,7 +555,28 @@
       state.prompt = categorieQuestion();
       return state;
     }
+    if (type && type.solo) {
+      state.solo = true;
+      if (state.names.length > 1) state.names = [state.names[0]];
+      state.count = 1;
+      if (state.niveauId && globalThis.Solo && globalThis.Solo.niveauValide(state.niveauId)) {
+        if (state.soloCatFaite) {
+          state.phase = "done";
+          state.prompt = "";
+          return state;
+        }
+        state.phase = "ask-categorie-solo";
+        state.prompt = categorieSoloQuestion();
+        return state;
+      }
+      state.phase = "ask-niveau";
+      state.prompt = niveauQuestion();
+      return state;
+    }
     state.categorieId = "";
+    state.niveauId = "";
+    state.solo = false;
+    state.soloCatFaite = false;
     state.phase = "done";
     state.prompt = "";
     return state;
@@ -565,6 +620,8 @@
       state.prompt = namePrompt(state.index);
     } else if (state.defi) {
       return acceptType(state, partyType("defi") || { id: "defi", chrono: false });
+    } else if (state.solo) {
+      return acceptType(state, partyType("solo") || { id: "solo", chrono: false, solo: true });
     } else {
       enterType(state, types);
     }
@@ -624,7 +681,45 @@
         var dite = globalThis.Categorie.matchCategorie(text);
         if (dite) next.categorieId = dite.id;
       }
+      if (matched && matched.solo && globalThis.Solo && globalThis.Solo.matchNiveau) {
+        var nivDit = globalThis.Solo.matchNiveau(text);
+        if (nivDit) next.niveauId = nivDit.id;
+      }
       return acceptType(next, matched, globalThis.Chrono && globalThis.Chrono.parseDuree ? globalThis.Chrono.parseDuree(text) : null);
+    }
+
+    if (phase === "ask-niveau") {
+      var niveau = globalThis.Solo && globalThis.Solo.matchNiveau ? globalThis.Solo.matchNiveau(text) : null;
+      if (!niveau) {
+        next.prompt = (uiLang() === "en" ? "I didn't catch the level. " : "Je n'ai pas reconnu le niveau. ") + niveauQuestion();
+        return next;
+      }
+      next.niveauId = niveau.id;
+      next.phase = "ask-categorie-solo";
+      next.prompt = categorieSoloQuestion();
+      return next;
+    }
+
+    if (phase === "ask-categorie-solo") {
+      if (globalThis.Solo && globalThis.Solo.matchSansCategorie && globalThis.Solo.matchSansCategorie(text)) {
+        next.categorieId = "";
+        next.soloCatFaite = true;
+        next.phase = "done";
+        next.prompt = "";
+        return next;
+      }
+      var catSolo = globalThis.Categorie && globalThis.Categorie.matchCategorie
+        ? globalThis.Categorie.matchCategorie(text)
+        : null;
+      if (!catSolo) {
+        next.prompt = (uiLang() === "en" ? "I didn't catch the category. " : "Je n'ai pas reconnu la catégorie. ") + categorieSoloQuestion();
+        return next;
+      }
+      next.categorieId = catSolo.id;
+      next.soloCatFaite = true;
+      next.phase = "done";
+      next.prompt = "";
+      return next;
     }
 
     if (phase === "ask-categorie") {
@@ -1114,6 +1209,10 @@
     if (folded.indexOf("defi du jour") !== -1 || folded.indexOf("daily challenge") !== -1) {
       return { id: "defi", rest: "" };
     }
+    if (folded === "solo" || folded.indexOf("contre claudia") !== -1 || folded.indexOf("against claudia") !== -1 ||
+        folded.indexOf("solo contre") !== -1) {
+      return { id: "solo", rest: "" };
+    }
     if (folded === "pointage" || folded === "le pointage" || folded === "les points" || folded === "le score" ||
         folded === "score" || folded === "the score") {
       return { id: "pointage", rest: "" };
@@ -1392,6 +1491,8 @@
     typeQuestion: typeQuestion,
     dureeQuestion: dureeQuestion,
     categorieQuestion: categorieQuestion,
+    niveauQuestion: niveauQuestion,
+    categorieSoloQuestion: categorieSoloQuestion,
     blankSetup: blankSetup,
     applySetup: applySetup,
     setupSequence: setupSequence,
