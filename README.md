@@ -25,6 +25,7 @@ L'en-tête doit afficher PASS. En ligne de commande, si Node est installé :
 
 ```bash
 node js/tests.js
+node tools/banc-validation.js
 ```
 
 ## Héberger en HTTPS
@@ -101,7 +102,7 @@ On entre le nom complet d'une célébrité. La première lettre du **nom de fami
 
 La comparaison ignore les accents et les majuscules : É vaut E. Un prénom qui ne commence pas par la lettre demandée est refusé, avec un message, et le tour ne change pas.
 
-Un nom n'est accepté que s'il désigne une personne ou un personnage connu. Avant Wikidata, la page compare le son du nom entendu à une liste locale (`data/celebrites.json`, chargée au début de la partie). Le mode **Pro** (le défaut) envoie les noms les plus proches au relais `/valider` et n'accepte une réponse que si c'est l'un de ces noms, ou si elle passe les contrôles déjà en place. Le mode **Essentiel**, dans À propos, ne fait pas cet appel : il n'accepte le premier nom que s'il dépasse un seuil, avec une marge claire. Une phrase vide après les mots de remplissage (« Voilà », « Vas-y, c'est parti ») ne déclenche aucun appel. La page interroge aussi Wikidata (recherche, puis type humain ou personnage). Si Wikidata ne le trouve pas, elle demande « C'est qui, ça? » et cherche l'article Wikipédia avec le nom et la description, en français puis en anglais. Le titre trouvé doit rester proche du nom dit. La photo, quand elle existe, vient de Wikimedia Commons : elle s'affiche en grand quelques secondes (un toucher la ferme) et une vignette reste dans l'historique. Sans réseau, ou si la réponse tarde, seuls les noms déjà dans la liste locale passent, sans question.
+Un nom n'est accepté que s'il désigne une personne ou un personnage connu. Avant Wikidata, la page compare le son du nom entendu à une liste locale (`data/celebrites.json`, chargée au début de la partie). Le mode **Pro** (le défaut) envoie les noms les plus proches au relais `/valider` et n'accepte une réponse que si c'est l'un de ces noms, ou si elle passe les contrôles déjà en place. Le mode **Essentiel**, dans À propos, ne fait pas cet appel : il n'accepte un nom de la liste que si le prénom et le nom de famille correspondent tous les deux, y compris dans l'ordre inversé (« Layton Jack » pour Jack Layton). Le nom de famille seul ne suffit plus. Les fautes de transcription vocale (homophones, lettres muettes, doubles lettres, è/ai, c/k/qu) restent tolérées ; une lettre changée au hasard dans un nom connu est refusée. Les noms d'un seul mot et les alias déjà listés restent reconnus. Une phrase vide après les mots de remplissage (« Voilà », « Vas-y, c'est parti ») ne déclenche aucun appel. La page interroge aussi Wikidata (recherche, puis type humain ou personnage). Si Wikidata ne le trouve pas, elle demande « C'est qui, ça? » et cherche l'article Wikipédia avec le nom et la description, en français puis en anglais. Le titre trouvé doit rester proche du nom dit. La photo, quand elle existe, vient de Wikimedia Commons : elle s'affiche en grand quelques secondes (un toucher la ferme) et une vignette reste dans l'historique. Sans réseau, ou si la réponse tarde, seuls les noms déjà dans la liste locale passent, sans question.
 
 Par défaut, les points vont au joueur dont c'est le tour. « C'est Anne », « ici Anne » ou « Anne dit … » donne la main à un prénom inscrit. De grosses pastilles font la même chose au doigt.
 
@@ -141,6 +142,7 @@ Le portrait de Claudia est une vidéo, sous `assets/claudia/` : `arrivee`, `depa
 - `data/categories.json` — table nom → catégories, tirée des descriptions locales. Un dramaturge, un politicien ou un écrivain n'entre pas chez les acteurs du seul fait d'avoir joué ; un compositeur n'entre pas chez les chanteurs.
 - `tools/generer-celebrites.js` — reconstruit cette liste
 - `tools/generer-categories.js` — reconstruit `data/categories.json` sans réseau
+- `tools/banc-validation.js` — banc hors ligne de la validation Essentiel (vrais noms, faux noms). `node tools/banc-validation.js` depuis la racine ; une 2e graine : `node tools/banc-validation.js . 31415926`
 - `js/categorie.js` — catégorie imposée : table, mots-clés, bonus et phrases, sans interface
 - `js/solo.js` — solo contre Claudia : niveaux, choix local, échec, fin et phrases, sans interface
 - `js/elimination.js` — élimination et survie : tours, erreurs, classement et phrases, sans interface

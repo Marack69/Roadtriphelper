@@ -17,6 +17,7 @@
   var DELAI_PRO = 3000;
   var LIMITE = 5;
   var PARTICULES = { de: 1, du: 1, des: 1, la: 1, le: 1, les: 1, van: 1, von: 1, di: 1, da: 1, dos: 1, das: 1, ten: 1, ter: 1, jr: 1, sr: 1 };
+  var PARTICULES_IDENT = { de: 1, du: 1, des: 1, la: 1, le: 1, les: 1, van: 1, von: 1, di: 1, da: 1, dos: 1, das: 1, ten: 1, ter: 1 };
 
   function outilsDe(options) {
     options = options || {};
@@ -214,10 +215,79 @@
     return String(text || "").replace(/'/g, "").replace(/\s+/g, " ").trim();
   }
 
+  var ROMAINS = /^(i|ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii|xiii|xiv|xv|xvi)$/;
+
+  function ajouterVar(out, x) {
+    x = String(x || "");
+    if (x && out.indexOf(x) === -1) out.push(x);
+  }
+
+  function substVoix(m) {
+    m = m.replace(/ph/g, "f").replace(/th/g, "t");
+    m = m.replace(/ck/g, "k").replace(/qu/g, "k");
+    m = m.replace(/eaux/g, "o").replace(/eau/g, "o").replace(/au/g, "o");
+    m = m.replace(/ai/g, "e").replace(/ei/g, "e").replace(/ay/g, "e").replace(/ey/g, "e");
+    m = m.replace(/ou/g, "u");
+    m = m.replace(/sch/g, "sh").replace(/ch/g, "sh");
+    m = m.replace(/c(?=[eiy])/g, "s");
+    m = m.replace(/w/g, "v");
+    m = m.replace(/k/g, "c").replace(/q/g, "c");
+    m = m.replace(/y/g, "i");
+    m = m.replace(/tion$/g, "sion");
+    m = m.replace(/ez$/g, "e");
+    return m;
+  }
+
+  function finsVoix(out, x, base) {
+    ajouterVar(out, x);
+    if (/s$/.test(base) && x.length > 3 && x.charAt(x.length - 1) === "s") ajouterVar(out, x.slice(0, -1));
+    if (/e$/.test(base) && x.length > 3 && x.charAt(x.length - 1) === "e") ajouterVar(out, x.slice(0, -1));
+    if (/er$/.test(base) && x.length > 3 && /er$/.test(x)) {
+      ajouterVar(out, x.slice(0, -1));
+      ajouterVar(out, x.slice(0, -2) + "e");
+    }
+    if (/ez$/.test(base) && x.length > 3 && /ez$/.test(x)) ajouterVar(out, x.slice(0, -2) + "e");
+  }
+
+  /* Variantes d'un jeton déjà plié : homophones, lettres muettes,
+     doubles, è/ai, c/k/qu. Pas une lettre arbitraire. */
+  function variantesVoix(mot) {
+    var base = String(mot || "");
+    var out = [];
+    var m, sansH, llY, dbl, dbl2, i, x;
+    ajouterVar(out, base);
+    if (!base || ROMAINS.test(base) || /^\d+$/.test(base)) return out;
+    if (base.length <= 2) {
+      if (base.length === 2 && base.charAt(1) === "e") ajouterVar(out, base.charAt(0));
+      return out;
+    }
+    m = substVoix(base);
+    ajouterVar(out, m);
+    sansH = m.replace(/h/g, "");
+    ajouterVar(out, sansH);
+    llY = sansH.replace(/ll/g, "i");
+    ajouterVar(out, llY);
+    dbl = sansH.replace(/(.)\1+/g, "$1");
+    ajouterVar(out, dbl);
+    dbl2 = llY.replace(/(.)\1+/g, "$1");
+    ajouterVar(out, dbl2);
+    finsVoix(out, sansH, base);
+    finsVoix(out, llY, base);
+    finsVoix(out, dbl, base);
+    finsVoix(out, dbl2, base);
+    finsVoix(out, m, base);
+    for (i = 0; i < out.length; i++) {
+      x = out[i];
+      ajouterVar(out, x.replace(/([aeiou])s([aeiou])/g, "$1z$2"));
+      ajouterVar(out, x.replace(/^s(?=[aeiouy])/, "z"));
+    }
+    return out;
+  }
+
   function jeton(mot, voix) {
     var n = String(mot || "");
     var dm = doubleMetaphone(n);
-    return { n: n, dm: dm.primary, alt: dm.alternate, fr: phonetiqueFr(n, voix) };
+    return { n: n, dm: dm.primary, alt: dm.alternate, fr: phonetiqueFr(n, voix), voix: variantesVoix(n) };
   }
 
   function decouper(texte, voix) {
@@ -234,6 +304,138 @@
       if (!PARTICULES[tokens[i].n]) return tokens[i];
     }
     return tokens[tokens.length - 1];
+  }
+
+  function prenomTok(tokens) {
+    var i;
+    for (i = 0; i < tokens.length; i++) {
+      if (!PARTICULES[tokens[i].n]) return tokens[i];
+    }
+    return tokens[0];
+  }
+
+  function voixDe(tok) {
+    if (tok && tok.voix && tok.voix.length) return tok.voix;
+    return variantesVoix(tok && tok.n);
+  }
+
+  function jetonsEgaux(a, b) {
+    var va, vb, i;
+    if (!a || !b || !a.n || !b.n) return false;
+    if (a.n === b.n) return true;
+    if (ROMAINS.test(a.n) || ROMAINS.test(b.n) || /^\d+$/.test(a.n) || /^\d+$/.test(b.n)) {
+      if ((a.n === "ie" && b.n === "ier") || (a.n === "ier" && b.n === "ie")) return true;
+      return false;
+    }
+    if ((a.n === "ie" && b.n === "ier") || (a.n === "ier" && b.n === "ie")) return true;
+    va = voixDe(a);
+    vb = voixDe(b);
+    for (i = 0; i < va.length; i++) {
+      if (vb.indexOf(va[i]) !== -1) return true;
+    }
+    return false;
+  }
+
+  function copierToks(tokens) {
+    return tokens.slice();
+  }
+
+  function inverserBouts(tokens) {
+    var out = copierToks(tokens);
+    var tmp;
+    if (out.length < 2) return out;
+    tmp = out[0];
+    out[0] = out[out.length - 1];
+    out[out.length - 1] = tmp;
+    return out;
+  }
+
+  function renverserToks(tokens) {
+    return tokens.slice().reverse();
+  }
+
+  function tournerGauche(tokens) {
+    if (tokens.length < 2) return copierToks(tokens);
+    return tokens.slice(1).concat([tokens[0]]);
+  }
+
+  function tournerDroite(tokens) {
+    if (tokens.length < 2) return copierToks(tokens);
+    return [tokens[tokens.length - 1]].concat(tokens.slice(0, -1));
+  }
+
+  function utilesToks(tokens) {
+    var out = [];
+    var i;
+    for (i = 0; i < tokens.length; i++) {
+      if (!PARTICULES_IDENT[tokens[i].n]) out.push(tokens[i]);
+    }
+    return out.length ? out : tokens;
+  }
+
+  function jointToks(tokens) {
+    var i, out = [];
+    for (i = 0; i < tokens.length; i++) out.push(tokens[i].n);
+    return out.join(" ");
+  }
+
+  function tokensIdentite(phrase, options) {
+    var outils = outilsDe(options);
+    var Noms = outils.Noms;
+    var Voix = outils.Voix;
+    var brut = String(phrase || "");
+    var extrait = Noms && Noms.extractSpokenName ? (Noms.extractSpokenName(brut) || "") : "";
+    if (!extrait && Noms && Noms.nomDit) extrait = Noms.nomDit(brut);
+    if (!extrait) extrait = brut;
+    return decouper(plierNom(extrait, Voix), Voix);
+  }
+
+  function alignerToks(q, c) {
+    var i;
+    if (q.length !== c.length) return false;
+    for (i = 0; i < q.length; i++) {
+      if (!jetonsEgaux(q[i], c[i])) return false;
+    }
+    return true;
+  }
+
+  function alignerExact(q, c) {
+    var i;
+    if (q.length !== c.length) return false;
+    for (i = 0; i < q.length; i++) {
+      if (!q[i] || !c[i] || q[i].n !== c[i].n) return false;
+    }
+    return true;
+  }
+
+  function variantesOrdre(tokens) {
+    return [tokens, inverserBouts(tokens), renverserToks(tokens), tournerGauche(tokens), tournerDroite(tokens)];
+  }
+
+  /* Identité Essentiel : le prénom et le nom doivent tous deux coller.
+     L'ordre inversé (prénom/nom) est accepté. Un alias déjà listé aussi. */
+  function identiteForme(q, forme) {
+    var c = forme.tokens;
+    var vars, i, exact, voix;
+    if (!q.length || !c.length) return { ok: false, exact: false };
+    if (q.length === 1 && c.length === 1) {
+      exact = q[0].n === c[0].n;
+      voix = jetonsEgaux(q[0], c[0]);
+      return { ok: voix, exact: exact };
+    }
+    if (q.length === 1 || c.length === 1) return { ok: false, exact: false };
+    vars = variantesOrdre(q);
+    for (i = 0; i < vars.length; i++) {
+      if (alignerExact(vars[i], c) || alignerExact(utilesToks(vars[i]), utilesToks(c))) {
+        return { ok: true, exact: true };
+      }
+    }
+    for (i = 0; i < vars.length; i++) {
+      if (alignerToks(vars[i], c) || alignerToks(utilesToks(vars[i]), utilesToks(c))) {
+        return { ok: true, exact: false };
+      }
+    }
+    return { ok: false, exact: false };
   }
 
   function tokenSim(a, b) {
@@ -331,16 +533,37 @@
     else if (sec[sec.length - 1] !== item) sec.push(item);
   }
 
-  function ranger(item, parDm, parBide) {
-    var f, t, j, tok;
+  function pousserMot(table, cle, item) {
+    if (!cle) return;
+    var sec = table[cle];
+    if (!sec) table[cle] = [item];
+    else if (sec[sec.length - 1] !== item) sec.push(item);
+  }
+
+  function ranger(item, parDm, parBide, parMot, parVoix) {
+    var f, t, j, tok, v, p, fa, vp, vf, ip, iff;
     for (f = 0; f < item.formes.length; f++) {
       t = item.formes[f].tokens;
       for (j = 0; j < t.length; j++) {
         tok = t[j];
+        pousserMot(parMot, tok.n, item);
+        for (v = 0; v < (tok.voix || []).length; v++) pousserMot(parVoix, tok.voix[v], item);
         if (tok.n.length < 3) continue;
         pousser(parDm, tok.dm, item);
         if (tok.alt && tok.alt !== tok.dm) pousser(parDm, tok.alt, item);
         if (tok.n.length >= 4) pousser(parBide, tok.n.slice(0, 2), item);
+      }
+      if (t.length >= 2) {
+        p = prenomTok(t);
+        fa = famille(t);
+        for (ip = 0; ip < voixDe(p).length; ip++) {
+          vp = voixDe(p)[ip];
+          for (iff = 0; iff < voixDe(fa).length; iff++) {
+            vf = voixDe(fa)[iff];
+            pousserMot(parVoix, vp + " " + vf, item);
+            if (vp !== vf) pousserMot(parVoix, vf + " " + vp, item);
+          }
+        }
       }
     }
   }
@@ -353,6 +576,8 @@
     var parLettre = {};
     var parDm = {};
     var parBide = {};
+    var parMot = {};
+    var parVoix = {};
     var vu = {};
     var i, j, entree, nom, cle, alias, formes, lettre, item, sec;
     liste = liste || [];
@@ -387,9 +612,9 @@
       sec = parLettre[lettre];
       if (!sec) parLettre[lettre] = [item];
       else sec.push(item);
-      ranger(item, parDm, parBide);
+      ranger(item, parDm, parBide, parMot, parVoix);
     }
-    return { items: items, parLettre: parLettre, parDm: parDm, parBide: parBide, Noms: Noms, Voix: voix };
+    return { items: items, parLettre: parLettre, parDm: parDm, parBide: parBide, parMot: parMot, parVoix: parVoix, Noms: Noms, Voix: voix };
   }
 
   function normaliser(phrase, options) {
@@ -435,16 +660,31 @@
   function bassin(index, q, cleLettre) {
     var pool = [];
     var vu = {};
-    var i, tok;
+    var i, j, tok, p, fa, ip, iff;
     if (!index) return pool;
     for (i = 0; i < q.length; i++) {
       tok = q[i];
+      if (index.parMot) verser(index.parMot[tok.n], vu, pool);
+      if (index.parVoix) {
+        verser(index.parVoix[tok.n], vu, pool);
+        for (j = 0; j < voixDe(tok).length; j++) verser(index.parVoix[voixDe(tok)[j]], vu, pool);
+      }
       if (tok.n.length < 3) continue;
       if (index.parDm) {
         verser(index.parDm[tok.dm], vu, pool);
         if (tok.alt && tok.alt !== tok.dm) verser(index.parDm[tok.alt], vu, pool);
       }
       if (index.parBide && tok.n.length >= 4) verser(index.parBide[tok.n.slice(0, 2)], vu, pool);
+    }
+    if (q.length >= 2 && index.parVoix) {
+      p = prenomTok(q);
+      fa = famille(q);
+      for (ip = 0; ip < voixDe(p).length; ip++) {
+        for (iff = 0; iff < voixDe(fa).length; iff++) {
+          verser(index.parVoix[voixDe(p)[ip] + " " + voixDe(fa)[iff]], vu, pool);
+          verser(index.parVoix[voixDe(fa)[iff] + " " + voixDe(p)[ip]], vu, pool);
+        }
+      }
     }
     if (!cleLettre) return pool;
     var filtre = [];
@@ -464,33 +704,68 @@
     var normalise = normaliser(phrase, outils);
     var q = decouper(normalise, outils.Voix);
     if (!q.length) return { vide: true, normalise: "", candidats: [], tokens: 0 };
+    var qIdent = tokensIdentite(phrase, outils);
+    if (!qIdent.length) qIdent = q;
     var Noms = outils.Noms;
     var lettre = options.lettre == null ? "" : String(options.lettre);
     var cleLettre = "";
     if (lettre) cleLettre = Noms && Noms.firstNameLetter ? (Noms.firstNameLetter(lettre) || lettre.toUpperCase()) : lettre.toUpperCase();
     var pool = bassin(index, q, cleLettre);
+    var poolId = bassin(index, qIdent, cleLettre);
+    var vuPool = {};
+    var p;
+    for (p = 0; p < pool.length; p++) vuPool[pool[p]._id] = 1;
+    for (p = 0; p < poolId.length; p++) {
+      if (!vuPool[poolId[p]._id]) {
+        vuPool[poolId[p]._id] = 1;
+        pool.push(poolId[p]);
+      }
+    }
     var counts = options.counts || null;
     var limite = typeof options.limite === "number" ? options.limite : LIMITE;
     if (limite < 3) limite = 3;
     if (limite > 5) limite = 5;
     var meilleurs = [];
-    var i, k, item, note, meilleur;
+    var i, k, item, note, meilleur, id, identite, exactId, officiel, nomJoint, qJoint, varsOff, vo;
     for (i = 0; i < pool.length; i++) {
       item = pool[i];
       if (lettre && Noms && Noms.firstNameMatches && !Noms.firstNameMatches(item.nom, lettre)) continue;
       if (counts && Noms && Noms.alreadySaid && Noms.alreadySaid(counts, item.nom)) continue;
       meilleur = { score: 0, surnom: 0, exact: false };
+      identite = false;
+      exactId = false;
       for (k = 0; k < item.formes.length; k++) {
         note = noter(q, item.formes[k]);
         if (note.score > meilleur.score) meilleur = note;
+        id = identiteForme(qIdent, item.formes[k]);
+        if (id.ok) identite = true;
+        if (id.exact) exactId = true;
       }
-      if (meilleur.score < 0.4) continue;
+      if (identite) {
+        if (exactId) {
+          meilleur = { score: 1, surnom: qIdent.length > 1 ? 1 : 0, exact: true };
+        } else if (meilleur.score < 0.99) {
+          meilleur = { score: 0.99, surnom: 1, exact: false };
+        }
+      }
+      nomJoint = plierNom(item.nom, outils.Voix);
+      qJoint = jointToks(qIdent);
+      officiel = nomJoint === qJoint;
+      if (!officiel) {
+        varsOff = variantesOrdre(qIdent);
+        for (vo = 0; vo < varsOff.length; vo++) {
+          if (jointToks(varsOff[vo]) === nomJoint) officiel = true;
+        }
+      }
+      if (!identite && meilleur.score < 0.4) continue;
       meilleurs.push({
         nom: item.nom,
         desc: item.desc,
         score: meilleur.score,
         surnom: meilleur.surnom,
         exact: !!meilleur.exact,
+        complet: identite,
+        officiel: officiel,
         poids: item.poids
       });
     }
@@ -504,11 +779,14 @@
   }
 
   function trier(a, b) {
+    if (!!b.complet !== !!a.complet) return a.complet ? -1 : 1;
+    if (!!b.officiel !== !!a.officiel) return a.officiel ? -1 : 1;
+    if (!!b.exact !== !!a.exact) return a.exact ? -1 : 1;
     if (b.score !== a.score) return b.score - a.score;
     return (b.poids || 0) - (a.poids || 0);
   }
 
-  function jugerEssentiel(trouvaille) {
+  function jugerSouple(trouvaille) {
     if (!trouvaille || trouvaille.vide) return { action: "refuser", raison: "vide", score: 0, marge: 0, nom: "", description: "" };
     var liste = trouvaille.candidats || [];
     if (!liste.length) return { action: "refuser", raison: "aucun", score: 0, marge: 0, nom: "", description: "" };
@@ -532,6 +810,43 @@
       raison: top.score + 1e-9 < seuil ? "seuil" : "marge",
       nom: "",
       description: "",
+      score: top.score,
+      marge: marge
+    };
+  }
+
+  function jugerEssentiel(trouvaille) {
+    if (!trouvaille || trouvaille.vide) return { action: "refuser", raison: "vide", score: 0, marge: 0, nom: "", description: "" };
+    var liste = trouvaille.candidats || [];
+    if (!liste.length) return { action: "refuser", raison: "aucun", score: 0, marge: 0, nom: "", description: "" };
+    var top = liste[0];
+    var second = liste.length > 1 ? liste[1] : null;
+    var marge = arrondir(top.score - (second ? second.score : 0));
+    if (!top.complet) {
+      return {
+        action: "refuser",
+        raison: "identite",
+        nom: "",
+        description: "",
+        score: top.score,
+        marge: marge
+      };
+    }
+    if (second && second.complet && !top.exact && marge + 1e-9 < MARGE) {
+      return {
+        action: "refuser",
+        raison: "marge",
+        nom: "",
+        description: "",
+        score: top.score,
+        marge: marge
+      };
+    }
+    return {
+      action: "accepter",
+      raison: "seuil",
+      nom: top.nom,
+      description: top.desc || "",
       score: top.score,
       marge: marge
     };
@@ -649,7 +964,8 @@
       return Promise.resolve({ action: "aucun", raison: "vide", reseau: false, candidats: [], mode: mode, nom: "", description: "" });
     }
     var trouvaille = chercher(options.index, options.phrase, options);
-    var local = jugerEssentiel(trouvaille);
+    /* Essentiel : prénom et nom. Pro : le repli local garde l'ancien seuil. */
+    var local = mode === "essentiel" ? jugerEssentiel(trouvaille) : jugerSouple(trouvaille);
     var recupere = !!(Noms && Noms.pasUnNom && Noms.pasUnNom(options.phrase));
     if (recupere && local.action !== "accepter") {
       return Promise.resolve({
