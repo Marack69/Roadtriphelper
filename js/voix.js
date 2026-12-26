@@ -21,7 +21,8 @@
     { id: "nouvelle", etiquette: "nouvelle partie", phrases: ["nouvelle partie", "new game"] },
     { id: "repete", etiquette: "répète", phrases: ["repete", "repete la question", "repetez", "redis", "c est quoi le dernier", "quel est le dernier", "repasse", "repeat", "say again"] },
     { id: "pointage", etiquette: "le pointage", phrases: ["pointage", "le pointage", "les points", "le score", "score", "the score"] },
-    { id: "explique", etiquette: "explique le jeu", phrases: ["explique le jeu", "explique moi le jeu", "explain the game"] }
+    { id: "explique", etiquette: "explique le jeu", phrases: ["explique le jeu", "explique moi le jeu", "explain the game"] },
+    { id: "stats", etiquette: "mes statistiques", phrases: ["mes statistiques", "mes stats", "my stats", "my statistics"] }
   ];
 
   function plier(value) {

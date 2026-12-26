@@ -137,6 +137,7 @@ Le portrait de Claudia est une vidéo, sous `assets/claudia/` : `arrivee`, `depa
 - `js/musique.js` — quand la musique de fond part et s'arrête
 - `js/rejeu.js` — quand rejouer une prise aux joueurs qui ne sont pas au même endroit
 - `js/partage.js` — texte et liens de partage en fin de partie
+- `js/profil.js` — profils et historique locaux, dans le navigateur seulement
 - `js/vendor/qrcode.js` — générateur QR local (Kazuhiko Arase, MIT)
 - `assets/musique/fond-claudia-synthwave.ogg` — boucle jouée telle quelle
 

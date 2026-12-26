@@ -13,6 +13,8 @@
   "use strict";
 
   var PAGE = "https://marack69.github.io/Roadtriphelper/";
+  var LIMITE_TEXTE = 280;
+  var LIMITE_HASH = 300;
 
   function langOf(code) {
     return code === "en" ? "en" : "fr";
@@ -26,16 +28,36 @@
     return text;
   }
 
-  function ligneJoueurs(joueurs) {
-    var bits = [];
+  function nomPublic(name, index, lang, sansPrenoms) {
+    var propre = String(name || "").replace(/\s+/g, " ").trim();
+    if (sansPrenoms) {
+      return (langOf(lang) === "en" ? "Player " : "Joueur ") + (index + 1);
+    }
+    return propre;
+  }
+
+  function joueursPublics(joueurs, lang, sansPrenoms) {
+    var out = [];
     var i, row, name;
-    if (!joueurs) return "";
+    if (!joueurs) return out;
     for (i = 0; i < joueurs.length; i++) {
       row = joueurs[i];
       if (!row) continue;
-      name = String(row.name || "").replace(/\s+/g, " ").trim();
+      name = nomPublic(row.name, out.length, lang, !!sansPrenoms);
       if (!name) continue;
-      bits.push(name + " " + pointsTexte(row.points));
+      out.push({ name: name, points: typeof row.points === "number" ? row.points : 0 });
+    }
+    return out;
+  }
+
+  function ligneJoueurs(joueurs) {
+    var bits = [];
+    var i, row;
+    if (!joueurs) return "";
+    for (i = 0; i < joueurs.length; i++) {
+      row = joueurs[i];
+      if (!row || !row.name) continue;
+      bits.push(row.name + " " + pointsTexte(row.points));
     }
     return bits.join(" · ");
   }
@@ -46,18 +68,22 @@
     return n + (n === 1 ? " nom !" : " noms !");
   }
 
-  function texteResultat(options) {
+  function ligneDetails(options) {
     options = options || {};
     var lang = langOf(options.lang);
-    var titre = lang === "en" ? "The Name Game" : "Le jeu des noms";
-    var scores = ligneJoueurs(options.joueurs);
-    var noms = compteNoms(options.noms, lang);
-    if (!scores) return titre + " 🎤 " + noms;
-    return titre + " 🎤 " + scores + " — " + noms;
-  }
-
-  function encoder(value) {
-    return encodeURIComponent(String(value == null ? "" : value));
+    var bits = [];
+    var doubles = typeof options.doubles === "number" && isFinite(options.doubles)
+      ? Math.max(0, Math.floor(options.doubles))
+      : 0;
+    var meilleur = String(options.meilleur || "").replace(/\s+/g, " ").trim();
+    if (doubles > 0) {
+      if (lang === "en") bits.push(doubles + (doubles === 1 ? " doubled name" : " doubled names"));
+      else bits.push(doubles + (doubles === 1 ? " nom doublé" : " noms doublés"));
+    }
+    if (meilleur) {
+      bits.push((lang === "en" ? "Best: " : "Meilleur : ") + meilleur);
+    }
+    return bits.join(" · ");
   }
 
   function pageJeu(page) {
@@ -65,25 +91,192 @@
     return url || PAGE;
   }
 
+  function longueurAvecUrl(texte, page) {
+    var corps = String(texte || "");
+    var url = pageJeu(page);
+    if (!corps) return url.length;
+    return corps.length + 1 + url.length;
+  }
+
+  function texteDeBase(options) {
+    options = options || {};
+    var lang = langOf(options.lang);
+    var titre = lang === "en" ? "The Name Game" : "Le jeu des noms";
+    var publics = joueursPublics(options.joueurs, lang, options.sansPrenoms);
+    var scores = ligneJoueurs(publics);
+    var noms = compteNoms(options.noms, lang);
+    if (!scores) return titre + " 🎤 " + noms;
+    return titre + " 🎤 " + scores + " — " + noms;
+  }
+
+  function texteResultat(options) {
+    options = options || {};
+    var page = pageJeu(options.page);
+    var base = texteDeBase(options);
+    var details = ligneDetails(options);
+    var complet = details ? base + " · " + details : base;
+    if (longueurAvecUrl(complet, page) <= LIMITE_TEXTE) return complet;
+    if (longueurAvecUrl(base, page) <= LIMITE_TEXTE) return base;
+    var coupe = base;
+    while (coupe.length && longueurAvecUrl(coupe, page) > LIMITE_TEXTE) {
+      coupe = coupe.slice(0, -1);
+    }
+    return coupe.replace(/\s+$/g, "");
+  }
+
+  function encoder(value) {
+    return encodeURIComponent(String(value == null ? "" : value));
+  }
+
   function urlX(texte, page) {
-    return "https://twitter.com/intent/tweet?text=" + encoder(texte) + "&url=" + encoder(pageJeu(page));
+    return "https://x.com/intent/tweet?text=" + encoder(texte) + "&url=" + encoder(pageJeu(page));
   }
 
   function urlFacebook(page) {
     return "https://www.facebook.com/sharer/sharer.php?u=" + encoder(pageJeu(page));
   }
 
+  function statsHistorique(history) {
+    var doubles = 0;
+    var meilleur = "";
+    var meilleurPoints = -1;
+    var i, item, pts, nom;
+    if (!history) return { doubles: 0, meilleur: "" };
+    for (i = 0; i < history.length; i++) {
+      item = history[i];
+      if (!item) continue;
+      if (item.doubled) doubles += 1;
+      pts = typeof item.points === "number" ? item.points : 0;
+      nom = String(item.name || "").replace(/\s+/g, " ").trim();
+      if (nom && pts > meilleurPoints) {
+        meilleurPoints = pts;
+        meilleur = nom;
+      }
+    }
+    return { doubles: doubles, meilleur: meilleur };
+  }
+
+  function chargeResultat(options) {
+    options = options || {};
+    var lang = langOf(options.lang);
+    var publics = joueursPublics(options.joueurs, lang, options.sansPrenoms !== false);
+    var i, bits = [];
+    for (i = 0; i < publics.length; i++) {
+      bits.push(publics[i].name + " " + pointsTexte(publics[i].points));
+    }
+    var charge = {
+      v: 1,
+      l: lang,
+      n: typeof options.noms === "number" ? Math.max(0, Math.floor(options.noms)) : 0,
+      j: bits.join(" · "),
+      d: typeof options.doubles === "number" ? Math.max(0, Math.floor(options.doubles)) : 0,
+      m: String(options.meilleur || "").replace(/\s+/g, " ").trim().slice(0, 40)
+    };
+    if (options.sansPrenoms === false) charge.p = 1;
+    return charge;
+  }
+
+  function texteCharge(charge) {
+    charge = charge || {};
+    var lang = langOf(charge.l);
+    var titre = lang === "en" ? "The Name Game" : "Le jeu des noms";
+    var noms = compteNoms(charge.n, lang);
+    var scores = String(charge.j || "").replace(/\s+/g, " ").trim();
+    var details = ligneDetails({ lang: lang, doubles: charge.d, meilleur: charge.m });
+    var texte = scores ? titre + " 🎤 " + scores + " — " + noms : titre + " 🎤 " + noms;
+    if (details) texte += " · " + details;
+    return texte;
+  }
+
+  function encoderResultat(options) {
+    var brut = JSON.stringify(chargeResultat(options));
+    var encoded = encoder(brut);
+    if (encoded.length <= LIMITE_HASH) return encoded;
+    var reduit = chargeResultat(options);
+    reduit.m = "";
+    encoded = encoder(JSON.stringify(reduit));
+    if (encoded.length <= LIMITE_HASH) return encoded;
+    reduit.d = 0;
+    encoded = encoder(JSON.stringify(reduit));
+    if (encoded.length <= LIMITE_HASH) return encoded;
+    return encoded.slice(0, LIMITE_HASH);
+  }
+
+  function decoderResultat(brut) {
+    var raw = String(brut == null ? "" : brut);
+    if (raw.charAt(0) === "#") raw = raw.slice(1);
+    if (raw.indexOf("r=") === 0) raw = raw.slice(2);
+    raw = raw.slice(0, LIMITE_HASH);
+    var decoded = raw;
+    try {
+      decoded = decodeURIComponent(raw);
+    } catch (error) {
+      decoded = raw;
+    }
+    decoded = String(decoded || "").slice(0, LIMITE_HASH);
+    var charge = null;
+    try {
+      charge = JSON.parse(decoded);
+    } catch (error) {
+      charge = null;
+    }
+    var texte = decoded;
+    if (charge && typeof charge === "object" && !Array.isArray(charge)) {
+      texte = texteCharge(charge);
+    }
+    texte = String(texte || "").slice(0, LIMITE_HASH);
+    return {
+      brut: raw,
+      texte: texte,
+      charge: charge && typeof charge === "object" ? charge : null
+    };
+  }
+
+  function lireHash(hash) {
+    var value = String(hash || "");
+    if (value.charAt(0) === "#") value = value.slice(1);
+    if (value.indexOf("r=") !== 0) return null;
+    return decoderResultat(value.slice(2));
+  }
+
+  function urlResultat(options) {
+    options = options || {};
+    return pageJeu(options.page) + "#r=" + encoderResultat(options);
+  }
+
   function paquet(options) {
     options = options || {};
-    var texte = texteResultat(options);
+    var sans = options.sansPrenoms !== false;
     var page = pageJeu(options.page);
+    var texte = texteResultat({
+      lang: options.lang,
+      joueurs: options.joueurs,
+      noms: options.noms,
+      doubles: options.doubles,
+      meilleur: options.meilleur,
+      sansPrenoms: sans,
+      page: page
+    });
     var x = urlX(texte, page);
+    var resultat = urlResultat({
+      lang: options.lang,
+      joueurs: options.joueurs,
+      noms: options.noms,
+      doubles: options.doubles,
+      meilleur: options.meilleur,
+      sansPrenoms: sans,
+      page: page
+    });
     return {
       texte: texte,
       page: page,
       urlX: x,
       urlFacebook: urlFacebook(page),
-      qrTexte: x
+      urlResultat: resultat,
+      qrJeu: page,
+      qrResultat: resultat,
+      qrTexte: resultat,
+      sansPrenoms: sans
     };
   }
 
@@ -130,9 +323,20 @@
 
   return {
     PAGE: PAGE,
+    LIMITE_TEXTE: LIMITE_TEXTE,
+    LIMITE_HASH: LIMITE_HASH,
     texteResultat: texteResultat,
+    texteDeBase: texteDeBase,
+    ligneDetails: ligneDetails,
+    longueurAvecUrl: longueurAvecUrl,
+    joueursPublics: joueursPublics,
+    statsHistorique: statsHistorique,
     urlX: urlX,
     urlFacebook: urlFacebook,
+    urlResultat: urlResultat,
+    encoderResultat: encoderResultat,
+    decoderResultat: decoderResultat,
+    lireHash: lireHash,
     paquet: paquet,
     modulesQr: modulesQr,
     qrNonVide: qrNonVide,
