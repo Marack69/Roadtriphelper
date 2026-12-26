@@ -1,0 +1,284 @@
+/* Essais du Worker des amis. Node seul, SQLite en mémoire. */
+import { DatabaseSync } from "node:sqlite";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import worker, {
+  ALPHABET_CODE,
+  ORIGINE,
+  PLAFOND_IP,
+  codeAmiValide,
+  handleRequest,
+  jourEst,
+  nettoyerSurnom
+} from "./src/index.js";
+
+var root = path.dirname(fileURLToPath(import.meta.url));
+var schema = fs.readFileSync(path.join(root, "schema.sql"), "utf8");
+var failed = 0;
+var total = 0;
+
+function expect(name, actual, expected) {
+  total += 1;
+  if (actual === expected) return;
+  failed += 1;
+  console.error("FAIL " + name + " — obtenu " + JSON.stringify(actual) + " · attendu " + JSON.stringify(expected));
+}
+
+function d1FromSqlite(db) {
+  return {
+    prepare: function (sql) {
+      var bound = [];
+      var stmt = {
+        bind: function () {
+          bound = Array.prototype.slice.call(arguments);
+          return stmt;
+        },
+        first: async function () {
+          var row = db.prepare(sql).get.apply(db.prepare(sql), bound);
+          return row || null;
+        },
+        all: async function () {
+          var rows = db.prepare(sql).all.apply(db.prepare(sql), bound);
+          return { results: rows || [] };
+        },
+        run: async function () {
+          var info = db.prepare(sql).run.apply(db.prepare(sql), bound);
+          return { success: true, meta: { changes: info.changes } };
+        }
+      };
+      return stmt;
+    }
+  };
+}
+
+function ouvrirDb() {
+  var db = new DatabaseSync(":memory:");
+  db.exec(schema);
+  return { db: db, env: { DB: d1FromSqlite(db) } };
+}
+
+function req(method, pathName, options) {
+  options = options || {};
+  var headers = Object.assign({
+    Origin: options.origin === undefined ? ORIGINE : options.origin,
+    "Content-Type": "application/json"
+  }, options.headers || {});
+  if (options.auth) headers.Authorization = "Bearer " + options.auth.id + "." + options.auth.secret;
+  if (options.ip) headers["CF-Connecting-IP"] = options.ip;
+  var init = { method: method, headers: headers };
+  if (options.body != null) init.body = typeof options.body === "string" ? options.body : JSON.stringify(options.body);
+  return new Request("https://jeu-des-noms-amis.marack.workers.dev" + pathName, init);
+}
+
+async function jsonDe(res) {
+  var texte = await res.text();
+  var data = {};
+  if (texte) {
+    try { data = JSON.parse(texte); } catch (error) { data = { brut: texte }; }
+  }
+  return { status: res.status, data: data, origin: res.headers.get("Access-Control-Allow-Origin") };
+}
+
+async function creer(env, ip) {
+  var res = await handleRequest(req("POST", "/v1/profil", { ip: ip || "1.1.1.1", body: {} }), env);
+  return jsonDe(res);
+}
+
+async function main() {
+  var pack, env, db, a, b, c, res, i, codes, ambigu;
+
+  expect("alphabet sans 0", ALPHABET_CODE.indexOf("0"), -1);
+  expect("alphabet sans O", ALPHABET_CODE.indexOf("O"), -1);
+  expect("alphabet sans 1", ALPHABET_CODE.indexOf("1"), -1);
+  expect("alphabet sans I", ALPHABET_CODE.indexOf("I"), -1);
+  expect("alphabet sans L", ALPHABET_CODE.indexOf("L"), -1);
+  expect("code 6 ok", codeAmiValide("AB3DEF"), true);
+  expect("code trop court", codeAmiValide("ABCDE"), false);
+  expect("code ambigu O", codeAmiValide("ABCDEO"), false);
+  expect("surnom coupe", nettoyerSurnom("ABCDEFGHIJKLMNOPQRSTUVWXYZ").length, 20);
+  expect("surnom html", nettoyerSurnom("<b>Anne</b>"), "Anne");
+
+  pack = ouvrirDb();
+  env = pack.env;
+  db = pack.db;
+
+  res = await jsonDe(await handleRequest(req("OPTIONS", "/v1/profil"), env));
+  expect("preflight ok", res.status, 204);
+  expect("cors origine pages", res.origin, ORIGINE);
+
+  res = await jsonDe(await handleRequest(req("OPTIONS", "/v1/profil", { origin: "https://evil.example" }), env));
+  expect("preflight autre origine", res.status, 403);
+  expect("pas de cors etranger", res.origin, null);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/profil", { origin: "https://evil.example", body: {} }), env));
+  expect("post autre origine", res.status, 403);
+
+  res = await jsonDe(await handleRequest(req("GET", "/v1/sante"), env));
+  expect("sante", res.status, 200);
+  expect("sante ok", res.data.ok, true);
+
+  a = await creer(env, "8.8.8.8");
+  expect("creation 201", a.status, 201);
+  expect("id present", typeof a.data.id === "string" && a.data.id.length > 8, true);
+  expect("secret present", typeof a.data.secret === "string" && a.data.secret.length >= 16, true);
+  expect("code format", codeAmiValide(a.data.code), true);
+  expect("surnom genere", /\s/.test(a.data.surnom), true);
+  ambigu = /[01IOL]/.test(a.data.code);
+  expect("code sans ambigu", ambigu, false);
+
+  var hashRow = db.prepare("SELECT secret_hash FROM profils WHERE id = ?").get(a.data.id);
+  expect("secret pas en clair", hashRow.secret_hash === a.data.secret, false);
+  expect("hash sha256", /^[a-f0-9]{64}$/.test(hashRow.secret_hash), true);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/profil", {
+    ip: "8.8.4.4",
+    body: { anneeNaissance: 2012 }
+  }), env));
+  expect("annee refusee", res.status, 400);
+
+  res = await jsonDe(await handleRequest(req("GET", "/v1/profil", { auth: a.data }), env));
+  expect("profil lu", res.data.code, a.data.code);
+
+  res = await jsonDe(await handleRequest(req("GET", "/v1/profil", {
+    auth: { id: a.data.id, secret: "00".repeat(24) }
+  }), env));
+  expect("mauvais secret", res.status, 401);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/profil/surnom", {
+    auth: a.data,
+    body: { surnom: "  Anne-Marie Extra Long Nom  " }
+  }), env));
+  expect("surnom change", res.data.surnom, "Anne-Marie Extra Lon");
+
+  b = await creer(env, "8.8.8.8");
+  c = await creer(env, "8.8.8.8");
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/demandes", {
+    auth: a.data,
+    body: { code: b.data.code }
+  }), env));
+  expect("demande envoyee", res.status, 201);
+
+  res = await jsonDe(await handleRequest(req("GET", "/v1/amis", { auth: a.data }), env));
+  expect("pas encore amis", res.data.amis.length, 0);
+
+  res = await jsonDe(await handleRequest(req("GET", "/v1/demandes", { auth: b.data }), env));
+  expect("demande recue", res.data.demandes.length, 1);
+  var demandeId = res.data.demandes[0].id;
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/demandes/accepter", {
+    auth: a.data,
+    body: { id: demandeId }
+  }), env));
+  expect("seul le destinataire accepte", res.status, 404);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/demandes/accepter", {
+    auth: b.data,
+    body: { id: demandeId }
+  }), env));
+  expect("acceptation", res.status, 200);
+
+  res = await jsonDe(await handleRequest(req("GET", "/v1/amis", { auth: a.data }), env));
+  expect("ami cote a", res.data.amis.length, 1);
+  res = await jsonDe(await handleRequest(req("GET", "/v1/amis", { auth: b.data }), env));
+  expect("ami cote b", res.data.amis.length, 1);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/demandes", {
+    auth: c.data,
+    body: { code: a.data.code }
+  }), env));
+  var demandeC = res.data.id;
+  res = await jsonDe(await handleRequest(req("POST", "/v1/demandes/refuser", {
+    auth: a.data,
+    body: { id: demandeC }
+  }), env));
+  expect("refus", res.status, 200);
+  res = await jsonDe(await handleRequest(req("GET", "/v1/amis", { auth: c.data }), env));
+  expect("refus sans amitie", res.data.amis.length, 0);
+
+  var jour = jourEst();
+  res = await jsonDe(await handleRequest(req("POST", "/v1/defi", {
+    auth: a.data,
+    body: { points: 42, noms: 8, erreurs: 1 }
+  }), env));
+  expect("score envoye", res.status, 201);
+  expect("jour est", res.data.jour, jour);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/defi", {
+    auth: a.data,
+    body: { points: 99 }
+  }), env));
+  expect("un seul resultat par jour", res.status, 409);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/defi", {
+    auth: b.data,
+    body: { points: 30, noms: 7, erreurs: 0 }
+  }), env));
+  expect("score ami", res.status, 201);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/defi", {
+    auth: c.data,
+    body: { points: 80, noms: 10, erreurs: 0 }
+  }), env));
+  expect("score etranger", res.status, 201);
+
+  res = await jsonDe(await handleRequest(req("GET", "/v1/classement/jour", { auth: a.data }), env));
+  expect("classement jour taille", res.data.classement.length, 2);
+  expect("premier du jour", res.data.classement[0].surnom, "Anne-Marie Extra Lon");
+  var ids = res.data.classement.map(function (row) { return row.id; });
+  expect("etranger absent", ids.indexOf(c.data.id), -1);
+  expect("ami present", ids.indexOf(b.data.id) !== -1, true);
+
+  res = await jsonDe(await handleRequest(req("GET", "/v1/classement/semaine", { auth: a.data }), env));
+  expect("classement semaine", res.data.classement.length, 2);
+  ids = res.data.classement.map(function (row) { return row.id; });
+  expect("semaine sans etranger", ids.indexOf(c.data.id), -1);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/amis/retirer", {
+    auth: a.data,
+    body: { id: b.data.id }
+  }), env));
+  expect("retrait", res.status, 200);
+  res = await jsonDe(await handleRequest(req("GET", "/v1/amis", { auth: b.data }), env));
+  expect("retrait des deux cotes", res.data.amis.length, 0);
+
+  res = await jsonDe(await handleRequest(req("DELETE", "/v1/profil", { auth: a.data }), env));
+  expect("suppression", res.status, 200);
+  expect("profil parti", db.prepare("SELECT id FROM profils WHERE id = ?").get(a.data.id), undefined);
+  expect("scores partis", db.prepare("SELECT profil_id FROM resultats WHERE profil_id = ?").get(a.data.id), undefined);
+  expect("amities parties", db.prepare("SELECT a_id FROM amities WHERE a_id = ? OR b_id = ?").get(a.data.id, a.data.id), undefined);
+  expect("demandes parties", db.prepare("SELECT id FROM demandes WHERE de_id = ? OR vers_id = ?").get(a.data.id, a.data.id), undefined);
+
+  pack = ouvrirDb();
+  env = pack.env;
+  codes = [];
+  for (i = 0; i < PLAFOND_IP; i++) {
+    res = await creer(env, "9.9.9.9");
+    codes.push(res.status);
+  }
+  expect("plafond pas encore", codes.every(function (s) { return s === 201; }), true);
+  res = await creer(env, "9.9.9.9");
+  expect("plafond ip", res.status, 429);
+  res = await creer(env, "8.8.8.8");
+  expect("autre ip encore permise", res.status, 201);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/profil", {
+    ip: "4.4.4.4",
+    body: "x".repeat(3000)
+  }), env));
+  expect("corps trop grand", res.status, 413);
+
+  expect("export fetch", typeof worker.fetch, "function");
+
+  if (failed) {
+    console.error(failed + " echec(s) / " + total);
+    process.exit(1);
+  }
+  console.log("PASS " + total);
+}
+
+main().catch(function (error) {
+  console.error(error && error.stack ? error.stack : error);
+  process.exit(1);
+});

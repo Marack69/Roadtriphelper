@@ -175,6 +175,11 @@
   var magasinProfil = null;
   var profilActif = "";
   var partiesOuvertes = false;
+  var amisOuverts = false;
+  var magasinAmis = null;
+  var amisPeriode = "jour";
+  var amisVue = "amis";
+  var amisEcouteCode = false;
   var nouveauxProfils = [];
   var anneesIgnorees = {};
   var taquinClipPlayed = false;
@@ -1848,6 +1853,7 @@
     if (ligne) ligne.hidden = !show;
     if (serieEl) serieEl.hidden = !show;
     if (rejeu) rejeu.hidden = !show;
+    peindreEnvoiAmis(show);
     if (!show) return;
     if (ligne) {
       if (window.Partage && window.Partage.texteDefi) {
@@ -2475,6 +2481,314 @@
     dessinerQr(qrHost, qrTexte);
   }
 
+  function magasinAmisLocal() {
+    if (magasinAmis) return magasinAmis;
+    try {
+      magasinAmis = window.Amis && window.Amis.openLocal ? window.Amis.openLocal() : null;
+    } catch (error) {
+      magasinAmis = null;
+    }
+    return magasinAmis;
+  }
+
+  function texteAmis(key, fallback) {
+    return window.Phrases ? window.Phrases.t(key) : fallback;
+  }
+
+  function montrerMsgAmis(texte) {
+    var node = $("amis-msg");
+    if (!node) return;
+    node.hidden = !texte;
+    node.textContent = texte || "";
+  }
+
+  function dessinerQrAmis(host, texte) {
+    if (!host) return;
+    dessinerQr(host, texte);
+  }
+
+  function remplirAnneesAmis() {
+    var select = $("amis-annee-choix");
+    var now = window.Amis && window.Amis.anneeCourante ? window.Amis.anneeCourante() : new Date().getFullYear();
+    var y, opt, vide;
+    if (!select) return;
+    while (select.firstChild) select.removeChild(select.firstChild);
+    vide = document.createElement("option");
+    vide.value = "";
+    vide.textContent = langUi() === "en" ? "Year" : "Année";
+    select.appendChild(vide);
+    for (y = now; y >= now - 100; y--) {
+      opt = document.createElement("option");
+      opt.value = String(y);
+      opt.textContent = String(y);
+      select.appendChild(opt);
+    }
+  }
+
+  function peindreEnvoiAmis(showDefi) {
+    var box = $("amis-envoi");
+    var btn = $("btn-amis-envoyer");
+    var store = magasinAmisLocal();
+    var etat = store ? store.lire() : null;
+    var pret = !!(showDefi && etat && window.Amis && window.Amis.fonctionsAutorisees(etat) && etat.id && etat.secret);
+    if (box) box.hidden = !pret;
+    if (btn) btn.textContent = texteAmis("friendsSend", "Envoyer mon résultat à mes amis");
+  }
+
+  function cacherEcransAmis() {
+    if ($("amis-annee")) $("amis-annee").hidden = true;
+    if ($("amis-accepte")) $("amis-accepte").hidden = true;
+    if ($("amis-parent")) $("amis-parent").hidden = true;
+    if ($("amis-corps")) $("amis-corps").hidden = true;
+    if ($("amis-pied")) $("amis-pied").hidden = true;
+    if ($("amis-surnom-edit")) $("amis-surnom-edit").hidden = true;
+  }
+
+  function peindreListeAmis(host, rows, actions) {
+    var i, row, ligne, nom, btn;
+    if (!host) return;
+    clearNode(host);
+    rows = rows || [];
+    for (i = 0; i < rows.length; i++) {
+      row = rows[i];
+      ligne = document.createElement("div");
+      ligne.className = "amis-ligne";
+      nom = document.createElement("span");
+      nom.textContent = (row.surnom || "") + (row.code ? " · " + row.code : "");
+      ligne.appendChild(nom);
+      if (actions === "demandes") {
+        btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn";
+        btn.textContent = langUi() === "en" ? "Accept" : "Accepter";
+        btn.setAttribute("data-id", row.id);
+        btn.addEventListener("click", function (event) {
+          repondreDemandeAmi(event.currentTarget.getAttribute("data-id"), true);
+        });
+        ligne.appendChild(btn);
+        btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn secondary";
+        btn.textContent = langUi() === "en" ? "Decline" : "Refuser";
+        btn.setAttribute("data-id", row.id);
+        btn.addEventListener("click", function (event) {
+          repondreDemandeAmi(event.currentTarget.getAttribute("data-id"), false);
+        });
+        ligne.appendChild(btn);
+      } else if (actions === "amis") {
+        btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn secondary";
+        btn.textContent = langUi() === "en" ? "Remove" : "Retirer";
+        btn.setAttribute("data-id", row.id);
+        btn.addEventListener("click", function (event) {
+          retirerAmiListe(event.currentTarget.getAttribute("data-id"));
+        });
+        ligne.appendChild(btn);
+      }
+      host.appendChild(ligne);
+    }
+  }
+
+  function messageErreurAmis(error) {
+    if (!error || error.status === 0) return texteAmis("friendsUndeployed", "Le serveur des amis n'est pas encore en ligne. Le jeu continue.");
+    return texteAmis("friendsOffline", "Le serveur des amis ne répond pas. Le jeu continue.");
+  }
+
+  function assurerProfilAmis() {
+    var store = magasinAmisLocal();
+    var etat = store ? store.lire() : null;
+    if (!store || !window.Amis) return Promise.reject({ status: 0 });
+    if (!window.Amis.fonctionsAutorisees(etat)) return Promise.reject({ status: 0, erreur: "desactive" });
+    if (etat.id && etat.secret) return Promise.resolve(etat);
+    return window.Amis.creerProfil({}).then(function (profil) {
+      return store.garderProfil(profil);
+    });
+  }
+
+  function chargerAmisReseau() {
+    var store = magasinAmisLocal();
+    montrerMsgAmis("");
+    return window.Amis.sante({}).catch(function () {
+      throw { status: 0, erreur: "hors-ligne" };
+    }).then(function () {
+      return assurerProfilAmis();
+    }).then(function (etat) {
+      return window.Amis.lireProfil({ etat: etat }).then(function (profil) {
+        var store = magasinAmisLocal();
+        if (store && profil) {
+          store.garderProfil({
+            id: etat.id,
+            secret: etat.secret,
+            code: profil.code || etat.code,
+            surnom: profil.surnom || etat.surnom
+          });
+        }
+        return store ? store.lire() : etat;
+      }).catch(function () { return etat; });
+    }).then(function (etat) {
+      if ($("amis-code")) $("amis-code").textContent = etat.code || "——————";
+      if ($("amis-surnom")) $("amis-surnom").textContent = etat.surnom || "";
+      dessinerQrAmis($("amis-qr"), etat.code || "");
+      return Promise.all([
+        window.Amis.listerDemandes({ etat: etat }),
+        window.Amis.listerAmis({ etat: etat }),
+        window.Amis.classement({ etat: etat, periode: amisPeriode })
+      ]);
+    }).then(function (paquets) {
+      var voix;
+      peindreListeAmis($("amis-demandes"), paquets[0] && paquets[0].demandes, "demandes");
+      peindreListeAmis($("amis-liste"), paquets[1] && paquets[1].amis, "amis");
+      peindreRangAmis(paquets[2] && paquets[2].classement);
+      voix = window.Amis.phraseRang(paquets[2] && paquets[2].classement, langUi());
+      if ($("amis-rang-voix")) $("amis-rang-voix").textContent = voix;
+    }).catch(function (error) {
+      montrerMsgAmis(messageErreurAmis(error));
+    });
+  }
+
+  function peindreRangAmis(rows) {
+    var host = $("amis-rang");
+    var i, li;
+    if (!host) return;
+    clearNode(host);
+    rows = rows || [];
+    for (i = 0; i < rows.length; i++) {
+      li = document.createElement("li");
+      li.textContent = (rows[i].surnom || "") + " · " + (rows[i].points || 0);
+      host.appendChild(li);
+    }
+  }
+
+  function peindreAmis() {
+    var store = magasinAmisLocal();
+    var etat = store ? store.lire() : (window.Amis ? window.Amis.etatVide() : {});
+    var ecran = window.Amis ? window.Amis.ecranSuivant(etat) : "annee";
+    if ($("amis-titre")) $("amis-titre").textContent = texteAmis("friendsTitle", "Amis");
+    if ($("amis-annee-label")) $("amis-annee-label").textContent = texteAmis("friendsYear", "Année de naissance");
+    if ($("amis-annee-note")) $("amis-annee-note").textContent = texteAmis("friendsYearNote", "Seulement l'année. Elle reste dans cet appareil et n'est pas envoyée.");
+    if ($("btn-amis-annee-ok")) $("btn-amis-annee-ok").textContent = texteAmis("friendsYearOk", "Continuer");
+    if ($("amis-accepte-texte")) $("amis-accepte-texte").textContent = texteAmis("friendsAcceptText", "");
+    if ($("amis-accepte-label")) $("amis-accepte-label").textContent = texteAmis("friendsAccept", "J'accepte");
+    if ($("btn-amis-accepte-ok")) $("btn-amis-accepte-ok").textContent = texteAmis("friendsActivate", "Activer les amis en ligne");
+    if ($("amis-parent-titre")) $("amis-parent-titre").textContent = texteAmis("friendsParentTitle", "Demande à un parent");
+    if ($("amis-parent-texte")) $("amis-parent-texte").textContent = texteAmis("friendsParentText", "");
+    if ($("amis-parent-label")) $("amis-parent-label").textContent = texteAmis("friendsParentAccept", "Un parent accepte les fonctions en ligne");
+    if ($("btn-amis-parent-ok")) $("btn-amis-parent-ok").textContent = texteAmis("friendsYearOk", "Continuer");
+    if ($("amis-code-label")) $("amis-code-label").textContent = texteAmis("friendsMyCode", "Mon code d'ami");
+    if ($("amis-code-saisie-label")) $("amis-code-saisie-label").textContent = texteAmis("friendsAdd", "Ajouter un ami");
+    if ($("btn-amis-ajouter")) $("btn-amis-ajouter").textContent = texteAmis("friendsAsk", "Demander");
+    if ($("btn-amis-dire")) $("btn-amis-dire").textContent = texteAmis("friendsSayCode", "Dire le code");
+    if ($("amis-demandes-label")) $("amis-demandes-label").textContent = texteAmis("friendsRequests", "Demandes reçues");
+    if ($("amis-liste-label")) $("amis-liste-label").textContent = texteAmis("friendsList", "Mes amis");
+    if ($("btn-amis-jour")) $("btn-amis-jour").textContent = texteAmis("friendsDay", "Classement du jour");
+    if ($("btn-amis-semaine")) $("btn-amis-semaine").textContent = texteAmis("friendsWeek", "Classement de la semaine");
+    if ($("btn-amis-recup")) $("btn-amis-recup").textContent = texteAmis("friendsRecover", "Code de récupération");
+    if ($("amis-recup-hint")) $("amis-recup-hint").textContent = texteAmis("friendsRecoverHint", "");
+    if ($("btn-amis-restaurer-ok")) $("btn-amis-restaurer-ok").textContent = texteAmis("friendsRestoreOk", "Restaurer");
+    if ($("btn-amis-surnom-ok")) $("btn-amis-surnom-ok").textContent = texteAmis("friendsSaveNick", "Enregistrer");
+    if ($("btn-amis-supprimer")) $("btn-amis-supprimer").textContent = texteAmis("friendsDelete", "Supprimer mon profil en ligne");
+    if ($("amis-suppr-question")) $("amis-suppr-question").textContent = texteAmis("friendsDeleteAsk", "Supprimer mon profil en ligne ?");
+    if ($("btn-amis-fermer")) $("btn-amis-fermer").textContent = texteAmis("backToGame", "Retour au jeu");
+    if ($("btn-amis-vue-amis")) $("btn-amis-vue-amis").textContent = texteAmis("friendsTitle", "Amis");
+    if ($("btn-amis-vue-rang")) $("btn-amis-vue-rang").textContent = langUi() === "en" ? "Ranking" : "Classement";
+    cacherEcransAmis();
+    montrerMsgAmis("");
+    if (ecran === "annee") {
+      remplirAnneesAmis();
+      if ($("amis-annee")) $("amis-annee").hidden = false;
+      return;
+    }
+    if (ecran === "parent") {
+      if ($("amis-parent")) $("amis-parent").hidden = false;
+      if ($("amis-parent-case")) $("amis-parent-case").checked = !!etat.consentementParent;
+      return;
+    }
+    if (ecran === "accepte" || ecran === "active") {
+      if ($("amis-accepte")) $("amis-accepte").hidden = false;
+      if ($("amis-accepte-case")) $("amis-accepte-case").checked = !!etat.accepte;
+      return;
+    }
+    if ($("amis-corps")) $("amis-corps").hidden = false;
+    if ($("amis-pied")) $("amis-pied").hidden = false;
+    peindreVueAmis();
+    chargerAmisReseau();
+  }
+
+  function peindreVueAmis() {
+    if ($("amis-vue-amis")) $("amis-vue-amis").hidden = amisVue !== "amis";
+    if ($("amis-vue-rang")) $("amis-vue-rang").hidden = amisVue !== "rang";
+    if ($("btn-amis-vue-amis")) $("btn-amis-vue-amis").classList.toggle("secondary", amisVue !== "amis");
+    if ($("btn-amis-vue-rang")) $("btn-amis-vue-rang").classList.toggle("secondary", amisVue !== "rang");
+  }
+
+  function ouvrirAmis() {
+    amisOuverts = true;
+    partiesOuvertes = false;
+    pageResultat = false;
+    document.body.classList.add("page-amis");
+    document.body.classList.remove("page-parties", "page-resultat");
+    if ($("panel-amis")) $("panel-amis").hidden = false;
+    if ($("panel-parties")) $("panel-parties").hidden = true;
+    if ($("panel-resultat")) $("panel-resultat").hidden = true;
+    if ($("panel-jeu")) $("panel-jeu").hidden = true;
+    if ($("panel-propos")) $("panel-propos").hidden = true;
+    if ($("btn-back-game")) $("btn-back-game").hidden = false;
+    closeGameMenu();
+    peindreAmis();
+  }
+
+  function fermerAmis() {
+    amisOuverts = false;
+    amisEcouteCode = false;
+    document.body.classList.remove("page-amis");
+    if ($("panel-amis")) $("panel-amis").hidden = true;
+    if ($("amis-suppr-confirm")) $("amis-suppr-confirm").hidden = true;
+    if ($("amis-recup-box")) $("amis-recup-box").hidden = true;
+    if ($("panel-jeu")) $("panel-jeu").hidden = false;
+    if ($("btn-back-game")) $("btn-back-game").hidden = currentTab !== "propos";
+    renderGame();
+  }
+
+  function ajouterAmiSaisi(codeBrut) {
+    var store = magasinAmisLocal();
+    var etat = store ? store.lire() : null;
+    var code = window.Amis ? (window.Amis.codeAmiValide(codeBrut) ? String(codeBrut).toUpperCase() : window.Amis.extraireCode(codeBrut)) : "";
+    if (!code) {
+      montrerMsgAmis(langUi() === "en" ? "That friend code is not valid." : "Ce code d'ami n'est pas valide.");
+      return;
+    }
+    assurerProfilAmis().then(function (profil) {
+      return window.Amis.demanderAmi({ etat: profil, code: code });
+    }).then(function () {
+      if ($("amis-code-saisie")) $("amis-code-saisie").value = "";
+      return chargerAmisReseau();
+    }).catch(function (error) {
+      montrerMsgAmis(messageErreurAmis(error));
+    });
+  }
+
+  function repondreDemandeAmi(id, accepter) {
+    var store = magasinAmisLocal();
+    var etat = store ? store.lire() : null;
+    var appel = accepter ? window.Amis.accepterDemande : window.Amis.refuserDemande;
+    appel({ etat: etat, id: id }).then(function () {
+      return chargerAmisReseau();
+    }).catch(function (error) {
+      montrerMsgAmis(messageErreurAmis(error));
+    });
+  }
+
+  function retirerAmiListe(id) {
+    var store = magasinAmisLocal();
+    var etat = store ? store.lire() : null;
+    window.Amis.retirerAmi({ etat: etat, id: id }).then(function () {
+      return chargerAmisReseau();
+    }).catch(function (error) {
+      montrerMsgAmis(messageErreurAmis(error));
+    });
+  }
+
   function magasin() {
     if (magasinProfil) return magasinProfil;
     try {
@@ -2647,9 +2961,11 @@
 
   function ouvrirParties() {
     partiesOuvertes = true;
+    amisOuverts = false;
     pageResultat = false;
     document.body.classList.add("page-parties");
-    document.body.classList.remove("page-resultat");
+    document.body.classList.remove("page-resultat", "page-amis");
+    if ($("panel-amis")) $("panel-amis").hidden = true;
     if ($("panel-parties")) $("panel-parties").hidden = false;
     if ($("panel-resultat")) $("panel-resultat").hidden = true;
     if ($("panel-jeu")) $("panel-jeu").hidden = true;
@@ -2881,6 +3197,9 @@
     }
     if (partiesOuvertes) {
       peindreParties();
+      return;
+    }
+    if (amisOuverts) {
       return;
     }
     peindreBoutonPartie();
@@ -9256,7 +9575,8 @@
     var leavingGame = currentTab === "jeu" && name !== "jeu";
     currentTab = name;
     if (partiesOuvertes && name === "jeu") fermerParties();
-    if ($("btn-back-game")) $("btn-back-game").hidden = name !== "propos" && !partiesOuvertes;
+    if (amisOuverts && name === "jeu") fermerAmis();
+    if ($("btn-back-game")) $("btn-back-game").hidden = name !== "propos" && !partiesOuvertes && !amisOuverts;
     if ($("btn-about")) $("btn-about").setAttribute("aria-current", name === "propos" ? "page" : "false");
     if ($("panel-micro")) $("panel-micro").hidden = name !== "micro";
     $("panel-jeu").hidden = name !== "jeu";
@@ -9638,6 +9958,184 @@
     if ($("btn-invite")) $("btn-invite").addEventListener("click", invitePhones);
     if ($("btn-parties")) $("btn-parties").addEventListener("click", ouvrirParties);
     if ($("btn-parties-fermer")) $("btn-parties-fermer").addEventListener("click", fermerParties);
+    if ($("btn-amis")) $("btn-amis").addEventListener("click", ouvrirAmis);
+    if ($("btn-amis-fermer")) $("btn-amis-fermer").addEventListener("click", fermerAmis);
+    if ($("btn-amis-annee-ok")) $("btn-amis-annee-ok").addEventListener("click", function () {
+      var store = magasinAmisLocal();
+      var choix = $("amis-annee-choix");
+      var annee = choix ? choix.value : "";
+      if (!store || !window.Amis || window.Amis.anneeValide(annee) == null) {
+        montrerMsgAmis(langUi() === "en" ? "Choose a year of birth." : "Choisis une année de naissance.");
+        if ($("amis-msg")) $("amis-msg").hidden = false;
+        return;
+      }
+      store.definirAnnee(annee);
+      peindreAmis();
+    });
+    if ($("btn-amis-accepte-ok")) $("btn-amis-accepte-ok").addEventListener("click", function () {
+      var store = magasinAmisLocal();
+      var box = $("amis-accepte-case");
+      if (!store || !box || !box.checked) {
+        montrerMsgAmis(texteAmis("friendsDisabled", "Les fonctions en ligne sont désactivées."));
+        if ($("amis-msg")) $("amis-msg").hidden = false;
+        return;
+      }
+      store.accepter(true);
+      store.activer();
+      peindreAmis();
+    });
+    if ($("btn-amis-parent-ok")) $("btn-amis-parent-ok").addEventListener("click", function () {
+      var store = magasinAmisLocal();
+      var box = $("amis-parent-case");
+      if (!store || !box || !box.checked) {
+        montrerMsgAmis(texteAmis("friendsDisabled", "Les fonctions en ligne sont désactivées."));
+        if ($("amis-msg")) $("amis-msg").hidden = false;
+        return;
+      }
+      store.consentirParent(true);
+      store.activer();
+      peindreAmis();
+    });
+    if ($("btn-amis-ajouter")) $("btn-amis-ajouter").addEventListener("click", function () {
+      ajouterAmiSaisi($("amis-code-saisie") ? $("amis-code-saisie").value : "");
+    });
+    if ($("btn-amis-dire")) $("btn-amis-dire").addEventListener("click", function () {
+      amisEcouteCode = true;
+      listenFromGesture = true;
+      unlockAudio();
+      listen("amis-code", function (heard) {
+        amisEcouteCode = false;
+        ajouterAmiSaisi(heard);
+      }, 1, "", 0, false, true);
+    });
+    if ($("btn-amis-vue-amis")) $("btn-amis-vue-amis").addEventListener("click", function () {
+      amisVue = "amis";
+      peindreVueAmis();
+    });
+    if ($("btn-amis-vue-rang")) $("btn-amis-vue-rang").addEventListener("click", function () {
+      amisVue = "rang";
+      peindreVueAmis();
+    });
+    if ($("btn-amis-jour")) $("btn-amis-jour").addEventListener("click", function () {
+      amisPeriode = "jour";
+      amisVue = "rang";
+      peindreVueAmis();
+      chargerAmisReseau();
+    });
+    if ($("btn-amis-semaine")) $("btn-amis-semaine").addEventListener("click", function () {
+      amisPeriode = "semaine";
+      amisVue = "rang";
+      peindreVueAmis();
+      chargerAmisReseau();
+    });
+    if ($("amis-surnom")) $("amis-surnom").addEventListener("click", function () {
+      var store = magasinAmisLocal();
+      var etat = store ? store.lire() : null;
+      var edit = $("amis-surnom-edit");
+      if (edit) edit.hidden = !edit.hidden;
+      if ($("amis-surnom-saisie") && etat) $("amis-surnom-saisie").value = etat.surnom || "";
+    });
+    if ($("btn-amis-surnom-ok")) $("btn-amis-surnom-ok").addEventListener("click", function () {
+      var store = magasinAmisLocal();
+      var etat = store ? store.lire() : null;
+      var surnom = $("amis-surnom-saisie") ? $("amis-surnom-saisie").value : "";
+      if (!window.Amis || !etat) return;
+      window.Amis.changerSurnom({ etat: etat, surnom: surnom }).then(function (rep) {
+        store.garderProfil({
+          id: etat.id,
+          secret: etat.secret,
+          code: etat.code,
+          surnom: (rep && rep.surnom) || surnom
+        });
+        if ($("amis-surnom-edit")) $("amis-surnom-edit").hidden = true;
+        return chargerAmisReseau();
+      }).catch(function (error) {
+        montrerMsgAmis(messageErreurAmis(error));
+      });
+    });
+    if ($("btn-amis-recup")) $("btn-amis-recup").addEventListener("click", function () {
+      var store = magasinAmisLocal();
+      var etat = store ? store.lire() : null;
+      var code = window.Amis ? window.Amis.codeRecuperation(etat) : "";
+      var box = $("amis-recup-box");
+      if (box) box.hidden = !box.hidden;
+      if (box && !box.hidden) dessinerQrAmis($("amis-recup-qr"), code);
+    });
+    if ($("btn-amis-restaurer-ok")) $("btn-amis-restaurer-ok").addEventListener("click", function () {
+      var store = magasinAmisLocal();
+      var brut = $("amis-restaurer-saisie") ? $("amis-restaurer-saisie").value : "";
+      var creds = window.Amis ? window.Amis.lireRecuperation(brut) : null;
+      if (!store || !creds) {
+        montrerMsgAmis(langUi() === "en" ? "That recovery code is not valid." : "Ce code de récupération n'est pas valide.");
+        if ($("amis-msg")) $("amis-msg").hidden = false;
+        return;
+      }
+      window.Amis.lireProfil({ etat: creds }).then(function (profil) {
+        store.garderProfil({
+          id: creds.id,
+          secret: creds.secret,
+          code: profil.code,
+          surnom: profil.surnom
+        });
+        if ($("amis-recup-box")) $("amis-recup-box").hidden = true;
+        return chargerAmisReseau();
+      }).catch(function (error) {
+        montrerMsgAmis(messageErreurAmis(error));
+      });
+    });
+    if ($("btn-amis-supprimer")) $("btn-amis-supprimer").addEventListener("click", function () {
+      if ($("amis-suppr-confirm")) $("amis-suppr-confirm").hidden = false;
+    });
+    if ($("btn-amis-suppr-non")) $("btn-amis-suppr-non").addEventListener("click", function () {
+      if ($("amis-suppr-confirm")) $("amis-suppr-confirm").hidden = true;
+    });
+    if ($("btn-amis-suppr-oui")) $("btn-amis-suppr-oui").addEventListener("click", function () {
+      var store = magasinAmisLocal();
+      var etat = store ? store.lire() : null;
+      if ($("amis-suppr-confirm")) $("amis-suppr-confirm").hidden = true;
+      if (!window.Amis || !etat || !etat.id) {
+        if (store) store.oublierProfil();
+        peindreAmis();
+        return;
+      }
+      window.Amis.supprimerProfil({ etat: etat }).then(function () {
+        store.toutEffacer();
+        peindreAmis();
+      }).catch(function (error) {
+        montrerMsgAmis(messageErreurAmis(error));
+      });
+    });
+    if ($("btn-amis-envoyer")) $("btn-amis-envoyer").addEventListener("click", function () {
+      var store = magasinAmisLocal();
+      var etat = store ? store.lire() : null;
+      var msg = $("amis-envoi-msg");
+      if (!window.Amis || !etat || !window.Amis.fonctionsAutorisees(etat)) {
+        if (msg) {
+          msg.hidden = false;
+          msg.textContent = texteAmis("friendsDisabled", "Les fonctions en ligne sont désactivées.");
+        }
+        return;
+      }
+      window.Amis.envoyerResultat({
+        etat: etat,
+        points: totalPointsDefi(),
+        noms: game.history ? game.history.length : 0,
+        erreurs: game.defiErreurs || 0
+      }).then(function (rep) {
+        store.noterEnvoi(rep && rep.jour);
+        if (msg) {
+          msg.hidden = false;
+          msg.textContent = texteAmis("friendsSent", "Résultat envoyé à tes amis.");
+        }
+      }).catch(function (error) {
+        if (msg) {
+          msg.hidden = false;
+          msg.textContent = error && error.status === 409
+            ? texteAmis("friendsAlready", "Résultat déjà envoyé aujourd'hui.")
+            : messageErreurAmis(error);
+        }
+      });
+    });
     if ($("partage-sans-prenoms")) $("partage-sans-prenoms").addEventListener("change", function () {
       partageSansPrenoms = !!$("partage-sans-prenoms").checked;
       renderRanking();
@@ -9724,7 +10222,8 @@
       if (event.key === "Escape") closeConditions();
     });
     if ($("btn-back-game")) $("btn-back-game").addEventListener("click", function () {
-      if (partiesOuvertes) fermerParties();
+      if (amisOuverts) fermerAmis();
+      else if (partiesOuvertes) fermerParties();
       else selectTab("jeu");
       closeGameMenu();
     });
@@ -9989,6 +10488,14 @@
       "panel-defi-ami", "defi-ami-titre", "defi-ami-texte", "btn-defi-ami-relever", "btn-defi-ami-accueil",
       "panel-resultat", "resultat-titre", "resultat-texte", "btn-resultat-x", "btn-resultat-facebook", "btn-resultat-jeu",
       "panel-parties", "btn-parties", "parties-titre", "parties-defi", "parties-solo", "parties-liste", "btn-effacer-donnees", "btn-parties-fermer",
+      "panel-amis", "btn-amis", "amis-titre", "btn-amis-fermer", "amis-annee", "amis-annee-choix", "btn-amis-annee-ok",
+      "amis-accepte", "amis-accepte-case", "btn-amis-accepte-ok", "amis-parent", "amis-parent-case", "btn-amis-parent-ok",
+      "amis-corps", "amis-vue-amis", "amis-vue-rang", "btn-amis-vue-amis", "btn-amis-vue-rang",
+      "amis-code", "amis-qr", "amis-code-saisie", "btn-amis-ajouter", "btn-amis-dire",
+      "amis-demandes", "amis-liste", "btn-amis-jour", "btn-amis-semaine", "amis-rang", "amis-rang-voix",
+      "btn-amis-recup", "amis-recup-qr", "btn-amis-supprimer", "btn-amis-envoyer",
+      "amis-pied", "amis-surnom", "amis-surnom-saisie", "btn-amis-surnom-ok",
+      "amis-restaurer-saisie", "btn-amis-restaurer-ok",
       "play-turn", "play-scores", "scores-title", "scores-hint",
       "enroll-panel", "enroll-title", "enroll-heard", "enroll-transcript", "enroll-numpad",
       "enroll-choices", "btn-terminer", "btn-finir", "fin-confirm", "btn-fin-oui", "btn-fin-non",
@@ -10163,6 +10670,7 @@
       "btn-replay": "replay",
       "btn-invite": "invite",
       "btn-parties": "myGames",
+      "btn-amis": "friends",
       "guest-send": "join",
       "btn-about": "about",
       "btn-back-game": "backToGame",

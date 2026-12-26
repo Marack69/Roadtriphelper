@@ -1,0 +1,6 @@
+{
+  "name": "jeu-des-noms-amis",
+  "private": true,
+  "type": "module",
+  "description": "Worker Cloudflare des amis et du classement du défi du jour. Non déployé depuis ce dépôt tant que database_id vaut A_REMPLIR."
+}

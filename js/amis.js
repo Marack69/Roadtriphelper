@@ -1,0 +1,562 @@
+/* Amis en ligne et classement du défi du jour.
+   Seul fichier client autorisé à joindre jeu-des-noms-amis.marack.workers.dev.
+   L'année de naissance reste dans l'appareil. Les fonctions en ligne sont désactivées par défaut. */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === "object" && module.exports) module.exports = api;
+  root.Amis = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+  "use strict";
+
+  var URL_BASE = "https://jeu-des-noms-amis.marack.workers.dev";
+  var KEY = "rth-amis-v1";
+  var ALPHABET_CODE = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+  var LIMITE_CODE = 6;
+  var LIMITE_SURNOM = 20;
+  var TIMEOUT_MS = 6000;
+  var FUSEAU = "America/Toronto";
+
+  function pad2(n) {
+    return (n < 10 ? "0" : "") + n;
+  }
+
+  function anneeCourante(valeur) {
+    if (typeof valeur === "number" && isFinite(valeur)) return Math.floor(valeur);
+    try {
+      var parts = new Intl.DateTimeFormat("en-CA", { timeZone: FUSEAU, year: "numeric" }).formatToParts(new Date());
+      var i;
+      for (i = 0; i < parts.length; i++) {
+        if (parts[i].type === "year") return Number(parts[i].value);
+      }
+    } catch (error) { /* repli local */ }
+    return new Date().getFullYear();
+  }
+
+  function anneeValide(value, maintenant) {
+    var n = typeof value === "number" ? value : parseInt(String(value || ""), 10);
+    var now = anneeCourante(maintenant);
+    if (!isFinite(n)) return null;
+    n = Math.floor(n);
+    if (n < 1900 || n > now) return null;
+    return n;
+  }
+
+  /* Loi 25 : moins de 14 ans = consentement parental.
+     Avec seulement l'année, une personne née en (année en cours − 14)
+     peut encore avoir 13 ans. Choix prudent : 14 ans certains seulement
+     si année en cours − année de naissance ≥ 15. */
+  function ageCertainAuMoins14(annee, maintenant) {
+    var now = anneeCourante(maintenant);
+    var y = anneeValide(annee, now);
+    if (y == null) return false;
+    return (now - y) >= 15;
+  }
+
+  function moinsDe14Possible(annee, maintenant) {
+    var y = anneeValide(annee, maintenant);
+    if (y == null) return true;
+    return !ageCertainAuMoins14(y, maintenant);
+  }
+
+  function etatVide() {
+    return {
+      format: 1,
+      anneeNaissance: null,
+      accepte: false,
+      consentementParent: false,
+      enLigne: false,
+      id: "",
+      secret: "",
+      code: "",
+      surnom: "",
+      dernierEnvoi: ""
+    };
+  }
+
+  function copierEtat(src) {
+    var out = etatVide();
+    src = src || {};
+    out.anneeNaissance = anneeValide(src.anneeNaissance);
+    out.accepte = src.accepte === true;
+    out.consentementParent = src.consentementParent === true;
+    out.enLigne = src.enLigne === true;
+    out.id = typeof src.id === "string" ? src.id.slice(0, 80) : "";
+    out.secret = typeof src.secret === "string" ? src.secret.slice(0, 128) : "";
+    out.code = codeAmiValide(src.code) ? String(src.code).toUpperCase() : "";
+    out.surnom = nettoyerSurnom(src.surnom);
+    out.dernierEnvoi = /^\d{4}-\d{2}-\d{2}$/.test(String(src.dernierEnvoi || "")) ? String(src.dernierEnvoi) : "";
+    return out;
+  }
+
+  function codeAmiValide(code) {
+    var text = String(code || "").toUpperCase();
+    var i;
+    if (text.length !== LIMITE_CODE) return false;
+    for (i = 0; i < text.length; i++) {
+      if (ALPHABET_CODE.indexOf(text.charAt(i)) === -1) return false;
+    }
+    return true;
+  }
+
+  function extraireCode(texte) {
+    var raw = String(texte || "").toUpperCase();
+    var folded = raw;
+    var map = {
+      ZERO: "0", OH: "O", O: "O",
+      UN: "1", I: "I", L: "L",
+      DEUX: "2", THREE: "3", TROIS: "3", FOUR: "4", QUATRE: "4",
+      FIVE: "5", CINQ: "5", SIX: "6", SEVEN: "7", SEPT: "7",
+      EIGHT: "8", HUIT: "8", NINE: "9", NEUF: "9"
+    };
+    var mots, i, lettre, buf = "";
+    if (typeof folded.normalize === "function") {
+      folded = folded.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    }
+    folded = folded.replace(/[^A-Z0-9]+/g, " ").trim();
+    if (codeAmiValide(folded.replace(/\s+/g, ""))) return folded.replace(/\s+/g, "");
+    mots = folded.split(" ");
+    for (i = 0; i < mots.length; i++) {
+      lettre = map[mots[i]] || mots[i];
+      if (lettre.length === 1) buf += lettre;
+      else if (codeAmiValide(lettre)) return lettre;
+    }
+    buf = buf.replace(/O/g, "0").replace(/[IL]/g, "1");
+    if (codeAmiValide(buf)) return buf;
+    folded = folded.replace(/\s+/g, "");
+    if (codeAmiValide(folded)) return folded;
+    return "";
+  }
+
+  function nettoyerSurnom(value) {
+    var text = String(value == null ? "" : value);
+    if (typeof text.normalize === "function") text = text.normalize("NFC");
+    text = text.replace(/[\u0000-\u001f\u007f]/g, "");
+    text = text.replace(/<[^>]*>/g, "");
+    text = text.replace(/[<>&"'`\\]/g, "");
+    text = text.replace(/\s+/g, " ").trim();
+    if (text.length > LIMITE_SURNOM) text = text.slice(0, LIMITE_SURNOM).replace(/\s+$/g, "");
+    return text;
+  }
+
+  function fonctionsAutorisees(etat, maintenant) {
+    etat = copierEtat(etat);
+    if (!etat.enLigne) return false;
+    if (etat.anneeNaissance == null) return false;
+    if (ageCertainAuMoins14(etat.anneeNaissance, maintenant)) return etat.accepte === true;
+    return etat.consentementParent === true;
+  }
+
+  function ecranSuivant(etat, maintenant) {
+    etat = copierEtat(etat);
+    if (etat.anneeNaissance == null) return "annee";
+    if (moinsDe14Possible(etat.anneeNaissance, maintenant) && !etat.consentementParent) return "parent";
+    if (ageCertainAuMoins14(etat.anneeNaissance, maintenant) && !etat.accepte) return "accepte";
+    if (!etat.enLigne) return "active";
+    return "amis";
+  }
+
+  function jourEst(instant) {
+    var date = instant instanceof Date ? instant : new Date(instant == null ? Date.now() : instant);
+    var parts, i, y = "", m = "", d = "";
+    try {
+      parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: FUSEAU,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).formatToParts(date);
+      for (i = 0; i < parts.length; i++) {
+        if (parts[i].type === "year") y = parts[i].value;
+        if (parts[i].type === "month") m = parts[i].value;
+        if (parts[i].type === "day") d = parts[i].value;
+      }
+      if (y && m && d) return y + "-" + pad2(Number(m)) + "-" + pad2(Number(d));
+    } catch (error) { /* repli */ }
+    return date.getUTCFullYear() + "-" + pad2(date.getUTCMonth() + 1) + "-" + pad2(date.getUTCDate());
+  }
+
+  function rangFrancais(n) {
+    var rangs = ["premier", "deuxième", "troisième", "quatrième", "cinquième", "sixième", "septième", "huitième", "neuvième", "dixième"];
+    if (n === 1) return "premier";
+    if (n >= 2 && n <= 10) return rangs[n - 1];
+    return n + "e";
+  }
+
+  function phraseRang(classement, lang) {
+    var rows = Array.isArray(classement) ? classement : [];
+    var i, moi = -1, devant = "";
+    for (i = 0; i < rows.length; i++) {
+      if (rows[i] && rows[i].moi) {
+        moi = i;
+        break;
+      }
+    }
+    if (moi < 0) {
+      return lang === "en" ? "You are not ranked yet today." : "Tu n'es pas encore classé aujourd'hui.";
+    }
+    if (moi === 0) {
+      return lang === "en" ? "You are first." : "Tu es premier.";
+    }
+    devant = rows[moi - 1] && rows[moi - 1].surnom ? rows[moi - 1].surnom : (lang === "en" ? "a friend" : "un ami");
+    if (lang === "en") return "You are " + (moi + 1) + " behind " + devant + ".";
+    if (moi === 1) return "Tu es deuxième derrière " + devant + ".";
+    return "Tu es " + rangFrancais(moi + 1) + " derrière " + devant + ".";
+  }
+
+  function creerMagasin(storage) {
+    var memoire = etatVide();
+
+    function lireBrut() {
+      if (!storage || typeof storage.getItem !== "function") return null;
+      try { return storage.getItem(KEY); } catch (error) { return null; }
+    }
+
+    function ecrireBrut(texte) {
+      if (!storage || typeof storage.setItem !== "function") return false;
+      try { storage.setItem(KEY, texte); return true; } catch (error) { return false; }
+    }
+
+    function charger() {
+      var raw = lireBrut();
+      if (raw == null || raw === "") return memoire;
+      try { memoire = copierEtat(JSON.parse(raw)); } catch (error) { memoire = etatVide(); }
+      return memoire;
+    }
+
+    function sauver() {
+      ecrireBrut(JSON.stringify(memoire));
+      return copierEtat(memoire);
+    }
+
+    return {
+      KEY: KEY,
+      lire: function () { return copierEtat(charger()); },
+      definirAnnee: function (annee, maintenant) {
+        charger();
+        memoire.anneeNaissance = anneeValide(annee, maintenant);
+        memoire.accepte = false;
+        memoire.consentementParent = false;
+        memoire.enLigne = false;
+        return sauver();
+      },
+      accepter: function (oui) {
+        charger();
+        memoire.accepte = oui === true;
+        if (!memoire.accepte) memoire.enLigne = false;
+        return sauver();
+      },
+      consentirParent: function (oui) {
+        charger();
+        memoire.consentementParent = oui === true;
+        if (!memoire.consentementParent) memoire.enLigne = false;
+        return sauver();
+      },
+      activer: function (maintenant) {
+        charger();
+        if (!fonctionsAutorisees({
+          anneeNaissance: memoire.anneeNaissance,
+          accepte: memoire.accepte,
+          consentementParent: memoire.consentementParent,
+          enLigne: true
+        }, maintenant)) {
+          memoire.enLigne = false;
+          return sauver();
+        }
+        memoire.enLigne = true;
+        return sauver();
+      },
+      desactiver: function () {
+        charger();
+        memoire.enLigne = false;
+        return sauver();
+      },
+      garderProfil: function (profil) {
+        charger();
+        profil = profil || {};
+        memoire.id = String(profil.id || "").slice(0, 80);
+        memoire.secret = String(profil.secret || "").slice(0, 128);
+        memoire.code = codeAmiValide(profil.code) ? String(profil.code).toUpperCase() : "";
+        memoire.surnom = nettoyerSurnom(profil.surnom);
+        return sauver();
+      },
+      noterEnvoi: function (jour) {
+        charger();
+        memoire.dernierEnvoi = jourEst(jour ? jour + "T12:00:00" : Date.now());
+        if (jour && /^\d{4}-\d{2}-\d{2}$/.test(jour)) memoire.dernierEnvoi = jour;
+        return sauver();
+      },
+      oublierProfil: function () {
+        charger();
+        memoire.id = "";
+        memoire.secret = "";
+        memoire.code = "";
+        memoire.surnom = "";
+        memoire.dernierEnvoi = "";
+        memoire.enLigne = false;
+        return sauver();
+      },
+      toutEffacer: function () {
+        memoire = etatVide();
+        if (storage && typeof storage.removeItem === "function") {
+          try { storage.removeItem(KEY); } catch (error) { /* ignore */ }
+        } else {
+          ecrireBrut(JSON.stringify(memoire));
+        }
+        return copierEtat(memoire);
+      }
+    };
+  }
+
+  function openLocal(storage) {
+    var store = storage;
+    if (!store) {
+      try { store = typeof localStorage !== "undefined" ? localStorage : null; } catch (error) { store = null; }
+    }
+    return creerMagasin(store);
+  }
+
+  function fetchDisponible(fetchFn) {
+    if (typeof fetchFn === "function") return fetchFn;
+    if (typeof fetch === "function") return fetch;
+    return null;
+  }
+
+  function withTimeout(promise, ms) {
+    return new Promise(function (resolve, reject) {
+      var settled = false;
+      var timer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        reject({ status: 0, erreur: "timeout" });
+      }, ms);
+      promise.then(function (value) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      }, function (error) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(error);
+      });
+    });
+  }
+
+  function appeler(options) {
+    options = options || {};
+    var fetchFn = fetchDisponible(options.fetch);
+    var etat = options.etat || {};
+    var headers = { Accept: "application/json" };
+    var url = (options.base || URL_BASE) + options.chemin;
+    if (!fetchFn) return Promise.reject({ status: 0, erreur: "reseau" });
+    if (options.corps) headers["Content-Type"] = "application/json";
+    if (etat.id && etat.secret) headers.Authorization = "Bearer " + etat.id + "." + etat.secret;
+    return withTimeout(fetchFn(url, {
+      method: options.methode || "GET",
+      headers: headers,
+      body: options.corps ? JSON.stringify(options.corps) : undefined
+    }).then(function (res) {
+      return res.text().then(function (texte) {
+        var data = {};
+        if (texte) {
+          try { data = JSON.parse(texte); } catch (error) { data = {}; }
+        }
+        if (!res.ok) {
+          throw { status: res.status, erreur: data.erreur || "erreur", data: data };
+        }
+        return data;
+      });
+    }), options.timeout || TIMEOUT_MS);
+  }
+
+  function sante(options) {
+    return appeler({ fetch: options && options.fetch, base: options && options.base, chemin: "/v1/sante", methode: "GET" });
+  }
+
+  function creerProfil(options) {
+    options = options || {};
+    return appeler({
+      fetch: options.fetch,
+      base: options.base,
+      chemin: "/v1/profil",
+      methode: "POST",
+      corps: {}
+    });
+  }
+
+  function lireProfil(options) {
+    options = options || {};
+    return appeler({
+      fetch: options.fetch,
+      base: options.base,
+      etat: options.etat,
+      chemin: "/v1/profil",
+      methode: "GET"
+    });
+  }
+
+  function lireRecuperation(texte) {
+    var raw = String(texte || "").trim();
+    var point = raw.indexOf(".");
+    var id, secret;
+    if (point < 8) return null;
+    id = raw.slice(0, point);
+    secret = raw.slice(point + 1);
+    if (!/^[A-Za-z0-9._:-]+$/.test(id) || id.length > 80) return null;
+    if (!/^[A-Fa-f0-9]+$/.test(secret) || secret.length < 16 || secret.length > 128) return null;
+    return { id: id, secret: secret };
+  }
+
+  function changerSurnom(options) {
+    options = options || {};
+    return appeler({
+      fetch: options.fetch,
+      base: options.base,
+      etat: options.etat,
+      chemin: "/v1/profil/surnom",
+      methode: "POST",
+      corps: { surnom: nettoyerSurnom(options.surnom) }
+    });
+  }
+
+  function demanderAmi(options) {
+    options = options || {};
+    return appeler({
+      fetch: options.fetch,
+      base: options.base,
+      etat: options.etat,
+      chemin: "/v1/demandes",
+      methode: "POST",
+      corps: { code: String(options.code || "").toUpperCase() }
+    });
+  }
+
+  function listerDemandes(options) {
+    options = options || {};
+    return appeler({ fetch: options.fetch, base: options.base, etat: options.etat, chemin: "/v1/demandes" });
+  }
+
+  function accepterDemande(options) {
+    options = options || {};
+    return appeler({
+      fetch: options.fetch,
+      base: options.base,
+      etat: options.etat,
+      chemin: "/v1/demandes/accepter",
+      methode: "POST",
+      corps: { id: options.id }
+    });
+  }
+
+  function refuserDemande(options) {
+    options = options || {};
+    return appeler({
+      fetch: options.fetch,
+      base: options.base,
+      etat: options.etat,
+      chemin: "/v1/demandes/refuser",
+      methode: "POST",
+      corps: { id: options.id }
+    });
+  }
+
+  function listerAmis(options) {
+    options = options || {};
+    return appeler({ fetch: options.fetch, base: options.base, etat: options.etat, chemin: "/v1/amis" });
+  }
+
+  function retirerAmi(options) {
+    options = options || {};
+    return appeler({
+      fetch: options.fetch,
+      base: options.base,
+      etat: options.etat,
+      chemin: "/v1/amis/retirer",
+      methode: "POST",
+      corps: { id: options.id }
+    });
+  }
+
+  function envoyerResultat(options) {
+    options = options || {};
+    return appeler({
+      fetch: options.fetch,
+      base: options.base,
+      etat: options.etat,
+      chemin: "/v1/defi",
+      methode: "POST",
+      corps: {
+        points: options.points,
+        noms: options.noms,
+        erreurs: options.erreurs
+      }
+    });
+  }
+
+  function classement(options) {
+    options = options || {};
+    var periode = options.periode === "semaine" ? "semaine" : "jour";
+    return appeler({
+      fetch: options.fetch,
+      base: options.base,
+      etat: options.etat,
+      chemin: "/v1/classement/" + periode
+    });
+  }
+
+  function supprimerProfil(options) {
+    options = options || {};
+    return appeler({
+      fetch: options.fetch,
+      base: options.base,
+      etat: options.etat,
+      chemin: "/v1/profil",
+      methode: "DELETE"
+    });
+  }
+
+  function codeRecuperation(etat) {
+    etat = copierEtat(etat);
+    if (!etat.id || !etat.secret) return "";
+    return etat.id + "." + etat.secret;
+  }
+
+  return {
+    URL_BASE: URL_BASE,
+    KEY: KEY,
+    ALPHABET_CODE: ALPHABET_CODE,
+    LIMITE_CODE: LIMITE_CODE,
+    LIMITE_SURNOM: LIMITE_SURNOM,
+    anneeValide: anneeValide,
+    anneeCourante: anneeCourante,
+    ageCertainAuMoins14: ageCertainAuMoins14,
+    moinsDe14Possible: moinsDe14Possible,
+    etatVide: etatVide,
+    copierEtat: copierEtat,
+    codeAmiValide: codeAmiValide,
+    extraireCode: extraireCode,
+    nettoyerSurnom: nettoyerSurnom,
+    fonctionsAutorisees: fonctionsAutorisees,
+    ecranSuivant: ecranSuivant,
+    jourEst: jourEst,
+    phraseRang: phraseRang,
+    creerMagasin: creerMagasin,
+    openLocal: openLocal,
+    sante: sante,
+    creerProfil: creerProfil,
+    lireProfil: lireProfil,
+    lireRecuperation: lireRecuperation,
+    changerSurnom: changerSurnom,
+    demanderAmi: demanderAmi,
+    listerDemandes: listerDemandes,
+    accepterDemande: accepterDemande,
+    refuserDemande: refuserDemande,
+    listerAmis: listerAmis,
+    retirerAmi: retirerAmi,
+    envoyerResultat: envoyerResultat,
+    classement: classement,
+    supprimerProfil: supprimerProfil,
+    codeRecuperation: codeRecuperation
+  };
+});
