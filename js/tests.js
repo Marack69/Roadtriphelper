@@ -24,7 +24,11 @@
   if (typeof window === "undefined") require("./vendor/qrcode.js");
   var Partage = typeof window !== "undefined" ? window.Partage : require("./partage.js");
   var Profil = typeof window !== "undefined" ? window.Profil : require("./profil.js");
-  if (typeof globalThis !== "undefined") globalThis.Phrases = Phrases;
+  var Chrono = typeof window !== "undefined" ? window.Chrono : require("./chrono.js");
+  if (typeof globalThis !== "undefined") {
+    globalThis.Phrases = Phrases;
+    globalThis.Chrono = Chrono;
+  }
   var results = [];
   var pending = Promise.resolve();
 
@@ -723,19 +727,20 @@
     );
 
     expect("maximum joueurs", Noms.playerMax(), 8);
-    expect("un seul type", Noms.partyTypes().length, 1);
+    expect("deux types", Noms.partyTypes().length, 2);
     expect("type chaîne", Noms.partyTypes()[0].id, "chaine");
+    expect("type contre-la-montre", Noms.partyTypes()[1].id, "contre");
     expect("séquence 0", Noms.setupSequence(0), null);
     expect("séquence 9", Noms.setupSequence(9), null);
     expect(
       "séquence 1 joueur",
       Noms.setupSequence(1).join(","),
-      "ask-count,ask-name,done"
+      "ask-count,ask-name,ask-type,done"
     );
     expect(
       "séquence 2 joueurs",
       Noms.setupSequence(2).join(","),
-      "ask-count,ask-name,ask-name,done"
+      "ask-count,ask-name,ask-name,ask-type,done"
     );
     expect("séquence sans confirmation", Noms.setupSequence(2).join(",").indexOf("confirm") === -1, true);
     var deuxTypes = Noms.partyTypes().concat([{
@@ -766,16 +771,18 @@
       return { state: state, phases: phases };
     }
 
-    var partie = marcher(["Zoé", "Anne"]);
+    var partie = marcher(["Zoé", "Anne"], ["classique"]);
     expect("phases deux joueurs", partie.phases.join(","), Noms.setupSequence(2).join(","));
     expect("ordre des tours", Noms.playerTurnOrder(partie.state.names).join("|"), "Zoé|Anne");
     expect("premier tour", partie.state.names[0], "Zoé");
     expect("type retenu", partie.state.typeId, "chaine");
     expect("assistant terminé", partie.state.phase, "done");
-    var seul = Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Alex");
-    expect("seul type terminé", seul.phase, "done");
-    expect("seul type retenu", seul.typeId, "chaine");
-    expect("seul type sans confirmation", seul.prompt.indexOf("C'est bon") === -1, true);
+    var seul = Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Alex"), "classique");
+    expect("classique terminé", seul.phase, "done");
+    expect("classique retenu", seul.typeId, "chaine");
+    expect("classique sans confirmation", seul.prompt.indexOf("C'est bon") === -1, true);
+    var choixType = Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Alex");
+    expect("après le nom, choix du mode", choixType.phase, "ask-type");
 
     var refuse = Noms.applySetup(Noms.blankSetup(), "neuf");
     expect("neuf reste à la question", refuse.phase, "ask-count");
@@ -812,11 +819,11 @@
     expect("nom noté", note.names.join("|"), "Roger Moquin");
     expect("pas de confirmation du nom", note.prompt.indexOf("C'est bon") === -1, true);
     expect("suite au joueur suivant", note.prompt, "Joueur 2, quel est ton nom?");
-    var clavier = Noms.applySetup(note, "Anne");
+    var clavier = Noms.applySetup(Noms.applySetup(note, "Anne"), "classique");
     expect("clavier sans confirmation", clavier.phase, "done");
     expect("clavier noté", clavier.names.join("|"), "Roger Moquin|Anne");
     expect("clavier type retenu", clavier.typeId, "chaine");
-    var parle = Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "je m'appelle Zoé");
+    var parle = Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "je m'appelle Zoé"), "classique");
     expect("nom parlé noté", parle.names.join("|"), "Zoé");
     expect("nom parlé termine", parle.phase, "done");
     expect("nom parlé sans bienvenue", parle.prompt.indexOf("Bienvenue") === -1, true);
@@ -2421,6 +2428,8 @@
     expect("générateur QR local chargé", pageJeu.indexOf("js/vendor/qrcode.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/vendor/qrcode.js?v=" + Version.VERSION) !== -1, true);
     expect("module partage chargé", pageJeu.indexOf("js/partage.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/partage.js?v=" + Version.VERSION) !== -1, true);
     expect("module profil chargé", pageJeu.indexOf("js/profil.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/profil.js?v=" + Version.VERSION) !== -1, true);
+    expect("module chrono chargé", pageJeu.indexOf("js/chrono.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/chrono.js?v=" + Version.VERSION) !== -1, true);
+    expect("chrono visible dans la page", pageJeu.indexOf('id="chrono-box"') !== -1 && pageJeu.indexOf('id="chrono-reste"') !== -1, true);
     expect("boutons de partage en fin de partie", pageJeu.indexOf('id="btn-partage-x"') !== -1 && pageJeu.indexOf('id="btn-partage-facebook"') !== -1 && pageJeu.indexOf('id="partage-qr"') !== -1 && pageJeu.indexOf("Partager sur X") !== -1 && pageJeu.indexOf("Partager sur Facebook") !== -1, true);
     expect("option sans les prénoms", pageJeu.indexOf('id="partage-sans-prenoms"') !== -1 && /id="partage-sans-prenoms"[^>]*checked/.test(pageJeu), true);
     expect("deux choix de QR", pageJeu.indexOf('id="btn-qr-jeu"') !== -1 && pageJeu.indexOf('id="btn-qr-resultat"') !== -1, true);
@@ -2871,6 +2880,103 @@
   var lotPlein = [];
   for (var lp = 0; lp < 210; lp++) lotPlein.push("ligne " + lp);
   expect("lot de 200 lignes", Rapport.preparerLot(lotPlein, 0).lignes.length, 200);
+
+  expect("durée par défaut", Chrono.DUREE_DEFAUT, 15);
+  expect("durée 10", Chrono.dureeValide(10), 10);
+  expect("durée 20", Chrono.dureeValide(20), 20);
+  expect("durée hors liste", Chrono.dureeValide(12), 15);
+  expect("dit dix", Chrono.parseDuree("dix secondes"), 10);
+  expect("dit twenty", Chrono.parseDuree("twenty seconds"), 20);
+  expect("dit 15", Chrono.parseDuree("15"), 15);
+  expect("voix contre-la-montre", Chrono.estContre("contre-la-montre"), true);
+  expect("voix time attack", Chrono.estContre("time attack"), true);
+  expect("voix classique", Chrono.estClassique("classique"), true);
+  expect("mode classique reconnu", Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Alex"), "chaîne des noms célèbres").typeId, "chaine");
+  var contreAsk = Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Alex"), "contre-la-montre");
+  expect("contre-la-montre demande la durée", contreAsk.phase, "ask-duree");
+  var contreDix = Noms.applySetup(contreAsk, "dix");
+  expect("durée dix retenue", contreDix.chronoSec, 10);
+  expect("contre-la-montre terminé", contreDix.phase, "done");
+  expect("type contre retenu", contreDix.typeId, "contre");
+  var timeAttack = Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Sam"), "time attack");
+  expect("time attack demande la durée", timeAttack.phase, "ask-duree");
+  expect("scrabble de base Céline Dion", Noms.awardedPoints("Céline Dion").total, 13);
+  expect("bonus sous 5 s", Chrono.pointsTour(13, 4200, "ok"), 15);
+  expect("pas de bonus à 5 s", Chrono.pointsTour(13, 5000, "ok"), 13);
+  expect("pas de bonus après 5 s", Chrono.pointsTour(13, 5001, "ok"), 13);
+  expect("temps écoulé zéro", Chrono.pointsTour(13, 15000, "temps"), 0);
+  expect("passe zéro", Chrono.pointsTour(13, 2000, "passe"), 0);
+  expect("fin après 3 tours chacun", Chrono.partieFinie("contre", 6, 2), true);
+  expect("pas encore fini", Chrono.partieFinie("contre", 5, 2), false);
+  expect("classique sans fin auto", Chrono.partieFinie("chaine", 99, 2), false);
+  expect("classique sans chrono", Chrono.classiqueSansChrono("chaine"), true);
+  expect("classique chrono inactif", Chrono.actif("chaine"), false);
+  expect("vide sans chrono", Chrono.actif(""), false);
+  expect("contre a un chrono", Chrono.actif("contre"), true);
+  var montre = Chrono.creer({ duree: 15, actif: true });
+  montre = Chrono.demarrer(montre, 1000);
+  expect("chrono démarre à 15", Chrono.affichage(montre, 1000).secondes, 15);
+  var avance = Chrono.tick(montre, 4000);
+  expect("après 3 s il reste 12", avance.chrono.resteMs, 12000);
+  var pausee = Chrono.pause(avance.chrono, 4000);
+  var pendantPause = Chrono.tick(pausee, 9000);
+  expect("pause du chrono", pendantPause.chrono.resteMs, 12000);
+  expect("pause garde l'état", pendantPause.chrono.etat, "pause");
+  var reprise = Chrono.reprendre(pendantPause.chrono, 9000);
+  var apres = Chrono.tick(reprise, 10000);
+  expect("reprise consomme 1 s", apres.chrono.resteMs, 11000);
+  var gele = Chrono.geler(apres.chrono, 10000);
+  expect("gel pendant la validation", gele.etat, "gele");
+  expect("temps de parole gelé", Chrono.ecouleMs(gele), 4000);
+  var cinq = Chrono.creer({ duree: 15, actif: true });
+  cinq = Chrono.demarrer(cinq, 0);
+  var alerte = Chrono.tick(cinq, 10000);
+  expect("annonce à cinq secondes", alerte.evenements.indexOf("cinq") !== -1, true);
+  var zero = Chrono.tick(alerte.chrono, 15000);
+  expect("zéro puis grâce", zero.chrono.etat, "grace");
+  var encoreGrace = Chrono.tick(zero.chrono, 16500);
+  expect("grâce de 2 s", encoreGrace.chrono.etat, "grace");
+  var tropTard = Chrono.tick(encoreGrace.chrono, 17000);
+  expect("temps écoulé après la grâce", tropTard.evenements.indexOf("temps") !== -1, true);
+  var parleTard = Chrono.geler(zero.chrono, 16000);
+  expect("parole pendant la grâce", parleTard.etat, "gele");
+  var classiqueMontre = Chrono.creer({ duree: 15, actif: false });
+  classiqueMontre = Chrono.demarrer(classiqueMontre, 0);
+  expect("classique reste arrêté", classiqueMontre.etat, "arrete");
+  expect("passe déjà une commande", Noms.commandOf("passe").id, "passe");
+  expect("pass anglais", Noms.commandOf("pass").id, "passe");
+  expect("texte de partage contre-la-montre", Partage.texteResultat({
+    lang: "fr",
+    joueurs: [{ name: "Eric", points: 12 }],
+    noms: 3,
+    sansPrenoms: false,
+    mode: "Contre-la-montre"
+  }).indexOf("Contre-la-montre") !== -1, true);
+  var memContre = Profil.creerMagasin({
+    data: "",
+    getItem: function () { return this.data || null; },
+    setItem: function (k, v) { this.data = v; },
+    removeItem: function () { this.data = ""; }
+  });
+  memContre.creer("Léa", 2000, 2026);
+  memContre.enregistrerPartie({
+    date: "2026-12-26",
+    mode: "Contre-la-montre",
+    joueurs: [{ name: "Léa", points: 8 }]
+  });
+  expect("historique garde le mode", memContre.lireProfil("Léa").historique[0].mode, "Contre-la-montre");
+  Phrases.setLang("en");
+  expect("cinq secondes en anglais", Phrases.t("chronoLeft"), "Five seconds left.");
+  expect("time attack en anglais", Phrases.t("partyContre"), "Time attack");
+  Phrases.setLang("fr");
+  expect("cinq secondes en français", Phrases.t("chronoLeft"), "Il te reste cinq secondes.");
+  if (typeof window === "undefined") {
+    var jeuChrono = require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8");
+    expect("classique n'arme pas le chrono", jeuChrono.indexOf("if (!window.Chrono || !window.Chrono.actif(game.typeId) || !game.started)") !== -1, true);
+    expect("chrono seulement si le mode l'a", jeuChrono.indexOf("function chronoActif()") !== -1 && jeuChrono.indexOf("window.Chrono.actif(game.typeId)") !== -1, true);
+    expect("gel à l'écoute du nom", jeuChrono.indexOf("gelerChronoParole()") !== -1, true);
+    expect("pause pendant la recherche", jeuChrono.indexOf("pauseChrono()") !== -1, true);
+  }
 
   function finishTests() {
     var failed = [];

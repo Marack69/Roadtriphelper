@@ -184,9 +184,25 @@
     {
       id: "chaine",
       label: "Chaîne des noms célèbres",
+      labelEn: "Chain of famous names",
       spoken: "la chaîne des noms célèbres",
+      spokenEn: "the chain of famous names",
+      aliases: ["classique", "classic", "chaine", "chain"],
       scoreMode: "strict",
+      chrono: false,
       rules: "Le prénom suivant commence par la lettre du nom. Madonna, dernière lettre. Les accents ne comptent pas. Un nom vaut la somme Scrabble de ses lettres. Si le prénom et le nom commencent par la même lettre, comme Tina Turner, les points sont doublés. Un nom ambigu, Claudia demande qui c'est. Un nom ne compte qu'une fois par partie."
+    },
+    {
+      id: "contre",
+      label: "Contre-la-montre",
+      labelEn: "Time attack",
+      spoken: "contre-la-montre",
+      spokenEn: "time attack",
+      aliases: ["contre la montre", "contre-la-montre", "time attack", "timeattack"],
+      scoreMode: "strict",
+      chrono: true,
+      toursChacun: 3,
+      rules: "Même chaîne, avec un temps limité pour répondre. Quinze secondes par défaut, ou dix, ou vingt. Les points Scrabble, plus deux si la réponse arrive en moins de cinq secondes. Temps écoulé : zéro point, le tour passe, la lettre ne change pas. Trois tours chacun."
     }
   ];
   var SPOKEN_NUMBERS = {
@@ -339,6 +355,7 @@
       nameAsk: 0,
       typeId: "",
       pendingTypeId: "",
+      chronoSec: 15,
       prompt: uiLang() === "en" && globalThis.Phrases ? globalThis.Phrases.t("howMany") : "Combien de joueurs?"
     };
   }
@@ -354,6 +371,7 @@
       nameAsk: base.nameAsk || 0,
       typeId: base.typeId,
       pendingTypeId: base.pendingTypeId,
+      chronoSec: base.chronoSec || 15,
       prompt: base.prompt
     };
   }
@@ -365,16 +383,34 @@
     return "Joueur " + (index + 1) + ", quel est ton nom?";
   }
 
+  function typeSpoken(type) {
+    if (!type) return "";
+    if (uiLang() === "en") return type.spokenEn || type.spoken || type.labelEn || type.label || "";
+    return type.spoken || type.label || "";
+  }
+
+  function typeLabel(type) {
+    if (!type) return "";
+    if (uiLang() === "en") return type.labelEn || type.label || "";
+    return type.label || "";
+  }
+
   function typeQuestion(types) {
     var list = useTypes(types);
     var bits = [];
     var i;
-    for (i = 0; i < list.length; i++) bits.push(list[i].spoken);
+    for (i = 0; i < list.length; i++) bits.push(typeSpoken(list[i]));
     if (uiLang() === "en" && globalThis.Phrases) {
-      return globalThis.Phrases.t("typeQuestion", { type: globalThis.Phrases.t("partySpoken") });
+      if (bits.length === 1) return globalThis.Phrases.t("typeQuestion", { type: bits[0] });
+      return globalThis.Phrases.t("typeQuestion", { type: bits.join(", or ") });
     }
     if (bits.length === 1) return "Quel type de partie? " + bits[0] + ".";
     return "Quel type de partie? " + bits.join(", ou ") + ".";
+  }
+
+  function dureeQuestion() {
+    if (uiLang() === "en" && globalThis.Phrases) return globalThis.Phrases.t("chronoAsk");
+    return "Combien de secondes? Dix, quinze ou vingt.";
   }
 
   function matchPartyType(phrase, types) {
@@ -382,7 +418,7 @@
     if (phrase === null || phrase === undefined) return null;
     var folded = fold(String(phrase)).toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
     if (!folded) return null;
-    var i, t, hay, spoken, label, id;
+    var i, t, hay, spoken, label, id, alias, a;
     var hits = [];
     for (i = 0; i < list.length; i++) {
       t = list[i];
@@ -390,8 +426,26 @@
       label = fold(t.label || "").toLowerCase().trim();
       id = fold(t.id || "").toLowerCase().trim();
       if (folded === spoken || folded === label || folded === id) return t;
-      hay = spoken + " " + label + " " + id;
+      if (t.spokenEn && folded === fold(t.spokenEn).toLowerCase().trim()) return t;
+      if (t.labelEn && folded === fold(t.labelEn).toLowerCase().trim()) return t;
+      hay = spoken + " " + label + " " + id + " " + fold(t.spokenEn || "").toLowerCase() + " " + fold(t.labelEn || "").toLowerCase();
+      if (t.aliases) {
+        for (a = 0; a < t.aliases.length; a++) {
+          alias = fold(t.aliases[a] || "").toLowerCase().trim();
+          if (alias && (folded === alias || folded.indexOf(alias) !== -1)) hay += " " + alias;
+          if (alias && folded === alias) return t;
+        }
+      }
       if (folded.length >= 5 && hay.indexOf(folded) !== -1) hits.push(t);
+      else if (t.aliases) {
+        for (a = 0; a < t.aliases.length; a++) {
+          alias = fold(t.aliases[a] || "").toLowerCase().trim();
+          if (alias && alias.length >= 5 && folded.indexOf(alias) !== -1) {
+            hits.push(t);
+            break;
+          }
+        }
+      }
     }
     if (hits.length === 1) return hits[0];
     return null;
@@ -406,9 +460,21 @@
     return state;
   }
 
-  function acceptType(state, type) {
+  function acceptType(state, type, duree) {
     state.typeId = type.id;
     state.pendingTypeId = type.id;
+    if (type && type.chrono) {
+      if (duree === 10 || duree === 15 || duree === 20) {
+        state.chronoSec = duree;
+        state.phase = "done";
+        state.prompt = "";
+        return state;
+      }
+      state.chronoSec = state.chronoSec || 15;
+      state.phase = "ask-duree";
+      state.prompt = dureeQuestion();
+      return state;
+    }
     state.phase = "done";
     state.prompt = "";
     return state;
@@ -502,10 +568,28 @@
     if (phase === "ask-type") {
       matched = matchPartyType(text, types);
       if (!matched) {
-        next.prompt = "Je n'ai pas reconnu le type. " + typeQuestion(types);
+        next.prompt = (uiLang() === "en" ? "I didn't catch the game. " : "Je n'ai pas reconnu le type. ") + typeQuestion(types);
         return next;
       }
-      return acceptType(next, matched);
+      return acceptType(next, matched, globalThis.Chrono && globalThis.Chrono.parseDuree ? globalThis.Chrono.parseDuree(text) : null);
+    }
+
+    if (phase === "ask-duree") {
+      var duree = globalThis.Chrono && globalThis.Chrono.parseDuree ? globalThis.Chrono.parseDuree(text) : null;
+      if (!duree) {
+        var foldedDuree = fold(String(text || "")).toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+        if (foldedDuree === "ok" || foldedDuree === "oui" || foldedDuree === "defaut" || foldedDuree === "default" || foldedDuree === "cest parti" || foldedDuree === "vas y") {
+          duree = next.chronoSec || 15;
+        }
+      }
+      if (!duree) {
+        next.prompt = (uiLang() === "en" ? "I didn't catch that. " : "Je n'ai pas compris. ") + dureeQuestion();
+        return next;
+      }
+      next.chronoSec = duree;
+      next.phase = "done";
+      next.prompt = "";
+      return next;
     }
 
     return next;
@@ -1233,6 +1317,10 @@
     playerMax: function () { return PLAYER_MAX; },
     partyTypes: partyTypes,
     partyType: partyType,
+    typeLabel: typeLabel,
+    typeSpoken: typeSpoken,
+    typeQuestion: typeQuestion,
+    dureeQuestion: dureeQuestion,
     blankSetup: blankSetup,
     applySetup: applySetup,
     setupSequence: setupSequence,

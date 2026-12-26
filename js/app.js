@@ -93,7 +93,9 @@
     history: [],
     typeId: "",
     finished: false,
-    celebrated: {}
+    celebrated: {},
+    chronoSec: 15,
+    toursFaits: 0
   };
 
   var speechVoice = null;
@@ -150,6 +152,9 @@
   var tourJeton = 0;
   var tourMotif = "";
   var suiviValider = null;
+  var chronoEtat = null;
+  var chronoTimer = 0;
+  var chronoGeleMs = null;
 
   function avancerTour(motif) {
     tourJeton += 1;
@@ -1265,6 +1270,168 @@
     return "—";
   }
 
+  function chronoActif() {
+    return !!(window.Chrono && window.Chrono.actif(game.typeId) && game.started);
+  }
+
+  function libelleMode(party) {
+    if (window.Noms && window.Noms.typeLabel && party) return window.Noms.typeLabel(party);
+    return party && party.label ? party.label : "";
+  }
+
+  function arreterChrono() {
+    if (chronoTimer) {
+      clearInterval(chronoTimer);
+      chronoTimer = 0;
+    }
+  }
+
+  function peindreChrono() {
+    var box = $("chrono-box");
+    var reste = $("chrono-reste");
+    var caption = $("chrono-caption");
+    var boutons, i, btn, vue;
+    if (!box) return;
+    if (!chronoActif()) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    if (caption) caption.textContent = window.Phrases ? window.Phrases.t("chronoLabel") : "Temps";
+    vue = window.Chrono.affichage(chronoEtat || window.Chrono.creer({ duree: game.chronoSec, actif: true }), Date.now());
+    if (reste) reste.textContent = String(vue.secondes);
+    box.classList.toggle("is-urgent", !!vue.urgent);
+    boutons = $("chrono-durees") ? $("chrono-durees").querySelectorAll("[data-duree]") : [];
+    for (i = 0; i < boutons.length; i++) {
+      btn = boutons[i];
+      btn.classList.toggle("is-on", Number(btn.getAttribute("data-duree")) === window.Chrono.dureeValide(game.chronoSec));
+    }
+  }
+
+  function signalFinChrono() {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    var ctx, osc, gain, maintenant;
+    if (!AC) return;
+    ctx = audioCtxUnlock;
+    if (!ctx) {
+      try { ctx = new AC(); audioCtxUnlock = ctx; } catch (error) { return; }
+    }
+    if (ctx.state === "suspended" && ctx.resume) ctx.resume();
+    maintenant = ctx.currentTime;
+    osc = ctx.createOscillator();
+    gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = 523;
+    gain.gain.setValueAtTime(0.0001, maintenant);
+    gain.gain.exponentialRampToValueAtTime(0.04, maintenant + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, maintenant + 0.28);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(maintenant);
+    osc.stop(maintenant + 0.32);
+  }
+
+  function noterTourFait() {
+    if (!chronoActif() && !(window.Chrono && window.Chrono.actif(game.typeId))) return false;
+    game.toursFaits = (game.toursFaits || 0) + 1;
+    return window.Chrono.partieFinie(game.typeId, game.toursFaits, game.players.length, window.Chrono.TOURS_CHACUN);
+  }
+
+  function tempsEcoule() {
+    if (!chronoActif()) return;
+    arreterChrono();
+    chronoEtat = window.Chrono.geler(chronoEtat || window.Chrono.creer({ duree: game.chronoSec }), Date.now());
+    signalFinChrono();
+    var phrase = window.Phrases ? window.Phrases.t("chronoUp") : "Temps écoulé.";
+    setGameMsg(phrase, "bad");
+    setBubble(phrase);
+    avancerTour("temps");
+    game.turn = (game.turn + 1) % game.players.length;
+    speakerIndex = null;
+    var fini = noterTourFait();
+    saveGame();
+    renderGame();
+    publishRoom();
+    if (fini) {
+      speak(phrase, function () { endGame(); }, "chrono-fin");
+      return;
+    }
+    speak(phrase, function () {
+      if (game.started) announceTurn();
+    }, "chrono-fin");
+  }
+
+  function ticChrono() {
+    var vu, i;
+    if (!chronoActif() || !chronoEtat) return;
+    if (userPaused || searchingNow() || pendingQui || speakingNow) {
+      if (chronoEtat.etat === "marche" || chronoEtat.etat === "grace") {
+        chronoEtat = window.Chrono.pause(chronoEtat, Date.now());
+      }
+      peindreChrono();
+      return;
+    }
+    if (chronoEtat.etat === "pause" || chronoEtat.etat === "pause-grace") {
+      chronoEtat = window.Chrono.reprendre(chronoEtat, Date.now());
+    }
+    vu = window.Chrono.tick(chronoEtat, Date.now());
+    chronoEtat = vu.chrono;
+    peindreChrono();
+    for (i = 0; i < vu.evenements.length; i++) {
+      if (vu.evenements[i] === "cinq") {
+        var alerte = window.Phrases ? window.Phrases.t("chronoLeft") : "Il te reste cinq secondes.";
+        chronoEtat = window.Chrono.pause(chronoEtat, Date.now());
+        speak(alerte, function () {
+          if (!game.started || !chronoActif()) return;
+          chronoEtat = window.Chrono.reprendre(chronoEtat, Date.now());
+          if (RecognitionCtor()) listenTurn();
+        }, "chrono-cinq");
+        return;
+      }
+      if (vu.evenements[i] === "temps") {
+        tempsEcoule();
+        return;
+      }
+    }
+  }
+
+  function demarrerChronoTour() {
+    if (!window.Chrono || !window.Chrono.actif(game.typeId) || !game.started) {
+      arreterChrono();
+      chronoEtat = window.Chrono ? window.Chrono.creer({ actif: false }) : null;
+      chronoGeleMs = null;
+      peindreChrono();
+      return;
+    }
+    chronoGeleMs = null;
+    chronoEtat = window.Chrono.demarrer(window.Chrono.creer({ duree: game.chronoSec, actif: true }), Date.now());
+    arreterChrono();
+    chronoTimer = setInterval(ticChrono, 200);
+    peindreChrono();
+  }
+
+  function gelerChronoParole() {
+    if (!chronoActif() || !chronoEtat) return;
+    chronoEtat = window.Chrono.geler(chronoEtat, Date.now());
+    chronoGeleMs = window.Chrono.ecouleMs(chronoEtat);
+    arreterChrono();
+    peindreChrono();
+  }
+
+  function pauseChrono() {
+    if (!chronoActif() || !chronoEtat) return;
+    chronoEtat = window.Chrono.pause(chronoEtat, Date.now());
+    peindreChrono();
+  }
+
+  function reglerDureeChrono(sec) {
+    if (!window.Chrono || !window.Chrono.actif(game.typeId)) return;
+    game.chronoSec = window.Chrono.dureeValide(sec);
+    if (chronoEtat) chronoEtat = window.Chrono.reglerDuree(chronoEtat, game.chronoSec);
+    saveGame();
+    peindreChrono();
+  }
+
   function updateTitle() {
     if (currentTab !== "jeu") return;
     if (game.started && game.required) {
@@ -1353,8 +1520,17 @@
     rows = window.Noms.rankPlayers(rows);
     var titre = $("ranking-title");
     var gagnant = $("ranking-winner");
-    if (titre) titre.textContent = window.Phrases ? window.Phrases.t("rankingTitle") : "Classement";
+    if (titre) {
+      titre.textContent = window.Phrases ? window.Phrases.t("rankingTitle") : "Classement";
+      if (window.Chrono && window.Chrono.actif(game.typeId)) {
+        titre.textContent += " · " + (libelleMode(window.Noms.partyType(game.typeId)) || "Contre-la-montre");
+      }
+    }
     if (gagnant) gagnant.textContent = window.Noms.annonceClassement ? window.Noms.annonceClassement(rows) : "";
+    if (gagnant && window.Chrono && window.Chrono.actif(game.typeId)) {
+      var modeFin = libelleMode(window.Noms.partyType(game.typeId)) || (window.Phrases ? window.Phrases.t("partyContre") : "Contre-la-montre");
+      gagnant.textContent = modeFin + (gagnant.textContent ? " · " + gagnant.textContent : "");
+    }
     if (gagnant && gagnant.textContent) setBubble(gagnant.textContent);
     for (i = 0; i < rows.length; i++) {
       var li = document.createElement("li");
@@ -1409,7 +1585,10 @@
       noms: game.history ? game.history.length : 0,
       doubles: stats.doubles,
       meilleur: stats.meilleur,
-      sansPrenoms: partageSansPrenoms
+      sansPrenoms: partageSansPrenoms,
+      mode: window.Chrono && window.Chrono.actif(game.typeId)
+        ? (window.Phrases && window.Phrases.lang() === "en" ? window.Phrases.t("partyContre") : "Contre-la-montre")
+        : ""
     };
   }
 
@@ -1492,7 +1671,7 @@
     try {
       result = store.enregistrerPartie({
         date: dateDuJour(),
-        mode: party && party.label ? party.label : (game.mode || ""),
+        mode: libelleMode(party) || (game.mode || ""),
         joueurs: rows
       });
       nouveauxProfils = result && result.nouveaux ? result.nouveaux : [];
@@ -1736,7 +1915,19 @@
 
   function renderTurn() {
     var party = window.Noms.partyType(game.typeId);
-    $("mode-label").textContent = party ? party.label : "Mode " + modeTitle(game.mode);
+    $("mode-label").textContent = party ? libelleMode(party) : "Mode " + modeTitle(game.mode);
+    if ($("scores-hint")) {
+      if (window.Chrono && window.Chrono.actif(game.typeId)) {
+        $("scores-hint").textContent = window.Phrases && window.Phrases.lang() === "en"
+          ? "Scrabble points, plus 2 if you answer in under 5 seconds. Time's up: 0 points, same letter."
+          : "Points Scrabble, plus 2 si tu réponds en moins de 5 s. Temps écoulé : 0 point, la lettre ne change pas.";
+      } else {
+        $("scores-hint").textContent = window.Phrases && window.Phrases.lang() === "en"
+          ? "A name scores the Scrabble sum of its letters. Same first letter for first and last name doubles the points. A name counts once."
+          : "Un nom vaut la somme Scrabble de ses lettres. Si le prénom et le nom commencent par la même lettre, les points sont doublés. Un nom ne compte qu'une fois.";
+      }
+    }
+    peindreChrono();
     if (game.finished && !game.started) {
       $("turn-name").textContent = "Partie terminée";
       $("next-name").textContent = "";
@@ -1796,6 +1987,7 @@
     $("play").hidden = !(started || finished);
     document.body.classList.toggle("partie-en-cours", started);
     document.body.classList.toggle("partie-terminee", finished);
+    document.body.classList.toggle("contre-montre", !!(window.Chrono && window.Chrono.actif(game.typeId) && (started || finished)));
     document.body.classList.toggle("joueurs-nombreux", finished && game.players.length >= 4);
     if ($("btn-replay-same")) {
       $("btn-replay-same").hidden = !finished || roomRole === "guest";
@@ -1878,6 +2070,8 @@
     game.scores = data.scores && typeof data.scores === "object" ? data.scores : {};
     game.history = sanitizeHistory(data.history);
     game.typeId = typeof data.typeId === "string" ? data.typeId : "";
+    game.chronoSec = window.Chrono ? window.Chrono.dureeValide(data.chronoSec) : 15;
+    game.toursFaits = typeof data.toursFaits === "number" && data.toursFaits > 0 ? Math.floor(data.toursFaits) : 0;
     game.finished = data.finished === true && game.started !== true;
     if (!game.started && !game.finished) {
       game.history = [];
@@ -1902,6 +2096,11 @@
     game.history = [];
     game.scores = {};
     game.celebrated = {};
+    game.toursFaits = 0;
+    if (!game.chronoSec) game.chronoSec = 15;
+    arreterChrono();
+    chronoEtat = null;
+    chronoGeleMs = null;
     for (var i = 0; i < game.players.length; i++) game.scores[game.players[i].id] = 0;
     setSetupMsg("");
     setGameMsg("", "");
@@ -2348,6 +2547,7 @@
       void hero.offsetWidth;
       hero.classList.add("is-shake");
     }
+    pauseChrono();
     speak(sentence, function () {
       if (game.started) listenTurn();
     }, "refus");
@@ -2806,7 +3006,12 @@
     }
     avancerTour("tour");
     var award = window.Noms.awardedPoints(played);
-    var points = award.total;
+    var elapsed = chronoGeleMs;
+    if (elapsed == null && chronoEtat && window.Chrono) elapsed = window.Chrono.ecouleMs(chronoEtat);
+    var points = window.Chrono && window.Chrono.actif(game.typeId)
+      ? window.Chrono.pointsTour(award.total, elapsed, "ok")
+      : award.total;
+    var bonus = window.Chrono && window.Chrono.actif(game.typeId) && window.Chrono.bonusRapide(elapsed);
     if (award.doubled) window.Noms.claimCelebration(game.celebrated, window.Noms.identityKey(played));
     game.counts[window.Noms.identityKey(played)] = 1;
     game.scores[player.id] = (game.scores[player.id] || 0) + points;
@@ -2828,7 +3033,9 @@
     game.last = { letter: info.letter, kind: info.kind, source: info.source };
     game.turn = (game.turn + 1) % game.players.length;
     speakerIndex = null;
+    var finiMontre = noterTourFait();
     var message = player.name + " marque " + window.Noms.formatPoints(points) + ".";
+    if (bonus) message += " " + (window.Phrases ? window.Phrases.t("chronoBonus") : "Bonus rapidité, plus deux.");
     setGameMsg(message, "ok");
     if ($("celebrity")) $("celebrity").value = "";
     showTranscript(played, false);
@@ -2838,6 +3045,10 @@
     billboardIndex = 0;
     publishRoom();
     setClaudia("content");
+    if (finiMontre) {
+      speak(message, function () { endGame(); }, "fin-montre");
+      return true;
+    }
     if (award.doubled && window.Claudia && window.Claudia.direBonNom && window.Claudia.direBonNom(true)) {
       var phrase = window.Phrases ? window.Phrases.t("doubles") : "Lettres doubles, points doubles !";
       debug("félicitation · doublé · " + phrase);
@@ -2860,6 +3071,8 @@
     dernierTour = null;
     cacherConfirmationFin();
     hush();
+    arreterChrono();
+    chronoEtat = null;
     game.started = false;
     game.finished = true;
     var rows = [];
@@ -2940,6 +3153,8 @@
     userPaused = false;
     montrerBandeauPause(false);
     setup = null;
+    arreterChrono();
+    chronoEtat = null;
     game.started = false;
     game.finished = false;
     game.players = [];
@@ -3638,6 +3853,7 @@
     clearNudges();
     stopListening();
     pauseProbeForSpeech();
+    pauseChrono();
     setVoiceState("pause");
     debug("écoute en pause");
   }
@@ -5636,8 +5852,26 @@
   }
 
   function listenTurn() {
-    if (!game.started || !RecognitionCtor()) return;
+    if (!game.started) return;
     var current = game.players[game.turn];
+    if (chronoActif()) {
+      if (!chronoEtat || chronoEtat.etat === "arrete" || chronoEtat.etat === "fini") {
+        demarrerChronoTour();
+      } else if (chronoEtat.etat === "gele") {
+        chronoEtat = window.Chrono.relancerEcoute(chronoEtat, Date.now());
+        chronoGeleMs = null;
+        if (!chronoTimer) chronoTimer = setInterval(ticChrono, 200);
+        peindreChrono();
+      } else if (chronoEtat.etat === "pause" || chronoEtat.etat === "pause-grace") {
+        chronoEtat = window.Chrono.reprendre(chronoEtat, Date.now());
+        if (!chronoTimer) chronoTimer = setInterval(ticChrono, 200);
+        peindreChrono();
+      }
+    } else {
+      arreterChrono();
+      peindreChrono();
+    }
+    if (!RecognitionCtor()) return;
     if (roomRole === "guest") {
       if (!guestOwnsTurn()) return;
       listen("tour", onTurnHeard);
@@ -5649,6 +5883,7 @@
 
   function onTurnHeard(heard) {
     if (!game.started) return;
+    gelerChronoParole();
     finPhraseJoueur = Date.now();
     if (roomRole === "guest") {
       if (!guestOwnsTurn() || !roomLink) return;
@@ -5701,6 +5936,7 @@
 
   function armSearch(name) {
     stopListening();
+    pauseChrono();
     setVoiceState("cherche");
     hideSearch();
     searchTimer = setTimeout(function () {
@@ -5921,11 +6157,17 @@
 
   function passTurn() {
     if (!game.started || !game.players.length) return;
+    gelerChronoParole();
     avancerTour("passe");
     personToken += 1;
     game.turn = (game.turn + 1) % game.players.length;
+    var finiMontre = noterTourFait();
     saveGame();
     publishRoom();
+    if (finiMontre) {
+      endGame();
+      return;
+    }
     announceTurn();
   }
 
@@ -5967,6 +6209,11 @@
     }
     if (cmd.id === "passe") {
       passTurn();
+      return true;
+    }
+    if (window.Chrono && window.Chrono.actif(game.typeId) && cmd.id === "duree") {
+      reglerDureeChrono(cmd.rest);
+      if (game.started) listenTurn();
       return true;
     }
     if (cmd.id === "pointage") {
@@ -6079,6 +6326,14 @@
       cmd.brut = raw;
       runCommand(cmd);
       return;
+    }
+    if (window.Chrono && window.Chrono.actif(game.typeId)) {
+      var dureeDite = window.Chrono.parseDuree(raw);
+      if (dureeDite) {
+        reglerDureeChrono(dureeDite);
+        listenTurn();
+        return;
+      }
     }
     if (addingName) {
       addingName = false;
@@ -6561,6 +6816,10 @@
 
   function announceTurn(force) {
     if (!game.started) return;
+    arreterChrono();
+    chronoEtat = window.Chrono ? window.Chrono.creer({ duree: game.chronoSec, actif: window.Chrono.actif(game.typeId) }) : null;
+    chronoGeleMs = null;
+    peindreChrono();
     if (window.Salon && roomRole !== "guest") {
       var next = window.Salon.advancePastDisconnected(game.players, game.turn);
       if (next !== game.turn) {
@@ -6603,7 +6862,7 @@
         debug("parole · tour ignoré · déjà annoncé");
         armNudges();
         if (remoteTurn()) holdHostMic(game.players[game.turn]);
-        else if (RecognitionCtor()) listenTurn();
+        else listenTurn();
         return;
       }
       dernierTour = marqueTour;
@@ -6621,10 +6880,11 @@
         setVoiceState("");
         paintMic("neutre");
         renderGame();
+        if (chronoActif()) demarrerChronoTour();
         return;
       }
       setClaudia("ecoute");
-      if (RecognitionCtor()) listenTurn();
+      listenTurn();
     }, "tour");
     }
     if (plan.clip === "arrivee") playPortraitClip("arrivee", true, afterArrivalOrDelay(afterArrival));
@@ -6660,6 +6920,7 @@
     if (phase.indexOf("confirm") !== -1) return "confirm";
     if (phase.indexOf("name") !== -1) return "joueur";
     if (phase.indexOf("type") !== -1) return "type";
+    if (phase.indexOf("duree") !== -1) return "type";
     return "nombre";
   }
 
@@ -6689,6 +6950,22 @@
     if (!box) return;
     clearNode(box);
     if (setup && setup.phase === "ask-same") return;
+    if (setup && setup.phase === "ask-duree") {
+      box.hidden = false;
+      var durees = window.Chrono ? window.Chrono.DUREES : [10, 15, 20];
+      var d;
+      for (d = 0; d < durees.length; d++) {
+        (function (sec) {
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "btn block";
+          btn.textContent = sec + " s";
+          btn.addEventListener("click", function () { answerSetup(String(sec)); });
+          box.appendChild(btn);
+        })(durees[d]);
+      }
+      return;
+    }
     if (!setup || setup.phase !== "ask-type") {
       box.hidden = true;
       return;
@@ -6701,7 +6978,7 @@
         var btn = document.createElement("button");
         btn.type = "button";
         btn.className = "btn block";
-        btn.textContent = type.label;
+        btn.textContent = window.Noms.typeLabel ? window.Noms.typeLabel(type) : type.label;
         btn.addEventListener("click", function () { answerSetup(type.label); });
         box.appendChild(btn);
       })(types[i]);
@@ -6945,6 +7222,7 @@
     setup = null;
     game.players = [];
     game.typeId = done && done.typeId ? done.typeId : "";
+    game.chronoSec = done && done.chronoSec ? done.chronoSec : 15;
     game.mode = type && type.scoreMode ? type.scoreMode : "strict";
     if (done) {
       for (i = 0; i < done.names.length; i++) {
@@ -7041,17 +7319,25 @@
     debug("démarrage · mêmes joueurs");
     var noms = setup.names || [];
     setup = {
-      phase: "done",
+      phase: "ask-type",
       count: noms.length,
       index: noms.length,
       names: noms.slice(),
       pendingName: "",
       nameAsk: 0,
-      typeId: "chaine",
+      typeId: "",
       pendingTypeId: "",
+      chronoSec: 15,
       prompt: ""
     };
-    finishSetup();
+    if (window.Noms.partyTypes().length === 1) {
+      setup.typeId = window.Noms.partyTypes()[0].id;
+      setup.phase = "done";
+      finishSetup();
+      return;
+    }
+    setup.prompt = window.Noms.typeQuestion ? window.Noms.typeQuestion() : "Quel type de partie?";
+    speakStep();
   }
 
   function refuserMemesJoueurs() {
@@ -7435,6 +7721,13 @@
     if ($("btn-fin-jeu-oui")) $("btn-fin-jeu-oui").addEventListener("click", confirmerFinOui);
     if ($("btn-fin-non")) $("btn-fin-non").addEventListener("click", confirmerFinNon);
     if ($("btn-fin-jeu-non")) $("btn-fin-jeu-non").addEventListener("click", confirmerFinNon);
+    if ($("chrono-durees")) {
+      $("chrono-durees").addEventListener("click", function (event) {
+        var btn = event.target && event.target.closest ? event.target.closest("[data-duree]") : null;
+        if (!btn) return;
+        reglerDureeChrono(btn.getAttribute("data-duree"));
+      });
+    }
     if ($("btn-reprendre")) $("btn-reprendre").addEventListener("click", function () {
       unlockAudio();
       reprendreJeu();
@@ -7750,7 +8043,8 @@
         !window.Relais || typeof window.Relais.createClient !== "function" ||
         !window.Claudia || typeof window.Claudia.expressionClass !== "function" ||
         !window.Musique || typeof window.Musique.plan !== "function" ||
-        !window.Sons || typeof window.Sons.chercher !== "function") {
+        !window.Sons || typeof window.Sons.chercher !== "function" ||
+        !window.Chrono || typeof window.Chrono.creer !== "function") {
       var bootError = $("boot-error");
       bootError.hidden = false;
       bootError.textContent = "Un fichier du jeu n'a pas chargé. Vérifie que les fichiers sont au complet.";
@@ -7780,7 +8074,7 @@
       "setup", "setup-msg", "btn-new-game", "btn-explain", "btn-invite", "room-card", "room-code", "room-link",
       "room-people", "room-hint", "guest-join", "guest-code", "guest-form", "guest-name",
       "guest-send", "guest-error", "guest-wait", "room-status",
-      "play", "mode-label", "speaker-pills", "turn-name", "next-name",
+      "play", "mode-label", "chrono-box", "chrono-caption", "chrono-reste", "chrono-durees", "speaker-pills", "turn-name", "next-name",
       "letter-caption", "letter", "letter-why",
       "voice-state", "btn-reessayer", "pause-bandeau", "pause-titre", "pause-consigne", "btn-reprendre", "open-chrome", "debug-log",
       "claudia", "portrait", "portrait-video", "btn-lang-fr", "btn-lang-en", "claudia-son", "musique-fond",

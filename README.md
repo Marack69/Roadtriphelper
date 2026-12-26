@@ -105,7 +105,12 @@ Un nom n'est accepté que s'il désigne une personne ou un personnage connu. Ava
 
 Par défaut, les points vont au joueur dont c'est le tour. « C'est Anne », « ici Anne » ou « Anne dit … » donne la main à un prénom inscrit. De grosses pastilles font la même chose au doigt.
 
-Modes, choisis avant de commencer :
+Modes, choisis avant de commencer, à la voix ou par bouton :
+
+- **Chaîne des noms célèbres** — le mode classique, sans chrono.
+- **Contre-la-montre** — la même chaîne, avec 15 secondes pour répondre (10 ou 20 au choix). Points Scrabble, plus 2 si la réponse arrive en moins de 5 secondes. Temps écoulé : 0 point, le tour passe, la lettre ne change pas. La partie s'arrête après 3 tours chacun. « Passe » fait passer le tour.
+
+Le pointage Strict / Dégressif / Libre ci-dessous reste celui des répétitions, inchangé pour la chaîne classique.
 
 - **Strict** — un nom déjà dit vaut 0 point.
 - **Dégressif** — chaque répétition vaut la moitié de la précédente (1, puis 0,5, puis 0,25…).
@@ -138,6 +143,7 @@ Le portrait de Claudia est une vidéo, sous `assets/claudia/` : `arrivee`, `depa
 - `js/rejeu.js` — quand rejouer une prise aux joueurs qui ne sont pas au même endroit
 - `js/partage.js` — texte et liens de partage en fin de partie
 - `js/profil.js` — profils et historique locaux, dans le navigateur seulement
+- `js/chrono.js` — contre-la-montre : durée, bonus, pause et fin, sans interface
 - `js/vendor/qrcode.js` — générateur QR local (Kazuhiko Arase, MIT)
 - `assets/musique/fond-claudia-synthwave.ogg` — boucle jouée telle quelle
 
