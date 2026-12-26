@@ -87,6 +87,12 @@
   };
 
   var HORS_SPORT = ["echecs", "chess", "cartes", "poker", "bridge"];
+  /* Classements trop larges : un dramaturge, un politicien ou un écrivain
+     n'est pas un acteur du seul fait d'avoir joué ; un compositeur n'est
+     pas un chanteur. Le premier rôle de la description tranche. */
+  var POLITIQUE = ["homme d etat", "femme d etat", "politicien", "politicienne", "president", "presidente"];
+  var ECRIT_DABORD = ["dramaturge", "poete", "poete comique", "ecrivain", "ecrivaine", "romancier", "romanciere", "theoricien", "philosophe"];
+  var CHANTE = ["chanteur", "chanteuse", "singer", "rappeur", "rappeuse", "rapper", "interprete"];
 
   function fold(value) {
     var text = String(value || "");
@@ -150,6 +156,68 @@
     return (" " + folded + " ").indexOf(" " + needle + " ") !== -1;
   }
 
+  function premierRole(desc) {
+    var brut = String(desc || "").split(/[,;]/)[0];
+    return fold(brut);
+  }
+
+  function contientUn(folded, liste) {
+    var i;
+    for (i = 0; i < liste.length; i++) {
+      if (contientMot(folded, liste[i])) return true;
+    }
+    return false;
+  }
+
+  function commenceParUn(folded, liste) {
+    var i, mot;
+    for (i = 0; i < liste.length; i++) {
+      mot = fold(liste[i]);
+      if (folded === mot || folded.indexOf(mot + " ") === 0) return true;
+    }
+    return false;
+  }
+
+  function acteurRecevable(desc) {
+    var folded = fold(desc);
+    var tete = premierRole(desc);
+    if (!folded) return false;
+    if (contientUn(folded, POLITIQUE)) return false;
+    if (commenceParUn(tete, ECRIT_DABORD)) return false;
+    if (commenceParUn(tete, ["footballeur", "footballeuse", "joueur", "joueuse"])) return false;
+    if (/\b(personnage|album|film|chanson|single)\b/.test(folded) &&
+        !contientUn(folded, ["acteur", "actrice", "comedien", "comedienne"])) {
+      return false;
+    }
+    return true;
+  }
+
+  function chanteurRecevable(desc) {
+    var folded = fold(desc);
+    var tete = premierRole(desc);
+    if (!folded) return false;
+    if (contientUn(folded, CHANTE)) return true;
+    if (folded.indexOf("auteur compositeur interprete") !== -1) return true;
+    if (folded.indexOf("auteur compositeur") !== -1 || folded.indexOf("auteure compositrice") !== -1) return true;
+    if (commenceParUn(tete, ["ecrivain", "ecrivaine", "philosophe", "poete", "dramaturge",
+        "theologien", "cineaste", "realisateur", "astronome"])) {
+      return false;
+    }
+    if (folded.indexOf("grandfather of composer") !== -1) return false;
+    if (contientMot(folded, "compositeur") || contientMot(folded, "compositrice") ||
+        contientMot(folded, "composer")) {
+      return false;
+    }
+    if (contientMot(folded, "musicien") || contientMot(folded, "musicienne") ||
+        contientMot(folded, "musician") || contientMot(folded, "guitariste") ||
+        contientMot(folded, "pianiste") || contientMot(folded, "bassiste") ||
+        contientMot(folded, "batteur") || contientMot(folded, "violoniste") ||
+        contientMot(folded, "sitariste")) {
+      return true;
+    }
+    return false;
+  }
+
   function classerDescription(desc) {
     var folded = fold(desc);
     var out = [];
@@ -174,6 +242,8 @@
           }
         }
       }
+      if (id === "acteurs" && hit && !acteurRecevable(desc)) hit = false;
+      if (id === "musique" && hit && !chanteurRecevable(desc)) hit = false;
       if (hit) out.push(id);
     }
     return out;
@@ -349,6 +419,8 @@
     libelle: libelle,
     matchCategorie: matchCategorie,
     classerDescription: classerDescription,
+    acteurRecevable: acteurRecevable,
+    chanteurRecevable: chanteurRecevable,
     clairementHors: clairementHors,
     codesDe: codesDe,
     dansTable: dansTable,

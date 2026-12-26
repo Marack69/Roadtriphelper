@@ -141,6 +141,16 @@
     options = options || {};
     var page = pageJeu(options.page);
     var base, details, complet, coupe;
+    if (options.coop) {
+      base = String(options.texteCoop || "").replace(/\s+/g, " ").trim();
+      if (!base) base = langOf(options.lang) === "en" ? "We scored points together" : "On a fait des points ensemble";
+      if (longueurAvecUrl(base, page) <= LIMITE_TEXTE) return base;
+      coupe = base;
+      while (coupe.length && longueurAvecUrl(coupe, page) > LIMITE_TEXTE) {
+        coupe = coupe.slice(0, -1);
+      }
+      return coupe.replace(/\s+$/g, "");
+    }
     if (options.elimination) {
       base = String(options.texteElimination || "").replace(/\s+/g, " ").trim();
       if (!base) base = langOf(options.lang) === "en" ? "Elimination" : "Élimination";
@@ -241,6 +251,10 @@
       charge.x = 1;
       charge.t = String(options.texteElimination || "").replace(/\s+/g, " ").trim().slice(0, 80);
     }
+    if (options.coop) {
+      charge.k = 1;
+      charge.t = String(options.texteCoop || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    }
     if (options.defi) {
       charge.f = 1;
       charge.u = typeof options.numero === "number" ? Math.max(1, Math.floor(options.numero)) : 1;
@@ -267,6 +281,11 @@
       var elimTexte = String(charge.t || "").replace(/\s+/g, " ").trim();
       if (elimTexte) return elimTexte;
       return lang === "en" ? "Elimination" : "Élimination";
+    }
+    if (charge.k && !charge.o) {
+      var coopTexte = String(charge.t || "").replace(/\s+/g, " ").trim();
+      if (coopTexte) return coopTexte;
+      return lang === "en" ? "We scored points together" : "On a fait des points ensemble";
     }
     if (charge.f) {
       return texteDefi({
@@ -358,6 +377,8 @@
       texteSolo: options.texteSolo,
       elimination: !!options.elimination,
       texteElimination: options.texteElimination,
+      coop: !!options.coop,
+      texteCoop: options.texteCoop,
       niveau: options.niveau,
       numero: options.numero,
       points: options.points,
@@ -379,6 +400,8 @@
       texteSolo: options.texteSolo,
       elimination: !!options.elimination,
       texteElimination: options.texteElimination,
+      coop: !!options.coop,
+      texteCoop: options.texteCoop,
       niveau: options.niveau,
       numero: options.numero,
       points: options.points,

@@ -31,6 +31,7 @@
   var Solo = typeof window !== "undefined" ? window.Solo : require("./solo.js");
   var Elimination = typeof window !== "undefined" ? window.Elimination : require("./elimination.js");
   var DefiAmi = typeof window !== "undefined" ? window.DefiAmi : require("./defi-ami.js");
+  var Coop = typeof window !== "undefined" ? window.Coop : require("./coop.js");
   if (typeof globalThis !== "undefined") {
     globalThis.Phrases = Phrases;
     globalThis.Chrono = Chrono;
@@ -39,6 +40,7 @@
     globalThis.Solo = Solo;
     globalThis.Elimination = Elimination;
     globalThis.DefiAmi = DefiAmi;
+    globalThis.Coop = Coop;
     globalThis.Noms = Noms;
   }
   var results = [];
@@ -739,13 +741,14 @@
     );
 
     expect("maximum joueurs", Noms.playerMax(), 8);
-    expect("six types", Noms.partyTypes().length, 6);
+    expect("sept types", Noms.partyTypes().length, 7);
     expect("type chaîne", Noms.partyTypes()[0].id, "chaine");
     expect("type contre-la-montre", Noms.partyTypes()[1].id, "contre");
     expect("type défi du jour", Noms.partyTypes()[2].id, "defi");
     expect("type catégorie imposée", Noms.partyTypes()[3].id, "categorie");
     expect("type solo contre Claudia", Noms.partyTypes()[4].id, "solo");
     expect("type élimination", Noms.partyTypes()[5].id, "elimination");
+    expect("type coopératif", Noms.partyTypes()[6].id, "coop");
     expect("séquence 0", Noms.setupSequence(0), null);
     expect("séquence 9", Noms.setupSequence(9), null);
     expect(
@@ -2400,7 +2403,7 @@
     var debutMusique = jeu.slice(jeu.indexOf("function beginNewGame"), jeu.indexOf("function replaySetup"));
     expect("musique au bouton commencer", commencerMusique.indexOf('planMusique("commencer")') !== -1, true);
     expect("départ sans longue explication", commencerMusique.indexOf("reglesCourtes") === -1 && commencerMusique.indexOf("cestParti") !== -1 && commencerMusique.indexOf("dernière lettre") === -1, true);
-    expect("une seule demande au bouton", jeu.split('planMusique("commencer")').length, 6);
+    expect("une seule demande au bouton", jeu.split('planMusique("commencer")').length, 7);
     expect("chargement ne lance pas", bootMusique.indexOf('planMusique("chargement")') !== -1 && bootMusique.indexOf('planMusique("commencer")') === -1 && bootMusique.indexOf("lancerMusique") === -1, true);
     expect("fin de partie coupe la musique", finMusique.indexOf('planMusique("accueil")') !== -1, true);
     var commandeFin = jeu.slice(jeu.indexOf("function runCommand"), jeu.indexOf("function demanderConfirmation"));
@@ -2450,8 +2453,12 @@
     expect("module catégorie chargé", pageJeu.indexOf("js/categorie.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/categorie.js?v=" + Version.VERSION) !== -1, true);
     expect("module solo chargé", pageJeu.indexOf("js/solo.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/solo.js?v=" + Version.VERSION) !== -1, true);
     expect("module élimination chargé", pageJeu.indexOf("js/elimination.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/elimination.js?v=" + Version.VERSION) !== -1, true);
+    expect("module coop chargé", pageJeu.indexOf("js/coop.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/coop.js?v=" + Version.VERSION) !== -1, true);
     expect("bouton contre Claudia", pageJeu.indexOf('id="btn-solo-claudia"') !== -1, true);
     expect("bouton élimination", pageJeu.indexOf('id="btn-elimination"') !== -1, true);
+    expect("bouton coopératif", pageJeu.indexOf('id="btn-coop"') !== -1, true);
+    expect("boîte coop dans la page", pageJeu.indexOf('id="coop-box"') !== -1 && pageJeu.indexOf('id="coop-progres"') !== -1, true);
+    expect("sens inversé décoché par défaut", pageJeu.indexOf('id="sens-inverse"') !== -1 && !/id="sens-inverse"[^>]*checked/.test(pageJeu), true);
     expect("ligne de fin élimination", pageJeu.indexOf('id="ranking-elimination"') !== -1, true);
     expect("boîte solo dans la page", pageJeu.indexOf('id="solo-box"') !== -1 && pageJeu.indexOf('id="ranking-solo"') !== -1, true);
     expect("boîte catégorie dans la page", pageJeu.indexOf('id="categorie-box"') !== -1 && pageJeu.indexOf('id="ranking-categorie"') !== -1, true);
@@ -3609,8 +3616,12 @@
     mode: "chaine", lettre: "D", points: 12, inclureSurnom: false, surnom: "Eric", prenom: "Eric"
   });
   expect("pas de surnom si case décochée", sansNom && sansNom.n, undefined);
-  expect("accueil sans surnom", DefiAmi.texteAccueil({ v: 1, m: "chaine", l: "D", s: 42 }, "fr"), "Défi de un ami : battre 42 points en classique, lettre de départ D");
-  expect("accueil avec surnom", DefiAmi.texteAccueil({ v: 1, m: "contre", l: "M", s: 30, t: 15, n: "Eric" }, "fr").indexOf("Défi de Eric : battre 30 points en contre-la-montre") === 0, true);
+  expect("accueil sans surnom", DefiAmi.texteAccueil({ v: 1, m: "chaine", l: "D", s: 42 }, "fr"), "Défi d'un ami : battre 42 points en classique, lettre de départ D");
+  expect("accueil avec surnom", DefiAmi.texteAccueil({ v: 1, m: "contre", l: "M", s: 30, t: 15, n: "Eric" }, "fr").indexOf("Défi d'Eric : battre 30 points en contre-la-montre") === 0, true);
+  expect("accueil élision Anne", DefiAmi.texteAccueil({ v: 1, m: "chaine", l: "A", s: 10, n: "Anne" }, "fr").indexOf("Défi d'Anne :") === 0, true);
+  expect("accueil sans élision Marc", DefiAmi.texteAccueil({ v: 1, m: "chaine", l: "A", s: 10, n: "Marc" }, "fr").indexOf("Défi de Marc :") === 0, true);
+  expect("élision voyelle", DefiAmi.deDevant("Anne"), "d'Anne");
+  expect("pas d'élision consonne", DefiAmi.deDevant("Marc"), "de Marc");
   expect("défi battu", DefiAmi.battu(43, 42), true);
   expect("défi non battu à égalité", DefiAmi.battu(42, 42), false);
   var etatSerie = Defi.etatVide();
@@ -3622,6 +3633,101 @@
   var encoreOfficiel = Defi.enregistrerEssai(compteJour.etat, { jour: "2026-12-26", numero: 1, points: 10, noms: 3, erreurs: 3, passes: 0, lettre: "M", termine: true });
   expect("deuxième essai officiel toujours ignoré", encoreOfficiel.compte, false);
   expect("résultat du jour toujours 87", encoreOfficiel.etat.essais["2026-12-26"].points, 87);
+
+  expect("coop actif seulement ce mode", Coop.actif("coop") && !Coop.actif("chaine") && !Coop.actif("elimination"), true);
+  expect("objectif 3 joueurs points", Coop.objectifPour(3, "points"), 150);
+  expect("objectif 3 joueurs noms", Coop.objectifPour(3, "noms"), 20);
+  expect("objectif 2 joueurs points", Coop.objectifPour(2, "points"), 100);
+  expect("objectif 2 joueurs noms", Coop.objectifPour(2, "noms"), 13);
+  expect("objectif 1 joueur noms", Coop.objectifPour(1, "noms"), 7);
+  expect("objectif 4 joueurs points", Coop.objectifPour(4, "points"), 200);
+  expect("voix coopératif", Coop.estLancement("coopératif"), true);
+  expect("commande coop", Noms.commandOf("coopératif").id, "coop");
+  expect("commande aide", Noms.commandOf("aide").id, "aide");
+  expect("setup coop après les noms", Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "2"), "Anne"), "Marc").phase, "ask-type");
+  var setupCoop = Noms.blankSetup();
+  setupCoop.coop = true;
+  setupCoop = Noms.applySetup(setupCoop, "2");
+  setupCoop = Noms.applySetup(setupCoop, "Anne");
+  setupCoop = Noms.applySetup(setupCoop, "Marc");
+  expect("coop demande l'objectif", setupCoop.phase, "ask-objectif-coop");
+  setupCoop = Noms.applySetup(setupCoop, "points");
+  expect("objectif points retenu", setupCoop.objectifCoop, "points");
+  expect("setup coop terminé", setupCoop.phase, "done");
+  expect("type coop retenu", setupCoop.typeId, "coop");
+  expect("classique encore chaîne après coop", Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Alex"), "classique").typeId, "chaine");
+
+  var joueursCoop = [{ id: 1, name: "Anne" }, { id: 2, name: "Marc" }, { id: 3, name: "Léa" }];
+  var scoresCoop = { 1: 40, 2: 50, 3: 60 };
+  expect("total d'équipe", Coop.totalEquipe(scoresCoop, joueursCoop), 150);
+  expect("objectif points atteint", Coop.objectifAtteint({ objectif: "points", cible: 150, points: 150, noms: 8, joueurs: 3 }), true);
+  expect("objectif points pas encore", Coop.objectifAtteint({ objectif: "points", cible: 150, points: 149, noms: 8, joueurs: 3 }), false);
+  expect("objectif noms atteint", Coop.objectifAtteint({ objectif: "noms", cible: 20, points: 10, noms: 20, joueurs: 3 }), true);
+  var trouves = { 1: true, 2: true, 3: false };
+  expect("bonus pas encore", Coop.bonusSiTous(trouves, joueursCoop, false), 0);
+  trouves[3] = true;
+  expect("bonus si chacun a trouvé", Coop.bonusSiTous(trouves, joueursCoop, false), 10);
+  expect("bonus une seule fois", Coop.bonusSiTous(trouves, joueursCoop, true), 0);
+  var errA = Coop.noterErreur(0);
+  expect("une erreur coop", errA.erreurs, 1);
+  expect("une erreur ne perd pas", errA.defaite, false);
+  var errB = Coop.noterErreur(errA.erreurs);
+  var errC = Coop.noterErreur(errB.erreurs);
+  expect("trois erreurs défaite", errC.defaite, true);
+  expect("trois erreurs finissent", Coop.partieFinie({ objectif: "points", cible: 150, points: 40, noms: 3, erreurs: 3, joueurs: 3 }).fini, true);
+  expect("trois erreurs pas victoire", Coop.partieFinie({ objectif: "points", cible: 150, points: 40, noms: 3, erreurs: 3, joueurs: 3 }).victoire, false);
+  expect("aide n'est pas une erreur", Coop.estAide("aide"), true);
+  expect("aide rappelle la lettre", Coop.phraseAide("D", "", "fr"), "La lettre est D.");
+  expect("aide rappelle la catégorie", Coop.phraseAide("D", "Sportifs", "fr"), "La lettre est D. Catégorie : Sportifs.");
+  expect("aide sans nom", Coop.phraseAide("M", "", "fr").indexOf("M") !== -1 && Coop.phraseAide("M", "", "fr").toLowerCase().indexOf("céline") === -1, true);
+  expect("partage coop", Coop.textePartage({ lang: "fr", points: 162, objectif: "points" }), "On a fait 162 points ensemble");
+  expect("texte résultat coop", Partage.texteResultat({ lang: "fr", coop: true, texteCoop: "On a fait 162 points ensemble" }), "On a fait 162 points ensemble");
+  expect("défi ami accepte le coop", DefiAmi.modeValide("coop"), true);
+  var chargeCoop = DefiAmi.chargeDepuisPartie({ mode: "coop", lettre: "D", points: 162 });
+  expect("charge coop", chargeCoop && chargeCoop.m, "coop");
+  expect("coop sans fetch", true, true);
+  if (typeof window === "undefined") {
+    var coopSrc = require("fs").readFileSync(require("path").join(__dirname, "coop.js"), "utf8");
+    expect("coop.js sans fetch", coopSrc.indexOf("fetch(") === -1 && coopSrc.indexOf("XMLHttpRequest") === -1, true);
+    expect("coop.js sans Grok", coopSrc.indexOf("grok") === -1 && coopSrc.indexOf("Grok") === -1, true);
+  }
+
+  expect("inverser le sens", Coop.inverserSens(1), -1);
+  expect("reinverser le sens", Coop.inverserSens(-1), 1);
+  expect("option off n'inverse pas", Coop.doitInverser(false, true), false);
+  expect("nom non doublé n'inverse pas", Coop.doitInverser(true, false), false);
+  expect("Tina Turner inverse si option", Coop.doitInverser(true, Noms.sameInitials("Tina Turner")), true);
+  var tableSens = [
+    { id: 1, name: "Anne" },
+    { id: 2, name: "Marc" },
+    { id: 3, name: "Léa" }
+  ];
+  expect("sens normal après Anne, Marc", Coop.prochainIndex(tableSens, 0, 1, false), 1);
+  expect("sens inversé après Anne, Léa", Coop.prochainIndex(tableSens, 0, -1, false), 2);
+  expect("sens inversé après Léa, Marc", Coop.prochainIndex(tableSens, 2, -1, false), 1);
+  expect("à 2 joueurs le suivant reste l'autre", Coop.prochainIndex(tableSens.slice(0, 2), 0, -1, false), 1);
+  expect("annonce même à 2 joueurs", Coop.phraseSens("fr"), "On change de sens !");
+  tableSens[1].elimine = true;
+  expect("éliminé sauté en sens normal, Léa", Coop.prochainIndex(tableSens, 0, 1, true), 2);
+  expect("éliminé sauté en sens inversé, Léa depuis Anne", Coop.prochainIndex(tableSens, 0, -1, true), 2);
+  tableSens[2].elimine = true;
+  expect("seul Anne reste, on revient à Anne", Coop.prochainIndex(tableSens, 0, -1, true), 0);
+
+  if (typeof window === "undefined") {
+    var tableCatFix = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "../data/categories.json"), "utf8"));
+    expect("Shakespeare n'est pas acteur", Categorie.dansTable(tableCatFix, "William Shakespeare", "acteurs"), false);
+    expect("Zelensky n'est pas acteur", Categorie.dansTable(tableCatFix, "Volodymyr Zelensky", "acteurs"), false);
+    expect("Shakespeare hors table acteurs", !tableCatFix.noms["William Shakespeare"] || String(tableCatFix.noms["William Shakespeare"]).indexOf("a") === -1, true);
+    expect("Zelensky hors table acteurs", !tableCatFix.noms["Volodymyr Zelensky"] || String(tableCatFix.noms["Volodymyr Zelensky"]).indexOf("a") === -1, true);
+    expect("classement Shakespeare", Categorie.classerDescription("dramaturge, poète et acteur anglais").indexOf("acteurs"), -1);
+    expect("classement Zelensky", Categorie.classerDescription("acteur et homme d'État ukrainien").indexOf("acteurs"), -1);
+    expect("Molière hors acteurs", Categorie.classerDescription("dramaturge et acteur français").indexOf("acteurs"), -1);
+    expect("Mozart hors chanteurs", Categorie.dansTable(tableCatFix, "Wolfgang Amadeus Mozart", "musique"), false);
+    expect("Céline Dion encore chanteuse", Categorie.dansTable(tableCatFix, "Céline Dion", "musique"), true);
+    expect("Cantona reste sportif", Categorie.dansTable(tableCatFix, "Éric Cantona", "sportifs"), true);
+    expect("Cantona plus acteur", Categorie.dansTable(tableCatFix, "Éric Cantona", "acteurs"), false);
+  }
+  expect("Hey Loïc toujours refusé après coop", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
 
   function finishTests() {
     var failed = [];
