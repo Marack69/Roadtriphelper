@@ -4012,7 +4012,7 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2026-12-26-13");
+    expect("version demandée", Version.VERSION, "2026-12-26-14");
     expect("libellé du petit cadre masqué à l'accueil", cssMenu.indexOf("body.accueil-modes #found-kicker { display: none; }") !== -1, true);
     expect("libellé du petit cadre masqué en partie étroite", cssMenu.indexOf("body.partie-en-cours #found-kicker { display: none; }") !== -1, true);
     expect("état Oui/Non des options", pageMenu.indexOf('id="sens-inverse-etat"') !== -1 && pageMenu.indexOf('id="vote-passagers-etat"') !== -1, true);
@@ -4297,6 +4297,15 @@
       return Promise.resolve({ connu: true, nom_officiel: "Winston Churchill", description: "politicien", confiance: 0.99 });
     }
     var essentielCas = [
+      ["C'est Derny Weaver", "S", ""],
+      ["Leonard Rider", "W", ""],
+      ["Claudia Scheffer", "C", ""],
+      ["Willy Wonka", "W", "Willy Wonka"],
+      ["Voilà.", "S", ""],
+      ["Vas-y, c'est parti.", "W", ""],
+      ["Doirun", "D", ""]
+    ];
+    var proCas = [
       ["C'est Derny Weaver", "S", "Sigourney Weaver"],
       ["Leonard Rider", "W", "Winona Ryder"],
       ["Claudia Scheffer", "C", "Claudia Schiffer"],
@@ -4330,6 +4339,11 @@
     expect("quelques milliers de noms", listeSons.length >= 2000 && listeSons.length < 8000, true);
     expect("rider et ryder, même clé", Sons.doubleMetaphone("rider").primary, Sons.doubleMetaphone("ryder").primary);
     expect("scheffer et schiffer, même clé", Sons.doubleMetaphone("scheffer").primary, Sons.doubleMetaphone("schiffer").primary);
+    expect("Layton Jack accepté comme Jack Layton", Sons.jugerEssentiel(Sons.chercher(indexSons, "Layton Jack", { lettre: "", Noms: Noms, Voix: Voix })).nom, "Jack Layton");
+    expect("Olivier Tremblay refusé, prénom distinct", Sons.jugerEssentiel(Sons.chercher(indexSons, "Olivier Tremblay", { lettre: "", Noms: Noms, Voix: Voix })).action !== "accepter", true);
+    expect("Jissica Alba refusée, lettre arbitraire", Sons.jugerEssentiel(Sons.chercher(indexSons, "Jissica Alba", { lettre: "", Noms: Noms, Voix: Voix })).action !== "accepter", true);
+    expect("Theresa Mai acceptée, faute vocale", Sons.jugerEssentiel(Sons.chercher(indexSons, "Theresa Mai", { lettre: "", Noms: Noms, Voix: Voix })).nom, "Theresa May");
+    expect("Claude, nom d'un seul mot", Sons.jugerEssentiel(Sons.chercher(indexSons, "Claude", { lettre: "", Noms: Noms, Voix: Voix })).nom, "Claude");
     var entetesSon = require("fs").readFileSync(require("path").join(__dirname, "../_headers"), "utf8");
     expect("en-tête de la liste", entetesSon.indexOf("/data/*") !== -1 && entetesSon.indexOf("Cross-Origin-Resource-Policy: same-origin") !== -1, true);
     pending = pending.then(function () {
@@ -4338,7 +4352,8 @@
         expect("Doirun, Essentiel, sans réseau", decision.reseau, false);
         var suite = Promise.resolve();
         function enfiler(mode, valider) {
-          essentielCas.forEach(function (row) {
+          var rows = mode === "pro" ? proCas : essentielCas;
+          rows.forEach(function (row) {
             suite = suite.then(function () {
               return Sons.resoudre({
                 index: indexSons,
@@ -4394,7 +4409,7 @@
               return Promise.resolve({ connu: true, nom_officiel: nom, description: "personne", confiance: 0.91 });
             }
             var suitePro = Promise.resolve();
-            essentielCas.forEach(function (row) {
+            proCas.forEach(function (row) {
               suitePro = suitePro.then(function () {
                 return Sons.resoudre({
                   index: indexSons,
@@ -4497,7 +4512,7 @@
                       valider: function () { throw new Error("réseau"); }
                     });
                   }).then(function (riderEssentiel) {
-                    expect("We are not rider, Essentiel, Winona", riderEssentiel.action === "accepter" && riderEssentiel.nom, "Winona Ryder");
+                    expect("We are not rider, Essentiel, prénom trop loin", riderEssentiel.action !== "accepter", true);
                     expect("Essentiel sans /valider sur ce nom", riderEssentiel.reseau, false);
                     function refusRapide(phrase, lettre) {
                       var debut = Date.now();
@@ -4571,6 +4586,36 @@
         });
       });
     });
+  }
+
+  if (typeof window === "undefined") {
+    var fsBanc = require("fs");
+    var pathBanc = require("path");
+    var childBanc = require("child_process");
+    var rootBanc = pathBanc.join(__dirname, "..");
+    expect("banc de validation présent", fsBanc.existsSync(pathBanc.join(rootBanc, "tools/banc-validation.js")), true);
+    function lancerBanc(graine) {
+      var brut = childBanc.execFileSync(process.execPath, [pathBanc.join(rootBanc, "tools/banc-validation.js"), rootBanc, String(graine)], {
+        encoding: "utf8",
+        timeout: 120000
+      });
+      return JSON.parse(brut);
+    }
+    function verifierCibles(banc, etiquette) {
+      expect(etiquette + " sans réseau", banc.tentatives_reseau, 0);
+      expect(etiquette + " faux positifs globaux sous 5 % (" + banc.faux.GLOBAL.taux_faux_positifs + ")", banc.faux.GLOBAL.taux_faux_positifs < 5, true);
+      expect(etiquette + " exact refusés ≤ 3 %", banc.vrais.exact.taux_faux_negatifs <= 3, true);
+      expect(etiquette + " exact sans autre identité", banc.vrais.exact.acceptes_autre_identite, 0);
+      expect(etiquette + " sans accents refusés ≤ 3 %", banc.vrais.sans_accents.taux_faux_negatifs <= 3, true);
+      expect(etiquette + " sans accents sans autre identité", banc.vrais.sans_accents.acceptes_autre_identite, 0);
+      expect(etiquette + " faute d'accent refusés ≤ 3 %", banc.vrais.faute_accent.taux_faux_negatifs <= 3, true);
+      expect(etiquette + " faute d'accent sans autre identité", banc.vrais.faute_accent.acceptes_autre_identite, 0);
+      expect(etiquette + " transcription vocale refusés < 14,3 % (" + banc.vrais.transcription_vocale.taux_faux_negatifs + ")", banc.vrais.transcription_vocale.taux_faux_negatifs < 14.3, true);
+      expect(etiquette + " inversés nettement mieux que 78,8 % (" + banc.vrais.inverse.taux_faux_negatifs + ")", banc.vrais.inverse.taux_faux_negatifs < 40, true);
+      expect(etiquette + " inversés sans autre identité", banc.vrais.inverse.acceptes_autre_identite, 0);
+    }
+    verifierCibles(lancerBanc(20261226), "banc 20261226");
+    verifierCibles(lancerBanc(31415926), "banc 31415926");
   }
 
   if (typeof window === "undefined") {
