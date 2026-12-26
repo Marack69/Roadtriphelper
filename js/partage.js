@@ -141,6 +141,16 @@
     options = options || {};
     var page = pageJeu(options.page);
     var base, details, complet, coupe;
+    if (options.elimination) {
+      base = String(options.texteElimination || "").replace(/\s+/g, " ").trim();
+      if (!base) base = langOf(options.lang) === "en" ? "Elimination" : "Élimination";
+      if (longueurAvecUrl(base, page) <= LIMITE_TEXTE) return base;
+      coupe = base;
+      while (coupe.length && longueurAvecUrl(coupe, page) > LIMITE_TEXTE) {
+        coupe = coupe.slice(0, -1);
+      }
+      return coupe.replace(/\s+$/g, "");
+    }
     if (options.solo) {
       base = String(options.texteSolo || "").replace(/\s+/g, " ").trim();
       if (!base) base = lang === "en" ? "Solo vs Claudia" : "Solo contre Claudia";
@@ -227,6 +237,10 @@
       charge.t = String(options.texteSolo || "").replace(/\s+/g, " ").trim().slice(0, 80);
       if (options.niveau) charge.k = String(options.niveau).replace(/\s+/g, " ").trim().slice(0, 20);
     }
+    if (options.elimination) {
+      charge.x = 1;
+      charge.t = String(options.texteElimination || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    }
     if (options.defi) {
       charge.f = 1;
       charge.u = typeof options.numero === "number" ? Math.max(1, Math.floor(options.numero)) : 1;
@@ -248,6 +262,11 @@
       var soloTexte = String(charge.t || "").replace(/\s+/g, " ").trim();
       if (soloTexte) return soloTexte;
       return lang === "en" ? "Solo vs Claudia" : "Solo contre Claudia";
+    }
+    if (charge.x) {
+      var elimTexte = String(charge.t || "").replace(/\s+/g, " ").trim();
+      if (elimTexte) return elimTexte;
+      return lang === "en" ? "Elimination" : "Élimination";
     }
     if (charge.f) {
       return texteDefi({
@@ -337,6 +356,8 @@
       defi: !!options.defi,
       solo: !!options.solo,
       texteSolo: options.texteSolo,
+      elimination: !!options.elimination,
+      texteElimination: options.texteElimination,
       niveau: options.niveau,
       numero: options.numero,
       points: options.points,
@@ -356,6 +377,8 @@
       defi: !!options.defi,
       solo: !!options.solo,
       texteSolo: options.texteSolo,
+      elimination: !!options.elimination,
+      texteElimination: options.texteElimination,
       niveau: options.niveau,
       numero: options.numero,
       points: options.points,

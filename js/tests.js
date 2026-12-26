@@ -29,12 +29,14 @@
   var Chrono = typeof window !== "undefined" ? window.Chrono : require("./chrono.js");
   var Categorie = typeof window !== "undefined" ? window.Categorie : require("./categorie.js");
   var Solo = typeof window !== "undefined" ? window.Solo : require("./solo.js");
+  var Elimination = typeof window !== "undefined" ? window.Elimination : require("./elimination.js");
   if (typeof globalThis !== "undefined") {
     globalThis.Phrases = Phrases;
     globalThis.Chrono = Chrono;
     globalThis.Defi = Defi;
     globalThis.Categorie = Categorie;
     globalThis.Solo = Solo;
+    globalThis.Elimination = Elimination;
     globalThis.Noms = Noms;
   }
   var results = [];
@@ -735,12 +737,13 @@
     );
 
     expect("maximum joueurs", Noms.playerMax(), 8);
-    expect("cinq types", Noms.partyTypes().length, 5);
+    expect("six types", Noms.partyTypes().length, 6);
     expect("type chaîne", Noms.partyTypes()[0].id, "chaine");
     expect("type contre-la-montre", Noms.partyTypes()[1].id, "contre");
     expect("type défi du jour", Noms.partyTypes()[2].id, "defi");
     expect("type catégorie imposée", Noms.partyTypes()[3].id, "categorie");
     expect("type solo contre Claudia", Noms.partyTypes()[4].id, "solo");
+    expect("type élimination", Noms.partyTypes()[5].id, "elimination");
     expect("séquence 0", Noms.setupSequence(0), null);
     expect("séquence 9", Noms.setupSequence(9), null);
     expect(
@@ -2395,7 +2398,7 @@
     var debutMusique = jeu.slice(jeu.indexOf("function beginNewGame"), jeu.indexOf("function replaySetup"));
     expect("musique au bouton commencer", commencerMusique.indexOf('planMusique("commencer")') !== -1, true);
     expect("départ sans longue explication", commencerMusique.indexOf("reglesCourtes") === -1 && commencerMusique.indexOf("cestParti") !== -1 && commencerMusique.indexOf("dernière lettre") === -1, true);
-    expect("une seule demande au bouton", jeu.split('planMusique("commencer")').length, 4);
+    expect("une seule demande au bouton", jeu.split('planMusique("commencer")').length, 5);
     expect("chargement ne lance pas", bootMusique.indexOf('planMusique("chargement")') !== -1 && bootMusique.indexOf('planMusique("commencer")') === -1 && bootMusique.indexOf("lancerMusique") === -1, true);
     expect("fin de partie coupe la musique", finMusique.indexOf('planMusique("accueil")') !== -1, true);
     var commandeFin = jeu.slice(jeu.indexOf("function runCommand"), jeu.indexOf("function demanderConfirmation"));
@@ -2443,7 +2446,10 @@
     expect("module défi chargé", pageJeu.indexOf("js/defi.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/defi.js?v=" + Version.VERSION) !== -1, true);
     expect("module catégorie chargé", pageJeu.indexOf("js/categorie.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/categorie.js?v=" + Version.VERSION) !== -1, true);
     expect("module solo chargé", pageJeu.indexOf("js/solo.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/solo.js?v=" + Version.VERSION) !== -1, true);
+    expect("module élimination chargé", pageJeu.indexOf("js/elimination.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/elimination.js?v=" + Version.VERSION) !== -1, true);
     expect("bouton contre Claudia", pageJeu.indexOf('id="btn-solo-claudia"') !== -1, true);
+    expect("bouton élimination", pageJeu.indexOf('id="btn-elimination"') !== -1, true);
+    expect("ligne de fin élimination", pageJeu.indexOf('id="ranking-elimination"') !== -1, true);
     expect("boîte solo dans la page", pageJeu.indexOf('id="solo-box"') !== -1 && pageJeu.indexOf('id="ranking-solo"') !== -1, true);
     expect("boîte catégorie dans la page", pageJeu.indexOf('id="categorie-box"') !== -1 && pageJeu.indexOf('id="ranking-categorie"') !== -1, true);
     expect("bouton défi du jour", pageJeu.indexOf('id="btn-defi-jour"') !== -1, true);
@@ -2874,8 +2880,9 @@
   expect("menu passe", menuIds.indexOf("passe") !== -1, true);
   expect("menu explique", menuIds.indexOf("explique") !== -1, true);
   expect("menu répète", menuIds.indexOf("repete") !== -1, true);
-    expect("menu suit le catalogue", menuIds.length, 11);
+    expect("menu suit le catalogue", menuIds.length, 12);
     expect("menu solo contre Claudia", menuIds.indexOf("solo") !== -1, true);
+    expect("menu élimination", menuIds.indexOf("elimination") !== -1, true);
     expect("menu défi du jour", menuIds.indexOf("defi") !== -1, true);
     expect("menu statistiques", menuIds.indexOf("stats") !== -1, true);
     expect("grâce deux mots non finale", Ecoute.graceApres("Céline Dion", Config.DELAIS, false), 700);
@@ -2995,8 +3002,9 @@
   expect("cinq secondes en français", Phrases.t("chronoLeft"), "Il te reste cinq secondes.");
   if (typeof window === "undefined") {
     var jeuChrono = require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8");
-    expect("classique n'arme pas le chrono", jeuChrono.indexOf("if (!window.Chrono || !window.Chrono.actif(game.typeId) || !game.started)") !== -1, true);
+    expect("classique n'arme pas le chrono", jeuChrono.indexOf("if (!chronoActif())") !== -1, true);
     expect("chrono seulement si le mode l'a", jeuChrono.indexOf("function chronoActif()") !== -1 && jeuChrono.indexOf("window.Chrono.actif(game.typeId)") !== -1, true);
+    expect("chrono contre-la-montre inchangé", Chrono.actif("contre") && !Chrono.actif("chaine") && !Chrono.actif("elimination"), true);
     expect("gel à l'écoute du nom", jeuChrono.indexOf("gelerChronoParole()") !== -1, true);
     expect("pause pendant la recherche", jeuChrono.indexOf("pauseChrono()") !== -1, true);
     expect("classique inchangé sans défi", jeuChrono.indexOf("window.Defi.actif(game.typeId)") !== -1, true);
@@ -3387,6 +3395,168 @@
   expect("Hey Loïc toujours refusé après solo", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
   expect("catégorie encore active", Categorie.actif("categorie"), true);
   expect("solo actif seulement solo", Solo.actif("solo") && !Solo.actif("chaine"), true);
+
+  expect("élimination active seulement ce mode", Elimination.actif("elimination") && !Elimination.actif("chaine") && !Elimination.actif("contre"), true);
+  expect("durée élimination 15 s", Elimination.DUREE, 15);
+  expect("deux erreurs de suite", Elimination.ERREURS_SUITE, 2);
+  expect("voix élimination", Elimination.estElimination("élimination"), true);
+  expect("voix elimination", Elimination.estElimination("elimination"), true);
+  expect("voix survie", Elimination.estSurvie("survie"), true);
+  expect("voix survival", Elimination.estSurvie("survival"), true);
+  expect("classique n'est pas élimination", Elimination.estLancement("classique"), false);
+  expect("commande élimination", Noms.commandOf("élimination").id, "elimination");
+  expect("commande elimination", Noms.commandOf("elimination").id, "elimination");
+  expect("commande survie", Noms.commandOf("survie").id, "elimination");
+  expect("commande survival", Noms.commandOf("survival").id, "elimination");
+  expect("setup élimination", Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "2"), "Anne"), "Marc").phase, "ask-type");
+  expect("type élimination retenu", Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "2"), "Anne"), "Marc"), "élimination").typeId, "elimination");
+  expect("setup survie un joueur", Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Anne"), "survie").typeId, "elimination");
+  expect("setup elimination anglais", Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "2"), "Anne"), "Marc"), "elimination").phase, "done");
+  expect("classique encore chaîne après élimination", Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Alex"), "classique").typeId, "chaine");
+  expect("contre-la-montre encore la durée après élimination", Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Alex"), "contre-la-montre").phase, "ask-duree");
+  expect("solo encore le niveau après élimination", Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Alex"), "contre Claudia").phase, "ask-niveau");
+  expect("catégorie encore ask-categorie après élimination", Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Alex"), "catégorie imposée").phase, "ask-categorie");
+  expect("survie à un joueur", Elimination.survie(1), true);
+  expect("élimination à deux joueurs", Elimination.survie(2), false);
+
+  var tableElim = [
+    { id: 1, name: "Anne", elimine: false, erreursSuite: 0 },
+    { id: 2, name: "Marc", elimine: false, erreursSuite: 0 },
+    { id: 3, name: "Léa", elimine: false, erreursSuite: 0 }
+  ];
+  expect("premier tour Anne", Elimination.prochainIndex(tableElim, -1), 0);
+  expect("après Anne, Marc", Elimination.prochainIndex(tableElim, 0), 1);
+  tableElim[1].elimine = true;
+  expect("éliminé sauté, Léa après Anne", Elimination.prochainIndex(tableElim, 0), 2);
+  expect("après Léa, Anne", Elimination.prochainIndex(tableElim, 2), 0);
+  expect("Marc n'est plus appelé", Elimination.encoreEnJeu(tableElim[1]), false);
+  expect("deux encore en jeu", Elimination.restants(tableElim).length, 2);
+  expect("pas fini à deux", Elimination.partieFinie(tableElim), false);
+  tableElim[2].elimine = true;
+  expect("fini à un survivant", Elimination.partieFinie(tableElim), true);
+  expect("dernier survivant Anne", Elimination.dernierSurvivant(tableElim).name, "Anne");
+
+  var err1 = Elimination.noterErreur(0);
+  expect("une erreur ne sort pas", err1.eliminer, false);
+  expect("compteur à un", err1.erreursSuite, 1);
+  var err2 = Elimination.noterErreur(err1.erreursSuite);
+  expect("deux erreurs de suite éliminent", err2.eliminer, true);
+  expect("bonne réponse remet à zéro", Elimination.resetErreurs(), 0);
+  expect("après remise à zéro une erreur ne sort pas", Elimination.noterErreur(Elimination.resetErreurs()).eliminer, false);
+  expect("temps élimine", Elimination.doitEliminer("temps", 0), true);
+  expect("passe élimine", Elimination.doitEliminer("passe", 0), true);
+  expect("une erreur n'élimine pas", Elimination.doitEliminer("erreur", 0), false);
+  expect("deuxième erreur élimine", Elimination.doitEliminer("erreur", 1), true);
+
+  var chronoElim = Chrono.demarrer(Chrono.creer({ duree: Elimination.DUREE, actif: true }), 0);
+  expect("chrono élimination 15 s", chronoElim.dureeMs, 15000);
+  chronoElim = Chrono.pause(chronoElim, 4000);
+  expect("pause pendant la validation", chronoElim.etat, "pause");
+  chronoElim = Chrono.reprendre(chronoElim, 5000);
+  var tickElim = Chrono.tick(chronoElim, 16000);
+  expect("grâce après zéro", tickElim.chrono.etat, "grace");
+  tickElim = Chrono.tick(tickElim.chrono, 16000 + Chrono.GRACE_MS);
+  expect("temps écoulé après la grâce", tickElim.evenements.indexOf("temps") !== -1, true);
+
+  var joueursFin = [
+    { id: 1, name: "Anne", elimine: false },
+    { id: 2, name: "Marc", elimine: true },
+    { id: 3, name: "Léa", elimine: true }
+  ];
+  var scoresFinElim = { 1: 12, 2: 40, 3: 8 };
+  var rangsElim = Elimination.rangs(joueursFin, scoresFinElim, [2, 3]);
+  expect("dernier en jeu premier malgré moins de points", rangsElim[0].name, "Anne");
+  expect("place du survivant", rangsElim[0].place, 1);
+  expect("dernier éliminé ensuite", rangsElim[1].name, "Léa");
+  expect("premier éliminé dernier", rangsElim[2].name, "Marc");
+  expect("points départagent après l'ordre", rangsElim[1].points, 8);
+
+  var survieSeul = [{ id: 1, name: "Anne", elimine: false }];
+  expect("survie pas finie tant qu'en jeu", Elimination.partieFinie(survieSeul), false);
+  survieSeul[0].elimine = true;
+  expect("survie finie quand bloqué", Elimination.partieFinie(survieSeul), true);
+
+  expect("annonce hors jeu", Elimination.phraseElimination("Anne", "fr"), "Anne est hors jeu.");
+  expect("annonce suivante", Elimination.annonceElimination("Anne", "Marc", "D", "fr"), "Anne est hors jeu. À toi, Marc, un nom qui commence par D.");
+  expect("annonce anglaise", Elimination.phraseElimination("Anne", "en"), "Anne is out.");
+  expect("partage dernier survivant", Elimination.textePartage({ lang: "fr", survivant: "Anne", sansPrenoms: false }), "Dernier survivant : Anne");
+  expect("partage sans prénoms", Elimination.textePartage({ lang: "fr", survivant: "Anne", index: 0, sansPrenoms: true }), "Dernier survivant : Joueur 1");
+  expect("partage survie", Elimination.textePartage({ lang: "fr", survie: true, noms: 14 }), "14 noms avant de bloquer");
+  expect("partage survie un nom", Elimination.textePartage({ lang: "fr", survie: true, noms: 1 }), "1 nom avant de bloquer");
+  expect("partage anglais", Elimination.textePartage({ lang: "en", survivant: "Anne", sansPrenoms: false }), "Last survivor: Anne");
+  expect("texte résultat élimination", Partage.texteResultat({
+    lang: "fr",
+    elimination: true,
+    texteElimination: "Dernier survivant : Anne"
+  }), "Dernier survivant : Anne");
+  expect("texte résultat survie", Partage.texteResultat({
+    lang: "fr",
+    elimination: true,
+    texteElimination: "14 noms avant de bloquer"
+  }), "14 noms avant de bloquer");
+
+  if (typeof window === "undefined") {
+    var storeElim = Profil.creerMagasin({
+      data: {},
+      getItem: function (k) { return this.data[k] || null; },
+      setItem: function (k, v) { this.data[k] = String(v); },
+      removeItem: function (k) { delete this.data[k]; }
+    });
+    storeElim.enregistrerPartie({
+      date: "2026-12-26",
+      mode: "Élimination",
+      joueurs: [
+        { name: "Anne", points: 12, place: 1 },
+        { name: "Marc", points: 40, place: 3 },
+        { name: "Léa", points: 8, place: 2 }
+      ]
+    });
+    expect("victoire élimination au dernier en jeu", storeElim.lireProfil("Anne").victoires, 1);
+    expect("plus de points ne gagne pas l'élimination", storeElim.lireProfil("Marc").victoires, 0);
+    expect("historique garde Élimination", storeElim.lireProfil("Anne").historique[0].mode, "Élimination");
+    storeElim.enregistrerPartie({
+      date: "2026-12-26",
+      mode: "Survie",
+      joueurs: [{ name: "Anne", points: 30, place: 1 }]
+    });
+    expect("historique garde Survie", storeElim.lireProfil("Anne").historique[0].mode, "Survie");
+
+    var celebsElim = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "../data/celebrites.json"), "utf8"));
+    var tableCatElim = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "../data/categories.json"), "utf8"));
+    var parNomElim = {};
+    var ie, descElim, nomElim;
+    for (ie = 0; ie < celebsElim.length; ie++) parNomElim[celebsElim[ie].nom] = celebsElim[ie];
+    expect("Beyoncé fiche personne", parNomElim["Beyoncé"].desc, "chanteuse et rappeuse américaine");
+    expect("Beyoncé p personne", parNomElim["Beyoncé"].p, 180);
+    expect("Dua Lipa fiche personne", parNomElim["Dua Lipa"].desc, "autrice-compositrice-interprète");
+    expect("Dua Lipa p personne", parNomElim["Dua Lipa"].p, 116);
+    expect("Marie Curie fiche personne", parNomElim["Marie Curie"].desc, "physicienne et chimiste polono-française");
+    expect("Marie Curie p personne", parNomElim["Marie Curie"].p, 252);
+    expect("Les Bourgeois retiré", !!parNomElim["Les Bourgeois"], false);
+    expect("Sherlock Holmes film retiré", !!parNomElim["Sherlock Holmes : Les Mystères de Londres"], false);
+    expect("Space Oddity retiré", !!parNomElim["Space Oddity"], false);
+    expect("Sherlock Holmes personnage gardé", parNomElim["Sherlock Holmes"].desc.indexOf("personnage") !== -1, true);
+    expect("Beyoncé musique", Categorie.dansTable(tableCatElim, "Beyoncé", "musique"), true);
+    expect("Dua Lipa musique", Categorie.dansTable(tableCatElim, "Dua Lipa", "musique"), true);
+    expect("Marie Curie hors catégories", !tableCatElim.noms["Marie Curie"], true);
+    expect("Bourgeois hors catégories", !tableCatElim.noms["Les Bourgeois"], true);
+    expect("film Sherlock hors catégories", !tableCatElim.noms["Sherlock Holmes : Les Mystères de Londres"], true);
+    expect("Space Oddity hors catégories", !tableCatElim.noms["Space Oddity"], true);
+    var oeuvre = [];
+    for (ie = 0; ie < celebsElim.length; ie++) {
+      descElim = String(celebsElim[ie].desc || "").replace(/^\s+/, "").toLowerCase();
+      nomElim = celebsElim[ie].nom;
+      if (/^(album|film|chanson|single)\b/.test(descElim)) oeuvre.push(nomElim + " · " + celebsElim[ie].desc);
+    }
+    expect("aucune fiche album film chanson single (" + oeuvre.join(" | ") + ")", oeuvre.length, 0);
+    var elimSrc = require("fs").readFileSync(require("path").join(__dirname, "elimination.js"), "utf8");
+    expect("élimination sans fetch", elimSrc.indexOf("fetch(") === -1 && elimSrc.indexOf("XMLHttpRequest") === -1, true);
+    expect("élimination sans Grok", elimSrc.indexOf("grok") === -1 && elimSrc.indexOf("Grok") === -1, true);
+  }
+  expect("Hey Loïc toujours refusé après élimination", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
+  expect("classique sans chrono encore après élimination", Chrono.actif("chaine"), false);
+  expect("défi encore actif après élimination", Defi.actif("defi"), true);
+  expect("solo encore actif après élimination", Solo.actif("solo"), true);
 
   function finishTests() {
     var failed = [];
