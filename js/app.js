@@ -3465,7 +3465,7 @@
     peindreBoutonPartie();
     var started = !!game.started;
     var finished = !!game.finished && !started;
-    $("setup").hidden = started || finished || roomRole === "guest" || pendingJoin;
+    $("setup").hidden = started || finished || roomRole === "guest" || pendingJoin || !setup;
     $("play").hidden = !(started || finished);
     document.body.classList.toggle("partie-en-cours", started);
     document.body.classList.toggle("partie-terminee", finished);
@@ -9303,32 +9303,134 @@
     }, 6000);
   }
 
+  var ficheModeId = "";
+
+  function langModes() {
+    return window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr";
+  }
+
+  function peindreCarteMode(id) {
+    var item = window.Modes && window.Modes.parId ? window.Modes.parId(id) : null;
+    if (!item) return;
+    var carte = $(item.bouton);
+    if (!carte) return;
+    var nom = carte.querySelector(".mode-carte-nom");
+    var ligne = carte.querySelector(".mode-carte-ligne");
+    if (nom) nom.textContent = window.Modes.nom(id, langModes());
+    if (ligne) ligne.textContent = window.Modes.ligne(id, langModes());
+  }
+
+  function peindreMenuModes() {
+    var menu = $("menu-modes");
+    var titre = $("menu-modes-titre");
+    var actif = !!(setup || (game && game.started));
+    var finie = !!(game && game.finished && !game.started);
+    var ids, i, aides;
+    if (titre) titre.textContent = window.Phrases ? window.Phrases.t("modesTitle") : "Modes";
+    if (window.Modes && window.Modes.ids) {
+      ids = window.Modes.ids();
+      for (i = 0; i < ids.length; i++) peindreCarteMode(ids[i]);
+    }
+    aides = document.querySelectorAll(".mode-carte-aide");
+    for (i = 0; i < aides.length; i++) {
+      aides[i].textContent = window.Phrases ? window.Phrases.t("howToPlay") : "Comment jouer";
+    }
+    if ($("comment-kicker")) $("comment-kicker").textContent = window.Phrases ? window.Phrases.t("howToPlay") : "Comment jouer";
+    if ($("btn-comment-ecouter")) $("btn-comment-ecouter").textContent = window.Phrases ? window.Phrases.t("listenCard") : "Écouter";
+    if ($("btn-comment-passer")) $("btn-comment-passer").textContent = window.Phrases ? window.Phrases.t("skipCard") : "Passer";
+    if (menu) menu.hidden = actif || finie || roomRole === "guest" || pendingJoin;
+    document.body.classList.toggle("accueil-modes", !!(menu && !menu.hidden));
+    peindreEtatOption("sens-inverse", "sens-inverse-etat");
+    peindreEtatOption("vote-passagers-opt", "vote-passagers-etat");
+  }
+
+  function peindreEtatOption(idCase, idEtat) {
+    var box = $(idCase);
+    var etat = $(idEtat);
+    var on = !!(box && box.checked);
+    if (!etat) return;
+    etat.textContent = window.Phrases ? window.Phrases.t(on ? "optionYes" : "optionNo") : (on ? "Oui" : "Non");
+    etat.classList.toggle("is-on", on);
+  }
+
+  function parlerFiche(texte) {
+    var propre = String(texte || "").replace(/\s+/g, " ").trim();
+    if (!propre) return;
+    if (!claudiaOn()) return;
+    hush();
+    if (window.speechSynthesis && typeof SpeechSynthesisUtterance === "function") {
+      try {
+        var utter = new SpeechSynthesisUtterance(propre);
+        utter.lang = langModes() === "en" ? "en-CA" : "fr-CA";
+        if (speechVoice) utter.voice = speechVoice;
+        window.speechSynthesis.speak(utter);
+        debug("fiche · parole locale");
+        return;
+      } catch (error) {}
+    }
+    speak(propre, null, "fiche");
+  }
+
+  function montrerFiche(id, ensuite) {
+    var panel = $("panel-comment");
+    var texte = window.Modes && window.Modes.fiche ? window.Modes.fiche(id, langModes()) : "";
+    ficheModeId = id || "";
+    if ($("comment-titre")) $("comment-titre").textContent = window.Modes ? window.Modes.nom(id, langModes()) : "";
+    if ($("comment-texte")) $("comment-texte").textContent = texte;
+    if (panel) panel.hidden = false;
+    document.body.classList.add("fiche-ouverte");
+    panelCommentSuite = typeof ensuite === "function" ? ensuite : null;
+    parlerFiche(texte);
+  }
+
+  var panelCommentSuite = null;
+
+  function cacherFiche() {
+    var panel = $("panel-comment");
+    if (panel) panel.hidden = true;
+    document.body.classList.remove("fiche-ouverte");
+    ficheModeId = "";
+    panelCommentSuite = null;
+    if (window.speechSynthesis) {
+      try { window.speechSynthesis.cancel(); } catch (error) {}
+    }
+  }
+
+  function passerFiche() {
+    var suite = panelCommentSuite;
+    cacherFiche();
+    if (suite) suite();
+  }
+
+  function ouvrirMode(id, lancer) {
+    unlockAudio();
+    montrerFiche(id, lancer);
+  }
+
   function peindreBoutonPartie() {
     var button = $("btn-new-game");
     if (!button) return;
-    button.textContent = window.Phrases ? window.Phrases.t("commencer") : "Commencer";
+    peindreMenuModes();
     var actif = !!(setup || (game && game.started));
     var finie = !!(game && game.finished && !game.started);
     button.hidden = actif || finie;
+    if ($("btn-contre")) $("btn-contre").hidden = actif || finie;
+    if ($("btn-categorie")) $("btn-categorie").hidden = actif || finie;
+    if ($("btn-menu-defi-ami")) $("btn-menu-defi-ami").hidden = actif || finie;
     if ($("btn-defi-jour")) {
       $("btn-defi-jour").hidden = actif || finie;
-      $("btn-defi-jour").textContent = window.Phrases ? window.Phrases.t("dailyChallenge") : "Défi du jour";
     }
     if ($("btn-solo-claudia")) {
       $("btn-solo-claudia").hidden = actif || finie;
-      $("btn-solo-claudia").textContent = window.Phrases ? window.Phrases.t("soloButton") : "Contre Claudia";
     }
     if ($("btn-elimination")) {
       $("btn-elimination").hidden = actif || finie;
-      $("btn-elimination").textContent = window.Phrases ? window.Phrases.t("eliminationButton") : "Élimination";
     }
     if ($("btn-coop")) {
       $("btn-coop").hidden = actif || finie;
-      $("btn-coop").textContent = window.Phrases ? window.Phrases.t("coopButton") : "Coopératif";
     }
     if ($("btn-equipes")) {
       $("btn-equipes").hidden = actif || finie;
-      $("btn-equipes").textContent = window.Phrases ? window.Phrases.t("equipesButton") : "Équipes";
     }
     var fin = $("btn-terminer");
     if (fin) fin.hidden = !actif;
@@ -9598,6 +9700,66 @@
     defiAmiCharge = null;
     defiAmiPartie = null;
     try { sessionStorage.removeItem(DEFI_AMI_KEY); } catch (error) {}
+  }
+
+  function lancerContre() {
+    debug("démarrage · contre-la-montre");
+    oublierDefiAmiLance();
+    unlockAudio();
+    planMusique("commencer");
+    if (game.started) {
+      hush();
+      game.started = false;
+      game.finished = false;
+    }
+    chargerSons();
+    inscription = { voixFinie: 0, ecouteDepuis: 0, ecouteMs: 0, relances: 0, silence: false, niveau: 0 };
+    var anciens = lireJoueursSauves();
+    if (anciens.length) {
+      setup = {
+        phase: "ask-same",
+        names: anciens,
+        contre: true,
+        prompt: window.Noms.questionMemesJoueurs(anciens, window.Phrases && window.Phrases.lang() === "en")
+      };
+    } else {
+      setup = window.Noms.blankSetup();
+      setup.contre = true;
+    }
+    preparerParole(setup.prompt);
+    envoyerRapportImportant();
+    setSetupMsg("");
+    speakStep();
+  }
+
+  function lancerCategorie() {
+    debug("démarrage · catégorie imposée");
+    oublierDefiAmiLance();
+    unlockAudio();
+    planMusique("commencer");
+    if (game.started) {
+      hush();
+      game.started = false;
+      game.finished = false;
+    }
+    chargerSons();
+    inscription = { voixFinie: 0, ecouteDepuis: 0, ecouteMs: 0, relances: 0, silence: false, niveau: 0 };
+    var anciens = lireJoueursSauves();
+    if (anciens.length) {
+      setup = {
+        phase: "ask-same",
+        names: anciens,
+        categorie: true,
+        prompt: window.Noms.questionMemesJoueurs(anciens, window.Phrases && window.Phrases.lang() === "en")
+      };
+    } else {
+      setup = window.Noms.blankSetup();
+      setup.categorie = true;
+    }
+    preparerParole(setup.prompt);
+    envoyerRapportImportant();
+    setSetupMsg("");
+    speakStep();
   }
 
   function lancerDefi() {
@@ -9956,6 +10118,8 @@
       elimination: !!(setup && setup.elimination),
       coop: !!(setup && setup.coop),
       equipes: !!(setup && setup.equipes),
+      contre: !!(setup && setup.contre),
+      categorie: !!(setup && setup.categorie),
       objectifCoop: "",
       nomsEquipes: ["", ""],
       affectationEquipes: [],
@@ -10000,6 +10164,20 @@
       speakStep();
       return;
     }
+    if (setup.contre) {
+      setup.typeId = "contre";
+      setup.phase = "ask-duree";
+      setup.prompt = window.Noms.dureeQuestion ? window.Noms.dureeQuestion() : "Combien de secondes? Dix, quinze ou vingt.";
+      speakStep();
+      return;
+    }
+    if (setup.categorie) {
+      setup.typeId = "categorie";
+      setup.phase = "ask-categorie";
+      setup.prompt = window.Noms.categorieQuestion ? window.Noms.categorieQuestion() : "Quelle catégorie? Acteurs, chanteurs ou sportifs.";
+      speakStep();
+      return;
+    }
     if (setup.coop) {
       setup.typeId = "coop";
       setup.phase = "ask-objectif-coop";
@@ -10025,7 +10203,20 @@
 
   function refuserMemesJoueurs() {
     debug("démarrage · nouveaux joueurs");
+    var flags = setup || {};
     setup = window.Noms.blankSetup();
+    setup.defi = !!flags.defi;
+    setup.solo = !!flags.solo;
+    setup.elimination = !!flags.elimination;
+    setup.coop = !!flags.coop;
+    setup.equipes = !!flags.equipes;
+    setup.contre = !!flags.contre;
+    setup.categorie = !!flags.categorie;
+    if (setup.solo) {
+      setup.count = 1;
+      setup.phase = "ask-name";
+      setup.prompt = window.Noms.applySetup(window.Noms.blankSetup(), "1").prompt;
+    }
     speakStep();
   }
 
@@ -10380,37 +10571,58 @@
     $("btn-replay-same").addEventListener("click", replaySame);
     $("btn-other").addEventListener("click", backToSetup);
     $("btn-new-game").addEventListener("click", function () {
-      unlockAudio();
-      commencer();
+      ouvrirMode("chaine", commencer);
+    });
+    if ($("btn-contre")) $("btn-contre").addEventListener("click", function () {
+      ouvrirMode("contre", lancerContre);
+    });
+    if ($("btn-categorie")) $("btn-categorie").addEventListener("click", function () {
+      ouvrirMode("categorie", lancerCategorie);
+    });
+    if ($("btn-menu-defi-ami")) $("btn-menu-defi-ami").addEventListener("click", function () {
+      ouvrirMode("defi-ami", null);
     });
     if ($("btn-defi-jour")) $("btn-defi-jour").addEventListener("click", function () {
-      unlockAudio();
-      lancerDefi();
+      ouvrirMode("defi", lancerDefi);
     });
     if ($("btn-solo-claudia")) $("btn-solo-claudia").addEventListener("click", function () {
-      unlockAudio();
-      lancerSolo();
+      ouvrirMode("solo", lancerSolo);
     });
     if ($("btn-elimination")) $("btn-elimination").addEventListener("click", function () {
-      unlockAudio();
-      lancerElimination();
+      ouvrirMode("elimination", lancerElimination);
     });
     if ($("btn-coop")) $("btn-coop").addEventListener("click", function () {
-      unlockAudio();
-      lancerCoop();
+      ouvrirMode("coop", lancerCoop);
     });
     if ($("btn-equipes")) $("btn-equipes").addEventListener("click", function () {
-      unlockAudio();
-      lancerEquipes();
+      ouvrirMode("equipes", lancerEquipes);
     });
+    if ($("btn-comment-ecouter")) $("btn-comment-ecouter").addEventListener("click", function () {
+      unlockAudio();
+      parlerFiche($("comment-texte") ? $("comment-texte").textContent : "");
+    });
+    if ($("btn-comment-passer")) $("btn-comment-passer").addEventListener("click", function () {
+      passerFiche();
+    });
+    var aidesFiche = document.querySelectorAll(".mode-carte-aide");
+    var ai;
+    for (ai = 0; ai < aidesFiche.length; ai++) {
+      aidesFiche[ai].addEventListener("click", function (event) {
+        event.preventDefault();
+        event.stopPropagation();
+        ouvrirMode(this.getAttribute("data-fiche"), null);
+      });
+    }
     if ($("btn-coop-aide")) $("btn-coop-aide").addEventListener("click", function () {
       direAide();
     });
     if ($("sens-inverse")) $("sens-inverse").addEventListener("change", function () {
       try { localStorage.setItem("rth-sens-inverse", $("sens-inverse").checked ? "1" : "0"); } catch (error) {}
+      peindreEtatOption("sens-inverse", "sens-inverse-etat");
     });
     if ($("vote-passagers-opt")) $("vote-passagers-opt").addEventListener("change", function () {
       try { localStorage.setItem(window.Vote.CLE, window.Vote.memoriser($("vote-passagers-opt").checked)); } catch (error) {}
+      peindreEtatOption("vote-passagers-opt", "vote-passagers-etat");
     });
     if ($("btn-vote-clore")) $("btn-vote-clore").addEventListener("click", function () {
       cloreVote();
@@ -10986,7 +11198,7 @@
       "panel-jeu", "panel-propos", "btn-about", "btn-back-game",
       "panel-conditions", "btn-conditions", "btn-conditions-fermer",
       "conditions-titre", "conditions-passager", "conditions-voix", "conditions-droits",
-      "setup", "setup-msg", "btn-new-game", "btn-defi-jour", "btn-solo-claudia", "btn-elimination", "btn-coop", "btn-equipes", "btn-coop-aide", "btn-explain", "btn-invite", "room-card", "room-code", "room-link",
+      "setup", "setup-msg", "menu-modes", "menu-modes-titre", "btn-new-game", "btn-contre", "btn-categorie", "btn-menu-defi-ami", "btn-defi-jour", "btn-solo-claudia", "btn-elimination", "btn-coop", "btn-equipes", "btn-coop-aide", "panel-comment", "comment-kicker", "comment-titre", "comment-texte", "btn-comment-ecouter", "btn-comment-passer", "btn-explain", "btn-invite", "room-card", "room-code", "room-link",
       "room-people", "room-hint", "guest-join", "guest-code", "guest-form", "guest-name",
       "guest-send", "guest-error", "guest-wait", "room-status",
       "play", "mode-label", "defi-box", "defi-caption", "defi-progres", "categorie-box", "categorie-caption", "categorie-nom", "categorie-confirm", "btn-categorie-oui", "btn-categorie-non", "solo-box", "solo-caption", "solo-niveau", "coop-box", "coop-caption", "coop-progres", "equipes-box", "equipes-caption", "equipes-tour", "sens-indicateur", "chrono-box", "chrono-caption", "chrono-reste", "chrono-durees", "speaker-pills", "turn-name", "next-name",
@@ -11182,6 +11394,7 @@
     }
     pickVoice();
     if (game) renderGame();
+    else peindreMenuModes();
   }
 
   function bootLang() {
@@ -11238,11 +11451,8 @@
     if (sound) sound.lastChild.nodeValue = " " + window.Phrases.t("claudiaSound");
     var fond = document.querySelector("label[for='musique-fond']");
     if (fond) fond.lastChild.nodeValue = " " + window.Phrases.t("backgroundMusic");
-    var sensLab = document.querySelector("label[for='sens-inverse']");
-    if (sensLab) sensLab.lastChild.nodeValue = " " + window.Phrases.t("reverseToggle");
-    var voteLab = document.querySelector("label[for='vote-passagers-opt']");
-    if (voteLab) voteLab.lastChild.nodeValue = " " + window.Phrases.t("voteToggle");
-    if ($("vote-passagers-note")) $("vote-passagers-note").textContent = window.Phrases.t("voteNote");
+    if ($("sens-inverse-note")) $("sens-inverse-note").textContent = window.Phrases.t("optionsInMenu");
+    peindreMenuModes();
     if ($("recherche-label")) $("recherche-label").textContent = window.Phrases.t("soundSearch");
     if ($("recherche-note")) $("recherche-note").textContent = window.Phrases.t("soundHint");
     document.documentElement.lang = window.Phrases.lang() === "en" ? "en-CA" : "fr-CA";
