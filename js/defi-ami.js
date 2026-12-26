@@ -12,7 +12,7 @@
   var LIMITE_FRAGMENT = 400;
   var LIMITE_SURNOM = 20;
   var SCORE_MAX = 9999;
-  var MODES = ["chaine", "contre", "categorie", "solo", "defi", "elimination"];
+  var MODES = ["chaine", "contre", "categorie", "solo", "defi", "elimination", "coop"];
   var DUREES = [10, 15, 20];
   var CATEGORIES = ["acteurs", "musique", "sportifs"];
   var NIVEAUX = ["facile", "moyen", "difficile"];
@@ -22,7 +22,8 @@
     categorie: { fr: "catégorie imposée", en: "imposed category" },
     solo: { fr: "solo contre Claudia", en: "solo vs Claudia" },
     defi: { fr: "défi du jour", en: "daily challenge" },
-    elimination: { fr: "élimination", en: "elimination" }
+    elimination: { fr: "élimination", en: "elimination" },
+    coop: { fr: "coopératif", en: "cooperative" }
   };
   var LIBELLES_CAT = {
     acteurs: { fr: "acteurs", en: "actors" },
@@ -343,6 +344,28 @@
     return langOf(lang) === "en" ? row.en : row.fr;
   }
 
+  function commenceParVoyelle(nom) {
+    var text = String(nom || "").replace(/^\s+/, "");
+    var first, folded;
+    if (!text) return false;
+    first = text.charAt(0);
+    folded = first;
+    if (typeof folded.normalize === "function") {
+      folded = folded.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    }
+    folded = folded.toLowerCase();
+    if (/^[aeiouy]/.test(folded)) return true;
+    /* h muet : on élide aussi (Défi d'Henri). */
+    if (folded === "h") return true;
+    return false;
+  }
+
+  function deDevant(nom) {
+    var propre = String(nom || "").replace(/\s+/g, " ").trim();
+    if (!propre) return "d'un ami";
+    return (commenceParVoyelle(propre) ? "d'" : "de ") + propre;
+  }
+
   function texteAccueil(charge, lang) {
     charge = validerCharge(charge) || charge || {};
     var code = langOf(lang);
@@ -358,7 +381,7 @@
     if (code === "en") {
       return "Challenge from " + qui + ": beat " + charge.s + " points in " + mode + extra + ", starting letter " + charge.l;
     }
-    return "Défi de " + qui + " : battre " + charge.s + " points en " + mode + extra + ", lettre de départ " + charge.l;
+    return "Défi " + deDevant(qui) + " : battre " + charge.s + " points en " + mode + extra + ", lettre de départ " + charge.l;
   }
 
   function texteInvalide(lang) {
@@ -424,6 +447,8 @@
     fragmentDefi: fragmentDefi,
     libelleMode: libelleMode,
     texteAccueil: texteAccueil,
+    commenceParVoyelle: commenceParVoyelle,
+    deDevant: deDevant,
     texteInvalide: texteInvalide,
     texteResultat: texteResultat,
     battu: battu,

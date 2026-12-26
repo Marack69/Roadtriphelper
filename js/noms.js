@@ -251,6 +251,18 @@
       chrono: false,
       elimination: true,
       rules: "Quinze secondes pour répondre. Temps écoulé, une passe ou deux erreurs de suite : hors jeu. Le dernier encore en jeu gagne. À un joueur, variante survie : combien de noms avant de bloquer."
+    },
+    {
+      id: "coop",
+      label: "Coopératif",
+      labelEn: "Cooperative",
+      spoken: "le mode coopératif",
+      spokenEn: "cooperative mode",
+      aliases: ["cooperatif", "coopératif", "cooperative", "coop", "mode cooperatif"],
+      scoreMode: "strict",
+      chrono: false,
+      coop: true,
+      rules: "Toute la voiture forme une équipe. Objectif choisi au départ : un total de points, ou N noms, avant 3 erreurs. Un nom refusé ou « je passe » compte comme erreur. « Aide » rappelle la lettre, sans erreur."
     }
   ];
   var SPOKEN_NUMBERS = {
@@ -407,6 +419,8 @@
       defi: false,
       solo: false,
       elimination: false,
+      coop: false,
+      objectifCoop: "",
       categorieId: "",
       niveauId: "",
       soloCatFaite: false,
@@ -429,6 +443,8 @@
       defi: base.defi === true,
       solo: base.solo === true,
       elimination: base.elimination === true,
+      coop: base.coop === true,
+      objectifCoop: base.objectifCoop || "",
       categorieId: base.categorieId || "",
       niveauId: base.niveauId || "",
       soloCatFaite: base.soloCatFaite === true,
@@ -569,6 +585,19 @@
       state.prompt = categorieQuestion();
       return state;
     }
+    if (type && type.coop) {
+      state.coop = true;
+      if (state.objectifCoop && globalThis.Coop && globalThis.Coop.objectifValide(state.objectifCoop)) {
+        state.phase = "done";
+        state.prompt = "";
+        return state;
+      }
+      state.phase = "ask-objectif-coop";
+      state.prompt = globalThis.Coop && globalThis.Coop.questionObjectif
+        ? globalThis.Coop.questionObjectif(uiLang())
+        : (uiLang() === "en" ? "Team goal? Points, or names." : "Objectif d'équipe? Points, ou noms.");
+      return state;
+    }
     if (type && type.solo) {
       state.solo = true;
       if (state.names.length > 1) state.names = [state.names[0]];
@@ -638,6 +667,8 @@
       return acceptType(state, partyType("solo") || { id: "solo", chrono: false, solo: true });
     } else if (state.elimination) {
       return acceptType(state, partyType("elimination") || { id: "elimination", chrono: false, elimination: true });
+    } else if (state.coop) {
+      return acceptType(state, partyType("coop") || { id: "coop", chrono: false, coop: true });
     } else {
       enterType(state, types);
     }
@@ -747,6 +778,19 @@
         return next;
       }
       next.categorieId = choisie.id;
+      next.phase = "done";
+      next.prompt = "";
+      return next;
+    }
+
+    if (phase === "ask-objectif-coop") {
+      var obj = globalThis.Coop && globalThis.Coop.matchObjectif ? globalThis.Coop.matchObjectif(text) : "";
+      if (!obj) {
+        next.prompt = (uiLang() === "en" ? "I didn't catch the goal. " : "Je n'ai pas reconnu l'objectif. ") +
+          (globalThis.Coop && globalThis.Coop.questionObjectif ? globalThis.Coop.questionObjectif(uiLang()) : "Objectif d'équipe? Points, ou noms.");
+        return next;
+      }
+      next.objectifCoop = obj;
       next.phase = "done";
       next.prompt = "";
       return next;
@@ -1233,6 +1277,14 @@
         folded === "survie" || folded === "survival" ||
         folded.indexOf("survie") !== -1 || folded.indexOf("survival") !== -1) {
       return { id: "elimination", rest: "" };
+    }
+    if (folded === "coop" || folded === "cooperatif" || folded === "cooperative" ||
+        folded.indexOf("cooperatif") !== -1 || folded.indexOf("cooperative") !== -1) {
+      return { id: "coop", rest: "" };
+    }
+    if (folded === "aide" || folded === "aide moi" || folded === "aidez moi" ||
+        folded === "help" || folded === "help me" || folded === "indice" || folded === "un indice") {
+      return { id: "aide", rest: "" };
     }
     if (folded === "pointage" || folded === "le pointage" || folded === "les points" || folded === "le score" ||
         folded === "score" || folded === "the score") {
