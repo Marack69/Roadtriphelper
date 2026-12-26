@@ -239,6 +239,18 @@
       chrono: false,
       solo: true,
       rules: "Un joueur contre Claudia. Même chaîne. Claudia répond avec un nom de la liste locale. Trois niveaux. Fin après deux passes du joueur, ou dix tours chacun."
+    },
+    {
+      id: "elimination",
+      label: "Élimination",
+      labelEn: "Elimination",
+      spoken: "l'élimination",
+      spokenEn: "elimination",
+      aliases: ["elimination", "élimination", "survie", "survival"],
+      scoreMode: "strict",
+      chrono: false,
+      elimination: true,
+      rules: "Quinze secondes pour répondre. Temps écoulé, une passe ou deux erreurs de suite : hors jeu. Le dernier encore en jeu gagne. À un joueur, variante survie : combien de noms avant de bloquer."
     }
   ];
   var SPOKEN_NUMBERS = {
@@ -394,6 +406,7 @@
       chronoSec: 15,
       defi: false,
       solo: false,
+      elimination: false,
       categorieId: "",
       niveauId: "",
       soloCatFaite: false,
@@ -415,6 +428,7 @@
       chronoSec: base.chronoSec || 15,
       defi: base.defi === true,
       solo: base.solo === true,
+      elimination: base.elimination === true,
       categorieId: base.categorieId || "",
       niveauId: base.niveauId || "",
       soloCatFaite: base.soloCatFaite === true,
@@ -622,6 +636,8 @@
       return acceptType(state, partyType("defi") || { id: "defi", chrono: false });
     } else if (state.solo) {
       return acceptType(state, partyType("solo") || { id: "solo", chrono: false, solo: true });
+    } else if (state.elimination) {
+      return acceptType(state, partyType("elimination") || { id: "elimination", chrono: false, elimination: true });
     } else {
       enterType(state, types);
     }
@@ -1212,6 +1228,11 @@
     if (folded === "solo" || folded.indexOf("contre claudia") !== -1 || folded.indexOf("against claudia") !== -1 ||
         folded.indexOf("solo contre") !== -1) {
       return { id: "solo", rest: "" };
+    }
+    if (folded === "elimination" || folded.indexOf("elimination") !== -1 ||
+        folded === "survie" || folded === "survival" ||
+        folded.indexOf("survie") !== -1 || folded.indexOf("survival") !== -1) {
+      return { id: "elimination", rest: "" };
     }
     if (folded === "pointage" || folded === "le pointage" || folded === "les points" || folded === "le score" ||
         folded === "score" || folded === "the score") {

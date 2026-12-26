@@ -131,8 +131,18 @@
   function gagnants(joueurs) {
     var max = null;
     var noms = [];
-    var i, row, pts;
+    var i, row, pts, avecPlace = false;
     if (!joueurs) return noms;
+    for (i = 0; i < joueurs.length; i++) {
+      if (joueurs[i] && typeof joueurs[i].place === "number") avecPlace = true;
+    }
+    if (avecPlace) {
+      for (i = 0; i < joueurs.length; i++) {
+        row = joueurs[i];
+        if (row && row.place === 1) noms.push(propreNom(row.name));
+      }
+      return noms;
+    }
     for (i = 0; i < joueurs.length; i++) {
       row = joueurs[i];
       if (!row) continue;
