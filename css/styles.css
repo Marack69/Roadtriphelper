@@ -743,6 +743,39 @@ input[type="text"] {
   color: #f0d48a;
 }
 
+#btn-defi-jour {
+  margin-top: 10px;
+  min-height: 56px;
+  font-size: 1.2rem;
+}
+.defi-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: #120c08;
+  border: 2px solid #f0d48a;
+}
+.defi-progres {
+  margin: 0;
+  font-size: clamp(1.15rem, 3.2vh, 1.55rem);
+  font-weight: 800;
+  color: #fff8dc;
+}
+.parties-defi {
+  margin: 0;
+  font-weight: 700;
+  color: var(--gold);
+}
+.ranking-defi,
+.ranking-serie {
+  margin: 0;
+  font-weight: 800;
+  color: var(--gold);
+}
+.ranking-rejeu { margin: 0; }
+
 .voice-box {
   display: flex;
   flex-direction: column;
@@ -1283,10 +1316,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2026-12-26-3 */
+/* mur-pierre 2026-12-26-4 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-26-3");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-26-4");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;
@@ -1464,6 +1497,7 @@ body.partie-terminee .lede,
 body.partie-terminee #billboard,
 body.partie-terminee #play-turn,
 body.partie-terminee #chrono-box,
+body.partie-terminee #defi-box,
 body.partie-terminee #scores-title,
 body.partie-terminee #scores-hint,
 body.partie-terminee #score-list,
@@ -1879,6 +1913,20 @@ a.btn {
   }
 }
 @media (min-width: 701px) and (max-height: 740px) {
+  #btn-defi-jour { min-height: 48px; margin-top: 6px; font-size: 1.05rem; }
+  body.defi-jour.partie-en-cours .claudia-hero {
+    grid-template-columns: minmax(200px, 420px) minmax(0, 1fr);
+    margin-bottom: 2px;
+  }
+  body.defi-jour.partie-en-cours .letter { font-size: clamp(2.4rem, 8vh, 5rem); }
+  body.defi-jour.partie-en-cours .turn { font-size: clamp(1.6rem, 4.2vh, 2.4rem); }
+  body.defi-jour.partie-en-cours #btn-finir { min-height: 36px; }
+  body.defi-jour.partie-en-cours .defi-box { padding: 4px 8px; }
+  body.defi-jour.partie-en-cours #play .stack { gap: 2px; }
+  body.partie-terminee .ranking-defi,
+  body.partie-terminee .ranking-serie { font-size: 1.05rem; }
+}
+@media (min-width: 701px) and (max-height: 740px) {
   body.contre-montre.partie-en-cours .claudia-hero {
     grid-template-columns: minmax(200px, 420px) minmax(0, 1fr);
     margin-bottom: 2px;
@@ -1888,6 +1936,28 @@ a.btn {
   body.contre-montre.partie-en-cours #btn-finir { min-height: 36px; }
   body.contre-montre.partie-en-cours .chrono-reste { font-size: clamp(1.8rem, 5.5vh, 2.6rem); }
   body.contre-montre.partie-en-cours #play .stack { gap: 2px; }
+}
+@media (max-width: 700px) {
+  #btn-defi-jour { min-height: 52px; }
+  body.defi-jour.partie-en-cours .frame-row { width: min(100%, 200px); }
+  body.defi-jour.partie-en-cours .claudia-hero { gap: 6px; margin-bottom: 6px; }
+  body.defi-jour.partie-en-cours .claudia-bubble { min-height: 36px; padding: 6px 10px; font-size: 1rem; }
+  body.defi-jour.partie-en-cours .btn-mic { min-height: 48px; }
+  body.defi-jour.partie-en-cours .heard-line,
+  body.defi-jour.partie-en-cours .ai-note,
+  body.defi-jour.partie-en-cours #next-name,
+  body.defi-jour.partie-en-cours #letter-why { display: none; }
+  body.defi-jour.partie-en-cours .letter { font-size: clamp(2.8rem, 12vw, 4.2rem); }
+  body.defi-jour.partie-en-cours .turn { font-size: clamp(1.6rem, 7vw, 2.2rem); }
+  body.defi-jour.partie-en-cours #play { margin-top: 6px; }
+  body.defi-jour.partie-en-cours #play .card { padding: 8px 10px; }
+  body.defi-jour.partie-en-cours #play .stack { gap: 4px; }
+  body.defi-jour.partie-en-cours #btn-finir { min-height: 40px; }
+  body.defi-jour.partie-en-cours #scores-hint { display: none; }
+  body.defi-jour.partie-en-cours .found-frame figcaption { display: none; }
+  body.defi-jour.partie-en-cours .wrap { padding-bottom: 4px; }
+  body.defi-jour.partie-en-cours header { margin-bottom: 4px; }
+  body.partie-terminee .ranking-rejeu { font-size: 0.92rem; }
 }
 @media (max-width: 700px) {
   body.contre-montre.partie-en-cours .frame-row { width: min(100%, 200px); }

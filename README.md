@@ -109,6 +109,7 @@ Modes, choisis avant de commencer, à la voix ou par bouton :
 
 - **Chaîne des noms célèbres** — le mode classique, sans chrono.
 - **Contre-la-montre** — la même chaîne, avec 15 secondes pour répondre (10 ou 20 au choix). Points Scrabble, plus 2 si la réponse arrive en moins de 5 secondes. Temps écoulé : 0 point, le tour passe, la lettre ne change pas. La partie s'arrête après 3 tours chacun. « Passe » fait passer le tour.
+- **Défi du jour** — le même défi pour tout le monde, calculé dans l'appareil à partir de la date en heure de l'Est (`America/Toronto`). Dix noms, en commençant par la lettre du jour. Se joue seul ou à tour de rôle. Points habituels, moins 2 par nom refusé ou par passe. Fin après 10 noms ou 3 erreurs. Un seul essai compte par jour ; on peut rejouer pour le plaisir. Lancement par le bouton ou en disant « défi du jour ».
 
 Le pointage Strict / Dégressif / Libre ci-dessous reste celui des répétitions, inchangé pour la chaîne classique.
 
@@ -144,6 +145,7 @@ Le portrait de Claudia est une vidéo, sous `assets/claudia/` : `arrivee`, `depa
 - `js/partage.js` — texte et liens de partage en fin de partie
 - `js/profil.js` — profils et historique locaux, dans le navigateur seulement
 - `js/chrono.js` — contre-la-montre : durée, bonus, pause et fin, sans interface
+- `js/defi.js` — défi du jour : date de l'Est, lettre, points, fin et série, sans interface
 - `js/vendor/qrcode.js` — générateur QR local (Kazuhiko Arase, MIT)
 - `assets/musique/fond-claudia-synthwave.ogg` — boucle jouée telle quelle
 

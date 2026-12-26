@@ -203,6 +203,18 @@
       chrono: true,
       toursChacun: 3,
       rules: "Même chaîne, avec un temps limité pour répondre. Quinze secondes par défaut, ou dix, ou vingt. Les points Scrabble, plus deux si la réponse arrive en moins de cinq secondes. Temps écoulé : zéro point, le tour passe, la lettre ne change pas. Trois tours chacun."
+    },
+    {
+      id: "defi",
+      label: "Défi du jour",
+      labelEn: "Daily challenge",
+      spoken: "le défi du jour",
+      spokenEn: "the daily challenge",
+      aliases: ["defi du jour", "défi du jour", "daily challenge", "dailychallenge"],
+      scoreMode: "strict",
+      chrono: false,
+      defi: true,
+      rules: "Chaque jour, le même défi pour tout le monde : dix noms, à partir de la lettre du jour. Points habituels, moins deux par nom refusé ou par passe. Fin après dix noms ou trois erreurs."
     }
   ];
   var SPOKEN_NUMBERS = {
@@ -356,6 +368,7 @@
       typeId: "",
       pendingTypeId: "",
       chronoSec: 15,
+      defi: false,
       prompt: uiLang() === "en" && globalThis.Phrases ? globalThis.Phrases.t("howMany") : "Combien de joueurs?"
     };
   }
@@ -372,6 +385,7 @@
       typeId: base.typeId,
       pendingTypeId: base.pendingTypeId,
       chronoSec: base.chronoSec || 15,
+      defi: base.defi === true,
       prompt: base.prompt
     };
   }
@@ -516,6 +530,8 @@
     if (state.index < state.count) {
       state.phase = "ask-name";
       state.prompt = namePrompt(state.index);
+    } else if (state.defi) {
+      return acceptType(state, partyType("defi") || { id: "defi", chrono: false });
     } else {
       enterType(state, types);
     }
@@ -1044,6 +1060,9 @@
     if (folded === "passe" || folded === "je passe" || folded === "passer" || folded === "on passe" ||
         folded === "pass" || folded === "skip" || folded === "skip turn" ||
         folded === "paise" || folded === "pace" || folded === "pase") return { id: "passe", rest: "" };
+    if (folded.indexOf("defi du jour") !== -1 || folded.indexOf("daily challenge") !== -1) {
+      return { id: "defi", rest: "" };
+    }
     if (folded === "pointage" || folded === "le pointage" || folded === "les points" || folded === "le score" ||
         folded === "score" || folded === "the score") {
       return { id: "pointage", rest: "" };

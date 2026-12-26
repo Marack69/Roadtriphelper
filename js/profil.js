@@ -1,12 +1,19 @@
 /* Profils locaux et historique. Uniquement dans le stockage fourni. Aucun réseau. */
 (function (root, factory) {
-  var api = factory();
+  var defiApi = null;
+  if (typeof module === "object" && module.exports) {
+    try { defiApi = require("./defi.js"); } catch (error) { defiApi = null; }
+  } else if (root) {
+    defiApi = root.Defi;
+  }
+  var api = factory(defiApi);
   if (typeof module === "object" && module.exports) module.exports = api;
   root.Profil = api;
-})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+})(typeof globalThis !== "undefined" ? globalThis : this, function (Defi) {
   "use strict";
 
   var KEY = "rth-profils-v1";
+  var FORMAT = 2;
   var MAX_PARTIES = 20;
 
   function propreNom(name) {
@@ -74,20 +81,38 @@
     };
   }
 
+  function defiVide() {
+    if (typeof Defi !== "undefined" && Defi.etatVide) return Defi.etatVide();
+    if (typeof globalThis !== "undefined" && globalThis.Defi && globalThis.Defi.etatVide) {
+      return globalThis.Defi.etatVide();
+    }
+    return { format: 1, serie: 0, dernierJour: "", dernierNumero: 0, essais: {} };
+  }
+
+  function normaliserDefi(data) {
+    var api = typeof Defi !== "undefined" ? Defi : (typeof globalThis !== "undefined" ? globalThis.Defi : null);
+    if (api && api.normaliserEtat) return api.normaliserEtat(data);
+    return defiVide();
+  }
+
   function etatVide() {
-    return { profils: {} };
+    return { format: FORMAT, profils: {}, defi: defiVide() };
   }
 
   function normaliserEtat(data) {
     var out = etatVide();
     var key, profil;
-    if (!data || typeof data !== "object" || !data.profils || typeof data.profils !== "object") return out;
-    for (key in data.profils) {
-      if (!Object.prototype.hasOwnProperty.call(data.profils, key)) continue;
-      profil = copierProfil(data.profils[key]);
-      if (!profil.prenom) continue;
-      out.profils[cleNom(profil.prenom)] = profil;
+    if (!data || typeof data !== "object") return out;
+    if (data.profils && typeof data.profils === "object") {
+      for (key in data.profils) {
+        if (!Object.prototype.hasOwnProperty.call(data.profils, key)) continue;
+        profil = copierProfil(data.profils[key]);
+        if (!profil.prenom) continue;
+        out.profils[cleNom(profil.prenom)] = profil;
+      }
     }
+    out.defi = normaliserDefi(data.defi);
+    out.format = FORMAT;
     return out;
   }
 
@@ -153,8 +178,35 @@
     }
 
     function sauver() {
+      memoire.format = FORMAT;
       ecrireBrut(JSON.stringify(memoire));
       return memoire;
+    }
+
+    function lireDefi() {
+      charger();
+      return normaliserDefi(memoire.defi);
+    }
+
+    function enregistrerDefi(resultat) {
+      var api = typeof Defi !== "undefined" ? Defi : (typeof globalThis !== "undefined" ? globalThis.Defi : null);
+      var suite;
+      charger();
+      if (!api || !api.enregistrerEssai) {
+        return { compte: false, serie: 0, etat: lireDefi() };
+      }
+      try {
+        suite = api.enregistrerEssai(memoire.defi, resultat);
+        memoire.defi = normaliserDefi(suite && suite.etat);
+        sauver();
+        return {
+          compte: !!(suite && suite.compte),
+          serie: suite && typeof suite.serie === "number" ? suite.serie : 0,
+          etat: lireDefi()
+        };
+      } catch (error) {
+        return { compte: false, serie: 0, etat: lireDefi() };
+      }
     }
 
     function lireProfil(prenom) {
@@ -272,6 +324,8 @@
       creer: creer,
       definirAnnee: definirAnnee,
       enregistrerPartie: enregistrerPartie,
+      lireDefi: lireDefi,
+      enregistrerDefi: enregistrerDefi,
       effacer: effacer,
       charger: function () { return normaliserEtat(charger()); }
     };
@@ -287,6 +341,7 @@
 
   return {
     KEY: KEY,
+    FORMAT: FORMAT,
     MAX_PARTIES: MAX_PARTIES,
     peutEnLigne: peutEnLigne,
     extraireAnnee: extraireAnnee,
