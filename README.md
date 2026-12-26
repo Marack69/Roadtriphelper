@@ -111,6 +111,7 @@ Modes, choisis avant de commencer, à la voix ou par bouton :
 - **Contre-la-montre** — la même chaîne, avec 15 secondes pour répondre (10 ou 20 au choix). Points Scrabble, plus 2 si la réponse arrive en moins de 5 secondes. Temps écoulé : 0 point, le tour passe, la lettre ne change pas. La partie s'arrête après 3 tours chacun. « Passe » fait passer le tour.
 - **Défi du jour** — le même défi pour tout le monde, calculé dans l'appareil à partir de la date en heure de l'Est (`America/Toronto`). Dix noms, en commençant par la lettre du jour. Se joue seul ou à tour de rôle. Points habituels, moins 2 par nom refusé ou par passe. Fin après 10 noms ou 3 erreurs. Un seul essai compte par jour ; on peut rejouer pour le plaisir. Lancement par le bouton ou en disant « défi du jour ».
 - **Catégorie imposée** — même chaîne que le mode classique. Avant la partie, on choisit acteurs, chanteurs ou sportifs, à la voix ou par bouton. Un nom hors catégorie est refusé, la lettre ne change pas. Un nom trouvé seulement par Wikidata passe si la description correspond clairement ; sinon Claudia demande oui ou non. Points habituels, plus 3 si le nom est peu courant (`p` ≤ 40 dans `data/celebrites.json`). La catégorie « Québécois » attend une meilleure couverture.
+- **Solo contre Claudia** — un joueur contre Claudia, même chaîne. Claudia répond avec un nom de `data/celebrites.json`, jamais un nom déjà dit, sans Grok ni Wikidata. Le nom du joueur est validé comme d'habitude. Une catégorie (acteurs, chanteurs, sportifs) est facultative. Trois niveaux, d'après le champ `p` : facile `p` ≥ 120 (noms très connus), moyen `70` ≤ `p` ≤ 119, difficile `p` ≤ 69 (noms moins connus). Pour que ce soit jouable, Claudia « ne trouve pas » environ 1 fois sur 4 en facile, 1 fois sur 8 en moyen, et rarement en difficile (environ 1 fois sur 20) ; elle échoue toujours s'il ne reste aucun nom possible. Dans ce cas le joueur gagne la manche et marque +5. Points habituels pour chacun ; Claudia compte au classement. Fin quand le joueur dit « je passe » deux fois, ou après 10 tours chacun. Lancement par le bouton **Contre Claudia** ou en disant « contre Claudia », « solo » ou « against Claudia ».
 
 Le pointage Strict / Dégressif / Libre ci-dessous reste celui des répétitions, inchangé pour la chaîne classique.
 
@@ -136,6 +137,7 @@ Le portrait de Claudia est une vidéo, sous `assets/claudia/` : `arrivee`, `depa
 - `tools/generer-celebrites.js` — reconstruit cette liste
 - `tools/generer-categories.js` — reconstruit `data/categories.json` sans réseau
 - `js/categorie.js` — catégorie imposée : table, mots-clés, bonus et phrases, sans interface
+- `js/solo.js` — solo contre Claudia : niveaux, choix local, échec, fin et phrases, sans interface
 - `js/ecoute.js` — reprise de l'écoute après une coupure
 - `js/locuteur.js` — qui parle, à partir du tour ou d'un prénom inscrit
 - `js/salon.js` — code de partie, joueurs au cellulaire, tour à distance

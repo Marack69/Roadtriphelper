@@ -49,6 +49,7 @@
       consentementParent: false,
       parties: 0,
       victoires: 0,
+      victoiresClaudia: 0,
       meilleurScore: 0,
       historique: []
     };
@@ -77,6 +78,7 @@
       consentementParent: src.consentementParent === true,
       parties: typeof src.parties === "number" && src.parties > 0 ? Math.floor(src.parties) : 0,
       victoires: typeof src.victoires === "number" && src.victoires > 0 ? Math.floor(src.victoires) : 0,
+      victoiresClaudia: typeof src.victoiresClaudia === "number" && src.victoiresClaudia > 0 ? Math.floor(src.victoiresClaudia) : 0,
       meilleurScore: typeof src.meilleurScore === "number" && isFinite(src.meilleurScore) ? src.meilleurScore : 0,
       historique: hist
     };
@@ -276,15 +278,31 @@
       var noms = [];
       var i, row, got, pts, tops, nom;
       var nouveaux = [];
+      var solo = partie.solo === true;
+      var humains = [];
       charger();
       for (i = 0; i < joueurs.length; i++) {
         row = joueurs[i];
         nom = propreNom(row && row.name);
-        if (nom) noms.push(nom);
+        if (!nom) continue;
+        if (solo && cleNom(nom) === "claudia") continue;
+        humains.push(row);
+        noms.push(nom);
       }
-      tops = gagnants(joueurs);
-      for (i = 0; i < joueurs.length; i++) {
-        row = joueurs[i];
+      if (solo) {
+        for (i = 0; i < joueurs.length; i++) {
+          row = joueurs[i];
+          nom = propreNom(row && row.name);
+          if (nom && cleNom(nom) === "claudia") noms.push(nom);
+        }
+      } else {
+        humains = joueurs;
+      }
+      tops = gagnants(solo ? humains.concat(joueurs.filter(function (item) {
+        return item && cleNom(item.name) === "claudia";
+      })) : joueurs);
+      for (i = 0; i < humains.length; i++) {
+        row = humains[i];
         if (!row) continue;
         got = assurer(row.name);
         if (!got.profil) continue;
@@ -294,6 +312,7 @@
         if (pts > got.profil.meilleurScore) got.profil.meilleurScore = pts;
         if (tops.length === 1 && cleNom(tops[0]) === cleNom(got.profil.prenom)) {
           got.profil.victoires += 1;
+          if (solo) got.profil.victoiresClaudia = (got.profil.victoiresClaudia || 0) + 1;
         }
         got.profil.historique.unshift({
           date: date,

@@ -141,6 +141,16 @@
     options = options || {};
     var page = pageJeu(options.page);
     var base, details, complet, coupe;
+    if (options.solo) {
+      base = String(options.texteSolo || "").replace(/\s+/g, " ").trim();
+      if (!base) base = lang === "en" ? "Solo vs Claudia" : "Solo contre Claudia";
+      if (longueurAvecUrl(base, page) <= LIMITE_TEXTE) return base;
+      coupe = base;
+      while (coupe.length && longueurAvecUrl(coupe, page) > LIMITE_TEXTE) {
+        coupe = coupe.slice(0, -1);
+      }
+      return coupe.replace(/\s+$/g, "");
+    }
     if (options.defi) {
       base = texteDefi(options);
       if (longueurAvecUrl(base, page) <= LIMITE_TEXTE) return base;
@@ -212,6 +222,11 @@
     };
     if (options.sansPrenoms === false) charge.p = 1;
     if (options.categorie) charge.c = String(options.categorie).replace(/\s+/g, " ").trim().slice(0, 40);
+    if (options.solo) {
+      charge.o = 1;
+      charge.t = String(options.texteSolo || "").replace(/\s+/g, " ").trim().slice(0, 80);
+      if (options.niveau) charge.k = String(options.niveau).replace(/\s+/g, " ").trim().slice(0, 20);
+    }
     if (options.defi) {
       charge.f = 1;
       charge.u = typeof options.numero === "number" ? Math.max(1, Math.floor(options.numero)) : 1;
@@ -229,6 +244,11 @@
     var scores = String(charge.j || "").replace(/\s+/g, " ").trim();
     var details = ligneDetails({ lang: lang, doubles: charge.d, meilleur: charge.m, categorie: charge.c });
     var texte;
+    if (charge.o) {
+      var soloTexte = String(charge.t || "").replace(/\s+/g, " ").trim();
+      if (soloTexte) return soloTexte;
+      return lang === "en" ? "Solo vs Claudia" : "Solo contre Claudia";
+    }
     if (charge.f) {
       return texteDefi({
         lang: lang,
@@ -315,6 +335,9 @@
       sansPrenoms: sans,
       page: page,
       defi: !!options.defi,
+      solo: !!options.solo,
+      texteSolo: options.texteSolo,
+      niveau: options.niveau,
       numero: options.numero,
       points: options.points,
       erreurs: options.erreurs
@@ -331,6 +354,9 @@
       sansPrenoms: sans,
       page: page,
       defi: !!options.defi,
+      solo: !!options.solo,
+      texteSolo: options.texteSolo,
+      niveau: options.niveau,
       numero: options.numero,
       points: options.points,
       erreurs: options.erreurs
