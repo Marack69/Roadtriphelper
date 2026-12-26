@@ -76,6 +76,8 @@
       ? Math.max(0, Math.floor(options.doubles))
       : 0;
     var meilleur = String(options.meilleur || "").replace(/\s+/g, " ").trim();
+    var mode = String(options.mode || "").replace(/\s+/g, " ").trim();
+    if (mode) bits.push(mode);
     if (doubles > 0) {
       if (lang === "en") bits.push(doubles + (doubles === 1 ? " doubled name" : " doubled names"));
       else bits.push(doubles + (doubles === 1 ? " nom doublé" : " noms doublés"));
@@ -254,6 +256,7 @@
       noms: options.noms,
       doubles: options.doubles,
       meilleur: options.meilleur,
+      mode: options.mode,
       sansPrenoms: sans,
       page: page
     });
@@ -264,6 +267,7 @@
       noms: options.noms,
       doubles: options.doubles,
       meilleur: options.meilleur,
+      mode: options.mode,
       sansPrenoms: sans,
       page: page
     });
