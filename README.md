@@ -136,6 +136,8 @@ Le portrait de Claudia est une vidéo, sous `assets/claudia/` : `arrivee`, `depa
 - `js/claudia.js` — expressions et phrases de la maîtresse de jeu
 - `js/musique.js` — quand la musique de fond part et s'arrête
 - `js/rejeu.js` — quand rejouer une prise aux joueurs qui ne sont pas au même endroit
+- `js/partage.js` — texte et liens de partage en fin de partie
+- `js/vendor/qrcode.js` — générateur QR local (Kazuhiko Arase, MIT)
 - `assets/musique/fond-claudia-synthwave.ogg` — boucle jouée telle quelle
 
 Claudia est un personnage ouvert d'[anabology](https://claudia.gallery), généré par IA. Les phrases viennent de Grok. Le jeu est non officiel. Claudia est toujours adulte.
