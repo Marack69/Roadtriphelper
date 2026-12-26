@@ -169,6 +169,18 @@
       chronoBonus: "Bonus rapidité, plus deux.",
       partyContre: "Contre-la-montre",
       partyClassic: "Chaîne des noms célèbres",
+      partyDefi: "Défi du jour",
+      dailyChallenge: "Défi du jour",
+      dailyAnnounce: "Défi du jour numéro {n} : dix noms, en commençant par la lettre {lettre}.",
+      dailyReplay: "Tu peux rejouer pour le plaisir. Le résultat du jour reste le même.",
+      dailyProgress: "{n} / 10 noms · {e} erreur",
+      dailyProgressMany: "{n} / 10 noms · {e} erreurs",
+      dailyStreak: "Série : {n} jour",
+      dailyStreakMany: "Série : {n} jours",
+      dailyCounted: "Résultat du jour gardé.",
+      dailyHint: "Dix noms à partir de la lettre du jour. Moins 2 points par nom refusé ou par passe. Fin après 10 noms ou 3 erreurs.",
+      dailyDoneNames: "Les dix noms sont trouvés.",
+      dailyDoneErrors: "Trois erreurs : le défi s'arrête.",
       orNumber: "Ou tape le nombre",
       orName: "Ou tape le nom",
       orType: "Ou tape le type",
@@ -314,6 +326,18 @@
       chronoBonus: "Speed bonus, plus two.",
       partyContre: "Time attack",
       partyClassic: "Chain of famous names",
+      partyDefi: "Daily challenge",
+      dailyChallenge: "Daily challenge",
+      dailyAnnounce: "Daily challenge number {n}: ten names, starting with the letter {letter}.",
+      dailyReplay: "You can play again for fun. Today's result stays the same.",
+      dailyProgress: "{n} / 10 names · {e} error",
+      dailyProgressMany: "{n} / 10 names · {e} errors",
+      dailyStreak: "Streak: {n} day",
+      dailyStreakMany: "Streak: {n} days",
+      dailyCounted: "Today's result is saved.",
+      dailyHint: "Ten names from today's letter. Minus 2 points per refused name or pass. Ends after 10 names or 3 errors.",
+      dailyDoneNames: "All ten names found.",
+      dailyDoneErrors: "Three errors: the challenge stops.",
       orNumber: "Or type the number",
       orName: "Or type the name",
       orType: "Or type the type",
@@ -435,6 +459,8 @@
       .replace(/\{texte\}/g, vars.texte || "")
       .replace(/\{nom\}/g, vars.nom || "")
       .replace(/\{n\}/g, vars.n != null ? String(vars.n) : "")
+      .replace(/\{e\}/g, vars.e != null ? String(vars.e) : "")
+      .replace(/\{numero\}/g, vars.numero != null ? String(vars.numero) : "")
       .replace(/\{code\}/g, vars.code || "")
       .replace(/\{type\}/g, vars.type || "")
       .replace(/\{points\}/g, vars.points || "")
@@ -462,7 +488,8 @@
       repete: { titre: "Répéter", dit: "« répète »" },
       fin: { titre: "Terminer", dit: "« arrêter », « c'est fini », « terminer la partie »" },
       pointage: { titre: "Le pointage", dit: "« pointage »" },
-      stats: { titre: "Mes parties", dit: "« mes statistiques »" }
+      stats: { titre: "Mes parties", dit: "« mes statistiques »" },
+      defi: { titre: "Défi du jour", dit: "« défi du jour »" }
     },
     en: {
       pause: { titre: "Pause", dit: "« pause »" },
@@ -473,7 +500,8 @@
       repete: { titre: "Repeat", dit: "« repeat »" },
       fin: { titre: "End the game", dit: "« end the game », « finish the game »" },
       pointage: { titre: "Score", dit: "« score »" },
-      stats: { titre: "My games", dit: "« my stats »" }
+      stats: { titre: "My games", dit: "« my stats »" },
+      defi: { titre: "Daily challenge", dit: "« daily challenge »" }
     }
   };
 

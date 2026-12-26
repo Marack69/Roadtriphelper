@@ -23,11 +23,14 @@
   var Rejeu = typeof window !== "undefined" ? window.Rejeu : require("./rejeu.js");
   if (typeof window === "undefined") require("./vendor/qrcode.js");
   var Partage = typeof window !== "undefined" ? window.Partage : require("./partage.js");
+  var Defi = typeof window !== "undefined" ? window.Defi : require("./defi.js");
+  if (typeof globalThis !== "undefined") globalThis.Defi = Defi;
   var Profil = typeof window !== "undefined" ? window.Profil : require("./profil.js");
   var Chrono = typeof window !== "undefined" ? window.Chrono : require("./chrono.js");
   if (typeof globalThis !== "undefined") {
     globalThis.Phrases = Phrases;
     globalThis.Chrono = Chrono;
+    globalThis.Defi = Defi;
   }
   var results = [];
   var pending = Promise.resolve();
@@ -727,9 +730,10 @@
     );
 
     expect("maximum joueurs", Noms.playerMax(), 8);
-    expect("deux types", Noms.partyTypes().length, 2);
+    expect("trois types", Noms.partyTypes().length, 3);
     expect("type chaîne", Noms.partyTypes()[0].id, "chaine");
     expect("type contre-la-montre", Noms.partyTypes()[1].id, "contre");
+    expect("type défi du jour", Noms.partyTypes()[2].id, "defi");
     expect("séquence 0", Noms.setupSequence(0), null);
     expect("séquence 9", Noms.setupSequence(9), null);
     expect(
@@ -2384,7 +2388,7 @@
     var debutMusique = jeu.slice(jeu.indexOf("function beginNewGame"), jeu.indexOf("function replaySetup"));
     expect("musique au bouton commencer", commencerMusique.indexOf('planMusique("commencer")') !== -1, true);
     expect("départ sans longue explication", commencerMusique.indexOf("reglesCourtes") === -1 && commencerMusique.indexOf("cestParti") !== -1 && commencerMusique.indexOf("dernière lettre") === -1, true);
-    expect("une seule demande au bouton", jeu.split('planMusique("commencer")').length, 2);
+    expect("une seule demande au bouton", jeu.split('planMusique("commencer")').length, 3);
     expect("chargement ne lance pas", bootMusique.indexOf('planMusique("chargement")') !== -1 && bootMusique.indexOf('planMusique("commencer")') === -1 && bootMusique.indexOf("lancerMusique") === -1, true);
     expect("fin de partie coupe la musique", finMusique.indexOf('planMusique("accueil")') !== -1, true);
     var commandeFin = jeu.slice(jeu.indexOf("function runCommand"), jeu.indexOf("function demanderConfirmation"));
@@ -2429,6 +2433,11 @@
     expect("module partage chargé", pageJeu.indexOf("js/partage.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/partage.js?v=" + Version.VERSION) !== -1, true);
     expect("module profil chargé", pageJeu.indexOf("js/profil.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/profil.js?v=" + Version.VERSION) !== -1, true);
     expect("module chrono chargé", pageJeu.indexOf("js/chrono.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/chrono.js?v=" + Version.VERSION) !== -1, true);
+    expect("module défi chargé", pageJeu.indexOf("js/defi.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/defi.js?v=" + Version.VERSION) !== -1, true);
+    expect("bouton défi du jour", pageJeu.indexOf('id="btn-defi-jour"') !== -1, true);
+    expect("boîte défi visible dans la page", pageJeu.indexOf('id="defi-box"') !== -1 && pageJeu.indexOf('id="defi-progres"') !== -1, true);
+    expect("série dans Mes parties", pageJeu.indexOf('id="parties-defi"') !== -1, true);
+    expect("série à l'écran de fin", pageJeu.indexOf('id="ranking-serie"') !== -1 && pageJeu.indexOf('id="ranking-defi"') !== -1, true);
     expect("chrono visible dans la page", pageJeu.indexOf('id="chrono-box"') !== -1 && pageJeu.indexOf('id="chrono-reste"') !== -1, true);
     expect("boutons de partage en fin de partie", pageJeu.indexOf('id="btn-partage-x"') !== -1 && pageJeu.indexOf('id="btn-partage-facebook"') !== -1 && pageJeu.indexOf('id="partage-qr"') !== -1 && pageJeu.indexOf("Partager sur X") !== -1 && pageJeu.indexOf("Partager sur Facebook") !== -1, true);
     expect("option sans les prénoms", pageJeu.indexOf('id="partage-sans-prenoms"') !== -1 && /id="partage-sans-prenoms"[^>]*checked/.test(pageJeu), true);
@@ -2853,7 +2862,8 @@
   expect("menu passe", menuIds.indexOf("passe") !== -1, true);
   expect("menu explique", menuIds.indexOf("explique") !== -1, true);
   expect("menu répète", menuIds.indexOf("repete") !== -1, true);
-    expect("menu suit le catalogue", menuIds.length, 9);
+    expect("menu suit le catalogue", menuIds.length, 10);
+    expect("menu défi du jour", menuIds.indexOf("defi") !== -1, true);
     expect("menu statistiques", menuIds.indexOf("stats") !== -1, true);
     expect("grâce deux mots non finale", Ecoute.graceApres("Céline Dion", Config.DELAIS, false), 700);
     expect("grâce si les résultats arrivent", Ecoute.graceApres("Anthony", Config.DELAIS, false, { arrive: true }) >= 700, true);
@@ -2976,7 +2986,94 @@
     expect("chrono seulement si le mode l'a", jeuChrono.indexOf("function chronoActif()") !== -1 && jeuChrono.indexOf("window.Chrono.actif(game.typeId)") !== -1, true);
     expect("gel à l'écoute du nom", jeuChrono.indexOf("gelerChronoParole()") !== -1, true);
     expect("pause pendant la recherche", jeuChrono.indexOf("pauseChrono()") !== -1, true);
+    expect("classique inchangé sans défi", jeuChrono.indexOf("window.Defi.actif(game.typeId)") !== -1, true);
   }
+
+  expect("même défi pour une date", Defi.duJour(new Date("2026-12-26T15:00:00Z")).lettre, Defi.duJour(new Date("2026-12-26T20:00:00Z")).lettre);
+  expect("même numéro pour une date", Defi.duJour(new Date("2026-12-26T15:00:00Z")).numero, Defi.duJour(new Date("2026-12-26T20:00:00Z")).numero);
+  expect("défi numéro 1 le 26", Defi.numeroDuJour("2026-12-26"), 1);
+  expect("défi numéro 2 le 27", Defi.numeroDuJour("2026-12-27"), 2);
+  expect("dix noms", Defi.duJour(new Date("2026-12-26T15:00:00Z")).noms, 10);
+  expect("catégorie prévue", Defi.duJour(new Date("2026-12-26T15:00:00Z")).categorie, null);
+  expect("lettre parmi les lettres couvertes", Defi.LETTRES_COUVERTES.indexOf(Defi.duJour(new Date("2026-12-26T15:00:00Z")).lettre) !== -1, true);
+  expect("hiver 04:59Z encore le 26", Defi.jourEst(new Date("2026-12-27T04:59:00Z")), "2026-12-26");
+  expect("hiver 05:01Z déjà le 27", Defi.jourEst(new Date("2026-12-27T05:01:00Z")), "2026-12-27");
+  expect("minuit Est change le défi", Defi.duJour(new Date("2026-12-27T04:59:00Z")).jour !== Defi.duJour(new Date("2026-12-27T05:01:00Z")).jour, true);
+  expect("minuit Est change le numéro", Defi.duJour(new Date("2026-12-27T05:01:00Z")).numero, 2);
+  expect("fuseau Toronto", Defi.FUSEAU, "America/Toronto");
+  if (typeof window === "undefined") {
+    var celebs = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "../data/celebrites.json"), "utf8"));
+    var lettresData = Defi.lettresDepuisListe(celebs);
+    expect("lettres couvertes tirées des célébrités", lettresData.join(""), Defi.LETTRES_COUVERTES.join(""));
+    expect("Q trop rare", lettresData.indexOf("Q"), -1);
+    expect("A bien couverte", lettresData.indexOf("A") !== -1, true);
+  }
+  expect("points moins une erreur", Defi.points(87, 1, 0), 85);
+  expect("points moins une passe", Defi.points(87, 0, 1), 85);
+  expect("points erreur et passe", Defi.points(20, 1, 1), 16);
+  expect("pénalité de deux", Defi.PENALITE, 2);
+  expect("pas fini à 9 noms", Defi.partieFinie(9, 0), false);
+  expect("fini à 10 noms", Defi.partieFinie(10, 0), true);
+  expect("pas fini à 2 erreurs", Defi.partieFinie(4, 2), false);
+  expect("fini après 3 erreurs", Defi.partieFinie(4, 3), true);
+  expect("voix défi du jour", Defi.estDefi("défi du jour"), true);
+  expect("voix daily challenge", Defi.estDefi("daily challenge"), true);
+  expect("commande défi du jour", Noms.commandOf("défi du jour").id, "defi");
+  expect("commande daily challenge", Noms.commandOf("daily challenge").id, "defi");
+  expect("setup défi saute le type", Noms.applySetup(Noms.applySetup(Object.assign(Noms.blankSetup(), { defi: true }), "1"), "Alex").typeId, "defi");
+  expect("setup défi terminé", Noms.applySetup(Noms.applySetup(Object.assign(Noms.blankSetup(), { defi: true }), "1"), "Alex").phase, "done");
+  expect("classique encore deux choix après le nom", Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Alex").phase, "ask-type");
+  expect("annonce française", Defi.annonce({ numero: 1, lettre: "M" }, "fr"), "Défi du jour numéro 1 : dix noms, en commençant par la lettre M.");
+  expect("annonce anglaise", Defi.annonce({ numero: 1, lettre: "M" }, "en"), "Daily challenge number 1: ten names, starting with the letter M.");
+  expect("texte de partage défi", Partage.texteDefi({ lang: "fr", numero: 123, points: 87, noms: 10, erreurs: 1 }), "Défi du jour nº 123 : 87 points, 10 noms, 1 erreur");
+  expect("texte de partage défi anglais", Partage.texteDefi({ lang: "en", numero: 123, points: 87, noms: 10, erreurs: 1 }), "Daily challenge #123: 87 points, 10 names, 1 error");
+  expect("partage défi sans prénoms", Partage.texteResultat({ lang: "fr", defi: true, numero: 123, points: 87, noms: 10, erreurs: 1, sansPrenoms: true, joueurs: [{ name: "Eric", points: 87 }] }).indexOf("Eric"), -1);
+  expect("partage défi sous 280", Partage.longueurAvecUrl(Partage.texteDefi({ lang: "fr", numero: 123, points: 87, noms: 10, erreurs: 1 }), Partage.PAGE) <= 280, true);
+  expect("paquet défi", Partage.paquet({ lang: "fr", defi: true, numero: 7, points: 40, noms: 10, erreurs: 0, sansPrenoms: true }).texte, "Défi du jour nº 7 : 40 points, 10 noms, 0 erreurs");
+  var memDefi = Profil.creerMagasin({
+    data: "",
+    getItem: function () { return this.data || null; },
+    setItem: function (k, v) { this.data = v; },
+    removeItem: function () { this.data = ""; }
+  });
+  expect("format du profil", Profil.FORMAT, 2);
+  var premier = memDefi.enregistrerDefi({ jour: "2026-12-26", numero: 1, points: 87, noms: 10, erreurs: 1, passes: 0, lettre: "M", termine: true });
+  expect("premier essai compté", premier.compte, true);
+  expect("série après le premier jour", premier.serie, 1);
+  var rejeu = memDefi.enregistrerDefi({ jour: "2026-12-26", numero: 1, points: 12, noms: 3, erreurs: 3, passes: 1, lettre: "M", termine: true });
+  expect("rejeu non compté", rejeu.compte, false);
+  expect("résultat du jour inchangé", memDefi.lireDefi().essais["2026-12-26"].points, 87);
+  expect("noms du jour inchangés", memDefi.lireDefi().essais["2026-12-26"].noms, 10);
+  var jour2 = memDefi.enregistrerDefi({ jour: "2026-12-27", numero: 2, points: 50, noms: 10, erreurs: 0, passes: 0, lettre: "A", termine: true });
+  expect("série continue", jour2.serie, 2);
+  var jour4 = memDefi.enregistrerDefi({ jour: "2026-12-29", numero: 4, points: 30, noms: 8, erreurs: 3, passes: 0, lettre: "B", termine: true });
+  expect("série cassée", jour4.serie, 1);
+  expect("série affichée le jour même", Defi.serieAffichee(memDefi.lireDefi(), "2026-12-29"), 1);
+  expect("série affichée le lendemain", Defi.serieAffichee(memDefi.lireDefi(), "2026-12-30"), 1);
+  expect("série affichée après un trou", Defi.serieAffichee(memDefi.lireDefi(), "2026-12-31"), 0);
+  var pleinDefi = Profil.creerMagasin({
+    getItem: function () { return null; },
+    setItem: function () { throw new Error("plein"); },
+    removeItem: function () { throw new Error("plein"); }
+  });
+  var crashDefi = false;
+  try { pleinDefi.enregistrerDefi({ jour: "2026-12-26", numero: 1, points: 10, noms: 10, erreurs: 0, termine: true }); } catch (eDefi) { crashDefi = true; }
+  expect("erreur de stockage du défi ne bloque pas", crashDefi, false);
+  var interditDefi = Profil.creerMagasin({
+    getItem: function () { throw new Error("interdit"); },
+    setItem: function () { throw new Error("interdit"); },
+    removeItem: function () { throw new Error("interdit"); }
+  });
+  var crashLireDefi = false;
+  try { interditDefi.lireDefi(); interditDefi.enregistrerDefi({ jour: "2026-12-26", points: 1, noms: 1, erreurs: 0, termine: true }); } catch (eLire) { crashLireDefi = true; }
+  expect("stockage interdit du défi ne bloque pas", crashLireDefi, false);
+  expect("Hey Loïc toujours refusé", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
+  Phrases.setLang("en");
+  expect("daily challenge en anglais", Phrases.t("dailyChallenge"), "Daily challenge");
+  expect("annonce UI anglaise", Phrases.t("dailyAnnounce", { n: 3, lettre: "B" }), "Daily challenge number 3: ten names, starting with the letter B.");
+  Phrases.setLang("fr");
+  expect("défi du jour en français", Phrases.t("dailyChallenge"), "Défi du jour");
+  expect("annonce UI française", Phrases.t("dailyAnnounce", { n: 3, lettre: "B" }), "Défi du jour numéro 3 : dix noms, en commençant par la lettre B.");
 
   function finishTests() {
     var failed = [];

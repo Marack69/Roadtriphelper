@@ -100,6 +100,30 @@
     return corps.length + 1 + url.length;
   }
 
+  function motNombre(n, singulier, pluriel) {
+    return n + " " + (n === 1 ? singulier : pluriel);
+  }
+
+  function texteDefi(options) {
+    options = options || {};
+    var lang = langOf(options.lang);
+    var numero = typeof options.numero === "number" && isFinite(options.numero)
+      ? Math.max(1, Math.floor(options.numero))
+      : 1;
+    var points = typeof options.points === "number" && isFinite(options.points) ? options.points : 0;
+    var noms = typeof options.noms === "number" && isFinite(options.noms) ? Math.max(0, Math.floor(options.noms)) : 0;
+    var erreurs = typeof options.erreurs === "number" && isFinite(options.erreurs) ? Math.max(0, Math.floor(options.erreurs)) : 0;
+    var texte;
+    if (lang === "en") {
+      texte = "Daily challenge #" + numero + ": " + motNombre(points, "point", "points") +
+        ", " + motNombre(noms, "name", "names") + ", " + motNombre(erreurs, "error", "errors");
+    } else {
+      texte = "Défi du jour nº " + numero + " : " + motNombre(points, "point", "points") +
+        ", " + motNombre(noms, "nom", "noms") + ", " + motNombre(erreurs, "erreur", "erreurs");
+    }
+    return texte;
+  }
+
   function texteDeBase(options) {
     options = options || {};
     var lang = langOf(options.lang);
@@ -114,12 +138,22 @@
   function texteResultat(options) {
     options = options || {};
     var page = pageJeu(options.page);
-    var base = texteDeBase(options);
-    var details = ligneDetails(options);
-    var complet = details ? base + " · " + details : base;
+    var base, details, complet, coupe;
+    if (options.defi) {
+      base = texteDefi(options);
+      if (longueurAvecUrl(base, page) <= LIMITE_TEXTE) return base;
+      coupe = base;
+      while (coupe.length && longueurAvecUrl(coupe, page) > LIMITE_TEXTE) {
+        coupe = coupe.slice(0, -1);
+      }
+      return coupe.replace(/\s+$/g, "");
+    }
+    base = texteDeBase(options);
+    details = ligneDetails(options);
+    complet = details ? base + " · " + details : base;
     if (longueurAvecUrl(complet, page) <= LIMITE_TEXTE) return complet;
     if (longueurAvecUrl(base, page) <= LIMITE_TEXTE) return base;
-    var coupe = base;
+    coupe = base;
     while (coupe.length && longueurAvecUrl(coupe, page) > LIMITE_TEXTE) {
       coupe = coupe.slice(0, -1);
     }
@@ -175,6 +209,12 @@
       m: String(options.meilleur || "").replace(/\s+/g, " ").trim().slice(0, 40)
     };
     if (options.sansPrenoms === false) charge.p = 1;
+    if (options.defi) {
+      charge.f = 1;
+      charge.u = typeof options.numero === "number" ? Math.max(1, Math.floor(options.numero)) : 1;
+      charge.e = typeof options.erreurs === "number" ? Math.max(0, Math.floor(options.erreurs)) : 0;
+      charge.s = typeof options.points === "number" && isFinite(options.points) ? options.points : 0;
+    }
     return charge;
   }
 
@@ -185,7 +225,18 @@
     var noms = compteNoms(charge.n, lang);
     var scores = String(charge.j || "").replace(/\s+/g, " ").trim();
     var details = ligneDetails({ lang: lang, doubles: charge.d, meilleur: charge.m });
-    var texte = scores ? titre + " 🎤 " + scores + " — " + noms : titre + " 🎤 " + noms;
+    var texte;
+    if (charge.f) {
+      return texteDefi({
+        lang: lang,
+        numero: charge.u,
+        points: charge.s,
+        noms: charge.n,
+        erreurs: charge.e,
+        sansPrenoms: charge.p !== 1
+      });
+    }
+    texte = scores ? titre + " 🎤 " + scores + " — " + noms : titre + " 🎤 " + noms;
     if (details) texte += " · " + details;
     return texte;
   }
@@ -258,7 +309,11 @@
       meilleur: options.meilleur,
       mode: options.mode,
       sansPrenoms: sans,
-      page: page
+      page: page,
+      defi: !!options.defi,
+      numero: options.numero,
+      points: options.points,
+      erreurs: options.erreurs
     });
     var x = urlX(texte, page);
     var resultat = urlResultat({
@@ -269,7 +324,11 @@
       meilleur: options.meilleur,
       mode: options.mode,
       sansPrenoms: sans,
-      page: page
+      page: page,
+      defi: !!options.defi,
+      numero: options.numero,
+      points: options.points,
+      erreurs: options.erreurs
     });
     return {
       texte: texte,
@@ -330,6 +389,7 @@
     LIMITE_TEXTE: LIMITE_TEXTE,
     LIMITE_HASH: LIMITE_HASH,
     texteResultat: texteResultat,
+    texteDefi: texteDefi,
     texteDeBase: texteDeBase,
     ligneDetails: ligneDetails,
     longueurAvecUrl: longueurAvecUrl,
