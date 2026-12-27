@@ -211,7 +211,15 @@
   }
 
   function plierNom(nom, voix) {
-    var text = voix && voix.plier ? voix.plier(nom) : String(nom || "").toLowerCase();
+    /* ø, å, ł ne se déplient pas en NFD : sans ça « Bjørnson » devient deux jetons. */
+    var brut = String(nom || "")
+      .replace(/[øØ]/g, "o")
+      .replace(/[åÅ]/g, "a")
+      .replace(/[ðÐ]/g, "d")
+      .replace(/[þÞ]/g, "th")
+      .replace(/[łŁ]/g, "l")
+      .replace(/ß/g, "ss");
+    var text = voix && voix.plier ? voix.plier(brut) : brut.toLowerCase();
     return String(text || "").replace(/'/g, "").replace(/\s+/g, " ").trim();
   }
 
@@ -254,32 +262,57 @@
   function variantesVoix(mot) {
     var base = String(mot || "");
     var out = [];
-    var m, sansH, llY, dbl, dbl2, i, x;
+    var m, sansH, sansH0, llY, llI, dbl, dbl2, i, x, auO, eauO, sz, ck;
     ajouterVar(out, base);
     if (!base || ROMAINS.test(base) || /^\d+$/.test(base)) return out;
     if (base.length <= 2) {
       if (base.length === 2 && base.charAt(1) === "e") ajouterVar(out, base.charAt(0));
+      if (base.indexOf("y") !== -1) ajouterVar(out, base.replace(/y/g, "i"));
+      if (base.indexOf("i") !== -1) ajouterVar(out, base.replace(/i/g, "y"));
+      if (base.indexOf("k") !== -1) ajouterVar(out, base.replace(/k/g, "c"));
+      if (base.indexOf("c") !== -1) ajouterVar(out, base.replace(/c/g, "k"));
       return out;
     }
     m = substVoix(base);
     ajouterVar(out, m);
+    sansH0 = base.replace(/h/g, "");
+    ajouterVar(out, sansH0);
+    ajouterVar(out, base.replace(/ll/g, "y"));
+    ajouterVar(out, base.replace(/ll/g, "i"));
+    ajouterVar(out, sansH0.replace(/ll/g, "y"));
     sansH = m.replace(/h/g, "");
     ajouterVar(out, sansH);
-    llY = sansH.replace(/ll/g, "i");
+    eauO = base.replace(/eau/g, "o");
+    ajouterVar(out, eauO);
+    auO = base.replace(/au/g, "o");
+    ajouterVar(out, auO);
+    llY = sansH.replace(/ll/g, "y");
     ajouterVar(out, llY);
+    llI = sansH.replace(/ll/g, "i");
+    ajouterVar(out, llI);
     dbl = sansH.replace(/(.)\1+/g, "$1");
     ajouterVar(out, dbl);
-    dbl2 = llY.replace(/(.)\1+/g, "$1");
+    dbl2 = llI.replace(/(.)\1+/g, "$1");
     ajouterVar(out, dbl2);
+    ajouterVar(out, base.replace(/(.)\1+/g, "$1"));
+    sz = base.replace(/s(?=[aeiouy])/g, "z");
+    ajouterVar(out, sz);
+    ck = base.replace(/ck/g, "k");
+    ajouterVar(out, ck);
+    finsVoix(out, base, base);
+    finsVoix(out, sansH0, base);
     finsVoix(out, sansH, base);
     finsVoix(out, llY, base);
+    finsVoix(out, llI, base);
     finsVoix(out, dbl, base);
     finsVoix(out, dbl2, base);
     finsVoix(out, m, base);
+    finsVoix(out, sz, base);
     for (i = 0; i < out.length; i++) {
       x = out[i];
       ajouterVar(out, x.replace(/([aeiou])s([aeiou])/g, "$1z$2"));
       ajouterVar(out, x.replace(/^s(?=[aeiouy])/, "z"));
+      ajouterVar(out, x.replace(/s(?=[aeiouy])/g, "z"));
     }
     return out;
   }
@@ -320,7 +353,7 @@
   }
 
   function jetonsEgaux(a, b) {
-    var va, vb, i;
+    var va, vb;
     if (!a || !b || !a.n || !b.n) return false;
     if (a.n === b.n) return true;
     if (ROMAINS.test(a.n) || ROMAINS.test(b.n) || /^\d+$/.test(a.n) || /^\d+$/.test(b.n)) {
@@ -328,10 +361,36 @@
       return false;
     }
     if ((a.n === "ie" && b.n === "ier") || (a.n === "ier" && b.n === "ie")) return true;
+    /* Homophones : même forme après ph/f, ai/ay, k/c, etc. */
+    if (a.n.length > 2 && b.n.length > 2 && substVoix(a.n) === substVoix(b.n)) return true;
+    /* Sens unique : la saisie est une variante vocale du nom, ou l'inverse.
+       On n'accepte plus deux fautes qui se rejoignent au milieu (Jamee / James). */
     va = voixDe(a);
     vb = voixDe(b);
-    for (i = 0; i < va.length; i++) {
-      if (vb.indexOf(va[i]) !== -1) return true;
+    if (vb.indexOf(a.n) !== -1 || va.indexOf(b.n) !== -1) {
+      /* Une lettre doublée en trop (Katte, Henrii) n'est pas une transcription :
+         le banc vocal réduit les doubles, il ne les invente pas. */
+      if (doubleAjoute(a.n, b.n)) return false;
+      return true;
+    }
+    return false;
+  }
+
+  function doubleAjoute(plusLong, plusCourt) {
+    var i, reduit, ch, firstVoy;
+    if (!plusLong || !plusCourt || plusLong.length !== plusCourt.length + 1) return false;
+    for (i = 1; i < plusLong.length; i++) {
+      if (plusLong.charAt(i) !== plusLong.charAt(i - 1)) continue;
+      reduit = plusLong.slice(0, i) + plusLong.slice(i + 1);
+      if (reduit !== plusCourt) continue;
+      ch = plusLong.charAt(i).toLowerCase();
+      /* Le banc vocal, à défaut d'autre règle, double la première voyelle.
+         Une consonne doublée en trop, ou une voyelle plus loin, reste une faute. */
+      if ("aeiouy".indexOf(ch) === -1) return true;
+      firstVoy = plusCourt.toLowerCase().search(/[aeiouy]/);
+      if (firstVoy === -1) return true;
+      if (i - 1 !== firstVoy && i !== firstVoy) return true;
+      return false;
     }
     return false;
   }
@@ -373,6 +432,14 @@
     return out.length ? out : tokens;
   }
 
+  function aParticule(tokens) {
+    var i;
+    for (i = 0; i < tokens.length; i++) {
+      if (PARTICULES_IDENT[tokens[i].n]) return true;
+    }
+    return false;
+  }
+
   function jointToks(tokens) {
     var i, out = [];
     for (i = 0; i < tokens.length; i++) out.push(tokens[i].n);
@@ -384,8 +451,17 @@
     var Noms = outils.Noms;
     var Voix = outils.Voix;
     var brut = String(phrase || "");
+    var dit = Noms && Noms.nomDit ? (Noms.nomDit(brut) || brut) : brut;
     var extrait = Noms && Noms.extractSpokenName ? (Noms.extractSpokenName(brut) || "") : "";
-    if (!extrait && Noms && Noms.nomDit) extrait = Noms.nomDit(brut);
+    var pDit, pEx;
+    if (!extrait) extrait = dit || brut;
+    else if (dit) {
+      /* « ben » est un tic de parole, mais aussi une particule de nom
+         (Ben Affleck, Khalifa ben…). On le garde s'il ouvre un nom composé. */
+      pDit = plierNom(dit, Voix).split(" ").filter(Boolean);
+      pEx = plierNom(extrait, Voix).split(" ").filter(Boolean);
+      if (pDit.length > pEx.length && /^(ben|ibn|bin|al)$/.test(pDit[0])) extrait = dit;
+    }
     if (!extrait) extrait = brut;
     return decouper(plierNom(extrait, Voix), Voix);
   }
@@ -409,7 +485,16 @@
   }
 
   function variantesOrdre(tokens) {
-    return [tokens, inverserBouts(tokens), renverserToks(tokens), tournerGauche(tokens), tournerDroite(tokens)];
+    var out = [tokens, inverserBouts(tokens), renverserToks(tokens), tournerGauche(tokens), tournerDroite(tokens)];
+    var i, tour;
+    if (tokens.length >= 3 && tokens.length <= 6) {
+      tour = tokens;
+      for (i = 0; i < tokens.length - 1; i++) {
+        tour = tournerGauche(tour);
+        out.push(tour);
+      }
+    }
+    return out;
   }
 
   /* Identité Essentiel : le prénom et le nom doivent tous deux coller.
@@ -426,16 +511,35 @@
     if (q.length === 1 || c.length === 1) return { ok: false, exact: false };
     vars = variantesOrdre(q);
     for (i = 0; i < vars.length; i++) {
-      if (alignerExact(vars[i], c) || alignerExact(utilesToks(vars[i]), utilesToks(c))) {
-        return { ok: true, exact: true };
-      }
+      if (alignerExact(vars[i], c)) return { ok: true, exact: true };
     }
     for (i = 0; i < vars.length; i++) {
-      if (alignerToks(vars[i], c) || alignerToks(utilesToks(vars[i]), utilesToks(c))) {
-        return { ok: true, exact: false };
+      if (alignerToks(vars[i], c)) return { ok: true, exact: false };
+    }
+    /* Particules omises seulement : « Ludwig Beethoven » pour Ludwig van Beethoven.
+       Si la particule est dite, on ne fusionne pas avec l'entrée sans particule. */
+    if (!aParticule(q) && aParticule(c)) {
+      for (i = 0; i < vars.length; i++) {
+        if (alignerExact(utilesToks(vars[i]), utilesToks(c))) return { ok: true, exact: true };
+      }
+      for (i = 0; i < vars.length; i++) {
+        if (alignerToks(utilesToks(vars[i]), utilesToks(c))) return { ok: true, exact: false };
       }
     }
     return { ok: false, exact: false };
+  }
+
+  function identiteNomOfficiel(q, forme) {
+    var c = forme.tokens;
+    var vars, i;
+    if (!q.length || !c.length) return false;
+    if (q.length === 1 && c.length === 1) return jetonsEgaux(q[0], c[0]);
+    if (q.length === 1 || c.length === 1) return false;
+    vars = variantesOrdre(q);
+    for (i = 0; i < vars.length; i++) {
+      if (alignerExact(vars[i], c) || alignerToks(vars[i], c)) return true;
+    }
+    return false;
   }
 
   function tokenSim(a, b) {
@@ -757,6 +861,9 @@
           if (jointToks(varsOff[vo]) === nomJoint) officiel = true;
         }
       }
+      /* Alias trompeur (Alexandre le Grand / « alexandre iii ») : le nom
+         officiel passe devant, même si la saisie a une faute vocale. */
+      if (!officiel && item.formes[0] && identiteNomOfficiel(qIdent, item.formes[0])) officiel = true;
       if (!identite && meilleur.score < 0.4) continue;
       meilleurs.push({
         nom: item.nom,
@@ -833,14 +940,26 @@
       };
     }
     if (second && second.complet && !top.exact && marge + 1e-9 < MARGE) {
-      return {
-        action: "refuser",
-        raison: "marge",
-        nom: "",
-        description: "",
-        score: top.score,
-        marge: marge
-      };
+      /* Un alias d'une autre personne ne doit pas bloquer le nom officiel. */
+      if (!(top.officiel && !second.officiel)) {
+        var dit = String(trouvaille.normalise || "").replace(/\s+/g, "");
+        var nomTop = plierNom(top.nom, outilsDe({}).Voix || (typeof globalThis !== "undefined" ? globalThis.Voix : null)).replace(/\s+/g, "");
+        var nomSecond = plierNom(second.nom, outilsDe({}).Voix || (typeof globalThis !== "undefined" ? globalThis.Voix : null)).replace(/\s+/g, "");
+        if (!nomTop) nomTop = String(top.nom || "").toLowerCase().replace(/\s+/g, "");
+        if (!nomSecond) nomSecond = String(second.nom || "").toLowerCase().replace(/\s+/g, "");
+        var procheTop = dit ? simTexte(dit, nomTop) : 0;
+        var procheSecond = dit ? simTexte(dit, nomSecond) : 0;
+        if (!(top.officiel && second.officiel && procheTop >= procheSecond + 0.03)) {
+          return {
+            action: "refuser",
+            raison: "marge",
+            nom: "",
+            description: "",
+            score: top.score,
+            marge: marge
+          };
+        }
+      }
     }
     return {
       action: "accepter",

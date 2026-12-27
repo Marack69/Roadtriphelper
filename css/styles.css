@@ -1452,7 +1452,20 @@ h1 span, .title-accent { color: #D97757; }
   60% { transform: translateX(-3px); }
   80% { transform: translateX(2px); }
 }
-.switch { display: flex; gap: 10px; align-items: center; font-size: 1.15rem; }
+.switch { display: flex; gap: 10px; align-items: center; font-size: 1.15rem; min-height: 48px; }
+.panel-amis .switch input,
+#guest-join input,
+#vf-box input,
+#vf-box .btn,
+#guest-join .btn {
+  min-height: 48px;
+  min-width: 48px;
+}
+#guest-join h2 { margin: 0; font-size: 1.35rem; }
+#amis-annee-label, #amis-surnom-saisie-label, #amis-restaurer-label {
+  color: var(--text);
+  font-weight: 700;
+}
 @keyframes mouth-move {
   50% { transform: scaleY(0.4); }
 }
@@ -1534,10 +1547,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2026-12-26-18 */
+/* mur-pierre 2026-12-26-20 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-26-18");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-26-20");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;
@@ -2569,7 +2582,8 @@ a.btn {
   #amis-vue-amis .amis-liste-bloc { grid-column: 2; }
   #amis-vue-amis > .switch,
   #amis-vue-amis > #amis-presence-note { grid-column: 1 / -1; }
-  #amis-liste-haut { grid-row: 2 / span 5; }
+  #amis-liste-haut { grid-row: 2 / span 3; }
+  #amis-demandes-bloc { grid-row: 5; }
   #amis-vue-rang { grid-template-columns: 1fr; }
   .amis-ajout .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-content: start; grid-auto-rows: max-content; }
   #amis-corps > .amis-liaisons { grid-column: 1 / -1; }
@@ -2615,7 +2629,7 @@ a.btn {
   gap: 6px;
   align-items: center;
 }
-.amis-ligne .btn { min-height: 44px; font-size: 0.95rem; }
+.amis-ligne .btn { min-height: 48px; font-size: 0.95rem; }
 .amis-ligne .btn-rejoindre {
   min-height: 48px;
   min-width: 48px;
@@ -2711,18 +2725,21 @@ a.btn {
   display: block;
   width: 100%;
   margin: 0;
-  padding: 0;
+  padding: 8px 0;
+  min-height: 48px;
   border: 0;
   background: none;
-  color: inherit;
+  color: var(--text);
   font: inherit;
+  font-weight: 700;
   text-align: left;
   cursor: pointer;
 }
 #amis-surnom-saisie,
-#amis-restaurer-saisie {
+#amis-restaurer-saisie,
+#guest-name {
   width: 100%;
-  min-height: 42px;
+  min-height: 48px;
   border-radius: 12px;
   border: 2px solid rgba(240, 196, 96, 0.8);
   background: #1a120c;
@@ -2767,27 +2784,37 @@ body.page-amis #amis-parent {
   overflow: auto;
   align-content: start;
   justify-content: start;
-  padding-bottom: 8px;
+  padding-bottom: 16px;
+  scroll-padding-bottom: 16px;
 }
 body.page-amis #amis-pied,
 body.page-amis #btn-amis-fermer { flex: none; }
+body.page-amis #amis-pied .btn,
+body.page-amis #btn-amis-fermer {
+  min-height: 48px;
+  color: #f4f6f8;
+  font-weight: 800;
+}
+body.page-amis #btn-amis-fermer { color: #1c1506; }
+body.page-amis #amis-pied .btn.secondary {
+  color: #f4f6f8;
+  border-color: rgba(240, 212, 138, 0.85);
+  background: rgba(240, 212, 138, 0.12);
+}
 @media (max-width: 700px) {
-  body.page-amis #amis-liaisons-note,
-  body.page-amis .amis-liaisons-liens { display: none; }
-  body.page-amis .amis-liaisons .btn { min-height: 44px; }
+  body.page-amis .amis-liaisons .btn { min-height: 48px; }
   body.page-amis .amis-qr { width: 48px; height: 48px; }
   body.page-amis .amis-haut { grid-template-columns: minmax(0, 1fr) 48px; }
   body.page-amis .amis-code { font-size: 1.2rem; }
-  body.page-amis #amis-surnom { display: none; }
   .amis-qr { width: 72px; height: 72px; }
   .amis-haut { grid-template-columns: minmax(0, 1fr) 72px; }
   .amis-code { font-size: 1.35rem; letter-spacing: 0.08em; }
   .panel-amis .card { padding: 8px; gap: 6px; }
-  .panel-amis .btn { min-height: 44px; font-size: 0.92rem; }
+  .panel-amis .btn { min-height: 48px; font-size: 0.92rem; }
   .amis-liaisons .btn, .amis-lie .btn { min-height: 48px; font-size: 0.95rem; }
-  .amis-ligne .btn { min-height: 44px; font-size: 0.86rem; }
+  .amis-ligne .btn { min-height: 48px; font-size: 0.86rem; }
   .amis-ligne .btn-rejoindre { min-height: 48px; font-size: 0.95rem; }
-  #amis-code-saisie { min-height: 40px; font-size: 1.1rem; }
+  #amis-code-saisie { min-height: 48px; font-size: 1.1rem; }
   .amis-corps, .amis-vue, .amis-pied { gap: 5px; }
   .amis-liaisons { gap: 6px; }
   #amis-liaisons-note { font-size: 0.86rem; }
@@ -2798,11 +2825,11 @@ body.page-amis #btn-amis-fermer { flex: none; }
   .amis-qr { width: 96px; height: 96px; }
   .amis-haut { grid-template-columns: minmax(0, 1fr) 96px; }
   .amis-code { font-size: 1.75rem; }
-  .panel-amis .btn { min-height: 44px; font-size: 0.95rem; }
+  .panel-amis .btn { min-height: 48px; font-size: 0.95rem; }
   .amis-liaisons .btn, .amis-lie .btn { min-height: 48px; }
   .panel-amis .card { padding: 8px 12px; gap: 6px; }
-  #amis-code-saisie { min-height: 44px; font-size: 1.15rem; }
-  .amis-ligne .btn { min-height: 44px; }
+  #amis-code-saisie { min-height: 48px; font-size: 1.15rem; }
+  .amis-ligne .btn { min-height: 48px; }
   .amis-ligne .btn-rejoindre { min-height: 48px; }
   .amis-corps, .amis-vue, .amis-pied { gap: 6px; }
 }
