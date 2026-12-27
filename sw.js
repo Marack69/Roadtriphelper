@@ -12,7 +12,7 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  var VERSION = "2026-12-26-21";
+  var VERSION = "2026-12-26-22";
   var PREFIXE = "jeu-des-noms-";
 
   var FICHIERS = [

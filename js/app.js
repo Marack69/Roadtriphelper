@@ -4222,6 +4222,7 @@
     $("play").hidden = !(started || finished);
     document.body.classList.toggle("partie-en-cours", started);
     document.body.classList.toggle("partie-terminee", finished);
+    document.body.classList.toggle("setup-en-cours", !!(setup && !started && !finished));
     document.body.classList.toggle("contre-montre", !!(window.Chrono && window.Chrono.actif(game.typeId) && (started || finished)));
     document.body.classList.toggle("defi-jour", !!(defiActif() && (started || finished)));
     document.body.classList.toggle("categorie-imposee", !!(window.Categorie && window.Categorie.actif(game.typeId) && (started || finished)));
@@ -10564,8 +10565,13 @@
       chemin: chemin || "inscription"
     }) : { action: "poser", journal: "" };
     if (planQ.action === "garder") {
-      debug("inscription · question gardée · " + (chemin || "inscription") + " · " + ms + " ms");
-      return;
+      var titreInscription = $("enroll-title");
+      var dejaAffiche = !!(titreInscription && setup.prompt && titreInscription.textContent === setup.prompt);
+      if (dejaAffiche) {
+        debug("inscription · question gardée · " + (chemin || "inscription") + " · " + ms + " ms");
+        return;
+      }
+      debug("inscription · question mise à jour pendant l'écoute · " + (setup.prompt || ""));
     }
     if (planQ.journal) debug(planQ.journal);
     var phase = setup.phase;
@@ -11117,10 +11123,11 @@
     inscription = { voixFinie: 0, ecouteDepuis: 0, ecouteMs: 0, relances: 0, silence: false, niveau: 0 };
     var anciens = lireJoueursSauves();
     if (anciens.length) {
-      setup = { phase: "ask-same", names: anciens, prompt: window.Noms.questionMemesJoueurs(anciens, window.Phrases && window.Phrases.lang() === "en") };
+      setup = { phase: "ask-same", names: anciens, chaine: true, prompt: window.Noms.questionMemesJoueurs(anciens, window.Phrases && window.Phrases.lang() === "en") };
       debug("démarrage · mêmes joueurs proposés · " + anciens.join(", "));
     } else {
       setup = window.Noms.blankSetup();
+      setup.chaine = true;
     }
     defiAmiCharge = null;
     defiAmiPartie = null;
@@ -11184,6 +11191,7 @@
       vraiFaux: !!(setup && setup.vraiFaux),
       contre: !!(setup && setup.contre),
       categorie: !!(setup && setup.categorie),
+      chaine: !!(setup && setup.chaine),
       objectifCoop: "",
       nomsEquipes: ["", ""],
       affectationEquipes: [],
@@ -11248,6 +11256,12 @@
       speakStep();
       return;
     }
+    if (setup.chaine) {
+      setup.typeId = "chaine";
+      setup.phase = "done";
+      finishSetup();
+      return;
+    }
     if (setup.coop) {
       setup.typeId = "coop";
       setup.phase = "ask-objectif-coop";
@@ -11283,6 +11297,7 @@
     setup.vraiFaux = !!flags.vraiFaux;
     setup.contre = !!flags.contre;
     setup.categorie = !!flags.categorie;
+    setup.chaine = !!flags.chaine;
     if (setup.solo) {
       setup.count = 1;
       setup.phase = "ask-name";

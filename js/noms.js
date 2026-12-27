@@ -448,6 +448,7 @@
       vraiFaux: false,
       contre: false,
       categorie: false,
+      chaine: false,
       objectifCoop: "",
       nomsEquipes: ["", ""],
       affectationEquipes: [],
@@ -478,6 +479,7 @@
       vraiFaux: base.vraiFaux === true,
       contre: base.contre === true,
       categorie: base.categorie === true,
+      chaine: base.chaine === true,
       objectifCoop: base.objectifCoop || "",
       nomsEquipes: Array.isArray(base.nomsEquipes) ? base.nomsEquipes.slice(0, 2) : ["", ""],
       affectationEquipes: Array.isArray(base.affectationEquipes) ? base.affectationEquipes.slice() : [],
@@ -741,6 +743,8 @@
       return acceptType(state, partyType("contre") || { id: "contre", chrono: true });
     } else if (state.categorie) {
       return acceptType(state, partyType("categorie") || { id: "categorie", chrono: false, categorie: true });
+    } else if (state.chaine) {
+      return acceptType(state, partyType("chaine") || { id: "chaine", chrono: false });
     } else {
       enterType(state, types);
     }

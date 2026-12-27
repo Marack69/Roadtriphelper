@@ -2768,6 +2768,7 @@
   var long = Enregistre.planReprisePage({ evenement: "resume", cacheMs: 0, inactifMs: 10 * 60 * 1000 });
   expect("dix minutes demandent un toucher", long.action === "toucher" && long.message === "Touche pour reprendre" && long.parler === false, true);
   expect("invitation vivante non reposée", Enregistre.planInvitation({ ecouteVivante: true, ecouteMs: 4000, repose: true, chemin: "silence" }).action, "garder");
+  expect("écoute vivante sous 8 s garde l'invitation", Enregistre.planInvitation({ ecouteVivante: true, ecouteMs: 1200, repose: false, chemin: "inscription" }).action, "garder");
   var reposee = Enregistre.planInvitation({ ecouteVivante: false, ecouteMs: 1000, repose: true, chemin: "silence" });
   expect("question reposée après l'écoute", reposee.action === "reposer" && reposee.journal.indexOf("silence") !== -1, true);
   expect("pouls si la minuterie dérive", Enregistre.planPouls({ maintenant: 5000, attendu: 1000 }).journal.indexOf("dérive 4000 ms") !== -1, true);
@@ -3259,6 +3260,11 @@
   expect("annonce catégorie anglaise", Categorie.annonceTour("sportifs", "Anne", "D", "en"), "Category: athletes. Your turn, Anne, an athlete whose name starts with D.");
   expect("classique inchangé après le nom", Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Alex").phase, "ask-type");
   expect("classique toujours chaîne", Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Alex"), "classique").typeId, "chaine");
+  var classiqueMenu = Noms.blankSetup();
+  classiqueMenu.chaine = true;
+  classiqueMenu = Noms.applySetup(Noms.applySetup(classiqueMenu, "1"), "Alex");
+  expect("bouton Classique saute le type", classiqueMenu.phase, "done");
+  expect("bouton Classique reste la chaîne", classiqueMenu.typeId, "chaine");
   expect("contre-la-montre encore la durée", Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Alex"), "contre-la-montre").phase, "ask-duree");
   expect("défi saute encore le type", Noms.applySetup(Noms.applySetup(Object.assign(Noms.blankSetup(), { defi: true }), "1"), "Alex").typeId, "defi");
   var catAsk = Noms.applySetup(Noms.applySetup(Noms.applySetup(Noms.blankSetup(), "1"), "Alex"), "catégorie imposée");
@@ -4085,7 +4091,15 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2026-12-26-21");
+    expect("version demandée", Version.VERSION, "2026-12-26-22");
+    expect("question d'inscription mise à jour pendant l'écoute", jeu.indexOf("inscription · question mise à jour pendant l'écoute") !== -1, true);
+    expect("cadres masqués pendant l'inscription courte", cssMenu.indexOf("body.setup-en-cours .frame-row { display: none; }") !== -1, true);
+    expect("inscription courte en une colonne", cssMenu.indexOf("body.setup-en-cours:not(.partie-en-cours):not(.partie-terminee) .claudia-hero") !== -1, true);
+    expect("option téléphone sur une ligne", cssMenu.indexOf("body.accueil-modes .mode-option-label .mode-carte-nom { white-space: nowrap; font-size: 0.92rem; }") !== -1, true);
+    expect("partie téléphone sans débordement horizontal", cssMenu.indexOf("html, body.partie-en-cours { overflow-x: hidden; }") !== -1, true);
+    expect("légende du cadre masquée si le relais tombe", cssMenu.indexOf("body.relais-panne.partie-en-cours .found-frame figcaption { display: none; }") !== -1, true);
+    var journal24 = require("fs").readFileSync(require("path").join(__dirname, "../docs/journal-24h.md"), "utf8");
+    expect("journal 24h", journal24.indexOf("PR 61") !== -1 && journal24.indexOf("PR 82") !== -1 && journal24.indexOf("NON FUSIONNÉE") !== -1 && journal24.indexOf("En attente d'Eric") !== -1, true);
     expect("libellé du petit cadre masqué à l'accueil", cssMenu.indexOf("body.accueil-modes #found-kicker { display: none; }") !== -1, true);
     expect("libellé du petit cadre masqué en partie étroite", cssMenu.indexOf("body.partie-en-cours #found-kicker { display: none; }") !== -1, true);
     expect("état Oui/Non des options", pageMenu.indexOf('id="sens-inverse-etat"') !== -1 && pageMenu.indexOf('id="vote-passagers-etat"') !== -1, true);
