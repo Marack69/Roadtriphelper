@@ -41,9 +41,47 @@ CREATE TABLE IF NOT EXISTS compteur_ip (
   PRIMARY KEY (ip, jour)
 );
 
+-- Liaisons Facebook / X : fournisseur, id externe, nom affiché, date.
+-- Aucun jeton d'accès. Les tables oauth_* ne gardent que l'état temporaire PKCE.
+CREATE TABLE IF NOT EXISTS liaisons (
+  profil_id TEXT NOT NULL,
+  fournisseur TEXT NOT NULL,
+  externe_id TEXT NOT NULL,
+  nom_affiche TEXT NOT NULL,
+  lie_le TEXT NOT NULL,
+  PRIMARY KEY (profil_id, fournisseur),
+  UNIQUE (fournisseur, externe_id)
+);
+
+CREATE TABLE IF NOT EXISTS oauth_tickets (
+  ticket_hash TEXT PRIMARY KEY,
+  fournisseur TEXT NOT NULL,
+  profil_id TEXT NOT NULL,
+  cree_ms INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS oauth_etats (
+  state TEXT PRIMARY KEY,
+  fournisseur TEXT NOT NULL,
+  profil_id TEXT NOT NULL,
+  code_verifier TEXT NOT NULL,
+  cree_ms INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS suppressions (
+  code TEXT PRIMARY KEY,
+  fournisseur TEXT NOT NULL,
+  externe_id TEXT NOT NULL,
+  statut TEXT NOT NULL,
+  cree_le TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_profils_code ON profils (code);
 CREATE INDEX IF NOT EXISTS idx_demandes_vers ON demandes (vers_id);
 CREATE INDEX IF NOT EXISTS idx_demandes_de ON demandes (de_id);
 CREATE INDEX IF NOT EXISTS idx_amities_a ON amities (a_id);
 CREATE INDEX IF NOT EXISTS idx_resultats_jour ON resultats (jour);
 CREATE INDEX IF NOT EXISTS idx_compteur_ip_jour ON compteur_ip (ip, jour);
+CREATE INDEX IF NOT EXISTS idx_liaisons_externe ON liaisons (fournisseur, externe_id);
+CREATE INDEX IF NOT EXISTS idx_oauth_tickets_profil ON oauth_tickets (profil_id);
+CREATE INDEX IF NOT EXISTS idx_oauth_etats_profil ON oauth_etats (profil_id);

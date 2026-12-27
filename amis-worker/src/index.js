@@ -1,6 +1,19 @@
 /* Worker des amis et du classement du défi du jour.
    Séparé du relais jeu-des-noms-relais. D1 seulement, forfait gratuit. */
 
+import {
+  creerTicket,
+  debutOauth,
+  delierRoute,
+  estNavigationAuth,
+  fournisseurValide,
+  lireLiaisonsRoute,
+  retourOauth,
+  statutSuppression,
+  suppressionFacebook,
+  supprimerLiaisonsProfil
+} from "./auth.js";
+
 export var ORIGINE = "https://marack69.github.io";
 export var FUSEAU = "America/Toronto";
 export var ALPHABET_CODE = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
@@ -449,6 +462,7 @@ async function supprimerProfil(request, env, origin) {
   await env.DB.prepare("DELETE FROM resultats WHERE profil_id = ?").bind(moi.id).run();
   await env.DB.prepare("DELETE FROM amities WHERE a_id = ? OR b_id = ?").bind(moi.id, moi.id).run();
   await env.DB.prepare("DELETE FROM demandes WHERE de_id = ? OR vers_id = ?").bind(moi.id, moi.id).run();
+  await supprimerLiaisonsProfil(env, moi.id);
   await env.DB.prepare("DELETE FROM profils WHERE id = ?").bind(moi.id).run();
   return json({ ok: true }, 200, origin);
 }
@@ -458,7 +472,9 @@ export async function handleRequest(request, env) {
   var origin = request.headers.get("Origin") || "";
   var path = url.pathname;
   if (request.method === "OPTIONS") return preflight(request);
-  if (origin && !autoriserOrigine(origin)) return json({ erreur: "origine refusee" }, 403, origin);
+  if (!estNavigationAuth(path, request.method) && origin && !autoriserOrigine(origin)) {
+    return json({ erreur: "origine refusee" }, 403, origin);
+  }
   if (!env || !env.DB) return json({ erreur: "base absente" }, 503, origin);
   try {
     if (path === "/v1/sante" && request.method === "GET") return json({ ok: true }, 200, origin);
@@ -477,6 +493,27 @@ export async function handleRequest(request, env) {
     if (path === "/v1/defi" && request.method === "POST") return envoyerDefi(request, env, origin);
     if (path === "/v1/classement/jour" && request.method === "GET") return classement(request, env, origin, "jour");
     if (path === "/v1/classement/semaine" && request.method === "GET") return classement(request, env, origin, "semaine");
+    if (path === "/v1/auth" && request.method === "GET") return lireLiaisonsRoute(request, env, origin, profilAuth, json);
+    if (path === "/v1/auth/facebook/suppression" && request.method === "POST") {
+      return suppressionFacebook(request, env, json, jourEst);
+    }
+    if (path === "/v1/auth/suppression" && request.method === "GET") {
+      return statutSuppression(request, env, origin, json);
+    }
+    var authMatch = /^\/v1\/auth\/([^/]+)(?:\/(debut|retour))?$/.exec(path);
+    if (authMatch) {
+      var fournisseur = fournisseurValide(authMatch[1]);
+      var action = authMatch[2] || "";
+      if (!fournisseur) return json({ erreur: "fournisseur inconnu" }, 404, origin);
+      if (action === "debut" && request.method === "POST") {
+        return creerTicket(request, env, origin, fournisseur, profilAuth, json, jourEst);
+      }
+      if (action === "debut" && request.method === "GET") return debutOauth(request, env, fournisseur, json, jourEst);
+      if (action === "retour" && request.method === "GET") return retourOauth(request, env, fournisseur, jourEst);
+      if (!action && request.method === "DELETE") {
+        return delierRoute(request, env, origin, fournisseur, profilAuth, json);
+      }
+    }
     return json({ erreur: "route inconnue" }, 404, origin);
   } catch (error) {
     return json({ erreur: "erreur interne" }, 500, origin);

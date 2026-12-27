@@ -170,6 +170,9 @@ Le portrait de Claudia est une vidéo, sous `assets/claudia/` : `arrivee`, `depa
 - `js/profil.js` — profils et historique locaux, dans le navigateur seulement
 - `js/amis.js` — code d'ami, liste d'amis et classement du défi du jour. Seul fichier client qui joint `https://jeu-des-noms-amis.marack.workers.dev`.
 - `amis-worker/` — Worker Cloudflare séparé (D1) pour B12 et B13. Distinct du relais `jeu-des-noms-relais`.
+- `confidentialite.html` — politique de confidentialité
+- `suppression-donnees.html` — instructions de suppression des données
+- `docs/liaison-comptes.md` — étapes pour créer les apps Facebook et X, puis poser les secrets
 - `js/chrono.js` — contre-la-montre : durée, bonus, pause et fin, sans interface
 - `js/defi.js` — défi du jour : date de l'Est, lettre, points, fin et série, sans interface
 - `js/defi-ami.js` — défi lancé à un ami par lien `#defi=`, sans serveur
@@ -192,6 +195,10 @@ Loi 25 : un renseignement d'un mineur de moins de 14 ans demande le consentement
 
 Données envoyées, seulement après consentement : surnom, code d'ami, scores du défi du jour. Aucun prénom réel, aucune voix, aucune position. Pas de classement public mondial : le classement du jour et de la semaine ne montre que les amis acceptés.
 
+Si les fonctions en ligne sont activées, et si le joueur a 14 ans ou plus (ou le consentement d'un parent), l'écran Amis propose **Lier mon compte Facebook** et **Lier mon compte X**. La liaison passe par le Worker, sans SDK Facebook dans la page. Le serveur ne garde que le fournisseur, l'identifiant externe, le nom affiché et la date. Aucun jeton d'accès n'est conservé. Les boutons de partage en fin de partie restent ceux d'avant.
+
+Politique de confidentialité : [confidentialite.html](confidentialite.html). Suppression des données : [suppression-donnees.html](suppression-donnees.html). Pour créer les apps et poser les secrets : [docs/liaison-comptes.md](docs/liaison-comptes.md).
+
 Si le serveur ne répond pas, ou s'il n'est pas encore déployé, le menu Amis l'indique et le jeu continue.
 
 ### Déployer `amis-worker` (forfait gratuit)
@@ -210,6 +217,8 @@ npx wrangler deploy
 ```
 
 L'adresse prévue est `https://jeu-des-noms-amis.marack.workers.dev`. CORS : seulement l'origine `https://marack69.github.io`. Essais sans déployer : `node amis-worker/test.js`.
+
+Les secrets `X_CLIENT_ID`, `X_CLIENT_SECRET`, `FB_APP_ID` et `FB_APP_SECRET` se posent avec `npx wrangler secret put`, jamais dans le code. Détail : [docs/liaison-comptes.md](docs/liaison-comptes.md).
 
 ## Jeu hors ligne
 

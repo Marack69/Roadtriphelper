@@ -13,7 +13,9 @@ var files = [
   "index.html",
   "tests.html",
   "css/styles.css",
-  "sw.js"
+  "sw.js",
+  "confidentialite.html",
+  "suppression-donnees.html"
 ];
 
 function todayStamp() {

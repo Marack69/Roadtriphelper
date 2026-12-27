@@ -12,7 +12,7 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  var VERSION = "2026-12-26-16";
+  var VERSION = "2026-12-26-17";
   var PREFIXE = "jeu-des-noms-";
 
   var FICHIERS = [
@@ -106,6 +106,13 @@
     return false;
   }
 
+  function estAuthAmis(url) {
+    var chemin = cheminDe(url);
+    if (chemin.indexOf("/v1/auth") !== -1) return true;
+    if (String(url || "").indexOf("/v1/auth") !== -1) return true;
+    return false;
+  }
+
   function estReseauSeulement(url) {
     if (estRelaisOuAmis(url)) return true;
     var hote = hoteDe(url);
@@ -124,7 +131,7 @@
   }
 
   function peutMettreEnCache(url) {
-    if (estReseauSeulement(url) || estRelaisOuAmis(url)) return false;
+    if (estReseauSeulement(url) || estRelaisOuAmis(url) || estAuthAmis(url)) return false;
     return true;
   }
 
@@ -243,7 +250,7 @@
       return fetchFn(request);
     }
     var url = request.url;
-    if (!peutMettreEnCache(url) || estRelaisOuAmis(url) || estReseauSeulement(url)) {
+    if (!peutMettreEnCache(url) || estRelaisOuAmis(url) || estAuthAmis(url) || estReseauSeulement(url)) {
       return fetchFn(request);
     }
     if (request.mode === "navigate" || estReseauDabord(url)) {
@@ -267,7 +274,7 @@
       var request = event.request;
       if (!request) return;
       if (request.method !== "GET") return;
-      if (estRelaisOuAmis(request.url) || estReseauSeulement(request.url)) return;
+      if (estRelaisOuAmis(request.url) || estAuthAmis(request.url) || estReseauSeulement(request.url)) return;
       event.respondWith(repondre(event, { caches: worker.caches, fetch: worker.fetch.bind(worker) }));
     });
   }
@@ -278,6 +285,7 @@
     nomCache: nomCache,
     fichiers: fichiers,
     estRelaisOuAmis: estRelaisOuAmis,
+    estAuthAmis: estAuthAmis,
     estReseauSeulement: estReseauSeulement,
     estReseauDabord: estReseauDabord,
     peutMettreEnCache: peutMettreEnCache,

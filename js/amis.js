@@ -516,6 +516,71 @@
     });
   }
 
+  function fournisseurLiaison(value) {
+    var nom = String(value || "").toLowerCase();
+    if (nom === "x" || nom === "facebook") return nom;
+    return "";
+  }
+
+  function lireLiaisons(options) {
+    options = options || {};
+    return appeler({
+      fetch: options.fetch,
+      base: options.base,
+      etat: options.etat,
+      chemin: "/v1/auth",
+      methode: "GET"
+    });
+  }
+
+  function preparerLiaison(options) {
+    options = options || {};
+    var fournisseur = fournisseurLiaison(options.fournisseur);
+    if (!fournisseur) return Promise.reject({ status: 400, erreur: "fournisseur inconnu" });
+    return appeler({
+      fetch: options.fetch,
+      base: options.base,
+      etat: options.etat,
+      chemin: "/v1/auth/" + fournisseur + "/debut",
+      methode: "POST",
+      corps: {}
+    });
+  }
+
+  function delierCompte(options) {
+    options = options || {};
+    var fournisseur = fournisseurLiaison(options.fournisseur);
+    if (!fournisseur) return Promise.reject({ status: 400, erreur: "fournisseur inconnu" });
+    return appeler({
+      fetch: options.fetch,
+      base: options.base,
+      etat: options.etat,
+      chemin: "/v1/auth/" + fournisseur,
+      methode: "DELETE"
+    });
+  }
+
+  function lireRetourLiaison(search) {
+    var params;
+    var liaison, fournisseur;
+    try {
+      params = new URLSearchParams(String(search || "").replace(/^\?/, ""));
+    } catch (error) {
+      return null;
+    }
+    liaison = params.get("liaison") || "";
+    fournisseur = fournisseurLiaison(params.get("fournisseur"));
+    if (!liaison) return null;
+    if (liaison !== "ok" && liaison !== "refus" && liaison !== "erreur" && liaison !== "deja-lie" && liaison !== "non-configuree") {
+      return null;
+    }
+    return { liaison: liaison, fournisseur: fournisseur };
+  }
+
+  function liaisonsAutorisees(etat, maintenant) {
+    return fonctionsAutorisees(etat, maintenant);
+  }
+
   function codeRecuperation(etat) {
     etat = copierEtat(etat);
     if (!etat.id || !etat.secret) return "";
@@ -557,6 +622,12 @@
     envoyerResultat: envoyerResultat,
     classement: classement,
     supprimerProfil: supprimerProfil,
-    codeRecuperation: codeRecuperation
+    codeRecuperation: codeRecuperation,
+    fournisseurLiaison: fournisseurLiaison,
+    lireLiaisons: lireLiaisons,
+    preparerLiaison: preparerLiaison,
+    delierCompte: delierCompte,
+    lireRetourLiaison: lireRetourLiaison,
+    liaisonsAutorisees: liaisonsAutorisees
   };
 });

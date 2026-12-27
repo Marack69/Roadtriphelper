@@ -186,6 +186,8 @@
   var amisPeriode = "jour";
   var amisVue = "amis";
   var amisEcouteCode = false;
+  var liaisonApercu = "";
+  var liaisonsCache = [];
   var nouveauxProfils = [];
   var anneesIgnorees = {};
   var taquinClipPlayed = false;
@@ -2928,6 +2930,7 @@
     if ($("amis-corps")) $("amis-corps").hidden = true;
     if ($("amis-pied")) $("amis-pied").hidden = true;
     if ($("amis-surnom-edit")) $("amis-surnom-edit").hidden = true;
+    if ($("amis-liaisons")) $("amis-liaisons").hidden = true;
   }
 
   function peindreListeAmis(host, rows, actions) {
@@ -2977,8 +2980,145 @@
   }
 
   function messageErreurAmis(error) {
+    if (error && error.status === 503 && error.erreur === "liaison non configurée") {
+      return texteAmis("friendsLinkOff", "La liaison des comptes n'est pas encore configurée.");
+    }
     if (!error || error.status === 0) return texteAmis("friendsUndeployed", "Le serveur des amis n'est pas encore en ligne. Le jeu continue.");
     return texteAmis("friendsOffline", "Le serveur des amis ne répond pas. Le jeu continue.");
+  }
+
+  function liaisonDe(fournisseur) {
+    var i;
+    for (i = 0; i < liaisonsCache.length; i++) {
+      if (liaisonsCache[i] && liaisonsCache[i].fournisseur === fournisseur) return liaisonsCache[i];
+    }
+    return null;
+  }
+
+  function peindreUneLiaison(fournisseur) {
+    var lien = liaisonDe(fournisseur);
+    var btn = $("btn-lier-" + fournisseur);
+    var box = $("amis-lie-" + fournisseur);
+    var nom = $("amis-lie-" + fournisseur + "-nom");
+    var delier = $("btn-delier-" + fournisseur);
+    if (btn) btn.hidden = !!lien;
+    if (box) box.hidden = !lien;
+    if (nom) nom.textContent = lien ? (lien.nom || "") : "";
+    if (delier) delier.textContent = texteAmis("friendsUnlink", "Délier");
+    if (btn) {
+      btn.textContent = fournisseur === "facebook"
+        ? texteAmis("friendsLinkFacebook", "Lier mon compte Facebook")
+        : texteAmis("friendsLinkX", "Lier mon compte X");
+    }
+  }
+
+  function peindreLiaisons() {
+    var store = magasinAmisLocal();
+    var etat = store ? store.lire() : null;
+    var ok = !!(window.Amis && window.Amis.liaisonsAutorisees && window.Amis.liaisonsAutorisees(etat));
+    if (liaisonApercu) ok = true;
+    if ($("amis-liaisons")) $("amis-liaisons").hidden = !ok;
+    if (!ok) return;
+    if ($("amis-liaisons-label")) $("amis-liaisons-label").textContent = texteAmis("friendsLinkTitle", "Comptes liés");
+    if ($("amis-liaisons-note")) $("amis-liaisons-note").textContent = texteAmis("friendsLinkNote", "");
+    if ($("lien-confidentialite")) $("lien-confidentialite").textContent = texteAmis("friendsPrivacy", "Confidentialité");
+    if ($("lien-suppression")) $("lien-suppression").textContent = texteAmis("friendsDeleteData", "Suppression des données");
+    if (liaisonApercu === "lie") {
+      liaisonsCache = [
+        { fournisseur: "facebook", nom: "Camille Facebook" },
+        { fournisseur: "x", nom: "@anne_x" }
+      ];
+    } else if (liaisonApercu === "lier") {
+      liaisonsCache = [];
+    }
+    peindreUneLiaison("facebook");
+    peindreUneLiaison("x");
+  }
+
+  function messageRetourLiaison(retour) {
+    if (!retour) return "";
+    if (retour.liaison === "ok") return texteAmis("friendsLinkOk", "Compte lié.");
+    if (retour.liaison === "refus") return texteAmis("friendsLinkRefuse", "La liaison a été annulée.");
+    if (retour.liaison === "deja-lie") return texteAmis("friendsLinkTaken", "Ce compte est déjà lié à un autre profil.");
+    if (retour.liaison === "non-configuree") return texteAmis("friendsLinkOff", "La liaison des comptes n'est pas encore configurée.");
+    return texteAmis("friendsLinkError", "La liaison n'a pas fonctionné. Réessaie.");
+  }
+
+  function lireApercuLiaison() {
+    var hote = "";
+    var mode = "";
+    try { hote = String(location.hostname || ""); } catch (error) { hote = ""; }
+    if (hote !== "localhost" && hote !== "127.0.0.1") return "";
+    try { mode = new URLSearchParams(location.search).get("apercu-liaison") || ""; } catch (error) { mode = ""; }
+    if (mode === "lier" || mode === "lie") return mode;
+    return "";
+  }
+
+  function preparerApercuLiaison() {
+    var store = magasinAmisLocal();
+    liaisonApercu = lireApercuLiaison();
+    if (!liaisonApercu || !store) return;
+    store.definirAnnee(1990);
+    store.accepter(true);
+    store.activer();
+    store.garderProfil({
+      id: "apercu-profil-liaison",
+      secret: "aaaaaaaaaaaaaaaaaaaaaaaa",
+      code: "AB3DEF",
+      surnom: "Renard bleu"
+    });
+  }
+
+  function lancerLiaison(fournisseur) {
+    var store = magasinAmisLocal();
+    var etat = store ? store.lire() : null;
+    if (liaisonApercu) {
+      montrerMsgAmis(texteAmis("friendsLinkOff", "La liaison des comptes n'est pas encore configurée."));
+      return;
+    }
+    if (!window.Amis || !window.Amis.liaisonsAutorisees(etat)) {
+      montrerMsgAmis(texteAmis("friendsDisabled", "Les fonctions en ligne sont désactivées."));
+      return;
+    }
+    assurerProfilAmis().then(function (profil) {
+      return window.Amis.preparerLiaison({ etat: profil, fournisseur: fournisseur });
+    }).then(function (rep) {
+      if (!rep || !rep.url) throw { status: 0 };
+      location.href = rep.url;
+    }).catch(function (error) {
+      montrerMsgAmis(messageErreurAmis(error));
+    });
+  }
+
+  function delierLiaison(fournisseur) {
+    var store = magasinAmisLocal();
+    var etat = store ? store.lire() : null;
+    if (liaisonApercu) {
+      liaisonsCache = liaisonsCache.filter(function (row) { return row.fournisseur !== fournisseur; });
+      liaisonApercu = "lier";
+      peindreLiaisons();
+      montrerMsgAmis(texteAmis("friendsUnlinked", "Compte délié."));
+      return;
+    }
+    if (!window.Amis || !etat) return;
+    window.Amis.delierCompte({ etat: etat, fournisseur: fournisseur }).then(function () {
+      montrerMsgAmis(texteAmis("friendsUnlinked", "Compte délié."));
+      return chargerAmisReseau();
+    }).catch(function (error) {
+      montrerMsgAmis(messageErreurAmis(error));
+    });
+  }
+
+  function appliquerRetourLiaison() {
+    var retour = window.Amis && window.Amis.lireRetourLiaison ? window.Amis.lireRetourLiaison(location.search) : null;
+    var propre;
+    if (!retour) return;
+    try {
+      propre = location.pathname + (location.hash || "");
+      history.replaceState(null, "", propre);
+    } catch (error) { /* ignore */ }
+    ouvrirAmis();
+    montrerMsgAmis(messageRetourLiaison(retour));
   }
 
   function assurerProfilAmis() {
@@ -3019,7 +3159,8 @@
       return Promise.all([
         window.Amis.listerDemandes({ etat: etat }),
         window.Amis.listerAmis({ etat: etat }),
-        window.Amis.classement({ etat: etat, periode: amisPeriode })
+        window.Amis.classement({ etat: etat, periode: amisPeriode }),
+        window.Amis.lireLiaisons({ etat: etat }).catch(function () { return { liaisons: [] }; })
       ]);
     }).then(function (paquets) {
       var voix;
@@ -3028,8 +3169,11 @@
       peindreRangAmis(paquets[2] && paquets[2].classement);
       voix = window.Amis.phraseRang(paquets[2] && paquets[2].classement, langUi());
       if ($("amis-rang-voix")) $("amis-rang-voix").textContent = voix;
+      liaisonsCache = paquets[3] && Array.isArray(paquets[3].liaisons) ? paquets[3].liaisons : [];
+      peindreLiaisons();
     }).catch(function (error) {
       montrerMsgAmis(messageErreurAmis(error));
+      peindreLiaisons();
     });
   }
 
@@ -3098,6 +3242,13 @@
     if ($("amis-corps")) $("amis-corps").hidden = false;
     if ($("amis-pied")) $("amis-pied").hidden = false;
     peindreVueAmis();
+    peindreLiaisons();
+    if (liaisonApercu) {
+      if ($("amis-code")) $("amis-code").textContent = etat.code || "AB3DEF";
+      if ($("amis-surnom")) $("amis-surnom").textContent = etat.surnom || "Renard bleu";
+      dessinerQrAmis($("amis-qr"), etat.code || "AB3DEF");
+      return;
+    }
     chargerAmisReseau();
   }
 
@@ -11251,6 +11402,18 @@
         montrerMsgAmis(messageErreurAmis(error));
       });
     });
+    if ($("btn-lier-facebook")) $("btn-lier-facebook").addEventListener("click", function () {
+      lancerLiaison("facebook");
+    });
+    if ($("btn-lier-x")) $("btn-lier-x").addEventListener("click", function () {
+      lancerLiaison("x");
+    });
+    if ($("btn-delier-facebook")) $("btn-delier-facebook").addEventListener("click", function () {
+      delierLiaison("facebook");
+    });
+    if ($("btn-delier-x")) $("btn-delier-x").addEventListener("click", function () {
+      delierLiaison("x");
+    });
     if ($("btn-amis-envoyer")) $("btn-amis-envoyer").addEventListener("click", function () {
       var store = magasinAmisLocal();
       var etat = store ? store.lire() : null;
@@ -11644,6 +11807,7 @@
       "btn-amis-recup", "amis-recup-qr", "btn-amis-supprimer", "btn-amis-envoyer",
       "amis-pied", "amis-surnom", "amis-surnom-saisie", "btn-amis-surnom-ok",
       "amis-restaurer-saisie", "btn-amis-restaurer-ok",
+      "amis-liaisons", "btn-lier-facebook", "btn-lier-x", "btn-delier-facebook", "btn-delier-x",
       "play-turn", "play-scores", "scores-title", "scores-hint",
       "enroll-panel", "enroll-title", "enroll-heard", "enroll-transcript", "enroll-numpad",
       "enroll-choices", "btn-terminer", "btn-finir", "fin-confirm", "btn-fin-oui", "btn-fin-non",
@@ -11672,6 +11836,7 @@
     }
     restaurerDefiAmiPartie();
     magasin();
+    preparerApercuLiaison();
     if (appliquerHash()) {
       if ($("btn-categorie-oui")) $("btn-categorie-oui").addEventListener("click", function () { onCategorieConfirmHeard("oui"); });
       if ($("btn-categorie-non")) $("btn-categorie-non").addEventListener("click", function () { onCategorieConfirmHeard("non"); });
@@ -11679,6 +11844,8 @@
       bindEvents();
       bindPageLife();
       bootLang();
+      if (liaisonApercu) ouvrirAmis();
+      else appliquerRetourLiaison();
       return;
     }
     if (game.started) chargerSons();
@@ -11697,6 +11864,8 @@
     if (window.Salon && window.Salon.readCode(location.search)) pendingJoin = true;
     var savedTab = readStore(TAB_KEY);
     selectTab(savedTab === "propos" ? "propos" : "jeu");
+    if (liaisonApercu) ouvrirAmis();
+    else appliquerRetourLiaison();
     log(
       "PAGE ouverte · secure=" + (window.isSecureContext ? "oui" : "non") +
       " · visibilité=" + document.visibilityState +

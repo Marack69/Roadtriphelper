@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="fr-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b0d11">
+  <meta name="referrer" content="no-referrer">
+  <title>Suppression des données — Le jeu des noms</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%23f0b429' width='16' height='16' rx='3'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/styles.css?v=2026-12-26-17">
+</head>
+<body class="page-legale">
+  <div class="wrap">
+    <section class="card stack glass">
+      <h1>Suppression des données</h1>
+      <p>Tu peux retirer les données du jeu des noms. Voici comment.</p>
+
+      <h2>Dans le jeu</h2>
+      <ol>
+        <li>Ouvre le menu, puis <strong>Amis</strong>.</li>
+        <li>Pour seulement délier Facebook ou X : appuie sur <strong>Délier</strong> à côté du compte lié.</li>
+        <li>Pour tout le profil en ligne (surnom, code d'ami, scores, liaisons) : appuie sur <strong>Supprimer mon profil en ligne</strong>, puis confirme.</li>
+        <li>Pour les parties gardées dans cet appareil : <strong>Mes parties</strong>, puis <strong>Effacer mes données</strong>.</li>
+      </ol>
+
+      <h2>Depuis Facebook</h2>
+      <p>Si tu retires Le jeu des noms dans les réglages Facebook, Applications et sites web, Facebook peut demander la suppression des données liées. Le serveur efface alors la liaison Facebook (identifiant et nom affiché). Le reste du profil en ligne reste tant que tu ne le supprimes pas dans le jeu.</p>
+      <p id="suppression-statut" hidden></p>
+
+      <h2>Si le serveur n'est pas encore en ligne</h2>
+      <p>Les fonctions en ligne et la liaison de comptes ne sont pas encore déployées. Dans ce cas, aucune donnée de liaison n'est gardée sur un serveur. Les données locales s'effacent dans le jeu, comme ci-dessus.</p>
+
+      <h2>Contact</h2>
+      <p>Pour demander une suppression : <span class="marque-completer">À COMPLÉTER</span> (Eric doit indiquer un courriel ou un autre moyen de contact).</p>
+      <p>Voir aussi la <a href="confidentialite.html?v=2026-12-26-17">politique de confidentialité</a>.</p>
+
+      <p><a class="btn secondary" href="./?v=2026-12-26-17">Retour au jeu</a></p>
+      <p>© 2026 Eric Massicotte. Tous droits réservés.</p>
+    </section>
+  </div>
+  <script>
+    (function () {
+      var code = "";
+      var node = document.getElementById("suppression-statut");
+      try { code = new URLSearchParams(location.search).get("code") || ""; } catch (error) { code = ""; }
+      if (!node || !/^[a-f0-9]{16}$/.test(code)) return;
+      node.hidden = false;
+      node.textContent = "Demande de suppression reçue. Code de confirmation : " + code + ".";
+    })();
+  </script>
+</body>
+</html>

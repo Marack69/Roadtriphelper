@@ -1534,10 +1534,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2026-12-26-16 */
+/* mur-pierre 2026-12-26-17 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-26-16");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-26-17");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;
@@ -2569,6 +2569,11 @@ a.btn {
   #amis-vue-amis .amis-liste-bloc { grid-column: 2; }
   #amis-vue-rang { grid-template-columns: 1fr; }
   .amis-ajout .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-content: start; grid-auto-rows: max-content; }
+  #amis-corps > .amis-liaisons { grid-column: 1 / -1; }
+  .amis-liaisons { grid-template-columns: 1fr 1fr; }
+  .amis-liaisons .eyebrow,
+  .amis-liaisons .hint,
+  .amis-liaisons-liens { grid-column: 1 / -1; }
 }
 .amis-code {
   margin: 0;
@@ -2628,6 +2633,32 @@ a.btn {
   font-size: 1.35rem;
   font-weight: 800;
 }
+.amis-liaisons {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  grid-auto-rows: max-content;
+  margin-top: 4px;
+}
+.amis-liaison-ligne { display: grid; gap: 6px; }
+.amis-liaisons .btn,
+.amis-lie .btn {
+  min-height: 48px;
+  height: auto;
+}
+.amis-lie {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.amis-lie-nom {
+  margin: 0;
+  font-weight: 800;
+  color: var(--gold);
+  overflow-wrap: anywhere;
+}
+.amis-liaisons-liens a { color: var(--warn); }
 .amis-envoi { display: grid; gap: 6px; }
 .amis-pied { display: grid; gap: 6px; flex: none; align-content: start; grid-auto-rows: max-content; }
 @media (min-width: 701px) {
@@ -2697,6 +2728,7 @@ body.page-amis #amis-parent {
   overflow: auto;
   align-content: start;
   justify-content: start;
+  padding-bottom: 8px;
 }
 body.page-amis #amis-pied,
 body.page-amis #btn-amis-fermer { flex: none; }
@@ -2706,9 +2738,12 @@ body.page-amis #btn-amis-fermer { flex: none; }
   .amis-code { font-size: 1.35rem; letter-spacing: 0.08em; }
   .panel-amis .card { padding: 8px; gap: 6px; }
   .panel-amis .btn { min-height: 44px; font-size: 0.92rem; }
+  .amis-liaisons .btn, .amis-lie .btn { min-height: 48px; font-size: 0.95rem; }
   .amis-ligne .btn { min-height: 44px; font-size: 0.86rem; }
   #amis-code-saisie { min-height: 40px; font-size: 1.1rem; }
   .amis-corps, .amis-vue, .amis-pied { gap: 5px; }
+  .amis-liaisons { gap: 6px; }
+  #amis-liaisons-note { font-size: 0.86rem; }
   .amis-ajout .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-content: start; grid-auto-rows: max-content; }
   body.page-amis .wrap { padding: 6px 8px; }
 }
@@ -2717,16 +2752,60 @@ body.page-amis #btn-amis-fermer { flex: none; }
   .amis-haut { grid-template-columns: minmax(0, 1fr) 96px; }
   .amis-code { font-size: 1.75rem; }
   .panel-amis .btn { min-height: 44px; font-size: 0.95rem; }
+  .amis-liaisons .btn, .amis-lie .btn { min-height: 48px; }
   .panel-amis .card { padding: 8px 12px; gap: 6px; }
   #amis-code-saisie { min-height: 44px; font-size: 1.15rem; }
   .amis-ligne .btn { min-height: 44px; }
   .amis-corps, .amis-vue, .amis-pied { gap: 6px; }
 }
 @media (min-width: 701px) and (max-height: 680px) {
-  .amis-qr { width: 84px; height: 84px; }
-  .amis-haut { grid-template-columns: minmax(0, 1fr) 84px; }
+  .amis-qr { width: 64px; height: 64px; }
+  .amis-haut { grid-template-columns: minmax(0, 1fr) 64px; }
   body.page-amis .wrap { padding: 6px 12px; }
   .panel-amis h2 { margin: 0; font-size: 1.15rem; }
+  .amis-code { font-size: 1.45rem; }
+}
+
+.page-legale {
+  height: 100dvh;
+  overflow: hidden;
+}
+.page-legale .wrap {
+  max-width: 820px;
+  height: 100dvh;
+  margin: 0 auto;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  overflow: auto;
+}
+.page-legale .card {
+  padding: 12px 14px;
+  display: grid;
+  gap: 6px;
+}
+.page-legale h1 { margin: 0; font-size: clamp(1.25rem, 3.4vw, 1.7rem); }
+.page-legale h2 { margin: 4px 0 0; font-size: 1.05rem; }
+.page-legale p, .page-legale li { margin: 0; line-height: 1.35; font-size: 0.95rem; }
+.page-legale ul, .page-legale ol { margin: 0; padding-left: 1.2rem; }
+.page-legale a { color: var(--warn); }
+.page-legale .btn { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+@media (min-width: 701px) {
+  .page-legale .wrap { padding: 8px 12px; }
+  .page-legale .card { padding: 10px 14px; gap: 3px; }
+  .page-legale h1 { font-size: 1.45rem; }
+  .page-legale h2 { font-size: 1rem; margin-top: 2px; }
+  .page-legale p, .page-legale li { font-size: 0.86rem; line-height: 1.28; }
+}
+@media (max-width: 700px) {
+  .amis-qr { width: 64px; height: 64px; }
+  .amis-haut { grid-template-columns: minmax(0, 1fr) 64px; }
+}
+.marque-completer {
+  color: var(--ink);
+  background: var(--amber);
+  font-weight: 800;
+  padding: 0 6px;
+  border-radius: 6px;
 }
 
 .vote-passagers { gap: 8px; }

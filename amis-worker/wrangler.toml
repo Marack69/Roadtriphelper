@@ -6,6 +6,12 @@ compatibility_date = "2026-12-26"
 # Pas de Durable Objects, pas de KV, pas de Cron, pas de R2.
 # Créer la base, appliquer schema.sql, remplacer database_id, puis publier.
 # Ne pas déployer le relais jeu-des-noms-relais depuis ce dossier.
+# Secrets de liaison (jamais dans ce fichier) :
+#   npx wrangler secret put X_CLIENT_ID
+#   npx wrangler secret put X_CLIENT_SECRET
+#   npx wrangler secret put FB_APP_ID
+#   npx wrangler secret put FB_APP_SECRET
+# Sans ces secrets, les routes /v1/auth répondent 503 « liaison non configurée ».
 
 [observability]
 enabled = true

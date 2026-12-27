@@ -12,6 +12,7 @@ import worker, {
   jourEst,
   nettoyerSurnom
 } from "./src/index.js";
+import { fabriquerSignedRequest } from "./src/auth.js";
 
 var root = path.dirname(fileURLToPath(import.meta.url));
 var schema = fs.readFileSync(path.join(root, "schema.sql"), "utf8");
@@ -271,11 +272,177 @@ async function main() {
 
   expect("export fetch", typeof worker.fetch, "function");
 
+  await essaisLiaison();
+
   if (failed) {
     console.error(failed + " echec(s) / " + total);
     process.exit(1);
   }
   console.log("PASS " + total);
+}
+
+function secretsEssai() {
+  return {
+    X_CLIENT_ID: "x-client-essai",
+    X_CLIENT_SECRET: "x-secret-essai",
+    FB_APP_ID: "fb-app-essai",
+    FB_APP_SECRET: "fb-secret-essai"
+  };
+}
+
+function fetchSimule(journal) {
+  journal = journal || [];
+  return async function (url, init) {
+    var href = String(url || "");
+    var headers = (init && init.headers) || {};
+    journal.push({ url: href, method: (init && init.method) || "GET", headers: headers, body: init && init.body });
+    if (href.indexOf("https://api.x.com/2/oauth2/token") === 0) {
+      return new Response(JSON.stringify({ access_token: "jeton-x-secret", token_type: "bearer" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (href.indexOf("https://api.x.com/2/users/me") === 0) {
+      return new Response(JSON.stringify({ data: { id: "x-42", name: "Anne X", username: "anne_x" } }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (href.indexOf("https://graph.facebook.com/v21.0/oauth/access_token") === 0) {
+      return new Response(JSON.stringify({ access_token: "jeton-fb-secret", token_type: "bearer" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    if (href.indexOf("https://graph.facebook.com/me") === 0) {
+      return new Response(JSON.stringify({ id: "fb-99", name: "Camille Facebook" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
+    return new Response("inconnu", { status: 404 });
+  };
+}
+
+function lieuDe(res) {
+  return res.headers.get("Location") || "";
+}
+
+async function essaisLiaison() {
+  var pack, env, db, a, res, debut, ticketUrl, dest, state, journal, cols, signed, corps, texte;
+
+  pack = ouvrirDb();
+  env = pack.env;
+  db = pack.db;
+  a = await creer(env, "7.7.7.7");
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/auth/x/debut", { auth: a.data, body: {} }), env));
+  expect("secrets absents x", res.status, 503);
+  expect("message liaison non configurée", res.data.erreur, "liaison non configurée");
+
+  res = await handleRequest(req("GET", "/v1/auth/facebook/debut?ticket=abcdefghijklmnop", { origin: "" }), env);
+  expect("secrets absents facebook get", res.status, 503);
+  texte = await res.text();
+  expect("503 facebook texte", texte.indexOf("liaison non configurée") !== -1, true);
+
+  pack = ouvrirDb();
+  env = pack.env;
+  db = pack.db;
+  Object.assign(env, secretsEssai());
+  journal = [];
+  env.FETCH = fetchSimule(journal);
+  a = await creer(env, "7.7.7.7");
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/auth/x/debut", { body: {} }), env));
+  expect("debut sans auth", res.status, 401);
+
+  debut = await jsonDe(await handleRequest(req("POST", "/v1/auth/x/debut", { auth: a.data, body: {} }), env));
+  expect("ticket x", debut.status, 200);
+  expect("url debut x", typeof debut.data.url === "string" && debut.data.url.indexOf("/v1/auth/x/debut?ticket=") !== -1, true);
+  ticketUrl = debut.data.url.replace("https://jeu-des-noms-amis.marack.workers.dev", "");
+
+  res = await handleRequest(req("GET", ticketUrl, { origin: "" }), env);
+  expect("redirige vers x", res.status, 302);
+  dest = new URL(lieuDe(res));
+  expect("authorize x", dest.origin + dest.pathname, "https://x.com/i/oauth2/authorize");
+  expect("pkce s256", dest.searchParams.get("code_challenge_method"), "S256");
+  expect("scope x minimal", dest.searchParams.get("scope"), "users.read tweet.read");
+  expect("client x", dest.searchParams.get("client_id"), "x-client-essai");
+  expect("retour x exact", dest.searchParams.get("redirect_uri"), "https://jeu-des-noms-amis.marack.workers.dev/v1/auth/x/retour");
+  state = dest.searchParams.get("state");
+  expect("state present", typeof state === "string" && state.length >= 16, true);
+  expect("challenge present", typeof dest.searchParams.get("code_challenge") === "string" && dest.searchParams.get("code_challenge").length > 20, true);
+
+  res = await handleRequest(req("GET", "/v1/auth/x/retour?code=abc&state=inconnu", { origin: "" }), env);
+  expect("state invalide redirige", res.status, 302);
+  expect("state invalide jeu", lieuDe(res).indexOf("liaison=erreur") !== -1, true);
+  expect("state invalide sans jeton", lieuDe(res).indexOf("jeton") === -1 && lieuDe(res).indexOf("token") === -1, true);
+
+  debut = await jsonDe(await handleRequest(req("POST", "/v1/auth/x/debut", { auth: a.data, body: {} }), env));
+  ticketUrl = debut.data.url.replace("https://jeu-des-noms-amis.marack.workers.dev", "");
+  res = await handleRequest(req("GET", ticketUrl, { origin: "" }), env);
+  state = new URL(lieuDe(res)).searchParams.get("state");
+  res = await handleRequest(req("GET", "/v1/auth/x/retour?error=access_denied&state=" + encodeURIComponent(state), { origin: "" }), env);
+  expect("refus usager", res.status, 302);
+  expect("refus vers le jeu", lieuDe(res).indexOf("liaison=refus") !== -1, true);
+
+  debut = await jsonDe(await handleRequest(req("POST", "/v1/auth/x/debut", { auth: a.data, body: {} }), env));
+  ticketUrl = debut.data.url.replace("https://jeu-des-noms-amis.marack.workers.dev", "");
+  res = await handleRequest(req("GET", ticketUrl, { origin: "" }), env);
+  state = new URL(lieuDe(res)).searchParams.get("state");
+  res = await handleRequest(req("GET", "/v1/auth/x/retour?code=code-x&state=" + encodeURIComponent(state), { origin: "" }), env);
+  expect("succes x redirige", res.status, 302);
+  expect("succes x jeu", lieuDe(res).indexOf("liaison=ok") !== -1 && lieuDe(res).indexOf("fournisseur=x") !== -1, true);
+  expect("succes sans jeton", lieuDe(res).indexOf("jeton-x-secret") === -1, true);
+  expect("echange x appele", journal.some(function (row) { return row.url.indexOf("https://api.x.com/2/oauth2/token") === 0; }), true);
+  expect("profil x lu", journal.some(function (row) { return row.url.indexOf("https://api.x.com/2/users/me") === 0; }), true);
+
+  res = await jsonDe(await handleRequest(req("GET", "/v1/auth", { auth: a.data }), env));
+  expect("liaison x listee", res.data.liaisons.length, 1);
+  expect("handle x", res.data.liaisons[0].nom, "@anne_x");
+  expect("fournisseur x", res.data.liaisons[0].fournisseur, "x");
+
+  cols = db.prepare("PRAGMA table_info(liaisons)").all().map(function (row) { return row.name; }).sort().join(",");
+  expect("colonnes liaisons", cols, "externe_id,fournisseur,lie_le,nom_affiche,profil_id");
+  texte = JSON.stringify(db.prepare("SELECT * FROM liaisons").all());
+  expect("aucun jeton en base", texte.indexOf("jeton-x-secret") === -1 && texte.indexOf("access_token") === -1, true);
+  expect("etat oauth consomme", db.prepare("SELECT state FROM oauth_etats WHERE state = ?").get(state), undefined);
+
+  debut = await jsonDe(await handleRequest(req("POST", "/v1/auth/facebook/debut", { auth: a.data, body: {} }), env));
+  ticketUrl = debut.data.url.replace("https://jeu-des-noms-amis.marack.workers.dev", "");
+  res = await handleRequest(req("GET", ticketUrl, { origin: "" }), env);
+  dest = new URL(lieuDe(res));
+  expect("dialogue facebook", dest.origin + dest.pathname, "https://www.facebook.com/v21.0/dialog/oauth");
+  expect("scope facebook", dest.searchParams.get("scope"), "public_profile");
+  expect("retour facebook exact", dest.searchParams.get("redirect_uri"), "https://jeu-des-noms-amis.marack.workers.dev/v1/auth/facebook/retour");
+  state = dest.searchParams.get("state");
+  res = await handleRequest(req("GET", "/v1/auth/facebook/retour?code=code-fb&state=" + encodeURIComponent(state), { origin: "" }), env);
+  expect("succes facebook", lieuDe(res).indexOf("liaison=ok") !== -1 && lieuDe(res).indexOf("fournisseur=facebook") !== -1, true);
+
+  res = await jsonDe(await handleRequest(req("GET", "/v1/auth", { auth: a.data }), env));
+  expect("deux liaisons", res.data.liaisons.length, 2);
+
+  res = await jsonDe(await handleRequest(req("DELETE", "/v1/auth/x", { auth: a.data }), env));
+  expect("deliaison x", res.status, 200);
+  res = await jsonDe(await handleRequest(req("GET", "/v1/auth", { auth: a.data }), env));
+  expect("x delie", res.data.liaisons.length, 1);
+  expect("facebook reste", res.data.liaisons[0].fournisseur, "facebook");
+  expect("nom facebook", res.data.liaisons[0].nom, "Camille Facebook");
+
+  signed = await fabriquerSignedRequest({ algorithm: "HMAC-SHA256", user_id: "fb-99" }, "fb-secret-essai");
+  corps = "signed_request=" + encodeURIComponent(signed);
+  res = await handleRequest(new Request("https://jeu-des-noms-amis.marack.workers.dev/v1/auth/facebook/suppression", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: corps
+  }), env);
+  texte = await res.text();
+  expect("suppression facebook 200", res.status, 200);
+  expect("suppression json meta", texte.indexOf("confirmation_code") !== -1 && texte.indexOf("suppression-donnees.html") !== -1, true);
+  expect("facebook efface", db.prepare("SELECT profil_id FROM liaisons WHERE fournisseur = ?").get("facebook"), undefined);
+
+  res = await jsonDe(await handleRequest(req("DELETE", "/v1/profil", { auth: a.data }), env));
+  expect("suppression profil avec liaisons", res.status, 200);
 }
 
 main().catch(function (error) {
