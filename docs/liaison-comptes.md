@@ -6,6 +6,8 @@ Le jeu n'embarque aucun SDK Facebook. La liaison se fait par redirection, côté
 
 Les liens de partage X et Facebook déjà en ligne ne changent pas.
 
+Les boutons **Lier mon compte Facebook** et **Lier mon compte X** sont cachés par défaut (`LIAISON_FACEBOOK_ACTIVE = false` et `LIAISON_X_ACTIVE = false` dans `js/config.js`) tant que la liaison n'est pas configurée. Les routes Facebook et X du Worker restent en place.
+
 ## Adresses exactes
 
 Jeu (GitHub Pages) :
@@ -33,27 +35,30 @@ Sans les secrets, les routes de liaison répondent `503` et le message « liaiso
 
 ## 1. Facebook (developers.facebook.com)
 
+Documentation : [Facebook Login](https://developers.facebook.com/docs/facebook-login/) et [créer une app](https://developers.facebook.com/docs/development/create-an-app/).
+
 1. Ouvre [https://developers.facebook.com](https://developers.facebook.com) et connecte-toi.
-2. Crée une app. Deux familles existent aujourd'hui : **Facebook Login for Business** et une app **Consumer**. Pour un jeu grand public, commence par le type Consumer / connexion grand public. **À VÉRIFIER** dans le tableau de bord actuel : Meta change parfois les noms des types d'app.
-3. Ajoute le produit **Facebook Login**.
+2. Crée une app de type **Consommateur**. Cas d'usage : **Authenticate with Facebook Login**.
+3. Ajoute le produit **Facebook Login** s'il n'est pas déjà là.
 4. Dans les réglages Facebook Login, URI de redirection OAuth valides, colle exactement :
 
    `https://jeu-des-noms-amis.marack.workers.dev/v1/auth/facebook/retour`
 
 5. Dans les réglages de base de l'app :
    - URL de la politique de confidentialité : `https://marack69.github.io/Roadtriphelper/confidentialite.html`
-   - Suppression des données : tu peux indiquer l'URL d'instructions  
-     `https://marack69.github.io/Roadtriphelper/suppression-donnees.html`  
-     **ou** l'URL de callback  
+   - URL de suppression des données : `https://marack69.github.io/Roadtriphelper/suppression-donnees.html`  
+     Le callback Worker reste disponible :  
      `https://jeu-des-noms-amis.marack.workers.dev/v1/auth/facebook/suppression`
    - URL du site : `https://marack69.github.io/Roadtriphelper/`
-6. Permissions : **`public_profile` seulement**. Ne demande pas l'adresse courriel.
-7. Mode développement : seuls les comptes ajoutés comme administrateur, développeur ou testeur peuvent se connecter. Passe en mode Live seulement quand la politique, la suppression et l'app sont prêtes. **À VÉRIFIER** : Meta peut exiger une vérification d'app avant le mode Live, même pour `public_profile`.
+6. Permissions : **`public_profile` seulement**. Ne demande pas l'adresse courriel. Sur une app Consommateur, `public_profile` a un accès avancé automatique, sans vérification d'entreprise. Passe quand même le niveau d'accès à avancé dans le tableau de bord si Meta le laisse d'abord en accès standard.
+7. Mode Live : obligatoire pour que des personnes sans rôle sur l'app puissent se connecter. Meta exige alors l'URL de confidentialité et l'URL de suppression des données.
 8. Copie l'identifiant de l'app et la clé secrète. Ne les mets jamais dans le dépôt.
 
-Les pages `confidentialite.html` et `suppression-donnees.html` doivent être en ligne sur GitHub Pages **avant** de passer l'app Facebook en Live. Remplis le contact **À COMPLÉTER** dans ces pages.
+Les pages `confidentialite.html` et `suppression-donnees.html` doivent être en ligne sur GitHub Pages **avant** de passer l'app Facebook en Live. Remplis le contact **À COMPLÉTER** dans ces pages. Tant que ce contact n'est pas rempli, ces deux pages portent `noindex`.
 
 ## 2. X (developer.x.com)
+
+L'API X est **payante à l'usage**, sans palier gratuit. Une lecture utilisateur coûte environ **0,01 $ par ressource**. Tarifs : [https://docs.x.com/x-api/getting-started/pricing](https://docs.x.com/x-api/getting-started/pricing). Pour cette raison, le bouton X est caché par défaut. Les routes Worker restent intactes si tu réactives plus tard `LIAISON_X_ACTIVE`.
 
 1. Ouvre [https://developer.x.com](https://developer.x.com) et connecte-toi.
 2. Crée un projet et une app.
@@ -66,7 +71,7 @@ Les pages `confidentialite.html` et `suppression-donnees.html` doivent être en 
 6. Permissions / scopes : lecture seulement. Le Worker demande `users.read tweet.read`.
 7. Copie le Client ID et le Client Secret OAuth 2.0. Pas les clés OAuth 1.0.
 
-**À VÉRIFIER** : l'accès à `GET /2/users/me` peut dépendre du forfait ou des crédits de l'API X. Ce dépôt n'a pas pu lire docs.x.com (accès refusé). Ne suppose pas que c'est gratuit. Rien de payant n'a été activé ici.
+Rien de payant n'a été activé ici.
 
 ## 3. Secrets Wrangler
 
@@ -80,6 +85,8 @@ npx wrangler secret put FB_APP_SECRET
 ```
 
 Ces commandes envoient les secrets au Worker déjà créé. Si le Worker n'est pas encore déployé, crée d'abord la base D1, remplace `A_REMPLIR`, applique le schéma, **puis** déploie, **puis** pose les secrets. Le déploiement n'est pas fait dans cette version.
+
+Les Durable Objects SQLite du Worker amis suivent les [tarifs Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/). Le forfait Workers Free n'accepte que le stockage SQLite.
 
 Schéma (nouvelle base) :
 
@@ -103,7 +110,5 @@ Les essais simulent X et Facebook. Ils ne contactent pas les vrais serveurs.
 
 ## Points non vérifiés
 
-- Accès réel à `/2/users/me` et coût éventuel du forfait X : **À VÉRIFIER**.
-- Nom exact du type d'app Facebook (Business ou Consumer) dans le tableau de bord actuel : **À VÉRIFIER**.
 - Casse réelle de l'URL GitHub Pages (`Roadtriphelper` ou `roadtriphelper`) : **À VÉRIFIER**.
 - Le Worker amis n'est pas déployé. Les redirections OAuth n'ont pas été essayées contre X ni Facebook.

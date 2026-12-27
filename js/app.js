@@ -3033,6 +3033,22 @@
     return null;
   }
 
+  function liaisonXActive() {
+    return !!(window.Config && window.Config.LIAISON_X_ACTIVE === true);
+  }
+
+  function liaisonFacebookActive() {
+    return !!(window.Config && window.Config.LIAISON_FACEBOOK_ACTIVE === true);
+  }
+
+  function liaisonXVisible() {
+    return liaisonXActive() || !!liaisonDe("x");
+  }
+
+  function liaisonFacebookVisible() {
+    return liaisonFacebookActive() || !!liaisonDe("facebook");
+  }
+
   function peindreUneLiaison(fournisseur) {
     var lien = liaisonDe(fournisseur);
     var btn = $("btn-lier-" + fournisseur);
@@ -3058,7 +3074,6 @@
     if ($("amis-liaisons")) $("amis-liaisons").hidden = !ok;
     if (!ok) return;
     if ($("amis-liaisons-label")) $("amis-liaisons-label").textContent = texteAmis("friendsLinkTitle", "Comptes liés");
-    if ($("amis-liaisons-note")) $("amis-liaisons-note").textContent = texteAmis("friendsLinkNote", "");
     if ($("lien-confidentialite")) $("lien-confidentialite").textContent = texteAmis("friendsPrivacy", "Confidentialité");
     if ($("lien-suppression")) $("lien-suppression").textContent = texteAmis("friendsDeleteData", "Suppression des données");
     if (liaisonApercu === "lie") {
@@ -3069,8 +3084,22 @@
     } else if (liaisonApercu === "lier") {
       liaisonsCache = [];
     }
+    var xVisible = liaisonXVisible();
+    var facebookVisible = liaisonFacebookVisible();
+    if ($("amis-liaisons-label")) $("amis-liaisons-label").hidden = !(facebookVisible || xVisible);
+    if ($("amis-liaison-facebook")) $("amis-liaison-facebook").hidden = !facebookVisible;
+    if ($("amis-liaison-x")) $("amis-liaison-x").hidden = !xVisible;
+    if ($("amis-liaisons")) $("amis-liaisons").classList.toggle("liaison-x-active", xVisible && facebookVisible);
+    if ($("amis-liaisons-note")) {
+      $("amis-liaisons-note").hidden = !(facebookVisible || xVisible);
+      $("amis-liaisons-note").textContent = xVisible
+        ? texteAmis("friendsLinkNote", "")
+        : texteAmis("friendsLinkNoteFacebook", "");
+    }
     peindreUneLiaison("facebook");
     peindreUneLiaison("x");
+    if (!liaisonFacebookActive() && $("btn-lier-facebook")) $("btn-lier-facebook").hidden = true;
+    if (!liaisonXActive() && $("btn-lier-x")) $("btn-lier-x").hidden = true;
   }
 
   function messageRetourLiaison(retour) {
@@ -3110,6 +3139,8 @@
   function lancerLiaison(fournisseur) {
     var store = magasinAmisLocal();
     var etat = store ? store.lire() : null;
+    if (fournisseur === "x" && !liaisonXActive()) return;
+    if (fournisseur === "facebook" && !liaisonFacebookActive()) return;
     if (liaisonApercu) {
       montrerMsgAmis(texteAmis("friendsLinkOff", "La liaison des comptes n'est pas encore configurée."));
       return;
@@ -3214,6 +3245,7 @@
       peindreListeAmis($("amis-demandes"), paquets[0] && paquets[0].demandes, "demandes");
       if ($("amis-demandes-bloc")) $("amis-demandes-bloc").hidden = !(paquets[0] && paquets[0].demandes && paquets[0].demandes.length);
       peindreListeAmis($("amis-liste"), paquets[1] && paquets[1].amis, "amis");
+      bornerChampAjoutAmis();
       peindreRangAmis(paquets[2] && paquets[2].classement);
       voix = window.Amis.phraseRang(paquets[2] && paquets[2].classement, langUi());
       if ($("amis-rang-voix")) $("amis-rang-voix").textContent = voix;
@@ -3305,6 +3337,9 @@
         $("amis-surnom").setAttribute("aria-label", "Changer le surnom, " + ($("amis-surnom").textContent || ""));
       }
       dessinerQrAmis($("amis-qr"), etat.code || "AB3DEF");
+      peindreListeAmis($("amis-liste"), [], "amis");
+      peindreListeAmis($("amis-demandes"), [], "demandes");
+      if ($("amis-demandes-bloc")) $("amis-demandes-bloc").hidden = true;
       return;
     }
     if (presenceApercu === "amis") {
@@ -3327,6 +3362,30 @@
     }
   }
 
+  function bornerChampAjoutAmis() {
+    var corps = $("amis-corps");
+    var nodes, i, el, fr, cr, cutTop, cutBottom;
+    if (!corps) return;
+    cr = corps.getBoundingClientRect();
+    nodes = corps.querySelectorAll("input, button, .amis-ligne, .amis-code, .amis-qr");
+    for (i = 0; i < nodes.length; i++) {
+      el = nodes[i];
+      fr = el.getBoundingClientRect();
+      cutTop = Math.max(0, Math.round(cr.top - fr.top));
+      cutBottom = Math.max(0, Math.round(fr.bottom - cr.bottom));
+      el.style.clipPath = (cutTop || cutBottom) ? ("inset(" + cutTop + "px 0 " + cutBottom + "px 0)") : "";
+      el.style.visibility = (cutTop > 1 || cutBottom > 1) ? "hidden" : "";
+    }
+  }
+
+  function brancherBornesAjoutAmis() {
+    var corps = $("amis-corps");
+    if (!corps || corps.getAttribute("data-bornes-ajout") === "1") return;
+    corps.setAttribute("data-bornes-ajout", "1");
+    corps.addEventListener("scroll", bornerChampAjoutAmis);
+    window.addEventListener("resize", bornerChampAjoutAmis);
+  }
+
   function ouvrirAmis() {
     amisOuverts = true;
     partiesOuvertes = false;
@@ -3341,6 +3400,9 @@
     if ($("btn-back-game")) $("btn-back-game").hidden = false;
     closeGameMenu();
     peindreAmis();
+    brancherBornesAjoutAmis();
+    bornerChampAjoutAmis();
+    if (window.requestAnimationFrame) window.requestAnimationFrame(bornerChampAjoutAmis);
   }
 
   function fermerAmis() {
@@ -3764,6 +3826,7 @@
         { id: "a2", surnom: "Hibou doré", code: "HJ5KMN", statut: "en-partie", salle: "salle-apercu-1", ouverte: true, mode: "chaine" },
         { id: "a3", surnom: "Castor gris", code: "PQ6RST", statut: "hors-ligne" }
       ], "amis");
+      bornerChampAjoutAmis();
       if ($("amis-code")) $("amis-code").textContent = "AB3DEF";
       if ($("amis-surnom")) $("amis-surnom").textContent = "Renard bleu";
       if ($("amis-presence-note")) $("amis-presence-note").hidden = true;
@@ -12433,6 +12496,7 @@
     if (window.Salon && window.Salon.readCode(location.search)) pendingJoin = true;
     var savedTab = readStore(TAB_KEY);
     selectTab(savedTab === "propos" ? "propos" : "jeu");
+    bootLang();
     if (liaisonApercu) ouvrirAmis();
     else if (presenceApercu === "amis") ouvrirAmis();
     else if (presenceApercu === "partie") peindreApercuPresence();
@@ -12530,7 +12594,6 @@
         planMusique("interrupteur");
       });
     }
-    bootLang();
     playPortraitClip("idle", false, null);
     noterMilieu();
     bootRoom();
@@ -12557,6 +12620,7 @@
     pickVoice();
     if (game) renderGame();
     else peindreMenuModes();
+    if ($("panel-amis") && !$("panel-amis").hidden) peindreAmis();
   }
 
   function bootLang() {
