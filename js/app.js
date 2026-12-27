@@ -7555,11 +7555,12 @@
   function hearFragment(text, isFinal, alternatives) {
     if (!text || !sinkAlive()) return;
     dernierSonJoueur = Date.now();
-    if (echoOfPrompt(text) || (window.Claudia && window.Claudia.isEcho(saidLog, text, Date.now()))) {
+    var purpose = listenSink ? listenSink.purpose : "";
+    var passerEssai = purpose === "essai" && window.Essai && window.Essai.estPasser(text);
+    if (!passerEssai && (echoOfPrompt(text) || (window.Claudia && window.Claudia.isEcho(saidLog, text, Date.now())))) {
       debug("comprehension · rejeté · raison=écho de Claudia · " + text);
       return;
     }
-    var purpose = listenSink ? listenSink.purpose : "";
     if ((purpose === "tour" || purpose === "joueur") && window.Ecoute.tropCourt && window.Ecoute.tropCourt(text, { isFinal: !!isFinal })) {
       debug("écoute · trop court · " + text);
       showTranscript(text, true);

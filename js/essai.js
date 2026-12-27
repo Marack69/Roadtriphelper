@@ -75,7 +75,8 @@
       next.passe = true;
       return { etat: next, action: "passer", raison: "passer" };
     }
-    nom = nomsApi && nomsApi.extractSpokenName ? (nomsApi.extractSpokenName(phrase) || phrase) : phrase;
+    if (nomsApi && nomsApi.knownLabel && nomsApi.knownLabel(phrase)) nom = String(phrase || "").replace(/\s+/g, " ").trim();
+    else nom = nomsApi && nomsApi.extractSpokenName ? (nomsApi.extractSpokenName(phrase) || phrase) : phrase;
     nom = String(nom || "").replace(/\s+/g, " ").trim();
     if (!nom || !nomsApi || !nomsApi.chainInfo || !nomsApi.chainInfo(nom)) {
       return { etat: next, action: "refuser", raison: "pas un nom" };

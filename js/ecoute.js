@@ -283,7 +283,17 @@
     return best;
   }
 
+  function nomConnuEntier(text) {
+    var api = null;
+    try {
+      if (typeof window !== "undefined" && window.Noms) api = window.Noms;
+      else if (typeof globalThis !== "undefined" && globalThis.Noms) api = globalThis.Noms;
+    } catch (error) { api = null; }
+    return !!(api && typeof api.knownLabel === "function" && api.knownLabel(text));
+  }
+
   function collapseHeard(text) {
+    if (nomConnuEntier(text)) return String(text || "").replace(/\s+/g, " ").trim();
     var words = takeInterim(text).split(" ").filter(function (word) { return word; });
     var folded = [];
     var i, k, j, n, same, guard;

@@ -4236,6 +4236,34 @@
   var essai3 = Essai.juger(essai2.etat, "Daniel Bélanger", Noms);
   expect("trois tours d'essai", essai3.action === "accepter" && essai3.etat.tours === 3 && essai3.etat.fini, true);
   expect("passer termine l'essai", Essai.juger(Essai.etatVide(), "passer", Noms).action, "passer");
+  expect("Hey Céline Dion reste refusé à l'essai", Essai.juger(Essai.etatVide(), "Hey Céline Dion", Noms).raison, "hey");
+  expect("Hey Loïc toujours refusé avec l'essai", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
+  (function () {
+    var celebritesEssai = [];
+    if (typeof window === "undefined") {
+      try { celebritesEssai = require("./../data/celebrites.json"); } catch (error) { celebritesEssai = []; }
+    }
+    var ic, ia;
+    for (ic = 0; ic < celebritesEssai.length; ic++) {
+      if (!celebritesEssai[ic] || !celebritesEssai[ic].nom) continue;
+      Noms.rememberName(celebritesEssai[ic].nom);
+      if (Array.isArray(celebritesEssai[ic].alias)) {
+        for (ia = 0; ia < celebritesEssai[ic].alias.length; ia++) Noms.rememberName(celebritesEssai[ic].alias[ia]);
+      }
+    }
+    if (typeof globalThis !== "undefined") globalThis.Noms = Noms;
+    var nomsGardes = typeof window === "undefined"
+      ? ["Ben Jonson", "Ben Kingsley", "Ben Stiller", "Sandra Oh", "George R. R. Martin", "J. R. R. Tolkien", "Zsa Zsa Gábor", "Teke Teke", "Ferdinand E. E. Marcos"]
+      : [];
+    var ig;
+    for (ig = 0; ig < nomsGardes.length; ig++) {
+      expect("nom connu gardé " + nomsGardes[ig], Noms.extractSpokenName(nomsGardes[ig]), nomsGardes[ig]);
+      expect("répétition connue gardée " + nomsGardes[ig], Ecoute.collapseHeard(nomsGardes[ig]), nomsGardes[ig]);
+      expect("essai accepte " + nomsGardes[ig], Essai.juger(Essai.etatVide(), nomsGardes[ig], Noms).action, "accepter");
+    }
+    expect("euh reste un remplissage", Noms.extractSpokenName("euh, Céline Dion"), "Céline Dion");
+    expect("répétition hors liste toujours repliée", Ecoute.collapseHeard("Teke Teke Teke"), "Teke");
+  })();
   expect("Hey Loïc toujours refusé après menu", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
   if (typeof window === "undefined") {
     var pageMenu = require("fs").readFileSync(require("path").join(__dirname, "../index.html"), "utf8");
@@ -5515,18 +5543,88 @@
                       return send("Runtime.evaluate", { expression: fire, returnByValue: true }, sid);
                     }).then(function (fired) {
                       expect("essai froid entendu " + nomFroid, fired.result && fired.result.value, "fired");
-                      return new Promise(function (r) { setTimeout(r, 900); });
-                    }).then(function () {
-                      return send("Runtime.evaluate", { expression: "(document.getElementById('essai-tour')||{}).textContent||''", returnByValue: true }, sid);
+                      var tours = 0;
+                      function attendreTour() {
+                        return send("Runtime.evaluate", { expression: "(document.getElementById('essai-tour')||{}).textContent||''", returnByValue: true }, sid).then(function (etat) {
+                          if (etat.result && etat.result.value === "Tour 1 / 3") return etat;
+                          tours += 1;
+                          if (tours > 40) return etat;
+                          return new Promise(function (r) { setTimeout(r, 100); }).then(attendreTour);
+                        });
+                      }
+                      return attendreTour();
                     }).then(function (res) {
                       expect("essai froid accepte " + nomFroid, res.result && res.result.value, "Tour 1 / 3");
                       return send("Runtime.evaluate", { expression: "document.getElementById('btn-essai-passer').click()", returnByValue: true }, sid);
                     }).then(function () {
-                      return new Promise(function (r) { setTimeout(r, 900); });
-                    }).then(function () {
-                      return send("Runtime.evaluate", { expression: "(document.getElementById('btn-mic-game')||{}).innerText||''", returnByValue: true }, sid);
+                      var micros = 0;
+                      function attendreMicro() {
+                        return send("Runtime.evaluate", { expression: "(document.getElementById('btn-mic-game')||{}).innerText||''", returnByValue: true }, sid).then(function (etat) {
+                          if (String(etat.result && etat.result.value || "").indexOf("Je parle") !== -1) return etat;
+                          micros += 1;
+                          if (micros > 40) return etat;
+                          return new Promise(function (r) { setTimeout(r, 100); }).then(attendreMicro);
+                        });
+                      }
+                      return attendreMicro();
                     }).then(function (mic) {
                       expect("micro normal après l'essai " + nomFroid, String(mic.result && mic.result.value || "").indexOf("Je parle") !== -1, true);
+                      return send("Target.closeTarget", { targetId: created.targetId });
+                    });
+                  });
+                });
+              });
+            });
+            [0, 3000].forEach(function (delaiPasser) {
+              chain = chain.then(function () {
+                return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
+                  return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
+                    var sid = attached.sessionId;
+                    var bootPasser = "localStorage.clear();sessionStorage.clear();localStorage.setItem('rth-langue','fr');" +
+                      "localStorage.setItem('rth-ecoute-mode','navigateur');" +
+                      "window.__recs=[];" +
+                      "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){var self=this;window.__recs.push(self);setTimeout(function(){if(self.onstart)self.onstart();},20);};this.stop=function(){};this.abort=function(){};};" +
+                      "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onstart)u.onstart();if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};}";
+                    return send("Emulation.setDeviceMetricsOverride", { width: 1180, height: 650, deviceScaleFactor: 1, mobile: false }, sid).then(function () {
+                      return send("Page.enable", {}, sid);
+                    }).then(function () {
+                      return send("Page.addScriptToEvaluateOnNewDocument", { source: bootPasser }, sid);
+                    }).then(function () {
+                      return send("Page.navigate", { url: origin }, sid);
+                    }).then(function () {
+                      return new Promise(function (r) { setTimeout(r, 900); });
+                    }).then(function () {
+                      return send("Runtime.evaluate", { expression: "document.getElementById('btn-essai-commencer').click()", returnByValue: true }, sid);
+                    }).then(function () {
+                      var essais = 0;
+                      function attendreRec() {
+                        return send("Runtime.evaluate", { expression: "(window.__recs && window.__recs.length && window.__recs[window.__recs.length-1].onresult) ? 'pret' : 'attente'", returnByValue: true }, sid).then(function (etat) {
+                          if (etat.result && etat.result.value === "pret") return;
+                          essais += 1;
+                          if (essais > 40) return;
+                          return new Promise(function (r) { setTimeout(r, 100); }).then(attendreRec);
+                        });
+                      }
+                      return attendreRec();
+                    }).then(function () {
+                      return new Promise(function (r) { setTimeout(r, delaiPasser); });
+                    }).then(function () {
+                      var fire = "(function(){var rec=window.__recs[window.__recs.length-1]; if(!rec||!rec.onresult) return 'no-rec'; var alt={transcript:'passer', confidence:0.95}; var row=[alt]; row.isFinal=true; row.length=1; rec.onresult({resultIndex:0, results:[row]}); return 'fired';})()";
+                      return send("Runtime.evaluate", { expression: fire, returnByValue: true }, sid);
+                    }).then(function (fired) {
+                      expect("passer vocal entendu après " + delaiPasser + " ms", fired.result && fired.result.value, "fired");
+                      var modes = 0;
+                      function attendreModes() {
+                        return send("Runtime.evaluate", { expression: "document.getElementById('menu-modes') && !document.getElementById('menu-modes').hidden && getComputedStyle(document.getElementById('menu-modes')).display !== 'none' && document.getElementById('panel-essai').hidden ? 'modes' : 'attente'", returnByValue: true }, sid).then(function (etat) {
+                          if (etat.result && etat.result.value === "modes") return etat;
+                          modes += 1;
+                          if (modes > 40) return etat;
+                          return new Promise(function (r) { setTimeout(r, 100); }).then(attendreModes);
+                        });
+                      }
+                      return attendreModes();
+                    }).then(function (res) {
+                      expect("passer vocal mène aux modes après " + delaiPasser + " ms", res.result && res.result.value, "modes");
                       return send("Target.closeTarget", { targetId: created.targetId });
                     });
                   });

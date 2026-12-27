@@ -387,6 +387,8 @@
   }
 
   function extractSpokenName(phrase) {
+    var brut = nomDit(phrase);
+    if (brut && knownLabel(brut)) return brut;
     var tokens = tokenize(phrase);
     if (!tokens.length) return "";
     var i = 0;
