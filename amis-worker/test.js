@@ -7,6 +7,7 @@ import {
   ALPHABET_CODE,
   ORIGINE,
   PLAFOND_IP,
+  PLAFOND_DEMANDES,
   PLAFOND_SALLES_HEURE
 } from "./src/constantes.js";
 import worker, {
@@ -219,6 +220,9 @@ async function main() {
 
   b = await creer(env, "8.8.8.8");
   c = await creer(env, "8.8.8.8");
+  await autoriserAge(env, a);
+  await autoriserAge(env, b);
+  await autoriserAge(env, c);
 
   res = await jsonDe(await handleRequest(req("POST", "/v1/demandes", {
     auth: a.data,
@@ -339,6 +343,7 @@ async function main() {
 
   await essaisLiaison();
   await essaisPresenceEtSalles();
+  await essaisAgeEtPlafondDemandes();
 
   if (failed) {
     console.error(failed + " echec(s) / " + total);
@@ -542,7 +547,6 @@ async function essaisPresenceEtSalles() {
   a = await creer(env, "1.2.3.4");
   b = await creer(env, "1.2.3.5");
   c = await creer(env, "1.2.3.6");
-  await devenirAmis(env, a, b);
 
   res = await jsonDe(await handleRequest(req("POST", "/v1/presence", { body: { visible: true } }), env));
   expect("presence sans auth", res.status, 401);
@@ -562,6 +566,7 @@ async function essaisPresenceEtSalles() {
   await autoriserAge(env, a);
   await autoriserAge(env, b);
   await autoriserAge(env, c);
+  await devenirAmis(env, a, b);
 
   res = await jsonDe(await handleRequest(req("POST", "/v1/presence", {
     auth: a.data,
@@ -729,7 +734,9 @@ async function essaisPresenceEtSalles() {
   a = await creer(env, "2.2.2.1");
   b = await creer(env, "2.2.2.2");
   await autoriserAge(env, a);
+  await autoriserAge(env, b);
   await devenirAmis(env, a, b);
+  pack.db.prepare("UPDATE profils SET age_ok = 0 WHERE id = ?").run(b.data.id);
   res = await jsonDe(await handleRequest(req("POST", "/v1/presence", {
     auth: a.data,
     body: { visible: true }
@@ -1198,6 +1205,89 @@ async function essaisPresenceEtSalles() {
     headers: { "X-Profil-Id": a.data.id, "X-Ami-Hote": "1" }
   }))).json();
   expect("hote legitime ferme", hoteFerme.fermee, true);
+}
+
+async function essaisAgeEtPlafondDemandes() {
+  var pack, env, a, b, c, res, i, demandeId;
+
+  pack = ouvrirDb();
+  env = pack.env;
+  a = await creer(env, "3.3.3.3");
+  b = await creer(env, "3.3.3.4");
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/demandes", {
+    auth: a.data,
+    body: { code: b.data.code }
+  }), env));
+  expect("demande refusee sans age expediteur", res.status, 403);
+  expect("age expediteur", res.data.erreur, "age");
+
+  await autoriserAge(env, a);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/demandes", {
+    auth: a.data,
+    body: { code: b.data.code }
+  }), env));
+  expect("demande refusee sans age destinataire", res.status, 403);
+
+  await autoriserAge(env, b);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/demandes", {
+    auth: a.data,
+    body: { code: b.data.code }
+  }), env));
+  expect("demande apres ages", res.status, 201);
+  demandeId = res.data.id;
+  pack.db.prepare("UPDATE profils SET age_ok = 0 WHERE id = ?").run(b.data.id);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/demandes/accepter", {
+    auth: b.data,
+    body: { id: demandeId }
+  }), env));
+  expect("acceptation refusee sans age", res.status, 403);
+
+  pack = ouvrirDb();
+  env = pack.env;
+  a = await creer(env, "5.5.5.5");
+  b = await creer(env, "5.5.5.6");
+  c = await creer(env, "5.5.5.5");
+  await autoriserAge(env, a);
+  await autoriserAge(env, b);
+  await autoriserAge(env, c);
+  for (i = 0; i < PLAFOND_DEMANDES; i++) {
+    res = await jsonDe(await handleRequest(req("POST", "/v1/demandes", {
+      auth: a.data,
+      ip: "5.5.5.5",
+      body: { code: b.data.code }
+    }), env));
+  }
+  expect("plafond demandes pas encore", res.status === 201 || res.status === 200, true);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/demandes", {
+    auth: a.data,
+    ip: "5.5.5.5",
+    body: { code: b.data.code }
+  }), env));
+  expect("plafond demandes utilisateur", res.status, 429);
+  expect("message plafond demandes", res.data.erreur, "plafond demandes");
+
+  pack = ouvrirDb();
+  env = pack.env;
+  a = await creer(env, "6.6.6.6");
+  b = await creer(env, "6.6.6.7");
+  await autoriserAge(env, a);
+  await autoriserAge(env, b);
+  for (i = 0; i < PLAFOND_DEMANDES; i++) {
+    await handleRequest(req("POST", "/v1/demandes", {
+      auth: a.data,
+      ip: "6.6.6.6",
+      body: { code: b.data.code }
+    }), env);
+  }
+  c = await creer(env, "6.6.6.6");
+  await autoriserAge(env, c);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/demandes", {
+    auth: c.data,
+    ip: "6.6.6.6",
+    body: { code: b.data.code }
+  }), env));
+  expect("plafond demandes ip", res.status, 429);
 }
 
 main().catch(function (error) {

@@ -3093,6 +3093,12 @@
     if (error && error.erreur === "deja amis") {
       return langUi() === "en" ? "You are already friends." : "Vous êtes déjà amis.";
     }
+    if (error && (error.status === 429 || error.erreur === "plafond demandes")) {
+      return langUi() === "en" ? "Too many friend requests. Try again later." : "Trop de demandes d'ami. Réessaie plus tard.";
+    }
+    if (error && error.erreur === "age") {
+      return langUi() === "en" ? "Online friends need the age confirmation." : "Les amis en ligne demandent la confirmation d'âge.";
+    }
     if (!error || error.status === 0) return texteAmis("friendsUndeployed", "Le serveur des amis n'est pas encore en ligne. Le jeu continue.");
     return texteAmis("friendsOffline", "Le serveur des amis ne répond pas. Le jeu continue.");
   }
@@ -3502,20 +3508,26 @@
   function ajouterAmiSaisi(codeBrut) {
     var store = magasinAmisLocal();
     var etat = store ? store.lire() : null;
-    var code = window.Amis && window.Amis.codeAmiValide(codeBrut) ? window.Amis.normaliserCodeAmi(codeBrut) : (window.Amis ? window.Amis.extraireCode(codeBrut) : "");
+    var code = window.Amis && window.Amis.codeDepuisTexte ? window.Amis.codeDepuisTexte(codeBrut) : "";
+    var amitieImmediate = false;
     if (!code) {
-      montrerMsgAmis(langUi() === "en" ? "That friend code is not valid." : "Ce code d'ami n'est pas valide.");
+      montrerMsgAmis(langUi() === "en"
+        ? "That friend code is not valid. A code never contains O, I, L, 0 or 1."
+        : "Ce code d'ami n'est pas valide. Un code ne contient jamais O, I, L, 0 ni 1.");
       return;
     }
     assurerProfilAmis().then(function (profil) {
       return window.Amis.demanderAmi({ etat: profil, code: code });
-    }).then(function () {
+    }).then(function (reponse) {
+      amitieImmediate = !!(reponse && reponse.accepte);
       if ($("amis-code-saisie")) $("amis-code-saisie").value = "";
       codeAmiEnAttente = "";
       try { localStorage.removeItem("rth-ami-code"); } catch (error) {}
       return chargerAmisReseau();
     }).then(function () {
-      montrerMsgAmis(langUi() === "en" ? "Request sent" : "Demande envoyée");
+      montrerMsgAmis(amitieImmediate
+        ? (langUi() === "en" ? "You are now friends" : "Vous êtes maintenant amis")
+        : (langUi() === "en" ? "Request sent" : "Demande envoyée"));
     }).catch(function (error) {
       montrerMsgAmis(messageErreurAmis(error));
     });
@@ -3791,6 +3803,9 @@
       if (amisOuverts && reponse && Array.isArray(reponse.demandes)) {
         peindreListeAmis($("amis-demandes"), reponse.demandes, "demandes");
         if ($("amis-demandes-bloc")) $("amis-demandes-bloc").hidden = !reponse.demandes.length;
+      }
+      if (amisOuverts && reponse && Array.isArray(reponse.amis)) {
+        peindreListeAmis($("amis-liste"), reponse.amis, "amis");
       }
     }, function () {
       serveurAmisOk = false;
@@ -12139,6 +12154,7 @@
       store.accepter(true);
       store.activer();
       peindreAmis();
+      if (codeAmiEnAttente) ouvrirAmis();
     });
     if ($("btn-amis-parent-ok")) $("btn-amis-parent-ok").addEventListener("click", function () {
       var store = magasinAmisLocal();
@@ -12151,6 +12167,7 @@
       store.consentirParent(true);
       store.activer();
       peindreAmis();
+      if (codeAmiEnAttente) ouvrirAmis();
     });
     if ($("btn-amis-creer")) $("btn-amis-creer").addEventListener("click", function () {
       amisCreationOuverte = true;
@@ -12755,6 +12772,7 @@
     if (liaisonApercu) ouvrirAmis();
     else if (presenceApercu === "amis") ouvrirAmis();
     else if (presenceApercu === "partie") peindreApercuPresence();
+    else if (codeAmiEnAttente) ouvrirAmis();
     else appliquerRetourLiaison();
     demarrerPresence();
     log(

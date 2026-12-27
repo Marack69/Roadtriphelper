@@ -107,6 +107,14 @@
     return true;
   }
 
+  function codeDepuisTexte(texte) {
+    var brut = String(texte || "");
+    var lien = brut.match(/[?&]ami=([A-Za-z0-9]+)/);
+    if (lien && codeAmiValide(lien[1])) return normaliserCodeAmi(lien[1]);
+    if (codeAmiValide(brut)) return normaliserCodeAmi(brut);
+    return extraireCode(brut);
+  }
+
   function extraireCode(texte) {
     var raw = String(texte || "").toUpperCase();
     var folded = raw;
@@ -977,6 +985,7 @@
     normaliserCodeAmi: normaliserCodeAmi,
     codeAmiValide: codeAmiValide,
     extraireCode: extraireCode,
+    codeDepuisTexte: codeDepuisTexte,
     nettoyerSurnom: nettoyerSurnom,
     fonctionsAutorisees: fonctionsAutorisees,
     ecranSuivant: ecranSuivant,

@@ -27,6 +27,7 @@ import {
   LIMITE_SURNOM,
   LIMITE_CODE,
   PLAFOND_IP,
+  PLAFOND_DEMANDES,
   PLAFOND_SALLES_HEURE,
   POINTS_MAX,
   ANIMAUX,
@@ -242,15 +243,32 @@ async function codeLibre(env) {
   return null;
 }
 
-async function plafondIp(env, ip, jour) {
-  var row = await env.DB.prepare("SELECT n FROM compteur_ip WHERE ip = ? AND jour = ?").bind(ip, jour).first();
+async function plafondCle(env, cle, jour, plafond) {
+  var row = await env.DB.prepare("SELECT n FROM compteur_ip WHERE ip = ? AND jour = ?").bind(cle, jour).first();
   var n = row && typeof row.n === "number" ? row.n : 0;
-  if (n >= PLAFOND_IP) return false;
+  if (n >= plafond) return false;
   if (row) {
-    await env.DB.prepare("UPDATE compteur_ip SET n = n + 1 WHERE ip = ? AND jour = ?").bind(ip, jour).run();
+    await env.DB.prepare("UPDATE compteur_ip SET n = n + 1 WHERE ip = ? AND jour = ?").bind(cle, jour).run();
   } else {
-    await env.DB.prepare("INSERT INTO compteur_ip (ip, jour, n) VALUES (?, ?, 1)").bind(ip, jour).run();
+    await env.DB.prepare("INSERT INTO compteur_ip (ip, jour, n) VALUES (?, ?, 1)").bind(cle, jour).run();
   }
+  return true;
+}
+
+async function plafondIp(env, ip, jour) {
+  return plafondCle(env, ip, jour, PLAFOND_IP);
+}
+
+async function plafondDemandes(env, profilId, ip, jour) {
+  var cleIp = "demande-ip:" + ip;
+  var cleProfil = "demande-profil:" + profilId;
+  var rowIp = await env.DB.prepare("SELECT n FROM compteur_ip WHERE ip = ? AND jour = ?").bind(cleIp, jour).first();
+  var rowProfil = await env.DB.prepare("SELECT n FROM compteur_ip WHERE ip = ? AND jour = ?").bind(cleProfil, jour).first();
+  var nIp = rowIp && typeof rowIp.n === "number" ? rowIp.n : 0;
+  var nProfil = rowProfil && typeof rowProfil.n === "number" ? rowProfil.n : 0;
+  if (nIp >= PLAFOND_DEMANDES || nProfil >= PLAFOND_DEMANDES) return false;
+  await plafondCle(env, cleIp, jour, PLAFOND_DEMANDES + 1);
+  await plafondCle(env, cleProfil, jour, PLAFOND_DEMANDES + 1);
   return true;
 }
 
@@ -351,17 +369,20 @@ async function demanderAmi(request, env, origin) {
   var moi = await profilAuth(env, request);
   var corps, code, cible, existante, inverse, jour;
   if (!moi) return json({ erreur: "auth" }, 401, origin);
+  if (!ageAutorise(moi)) return refusAge(origin);
   corps = await lireCorps(request);
   if (corps.trop) return json({ erreur: "corps trop grand" }, 413, origin);
   if (corps.invalide) return json({ erreur: "json invalide" }, 400, origin);
+  jour = jourEst();
+  if (!(await plafondDemandes(env, moi.id, ipDe(request), jour))) return json({ erreur: "plafond demandes" }, 429, origin);
   code = normaliserCodeAmi(corps.code);
   if (!codeAmiValide(code)) return json({ erreur: "code invalide" }, 400, origin);
-  cible = await env.DB.prepare("SELECT id, surnom, code FROM profils WHERE code = ?").bind(code).first();
+  cible = await env.DB.prepare("SELECT id, surnom, code, age_ok FROM profils WHERE code = ?").bind(code).first();
   if (!cible) return json({ erreur: "code inconnu" }, 404, origin);
+  if (!ageAutorise(cible)) return refusAge(origin);
   if (cible.id === moi.id) return json({ erreur: "soi-meme" }, 400, origin);
   if (await sontAmis(env, moi.id, cible.id)) return json({ erreur: "deja amis", ami: true }, 409, origin);
   inverse = await env.DB.prepare("SELECT id FROM demandes WHERE de_id = ? AND vers_id = ?").bind(cible.id, moi.id).first();
-  jour = jourEst();
   if (inverse) {
     await creerAmitie(env, moi.id, cible.id, jour);
     await env.DB.prepare("DELETE FROM demandes WHERE id = ?").bind(inverse.id).run();
@@ -395,12 +416,17 @@ async function repondreDemande(request, env, origin, accepter) {
   var moi = await profilAuth(env, request);
   var corps, demande, jour;
   if (!moi) return json({ erreur: "auth" }, 401, origin);
+  if (!ageAutorise(moi)) return refusAge(origin);
   corps = await lireCorps(request);
   if (corps.trop) return json({ erreur: "corps trop grand" }, 413, origin);
   if (corps.invalide) return json({ erreur: "json invalide" }, 400, origin);
   if (!corps.id || String(corps.id).length > 80) return json({ erreur: "demande invalide" }, 400, origin);
   demande = await env.DB.prepare("SELECT id, de_id, vers_id FROM demandes WHERE id = ?").bind(String(corps.id)).first();
   if (!demande || demande.vers_id !== moi.id) return json({ erreur: "demande inconnue" }, 404, origin);
+  if (accepter) {
+    var expediteur = await env.DB.prepare("SELECT id, age_ok FROM profils WHERE id = ?").bind(demande.de_id).first();
+    if (!ageAutorise(expediteur)) return refusAge(origin);
+  }
   jour = jourEst();
   if (accepter) await creerAmitie(env, demande.de_id, demande.vers_id, jour);
   await env.DB.prepare("DELETE FROM demandes WHERE id = ?").bind(demande.id).run();
@@ -489,7 +515,29 @@ async function battrePresence(request, env, origin) {
   for (i = 0; i < rows.length && i < 50; i++) {
     out.push({ id: rows[i].id, surnom: rows[i].surnom, code: rows[i].code });
   }
-  return json({ ok: true, vu: maintenant, expireMs: PRESENCE_EXPIRE_MS, demandes: out }, 200, origin);
+  var amisRows = await env.DB.prepare(
+    "SELECT p.id AS id, p.surnom AS surnom, p.code AS code FROM amities a JOIN profils p ON p.id = a.b_id WHERE a.a_id = ? ORDER BY p.surnom ASC"
+  ).bind(moi.id).all();
+  var amisListe = amisRows && amisRows.results ? amisRows.results : [];
+  var amisOut = [];
+  var ids = [];
+  var presence;
+  var info;
+  for (i = 0; i < amisListe.length && i < 80; i++) ids.push(amisListe[i].id);
+  presence = await lirePresenceIds(env, ids);
+  for (i = 0; i < amisListe.length && i < 80; i++) {
+    info = statutPresence(presence[amisListe[i].id], maintenant);
+    amisOut.push({
+      id: amisListe[i].id,
+      surnom: amisListe[i].surnom,
+      code: amisListe[i].code,
+      statut: info.statut,
+      salle: info.salle,
+      mode: info.mode,
+      ouverte: info.ouverte
+    });
+  }
+  return json({ ok: true, vu: maintenant, expireMs: PRESENCE_EXPIRE_MS, demandes: out, amis: amisOut }, 200, origin);
 }
 
 async function lirePresenceAmis(request, env, origin) {
