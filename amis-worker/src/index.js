@@ -1,5 +1,5 @@
 /* Worker des amis et du classement du défi du jour.
-   Séparé du relais jeu-des-noms-relais. D1 seulement, forfait gratuit. */
+   Séparé du relais jeu-des-noms-relais. D1 + Durable Objects SQLite, forfait gratuit. */
 
 import {
   creerTicket,
@@ -13,6 +13,14 @@ import {
   suppressionFacebook,
   supprimerLiaisonsProfil
 } from "./auth.js";
+import {
+  SallePartie,
+  modeSalleOk,
+  salleIdValide,
+  PRESENCE_EXPIRE_MS
+} from "./salle.js";
+
+export { SallePartie };
 
 export var ORIGINE = "https://marack69.github.io";
 export var FUSEAU = "America/Toronto";
@@ -355,18 +363,229 @@ async function repondreDemande(request, env, origin, accepter) {
   return json({ ok: true, accepte: !!accepter }, 200, origin);
 }
 
+function statutPresence(row, maintenant) {
+  var vu, expire;
+  if (!row || row.visible !== 1) return { statut: "hors-ligne", salle: "", mode: "", ouverte: false };
+  vu = typeof row.vu_ms === "number" ? row.vu_ms : 0;
+  expire = (typeof maintenant === "number" ? maintenant : Date.now()) - PRESENCE_EXPIRE_MS;
+  if (vu < expire) return { statut: "hors-ligne", salle: "", mode: "", ouverte: false };
+  if (row.ouverte === 1 && row.salle_id) {
+    return { statut: "en-partie", salle: row.salle_id, mode: row.mode || "", ouverte: true };
+  }
+  return { statut: "en-ligne", salle: row.salle_id || "", mode: row.mode || "", ouverte: false };
+}
+
+async function lirePresenceIds(env, ids) {
+  var map = {};
+  var i, rows, stmt, args;
+  if (!ids || !ids.length) return map;
+  stmt = env.DB.prepare(
+    "SELECT profil_id, vu_ms, visible, salle_id, ouverte, mode FROM presence WHERE profil_id IN (" + placeholders(ids.length) + ")"
+  );
+  args = ids.slice();
+  stmt = stmt.bind.apply(stmt, args);
+  rows = await stmt.all();
+  rows = rows && rows.results ? rows.results : [];
+  for (i = 0; i < rows.length; i++) map[rows[i].profil_id] = rows[i];
+  return map;
+}
+
 async function listerAmis(request, env, origin) {
   var moi = await profilAuth(env, request);
-  var rows, i, out = [];
+  var rows, i, out = [], ids = [], presence, maintenant, info;
   if (!moi) return json({ erreur: "auth" }, 401, origin);
   rows = await env.DB.prepare(
     "SELECT p.id AS id, p.surnom AS surnom, p.code AS code FROM amities a JOIN profils p ON p.id = a.b_id WHERE a.a_id = ? ORDER BY p.surnom ASC"
   ).bind(moi.id).all();
   rows = rows && rows.results ? rows.results : [];
+  for (i = 0; i < rows.length && i < 80; i++) ids.push(rows[i].id);
+  presence = await lirePresenceIds(env, ids);
+  maintenant = Date.now();
   for (i = 0; i < rows.length && i < 80; i++) {
-    out.push({ id: rows[i].id, surnom: rows[i].surnom, code: rows[i].code });
+    info = statutPresence(presence[rows[i].id], maintenant);
+    out.push({
+      id: rows[i].id,
+      surnom: rows[i].surnom,
+      code: rows[i].code,
+      statut: info.statut,
+      salle: info.salle,
+      mode: info.mode,
+      ouverte: info.ouverte
+    });
   }
   return json({ amis: out }, 200, origin);
+}
+
+async function battrePresence(request, env, origin) {
+  var moi = await profilAuth(env, request);
+  var corps, visible, salle, ouverte, mode, maintenant;
+  if (!moi) return json({ erreur: "auth" }, 401, origin);
+  corps = await lireCorps(request);
+  if (corps.trop) return json({ erreur: "corps trop grand" }, 413, origin);
+  if (corps.invalide) return json({ erreur: "json invalide" }, 400, origin);
+  if (corps.voix != null || corps.position != null || corps.latitude != null || corps.longitude != null) {
+    return json({ erreur: "champ refuse" }, 400, origin);
+  }
+  visible = corps.visible === false ? 0 : 1;
+  salle = corps.salle && salleIdValide(corps.salle) ? String(corps.salle) : "";
+  ouverte = corps.ouverte === true && salle ? 1 : 0;
+  mode = modeSalleOk(corps.mode) ? String(corps.mode) : "";
+  maintenant = Date.now();
+  await env.DB.prepare(
+    "INSERT INTO presence (profil_id, vu_ms, visible, salle_id, ouverte, mode) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(profil_id) DO UPDATE SET vu_ms = excluded.vu_ms, visible = excluded.visible, salle_id = excluded.salle_id, ouverte = excluded.ouverte, mode = excluded.mode"
+  ).bind(moi.id, maintenant, visible, salle || null, ouverte, mode || null).run();
+  return json({ ok: true, vu: maintenant, expireMs: PRESENCE_EXPIRE_MS }, 200, origin);
+}
+
+async function lirePresenceAmis(request, env, origin) {
+  var moi = await profilAuth(env, request);
+  var ids, presence, maintenant, i, out = [], info, amis;
+  if (!moi) return json({ erreur: "auth" }, 401, origin);
+  amis = await env.DB.prepare("SELECT b_id FROM amities WHERE a_id = ?").bind(moi.id).all();
+  amis = amis && amis.results ? amis.results : [];
+  ids = [];
+  for (i = 0; i < amis.length && i < 80; i++) ids.push(amis[i].b_id);
+  presence = await lirePresenceIds(env, ids);
+  maintenant = Date.now();
+  for (i = 0; i < ids.length; i++) {
+    info = statutPresence(presence[ids[i]], maintenant);
+    out.push({ id: ids[i], statut: info.statut, salle: info.salle, mode: info.mode, ouverte: info.ouverte });
+  }
+  return json({ presence: out, expireMs: PRESENCE_EXPIRE_MS }, 200, origin);
+}
+
+function stubSalle(env, salleId) {
+  if (!env || !env.SALLE || typeof env.SALLE.idFromName !== "function") return null;
+  return env.SALLE.get(env.SALLE.idFromName(salleId));
+}
+
+async function amiDeHote(env, moiId, hoteId) {
+  if (!moiId || !hoteId) return false;
+  if (moiId === hoteId) return true;
+  return sontAmis(env, moiId, hoteId);
+}
+
+async function creerSalle(request, env, origin) {
+  var moi = await profilAuth(env, request);
+  var corps, salle, stub, headers, fwd, res;
+  if (!moi) return json({ erreur: "auth" }, 401, origin);
+  if (!env.SALLE) return json({ erreur: "salles indisponibles" }, 503, origin);
+  corps = await lireCorps(request);
+  if (corps.trop) return json({ erreur: "corps trop grand" }, 413, origin);
+  if (corps.invalide) return json({ erreur: "json invalide" }, 400, origin);
+  if (!modeSalleOk(corps.mode)) return json({ erreur: "mode incompatible" }, 400, origin);
+  salle = idAleatoire();
+  stub = stubSalle(env, salle);
+  if (!stub) return json({ erreur: "salles indisponibles" }, 503, origin);
+  headers = new Headers(request.headers);
+  headers.set("X-Profil-Id", moi.id);
+  headers.set("X-Profil-Surnom", moi.surnom || "");
+  headers.set("X-Ami-Hote", "1");
+  headers.set("Content-Type", "application/json");
+  fwd = new Request("https://salle/v1/salle/" + salle, {
+    method: "POST",
+    headers: headers,
+    body: JSON.stringify({ type: "creer", salle: salle, mode: corps.mode, ouverte: corps.ouverte !== false })
+  });
+  res = await stub.fetch(fwd);
+  if (res.status < 300) {
+    await env.DB.prepare(
+      "INSERT INTO presence (profil_id, vu_ms, visible, salle_id, ouverte, mode) VALUES (?, ?, 1, ?, ?, ?) ON CONFLICT(profil_id) DO UPDATE SET vu_ms = excluded.vu_ms, salle_id = excluded.salle_id, ouverte = excluded.ouverte, mode = excluded.mode"
+    ).bind(moi.id, Date.now(), salle, corps.ouverte === false ? 0 : 1, corps.mode).run();
+  }
+  return res;
+}
+
+async function lireHoteSalle(env, salleId) {
+  var stub = stubSalle(env, salleId);
+  var res, data;
+  if (!stub) return null;
+  res = await stub.fetch(new Request("https://salle/v1/salle/" + salleId, {
+    method: "GET",
+    headers: { "X-Profil-Id": "interne", "X-Ami-Hote": "1" }
+  }));
+  try { data = await res.json(); } catch (error) { data = null; }
+  return data && data.hote ? data : null;
+}
+
+async function relayerSalle(request, env, origin, salleId, actionForcee) {
+  var moi = await profilAuth(env, request);
+  var stub, snap, ami, headers, fwd, corps, method;
+  if (!moi) return json({ erreur: "auth" }, 401, origin);
+  if (!salleIdValide(salleId)) return json({ erreur: "salle invalide" }, 400, origin);
+  stub = stubSalle(env, salleId);
+  if (!stub) return json({ erreur: "salles indisponibles" }, 503, origin);
+  snap = await lireHoteSalle(env, salleId);
+  if (!snap) return json({ erreur: "salle inconnue" }, 404, origin);
+  ami = await amiDeHote(env, moi.id, snap.hote);
+  if (!ami) return json({ erreur: "pas ami" }, 403, origin);
+  headers = new Headers(request.headers);
+  headers.set("X-Profil-Id", moi.id);
+  headers.set("X-Profil-Surnom", moi.surnom || "");
+  headers.set("X-Ami-Hote", ami ? "1" : "0");
+  method = request.method;
+  if (method === "GET") {
+    fwd = new Request(request.url, { method: "GET", headers: headers });
+    return stub.fetch(fwd);
+  }
+  corps = actionForcee || await lireCorps(request);
+  if (corps && corps.trop) return json({ erreur: "corps trop grand" }, 413, origin);
+  if (corps && corps.invalide) return json({ erreur: "json invalide" }, 400, origin);
+  if (corps && (corps.voix != null || corps.position != null)) return json({ erreur: "champ refuse" }, 400, origin);
+  headers.set("Content-Type", "application/json");
+  fwd = new Request("https://salle/v1/salle/" + salleId, {
+    method: "POST",
+    headers: headers,
+    body: JSON.stringify(corps || {})
+  });
+  return stub.fetch(fwd);
+}
+
+async function ticketSalle(request, env, origin, salleId) {
+  var moi = await profilAuth(env, request);
+  var snap, ami, ticket, hash;
+  if (!moi) return json({ erreur: "auth" }, 401, origin);
+  if (!salleIdValide(salleId)) return json({ erreur: "salle invalide" }, 400, origin);
+  snap = await lireHoteSalle(env, salleId);
+  if (!snap) return json({ erreur: "salle inconnue" }, 404, origin);
+  ami = await amiDeHote(env, moi.id, snap.hote);
+  if (!ami) return json({ erreur: "pas ami" }, 403, origin);
+  ticket = secretAleatoire();
+  hash = await sha256Hex(ticket);
+  await env.DB.prepare(
+    "INSERT INTO tickets_salle (ticket_hash, profil_id, salle_id, cree_ms) VALUES (?, ?, ?, ?)"
+  ).bind(hash, moi.id, salleId, Date.now()).run();
+  return json({ ticket: ticket, salle: salleId }, 200, origin);
+}
+
+async function websocketSalle(request, env, origin, salleId) {
+  var url = new URL(request.url);
+  var ticket = url.searchParams.get("ticket") || "";
+  var hash, row, moi, stub, ami, headers, fwd;
+  if (!salleIdValide(salleId)) return json({ erreur: "salle invalide" }, 400, origin);
+  if (!ticket || ticket.length < 16) return json({ erreur: "ticket" }, 401, origin);
+  hash = await sha256Hex(ticket);
+  row = await env.DB.prepare("SELECT ticket_hash, profil_id, salle_id, cree_ms FROM tickets_salle WHERE ticket_hash = ?").bind(hash).first();
+  if (!row || row.salle_id !== salleId) return json({ erreur: "ticket" }, 401, origin);
+  if (Date.now() - row.cree_ms > 60000) {
+    await env.DB.prepare("DELETE FROM tickets_salle WHERE ticket_hash = ?").bind(hash).run();
+    return json({ erreur: "ticket expire" }, 401, origin);
+  }
+  await env.DB.prepare("DELETE FROM tickets_salle WHERE ticket_hash = ?").bind(hash).run();
+  moi = await env.DB.prepare("SELECT id, surnom FROM profils WHERE id = ?").bind(row.profil_id).first();
+  if (!moi) return json({ erreur: "auth" }, 401, origin);
+  stub = stubSalle(env, salleId);
+  if (!stub) return json({ erreur: "salles indisponibles" }, 503, origin);
+  var snap = await lireHoteSalle(env, salleId);
+  if (!snap) return json({ erreur: "salle inconnue" }, 404, origin);
+  ami = await amiDeHote(env, moi.id, snap.hote);
+  if (!ami) return json({ erreur: "pas ami" }, 403, origin);
+  headers = new Headers(request.headers);
+  headers.set("X-Profil-Id", moi.id);
+  headers.set("X-Profil-Surnom", moi.surnom || "");
+  headers.set("X-Ami-Hote", "1");
+  fwd = new Request(request.url, { method: "GET", headers: headers });
+  return stub.fetch(fwd);
 }
 
 async function retirerAmi(request, env, origin) {
@@ -462,6 +681,8 @@ async function supprimerProfil(request, env, origin) {
   await env.DB.prepare("DELETE FROM resultats WHERE profil_id = ?").bind(moi.id).run();
   await env.DB.prepare("DELETE FROM amities WHERE a_id = ? OR b_id = ?").bind(moi.id, moi.id).run();
   await env.DB.prepare("DELETE FROM demandes WHERE de_id = ? OR vers_id = ?").bind(moi.id, moi.id).run();
+  await env.DB.prepare("DELETE FROM presence WHERE profil_id = ?").bind(moi.id).run();
+  await env.DB.prepare("DELETE FROM tickets_salle WHERE profil_id = ?").bind(moi.id).run();
   await supprimerLiaisonsProfil(env, moi.id);
   await env.DB.prepare("DELETE FROM profils WHERE id = ?").bind(moi.id).run();
   return json({ ok: true }, 200, origin);
@@ -477,6 +698,10 @@ export async function handleRequest(request, env) {
   }
   if (!env || !env.DB) return json({ erreur: "base absente" }, 503, origin);
   try {
+    var salleWs = /^\/v1\/salle\/([^/]+)\/ws$/.exec(path);
+    if (salleWs && request.headers.get("Upgrade") === "websocket") {
+      return websocketSalle(request, env, origin, salleWs[1]);
+    }
     if (path === "/v1/sante" && request.method === "GET") return json({ ok: true }, 200, origin);
     if (path === "/v1/profil" && request.method === "POST") return creerProfil(request, env, origin);
     if (path === "/v1/profil" && request.method === "GET") return lireProfil(request, env, origin);
@@ -490,6 +715,61 @@ export async function handleRequest(request, env) {
     if (path === "/v1/demandes/refuser" && request.method === "POST") return repondreDemande(request, env, origin, false);
     if (path === "/v1/amis" && request.method === "GET") return listerAmis(request, env, origin);
     if (path === "/v1/amis/retirer" && request.method === "POST") return retirerAmi(request, env, origin);
+    if (path === "/v1/presence" && request.method === "POST") return battrePresence(request, env, origin);
+    if (path === "/v1/presence" && request.method === "GET") return lirePresenceAmis(request, env, origin);
+    if (path === "/v1/salle" && request.method === "POST") return creerSalle(request, env, origin);
+    var salleMatch = /^\/v1\/salle\/([^/]+)(?:\/(rejoindre|nom|etat|retirer|ouvrir|fermer|ticket|connecter|deconnecter|arbitrage|depuis))?$/.exec(path);
+    if (salleMatch) {
+      var salleId = salleMatch[1];
+      var salleAction = salleMatch[2] || "";
+      if (!salleAction && request.method === "GET") return relayerSalle(request, env, origin, salleId);
+      if (salleAction === "depuis" && request.method === "GET") return relayerSalle(request, env, origin, salleId);
+      if (salleAction === "ticket" && request.method === "POST") return ticketSalle(request, env, origin, salleId);
+      if (salleAction === "rejoindre" && request.method === "POST") return relayerSalle(request, env, origin, salleId, { type: "rejoindre" });
+      if (salleAction === "connecter" && request.method === "POST") return relayerSalle(request, env, origin, salleId, { type: "connecter" });
+      if (salleAction === "deconnecter" && request.method === "POST") return relayerSalle(request, env, origin, salleId, { type: "deconnecter" });
+      if (salleAction === "nom" && request.method === "POST") {
+        var corpsNom = await lireCorps(request);
+        if (corpsNom.trop) return json({ erreur: "corps trop grand" }, 413, origin);
+        if (corpsNom.invalide) return json({ erreur: "json invalide" }, 400, origin);
+        return relayerSalle(request, env, origin, salleId, {
+          type: "nom",
+          nom: corpsNom.nom,
+          points: corpsNom.points,
+          accepteLocal: corpsNom.accepteLocal
+        });
+      }
+      if (salleAction === "etat" && request.method === "POST") {
+        var corpsEtat = await lireCorps(request);
+        if (corpsEtat.trop) return json({ erreur: "corps trop grand" }, 413, origin);
+        if (corpsEtat.invalide) return json({ erreur: "json invalide" }, 400, origin);
+        return relayerSalle(request, env, origin, salleId, { type: "etat", etat: corpsEtat.etat || corpsEtat });
+      }
+      if (salleAction === "arbitrage" && request.method === "POST") {
+        var corpsArb = await lireCorps(request);
+        if (corpsArb.trop) return json({ erreur: "corps trop grand" }, 413, origin);
+        if (corpsArb.invalide) return json({ erreur: "json invalide" }, 400, origin);
+        return relayerSalle(request, env, origin, salleId, {
+          type: "arbitrage",
+          accepte: corpsArb.accepte === true,
+          nom: corpsArb.nom,
+          etat: corpsArb.etat
+        });
+      }
+      if (salleAction === "retirer" && request.method === "POST") {
+        var corpsRet = await lireCorps(request);
+        if (corpsRet.trop) return json({ erreur: "corps trop grand" }, 413, origin);
+        if (corpsRet.invalide) return json({ erreur: "json invalide" }, 400, origin);
+        return relayerSalle(request, env, origin, salleId, { type: "retirer", id: corpsRet.id });
+      }
+      if (salleAction === "ouvrir" && request.method === "POST") {
+        var corpsOuv = await lireCorps(request);
+        if (corpsOuv.trop) return json({ erreur: "corps trop grand" }, 413, origin);
+        if (corpsOuv.invalide) return json({ erreur: "json invalide" }, 400, origin);
+        return relayerSalle(request, env, origin, salleId, { type: "ouvrir", ouverte: corpsOuv.ouverte !== false });
+      }
+      if (salleAction === "fermer" && request.method === "POST") return relayerSalle(request, env, origin, salleId, { type: "fermer" });
+    }
     if (path === "/v1/defi" && request.method === "POST") return envoyerDefi(request, env, origin);
     if (path === "/v1/classement/jour" && request.method === "GET") return classement(request, env, origin, "jour");
     if (path === "/v1/classement/semaine" && request.method === "GET") return classement(request, env, origin, "semaine");

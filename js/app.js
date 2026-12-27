@@ -187,7 +187,15 @@
   var amisVue = "amis";
   var amisEcouteCode = false;
   var liaisonApercu = "";
+  var presenceApercu = "";
   var liaisonsCache = [];
+  var presenceTimer = 0;
+  var salleAmisId = "";
+  var salleAmisLien = null;
+  var amisRole = "";
+  var amisSeq = 0;
+  var amisProposition = null;
+  var serveurAmisOk = false;
   var nouveauxProfils = [];
   var anneesIgnorees = {};
   var taquinClipPlayed = false;
@@ -2944,7 +2952,28 @@
       ligne.className = "amis-ligne";
       nom = document.createElement("span");
       nom.textContent = (row.surnom || "") + (row.code ? " · " + row.code : "");
+      if (actions === "amis") {
+        var statut = window.Amis && window.Amis.statutAmi ? window.Amis.statutAmi(row) : (row.statut || "hors-ligne");
+        var badge = document.createElement("span");
+        badge.className = "amis-statut " + statut;
+        badge.textContent = window.Amis && window.Amis.libelleStatut
+          ? window.Amis.libelleStatut(statut, langUi())
+          : (statut === "en-partie" ? "En partie" : (statut === "en-ligne" ? "En ligne" : "Hors ligne"));
+        nom.appendChild(document.createElement("br"));
+        nom.appendChild(badge);
+      }
       ligne.appendChild(nom);
+      if (actions === "amis" && window.Amis && window.Amis.peutRejoindre && window.Amis.peutRejoindre(row)) {
+        btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn btn-rejoindre";
+        btn.textContent = texteAmis("friendsJoin", "Rejoindre");
+        btn.setAttribute("data-salle", row.salle || "");
+        btn.addEventListener("click", function (event) {
+          rejoindrePartieAmi(event.currentTarget.getAttribute("data-salle"));
+        });
+        ligne.appendChild(btn);
+      }
       if (actions === "demandes") {
         btn = document.createElement("button");
         btn.type = "button";
@@ -3138,6 +3167,8 @@
     return window.Amis.sante({}).catch(function () {
       throw { status: 0, erreur: "hors-ligne" };
     }).then(function () {
+      serveurAmisOk = true;
+      demarrerPresence();
       return assurerProfilAmis();
     }).then(function (etat) {
       return window.Amis.lireProfil({ etat: etat }).then(function (profil) {
@@ -3165,6 +3196,7 @@
     }).then(function (paquets) {
       var voix;
       peindreListeAmis($("amis-demandes"), paquets[0] && paquets[0].demandes, "demandes");
+      if ($("amis-demandes-bloc")) $("amis-demandes-bloc").hidden = !(paquets[0] && paquets[0].demandes && paquets[0].demandes.length);
       peindreListeAmis($("amis-liste"), paquets[1] && paquets[1].amis, "amis");
       peindreRangAmis(paquets[2] && paquets[2].classement);
       voix = window.Amis.phraseRang(paquets[2] && paquets[2].classement, langUi());
@@ -3172,7 +3204,12 @@
       liaisonsCache = paquets[3] && Array.isArray(paquets[3].liaisons) ? paquets[3].liaisons : [];
       peindreLiaisons();
     }).catch(function (error) {
-      montrerMsgAmis(messageErreurAmis(error));
+      serveurAmisOk = false;
+      montrerMsgAmis(messageErreurAmis(error) || texteAmis("friendsOnlineOff", "Fonctions en ligne indisponibles"));
+      if ($("amis-presence-note")) {
+        $("amis-presence-note").hidden = false;
+        $("amis-presence-note").textContent = texteAmis("friendsOnlineOff", "Fonctions en ligne indisponibles");
+      }
       peindreLiaisons();
     });
   }
@@ -3220,6 +3257,8 @@
     if ($("btn-amis-supprimer")) $("btn-amis-supprimer").textContent = texteAmis("friendsDelete", "Supprimer mon profil en ligne");
     if ($("amis-suppr-question")) $("amis-suppr-question").textContent = texteAmis("friendsDeleteAsk", "Supprimer mon profil en ligne ?");
     if ($("btn-amis-fermer")) $("btn-amis-fermer").textContent = texteAmis("backToGame", "Retour au jeu");
+    if ($("amis-montrer-label")) $("amis-montrer-label").textContent = texteAmis("friendsShowOnline", "Me montrer en ligne");
+    if ($("amis-montrer-en-ligne")) $("amis-montrer-en-ligne").checked = etat.montrerEnLigne !== false;
     if ($("btn-amis-vue-amis")) $("btn-amis-vue-amis").textContent = texteAmis("friendsTitle", "Amis");
     if ($("btn-amis-vue-rang")) $("btn-amis-vue-rang").textContent = langUi() === "en" ? "Ranking" : "Classement";
     cacherEcransAmis();
@@ -3247,6 +3286,10 @@
       if ($("amis-code")) $("amis-code").textContent = etat.code || "AB3DEF";
       if ($("amis-surnom")) $("amis-surnom").textContent = etat.surnom || "Renard bleu";
       dessinerQrAmis($("amis-qr"), etat.code || "AB3DEF");
+      return;
+    }
+    if (presenceApercu === "amis") {
+      peindreApercuPresence();
       return;
     }
     chargerAmisReseau();
@@ -3324,6 +3367,402 @@
     }).catch(function (error) {
       montrerMsgAmis(messageErreurAmis(error));
     });
+  }
+
+  function siegeDistant(player) {
+    return !!(player && (player.seat === "phone" || player.seat === "ami"));
+  }
+
+  function inviteAmiPossedeTour() {
+    var store = magasinAmisLocal();
+    var etat = store ? store.lire() : null;
+    var current = game.players[game.turn];
+    if (amisRole !== "invite" || !current || !etat) return false;
+    return current.connected !== false && (current.profilId === etat.id || current.clientId === etat.id);
+  }
+
+  function etatPartiePourSalle() {
+    var people = [];
+    var i;
+    for (i = 0; i < game.players.length; i++) {
+      people.push({
+        id: game.players[i].id,
+        name: game.players[i].name,
+        seat: game.players[i].seat || "car",
+        clientId: game.players[i].clientId || "",
+        profilId: game.players[i].profilId || "",
+        connected: game.players[i].connected !== false,
+        score: game.scores[game.players[i].id] || 0,
+        elimine: !!game.players[i].elimine,
+        equipe: game.players[i].equipe === 1 ? 1 : 0
+      });
+    }
+    return {
+      players: people,
+      scores: game.scores,
+      turn: game.turn,
+      required: game.required,
+      history: (game.history || []).slice(-12),
+      counts: game.counts,
+      started: !!game.started,
+      finished: !!game.finished,
+      typeId: game.typeId || "",
+      mode: game.mode || "strict"
+    };
+  }
+
+  function publierSalleAmis() {
+    var store = magasinAmisLocal();
+    var etat = store ? store.lire() : null;
+    if (amisRole !== "hote" || !salleAmisId || !window.Amis || !etat) return;
+    window.Amis.publierEtatSalle({ etat: etat, salle: salleAmisId, etatJeu: etatPartiePourSalle() }).catch(function () {});
+    peindreBarreAmis();
+  }
+
+  function appliquerSalleAmis(snap) {
+    var etatJeu, i, people, scores;
+    if (!snap) return;
+    if (typeof snap.seq === "number") amisSeq = snap.seq;
+    amisProposition = snap.proposition || null;
+    if (amisRole === "hote") {
+      if (snap.joueurs) fusionnerJoueursSalle(snap.joueurs);
+      if (amisProposition && amisProposition.nom) peindreArbitrageAmis();
+      else if ($("amis-arbitrage")) $("amis-arbitrage").hidden = true;
+      if (snap.joueurs) {
+        for (i = 0; i < game.players.length; i++) {
+          if (game.players[i].seat === "ami" && game.players[i].connected === false && game.started && game.turn === i) {
+            passTurn();
+            break;
+          }
+        }
+      }
+      peindreBarreAmis();
+      return;
+    }
+    if (amisRole !== "invite") return;
+    etatJeu = snap.etat;
+    if (!etatJeu) {
+      peindreBarreAmis();
+      return;
+    }
+    people = [];
+    scores = etatJeu.scores || {};
+    for (i = 0; i < (etatJeu.players || []).length; i++) {
+      people.push(etatJeu.players[i]);
+      if (etatJeu.players[i] && etatJeu.players[i].id != null && scores[etatJeu.players[i].id] == null) {
+        scores[etatJeu.players[i].id] = etatJeu.players[i].score || 0;
+      }
+    }
+    game.players = people;
+    game.scores = scores;
+    game.turn = etatJeu.turn || 0;
+    game.required = etatJeu.required || null;
+    game.history = sanitizeHistory(etatJeu.history || []);
+    game.counts = etatJeu.counts || {};
+    game.started = !!etatJeu.started;
+    game.finished = !!etatJeu.finished;
+    if (etatJeu.typeId) game.typeId = etatJeu.typeId;
+    if (game.started || game.finished) {
+      $("play").hidden = false;
+      if ($("setup")) $("setup").hidden = true;
+      selectTab("jeu");
+    }
+    renderGame();
+    peindreBarreAmis();
+    if (inviteAmiPossedeTour() && game.started && !game.finished) {
+      speak(window.Noms.turnCue(game.players[game.turn].name, game.required) || "À toi.", function () {
+        if (inviteAmiPossedeTour()) listenTurn();
+      }, "ami-tour");
+    }
+  }
+
+  function fusionnerJoueursSalle(joueurs) {
+    var i, j, trouve, moi;
+    var store = magasinAmisLocal();
+    moi = store ? store.lire() : null;
+    joueurs = joueurs || [];
+    for (i = 0; i < joueurs.length; i++) {
+      if (!joueurs[i] || joueurs[i].role === "hote") continue;
+      trouve = false;
+      for (j = 0; j < game.players.length; j++) {
+        if (game.players[j].profilId === joueurs[i].id || game.players[j].clientId === joueurs[i].id) {
+          game.players[j].connected = joueurs[i].connecte !== false;
+          game.players[j].name = joueurs[i].surnom || game.players[j].name;
+          trouve = true;
+        }
+      }
+      if (!trouve && game.players.length < 8) {
+        game.players.push({
+          id: game.nextId++,
+          name: joueurs[i].surnom || "Ami",
+          seat: "ami",
+          clientId: joueurs[i].id,
+          profilId: joueurs[i].id,
+          connected: joueurs[i].connecte !== false
+        });
+        game.scores[game.players[game.players.length - 1].id] = 0;
+      }
+    }
+    if (moi) {
+      for (j = 0; j < game.players.length; j++) {
+        if (!game.players[j].profilId && j === 0) game.players[j].profilId = moi.id;
+      }
+    }
+    saveGame();
+    renderGame();
+  }
+
+  function peindreBarreAmis() {
+    var barre = $("amis-partie-barre");
+    var noms = [];
+    var i, player, btn, store, etat, compatible;
+    store = magasinAmisLocal();
+    etat = store ? store.lire() : null;
+    compatible = !!(window.Amis && window.Amis.modeCompatible && window.Amis.modeCompatible(game.typeId || "chaine"));
+    if (!barre) return;
+    if (presenceApercu === "partie") {
+      barre.hidden = false;
+    } else {
+      barre.hidden = !(game.started && compatible && serveurAmisOk && etat && window.Amis && window.Amis.fonctionsAutorisees(etat));
+      if (amisRole === "invite") barre.hidden = !game.started;
+    }
+    document.body.classList.toggle("partie-amis", !barre.hidden);
+    if ($("amis-ouvrir-partie")) {
+      $("amis-ouvrir-partie").disabled = amisRole === "invite" || !compatible;
+      $("amis-ouvrir-partie").checked = !!salleAmisId && amisRole === "hote";
+    }
+    if ($("amis-ouvrir-label")) $("amis-ouvrir-label").textContent = texteAmis("friendsOpenGame", "Ouverte aux amis");
+    for (i = 0; i < game.players.length; i++) {
+      player = game.players[i];
+      if (player.seat === "ami" || (amisRole && i === 0)) {
+        noms.push((player.name || "") + (player.connected === false ? " (parti)" : ""));
+      }
+    }
+    if ($("amis-connectes")) {
+      $("amis-connectes").textContent = noms.length
+        ? (texteAmis("friendsConnected", "Connectés") + " : " + noms.join(", "))
+        : "";
+    }
+    if ($("amis-retirer-liste")) {
+      clearNode($("amis-retirer-liste"));
+      if (amisRole === "hote") {
+        for (i = 0; i < game.players.length; i++) {
+          player = game.players[i];
+          if (player.seat !== "ami") continue;
+          btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "btn secondary";
+          btn.textContent = texteAmis("friendsKick", "Retirer") + " " + player.name;
+          btn.setAttribute("data-id", player.profilId || player.clientId || "");
+          btn.addEventListener("click", function (event) {
+            retirerJoueurDistant(event.currentTarget.getAttribute("data-id"));
+          });
+          $("amis-retirer-liste").appendChild(btn);
+        }
+      }
+    }
+    peindreArbitrageAmis();
+  }
+
+  function peindreArbitrageAmis() {
+    var box = $("amis-arbitrage");
+    if (!box) return;
+    if (amisRole !== "hote" || !amisProposition || !amisProposition.nom) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    if ($("amis-arbitrage-texte")) {
+      $("amis-arbitrage-texte").textContent = texteAmis("friendsProposed", "Nom proposé") + " : " + amisProposition.nom;
+    }
+    if ($("btn-amis-nom-ok")) $("btn-amis-nom-ok").textContent = texteAmis("friendsAcceptName", "Accepter");
+    if ($("btn-amis-nom-non")) $("btn-amis-nom-non").textContent = texteAmis("friendsRefuseName", "Refuser");
+  }
+
+  function brancherSalleAmis(salle, role) {
+    var store = magasinAmisLocal();
+    var etat = store ? store.lire() : null;
+    salleAmisId = salle;
+    amisRole = role;
+    if (salleAmisLien) {
+      try { salleAmisLien.fermer(); } catch (error) { /* ignore */ }
+    }
+    if (!window.Amis || !etat) return;
+    salleAmisLien = window.Amis.ouvrirLienSalle({
+      etat: etat,
+      salle: salle,
+      onEtat: appliquerSalleAmis
+    });
+  }
+
+  function battrePresenceMaintenant() {
+    var store = magasinAmisLocal();
+    var etat = store ? store.lire() : null;
+    if (!window.Amis || !etat || !window.Amis.fonctionsAutorisees(etat) || !etat.id) return;
+    window.Amis.battrePresence({
+      etat: etat,
+      visible: etat.montrerEnLigne !== false,
+      salle: salleAmisId,
+      ouverte: !!(salleAmisId && amisRole === "hote"),
+      mode: game.typeId || ""
+    }).then(function () {
+      serveurAmisOk = true;
+    }, function () {
+      serveurAmisOk = false;
+    });
+  }
+
+  function demarrerPresence() {
+    if (presenceTimer) return;
+    battrePresenceMaintenant();
+    presenceTimer = setInterval(battrePresenceMaintenant, window.Amis && window.Amis.BATTEMENT_MS ? window.Amis.BATTEMENT_MS : 45000);
+  }
+
+  function ouvrirPartieAuxAmis() {
+    var store = magasinAmisLocal();
+    var etat = store ? store.lire() : null;
+    if (!window.Amis || !etat || !window.Amis.fonctionsAutorisees(etat)) {
+      montrerMsgAmis(texteAmis("friendsDisabled", "Les fonctions en ligne sont désactivées."));
+      return;
+    }
+    if (!window.Amis.modeCompatible(game.typeId || "chaine")) return;
+    assurerProfilAmis().then(function (profil) {
+      return window.Amis.creerSalle({ etat: profil, mode: game.typeId || "chaine", ouverte: true });
+    }).then(function (snap) {
+      serveurAmisOk = true;
+      amisRole = "hote";
+      salleAmisId = snap.salle;
+      if (game.players[0]) {
+        game.players[0].profilId = etat.id;
+        game.players[0].seat = game.players[0].seat || "car";
+      }
+      brancherSalleAmis(snap.salle, "hote");
+      publierSalleAmis();
+      battrePresenceMaintenant();
+      peindreBarreAmis();
+    }).catch(function () {
+      serveurAmisOk = false;
+      if ($("amis-ouvrir-partie")) $("amis-ouvrir-partie").checked = false;
+      setGameMsg(texteAmis("friendsOnlineOff", "Fonctions en ligne indisponibles"), "bad");
+      peindreBarreAmis();
+    });
+  }
+
+  function rejoindrePartieAmi(salle) {
+    var store = magasinAmisLocal();
+    if (!salle) return;
+    if (!serveurAmisOk && !presenceApercu) {
+      montrerMsgAmis(texteAmis("friendsOnlineOff", "Fonctions en ligne indisponibles"));
+      return;
+    }
+    assurerProfilAmis().then(function (profil) {
+      return window.Amis.rejoindreSalle({ etat: profil, salle: salle });
+    }).then(function (snap) {
+      fermerAmis();
+      amisRole = "invite";
+      salleAmisId = salle;
+      brancherSalleAmis(salle, "invite");
+      appliquerSalleAmis(snap);
+    }).catch(function (error) {
+      montrerMsgAmis(error && error.status === 403
+        ? (langUi() === "en" ? "You cannot join this game." : "Tu ne peux pas rejoindre cette partie.")
+        : texteAmis("friendsOnlineOff", "Fonctions en ligne indisponibles"));
+    });
+  }
+
+  function retirerJoueurDistant(id) {
+    var store = magasinAmisLocal();
+    var etat = store ? store.lire() : null;
+    var i;
+    if (!id || !salleAmisId || !window.Amis) return;
+    window.Amis.retirerJoueurSalle({ etat: etat, salle: salleAmisId, id: id }).then(function (snap) {
+      game.players = game.players.filter(function (p) { return p.profilId !== id && p.clientId !== id; });
+      if (game.turn >= game.players.length) game.turn = 0;
+      saveGame();
+      renderGame();
+      appliquerSalleAmis(snap);
+      publierSalleAmis();
+    }).catch(function () {});
+  }
+
+  function arbitrerNomAmi(accepte) {
+    var store = magasinAmisLocal();
+    var etat = store ? store.lire() : null;
+    var nom = amisProposition && amisProposition.nom;
+    if (!nom) return;
+    if (accepte) takeTurnUtterance(nom);
+    else retryTurn(langUi() === "en" ? "The host refused that name." : "L'hôte a refusé ce nom.");
+    window.Amis.arbitrerSalle({
+      etat: etat,
+      salle: salleAmisId,
+      accepte: !!accepte,
+      nom: nom,
+      etatJeu: etatPartiePourSalle()
+    }).catch(function () {});
+    amisProposition = null;
+    peindreArbitrageAmis();
+    publierSalleAmis();
+  }
+
+  function lireApercuPresence() {
+    var hote = "";
+    var mode = "";
+    try { hote = String(location.hostname || ""); } catch (error) { hote = ""; }
+    if (hote !== "localhost" && hote !== "127.0.0.1") return "";
+    try { mode = new URLSearchParams(location.search).get("apercu-presence") || ""; } catch (error) { mode = ""; }
+    if (mode === "amis" || mode === "partie") return mode;
+    return "";
+  }
+
+  function preparerApercuPresence() {
+    var store = magasinAmisLocal();
+    presenceApercu = lireApercuPresence();
+    if (!presenceApercu || !store) return;
+    store.definirAnnee(1990);
+    store.accepter(true);
+    store.activer();
+    store.garderProfil({
+      id: "apercu-profil-presence",
+      secret: "aaaaaaaaaaaaaaaaaaaaaaaa",
+      code: "AB3DEF",
+      surnom: "Renard bleu"
+    });
+    serveurAmisOk = true;
+  }
+
+  function peindreApercuPresence() {
+    if (presenceApercu === "amis") {
+      if ($("amis-demandes-bloc")) $("amis-demandes-bloc").hidden = true;
+      dessinerQrAmis($("amis-qr"), "AB3DEF");
+      peindreListeAmis($("amis-liste"), [
+        { id: "a1", surnom: "Loutre verte", code: "CD4EFG", statut: "en-ligne" },
+        { id: "a2", surnom: "Hibou doré", code: "HJ5KMN", statut: "en-partie", salle: "salle-apercu-1", ouverte: true, mode: "chaine" },
+        { id: "a3", surnom: "Castor gris", code: "PQ6RST", statut: "hors-ligne" }
+      ], "amis");
+      if ($("amis-code")) $("amis-code").textContent = "AB3DEF";
+      if ($("amis-surnom")) $("amis-surnom").textContent = "Renard bleu";
+      if ($("amis-presence-note")) $("amis-presence-note").hidden = true;
+      return;
+    }
+    if (presenceApercu === "partie") {
+      amisRole = "hote";
+      salleAmisId = "salle-apercu-1";
+      game.players = [
+        { id: 1, name: "Renard bleu", seat: "car", connected: true, profilId: "hote" },
+        { id: 2, name: "Hibou doré", seat: "ami", connected: true, profilId: "invite", clientId: "invite" }
+      ];
+      game.scores = { 1: 12, 2: 8 };
+      game.started = true;
+      game.finished = false;
+      game.turn = 1;
+      game.required = "D";
+      game.typeId = "chaine";
+      setup = null;
+      if ($("setup")) $("setup").hidden = true;
+      if ($("play")) $("play").hidden = false;
+      renderGame();
+      peindreBarreAmis();
+    }
   }
 
   function magasin() {
@@ -3791,6 +4230,7 @@
     renderFound();
     renderSpeaker();
     renderRoom();
+    peindreBarreAmis();
     renderEnroll();
     renderVoiceBanner();
     if (roomRole === "guest") {
@@ -3846,7 +4286,8 @@
         elimine: item.elimine === true,
         erreursSuite: typeof item.erreursSuite === "number" && item.erreursSuite > 0 ? Math.floor(item.erreursSuite) : 0,
         equipe: item.equipe === 1 ? 1 : 0,
-        seat: item.seat === "phone" ? "phone" : (item.seat === "car" ? "car" : undefined),
+        seat: item.seat === "phone" ? "phone" : (item.seat === "ami" ? "ami" : (item.seat === "car" ? "car" : undefined)),
+        profilId: typeof item.profilId === "string" ? item.profilId : "",
         clientId: typeof item.clientId === "string" ? item.clientId : "",
         connected: item.connected !== false
       });
@@ -4009,6 +4450,7 @@
     setGameMsg("", "");
     saveGame();
     renderGame();
+    peindreBarreAmis();
     if ($("celebrity")) $("celebrity").value = "";
     showTranscript("", false);
     personToken += 1;
@@ -5163,6 +5605,18 @@
     renderGame();
     billboardIndex = 0;
     publishRoom();
+    if (amisRole === "invite" && salleAmisId && window.Amis) {
+      var storeNom = magasinAmisLocal();
+      window.Amis.envoyerNomSalle({
+        etat: storeNom ? storeNom.lire() : null,
+        salle: salleAmisId,
+        nom: played,
+        points: points,
+        accepteLocal: true
+      }).catch(function () {});
+    } else if (amisRole === "hote") {
+      publierSalleAmis();
+    }
     setClaudia("content");
     if (finiMontre || finiDefi || finiSolo || finiCoop) {
       speak(message, function () { endGame(); }, finiDefi ? "fin-defi" : (finiSolo ? "fin-solo" : (finiCoop ? "fin-coop" : "fin-montre")));
@@ -8020,7 +8474,12 @@
   }
 
   function remoteTurn() {
-    if (!game.started || !window.Salon) return false;
+    if (!game.started) return false;
+    if (amisRole === "invite") return !inviteAmiPossedeTour();
+    if (amisRole === "hote" && game.players[game.turn] && game.players[game.turn].seat === "ami") {
+      return game.players[game.turn].connected !== false;
+    }
+    if (!window.Salon) return false;
     return !window.Salon.deviceListens(roomRole, game.players[game.turn], guestOwnsTurn());
   }
 
@@ -8326,7 +8785,13 @@
       listen("tour", onTurnHeard);
       return;
     }
+    if (amisRole === "invite") {
+      if (!inviteAmiPossedeTour()) return;
+      listen("tour", onTurnHeard);
+      return;
+    }
     if (roomRole === "host" && current && current.seat === "phone" && current.connected) return;
+    if (amisRole === "hote" && current && current.seat === "ami" && current.connected !== false) return;
     listen("tour", onTurnHeard);
   }
 
@@ -8342,6 +8807,11 @@
         from: guestId,
         text: heard
       });
+      return;
+    }
+    if (amisRole === "invite") {
+      if (!inviteAmiPossedeTour()) return;
+      takeTurnUtterance(heard);
       return;
     }
     if (pendingQui) {
@@ -9411,6 +9881,20 @@
         publishRoom();
       }
     }
+    if (amisRole === "hote" && game.players[game.turn] && game.players[game.turn].seat === "ami" && game.players[game.turn].connected === false) {
+      var saute = game.turn;
+      var nAmi = game.players.length;
+      var k;
+      for (k = 1; k <= nAmi; k++) {
+        var cand = game.players[(saute + k) % nAmi];
+        if (!(cand && cand.seat === "ami" && cand.connected === false)) {
+          game.turn = (saute + k) % nAmi;
+          break;
+        }
+      }
+      renderGame();
+      publierSalleAmis();
+    }
     if (eliminationActif() && game.players[game.turn] && game.players[game.turn].elimine) {
       game.turn = prochainTourIndex(game.turn - 1);
       renderGame();
@@ -9489,8 +9973,9 @@
 
   function mineHasTurn() {
     if (roomRole === "guest") return guestOwnsTurn();
+    if (amisRole === "invite") return inviteAmiPossedeTour();
     var player = game.players[game.turn];
-    return !(player && player.seat === "phone");
+    return !(player && siegeDistant(player) && player.seat === "phone") && !(player && player.seat === "ami");
   }
 
   function replayQuestion() {
@@ -11255,6 +11740,21 @@
     if ($("btn-invite")) $("btn-invite").addEventListener("click", invitePhones);
     if ($("btn-parties")) $("btn-parties").addEventListener("click", ouvrirParties);
     if ($("btn-parties-fermer")) $("btn-parties-fermer").addEventListener("click", fermerParties);
+    if ($("amis-montrer-en-ligne")) $("amis-montrer-en-ligne").addEventListener("change", function () {
+      var store = magasinAmisLocal();
+      if (!store || !store.montrerEnLigne) return;
+      store.montrerEnLigne($("amis-montrer-en-ligne").checked);
+      battrePresenceMaintenant();
+    });
+    if ($("amis-ouvrir-partie")) $("amis-ouvrir-partie").addEventListener("change", function () {
+      if ($("amis-ouvrir-partie").checked) ouvrirPartieAuxAmis();
+      else if (salleAmisId && window.Amis) {
+        var storeOuv = magasinAmisLocal();
+        window.Amis.ouvrirSalleAmis({ etat: storeOuv ? storeOuv.lire() : null, salle: salleAmisId, ouverte: false }).catch(function () {});
+      }
+    });
+    if ($("btn-amis-nom-ok")) $("btn-amis-nom-ok").addEventListener("click", function () { arbitrerNomAmi(true); });
+    if ($("btn-amis-nom-non")) $("btn-amis-nom-non").addEventListener("click", function () { arbitrerNomAmi(false); });
     if ($("btn-amis")) $("btn-amis").addEventListener("click", ouvrirAmis);
     if ($("btn-amis-fermer")) $("btn-amis-fermer").addEventListener("click", fermerAmis);
     if ($("btn-amis-annee-ok")) $("btn-amis-annee-ok").addEventListener("click", function () {
@@ -11837,6 +12337,7 @@
     restaurerDefiAmiPartie();
     magasin();
     preparerApercuLiaison();
+    preparerApercuPresence();
     if (appliquerHash()) {
       if ($("btn-categorie-oui")) $("btn-categorie-oui").addEventListener("click", function () { onCategorieConfirmHeard("oui"); });
       if ($("btn-categorie-non")) $("btn-categorie-non").addEventListener("click", function () { onCategorieConfirmHeard("non"); });
@@ -11845,6 +12346,8 @@
       bindPageLife();
       bootLang();
       if (liaisonApercu) ouvrirAmis();
+      else if (presenceApercu === "amis") ouvrirAmis();
+      else if (presenceApercu === "partie") peindreApercuPresence();
       else appliquerRetourLiaison();
       return;
     }
@@ -11865,7 +12368,10 @@
     var savedTab = readStore(TAB_KEY);
     selectTab(savedTab === "propos" ? "propos" : "jeu");
     if (liaisonApercu) ouvrirAmis();
+    else if (presenceApercu === "amis") ouvrirAmis();
+    else if (presenceApercu === "partie") peindreApercuPresence();
     else appliquerRetourLiaison();
+    demarrerPresence();
     log(
       "PAGE ouverte · secure=" + (window.isSecureContext ? "oui" : "non") +
       " · visibilité=" + document.visibilityState +

@@ -2,8 +2,9 @@ name = "jeu-des-noms-amis"
 main = "src/index.js"
 compatibility_date = "2026-12-26"
 
-# Forfait gratuit : Workers + D1 seulement.
-# Pas de Durable Objects, pas de KV, pas de Cron, pas de R2.
+# Forfait gratuit : Workers + D1 + Durable Objects SQLite.
+# Sur le forfait Workers Free, seuls les Durable Objects SQLite sont disponibles.
+# Pas de KV, pas de Cron, pas de R2.
 # Créer la base, appliquer schema.sql, remplacer database_id, puis publier.
 # Ne pas déployer le relais jeu-des-noms-relais depuis ce dossier.
 # Secrets de liaison (jamais dans ce fichier) :
@@ -12,6 +13,7 @@ compatibility_date = "2026-12-26"
 #   npx wrangler secret put FB_APP_ID
 #   npx wrangler secret put FB_APP_SECRET
 # Sans ces secrets, les routes /v1/auth répondent 503 « liaison non configurée ».
+# Rien n'est déployé depuis ce dépôt tant que database_id vaut A_REMPLIR.
 
 [observability]
 enabled = true
@@ -23,3 +25,11 @@ enabled = true
 binding = "DB"
 database_name = "jeu-des-noms-amis"
 database_id = "A_REMPLIR"
+
+[[durable_objects.bindings]]
+name = "SALLE"
+class_name = "SallePartie"
+
+[[migrations]]
+tag = "v1-salles"
+new_sqlite_classes = ["SallePartie"]

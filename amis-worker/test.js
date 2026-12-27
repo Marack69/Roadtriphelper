@@ -7,11 +7,13 @@ import worker, {
   ALPHABET_CODE,
   ORIGINE,
   PLAFOND_IP,
+  SallePartie,
   codeAmiValide,
   handleRequest,
   jourEst,
   nettoyerSurnom
 } from "./src/index.js";
+import { PRESENCE_EXPIRE_MS, creerSalleMemoire } from "./src/salle.js";
 import { fabriquerSignedRequest } from "./src/auth.js";
 
 var root = path.dirname(fileURLToPath(import.meta.url));
@@ -53,10 +55,65 @@ function d1FromSqlite(db) {
   };
 }
 
+function sqlFromSqlite(db) {
+  return {
+    exec: function (query) {
+      var params = Array.prototype.slice.call(arguments, 1);
+      var q = String(query || "");
+      var stmt, rows;
+      if (/^\s*SELECT/i.test(q) || /^\s*PRAGMA/i.test(q)) {
+        stmt = db.prepare(q);
+        rows = stmt.all.apply(stmt, params);
+        return {
+          toArray: function () { return rows || []; },
+          one: function () {
+            if (!rows || !rows.length) throw new Error("aucune ligne");
+            return rows[0];
+          }
+        };
+      }
+      if (/^\s*CREATE/i.test(q)) {
+        db.exec(q);
+        return { toArray: function () { return []; } };
+      }
+      stmt = db.prepare(q);
+      stmt.run.apply(stmt, params);
+      return { toArray: function () { return []; } };
+    }
+  };
+}
+
+function fauxCtx(db) {
+  var sockets = [];
+  return {
+    storage: { sql: sqlFromSqlite(db) },
+    blockConcurrencyWhile: function (fn) { return Promise.resolve().then(fn); },
+    acceptWebSocket: function (ws) { sockets.push(ws); },
+    getWebSockets: function () { return sockets.slice(); }
+  };
+}
+
+function salleNamespace() {
+  var rooms = {};
+  return {
+    idFromName: function (name) { return { name: String(name) }; },
+    get: function (id) {
+      var key = id && id.name ? id.name : String(id);
+      if (!rooms[key]) {
+        var db = new DatabaseSync(":memory:");
+        rooms[key] = new SallePartie(fauxCtx(db), {});
+      }
+      return {
+        fetch: function (request) { return rooms[key].fetch(request); }
+      };
+    }
+  };
+}
+
 function ouvrirDb() {
   var db = new DatabaseSync(":memory:");
   db.exec(schema);
-  return { db: db, env: { DB: d1FromSqlite(db) } };
+  return { db: db, env: { DB: d1FromSqlite(db), SALLE: salleNamespace() } };
 }
 
 function req(method, pathName, options) {
@@ -273,6 +330,7 @@ async function main() {
   expect("export fetch", typeof worker.fetch, "function");
 
   await essaisLiaison();
+  await essaisPresenceEtSalles();
 
   if (failed) {
     console.error(failed + " echec(s) / " + total);
@@ -445,7 +503,213 @@ async function essaisLiaison() {
   expect("suppression profil avec liaisons", res.status, 200);
 }
 
+async function devenirAmis(env, a, b) {
+  await handleRequest(req("POST", "/v1/demandes", { auth: a.data, body: { code: b.data.code } }), env);
+  var demandes = await jsonDe(await handleRequest(req("GET", "/v1/demandes", { auth: b.data }), env));
+  await handleRequest(req("POST", "/v1/demandes/accepter", {
+    auth: b.data,
+    body: { id: demandes.data.demandes[0].id }
+  }), env);
+}
+
+async function essaisPresenceEtSalles() {
+  var pack, env, db, a, b, c, res, salle, mem, sqlDb, horloge, amis;
+
+  pack = ouvrirDb();
+  env = pack.env;
+  db = pack.db;
+  a = await creer(env, "1.2.3.4");
+  b = await creer(env, "1.2.3.5");
+  c = await creer(env, "1.2.3.6");
+  await devenirAmis(env, a, b);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/presence", { body: { visible: true } }), env));
+  expect("presence sans auth", res.status, 401);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/presence", {
+    auth: a.data,
+    body: { visible: true }
+  }), env));
+  expect("battement presence", res.status, 200);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/presence", {
+    auth: a.data,
+    body: { visible: true, voix: "abc" }
+  }), env));
+  expect("presence refuse la voix", res.status, 400);
+
+  res = await jsonDe(await handleRequest(req("GET", "/v1/amis", { auth: b.data }), env));
+  expect("ami voit en ligne", res.data.amis[0].statut, "en-ligne");
+
+  res = await jsonDe(await handleRequest(req("GET", "/v1/amis", { auth: c.data }), env));
+  expect("etranger ne voit pas la liste", res.data.amis.length, 0);
+
+  res = await jsonDe(await handleRequest(req("GET", "/v1/presence", { auth: c.data }), env));
+  expect("etranger presence vide", res.data.presence.length, 0);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/presence", {
+    auth: a.data,
+    body: { visible: false }
+  }), env));
+  expect("masquer presence", res.status, 200);
+  res = await jsonDe(await handleRequest(req("GET", "/v1/amis", { auth: b.data }), env));
+  expect("ami voit hors ligne si masque", res.data.amis[0].statut, "hors-ligne");
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/presence", {
+    auth: a.data,
+    body: { visible: true }
+  }), env));
+  db.prepare("UPDATE presence SET vu_ms = ? WHERE profil_id = ?").run(Date.now() - PRESENCE_EXPIRE_MS - 1000, a.data.id);
+  res = await jsonDe(await handleRequest(req("GET", "/v1/amis", { auth: b.data }), env));
+  expect("presence expiree", res.data.amis[0].statut, "hors-ligne");
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/presence", {
+    auth: a.data,
+    body: { visible: true }
+  }), env));
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle", {
+    auth: a.data,
+    body: { mode: "solo" }
+  }), env));
+  expect("mode solo refuse", res.status, 400);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle", {
+    auth: a.data,
+    body: { mode: "chaine", ouverte: true }
+  }), env));
+  expect("salle creee", res.status, 201);
+  salle = res.data.salle;
+  expect("salle id", typeof salle === "string" && salle.length >= 8, true);
+  expect("hote dans la salle", res.data.joueurs.length, 1);
+
+  res = await jsonDe(await handleRequest(req("GET", "/v1/amis", { auth: b.data }), env));
+  expect("ami voit en partie", res.data.amis[0].statut, "en-partie");
+  expect("ami voit salle ouverte", res.data.amis[0].salle, salle);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/rejoindre", {
+    auth: c.data,
+    body: {}
+  }), env));
+  expect("non ami refuse", res.status, 403);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/rejoindre", {
+    auth: b.data,
+    body: {}
+  }), env));
+  expect("ami rejoint", res.status, 200);
+  expect("deux joueurs", res.data.joueurs.length, 2);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/etat", {
+    auth: b.data,
+    body: { etat: { started: true, turn: 1, players: [] } }
+  }), env));
+  expect("invite ne publie pas l etat", res.status, 403);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/etat", {
+    auth: a.data,
+    body: {
+      etat: {
+        started: true,
+        finished: false,
+        turn: 1,
+        required: "D",
+        players: [
+          { id: 1, name: a.data.surnom, seat: "car", profilId: a.data.id, connected: true, score: 0 },
+          { id: 2, name: b.data.surnom, seat: "ami", profilId: b.data.id, clientId: b.data.id, connected: true, score: 0 }
+        ],
+        scores: {}
+      }
+    }
+  }), env));
+  expect("hote publie l etat", res.status, 200);
+  expect("tour distant", res.data.etat.turn, 1);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/nom", {
+    auth: b.data,
+    body: { nom: "Celine Dion", points: 12, accepteLocal: true }
+  }), env));
+  expect("nom distant propose", res.status, 200);
+  expect("proposition gardee", res.data.proposition && res.data.proposition.nom, "Celine Dion");
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/arbitrage", {
+    auth: a.data,
+    body: {
+      accepte: true,
+      nom: "Celine Dion",
+      etat: {
+        started: true,
+        turn: 0,
+        required: "D",
+        players: [
+          { id: 1, name: a.data.surnom, seat: "car", profilId: a.data.id, connected: true, score: 0 },
+          { id: 2, name: b.data.surnom, seat: "ami", profilId: b.data.id, connected: true, score: 12 }
+        ]
+      }
+    }
+  }), env));
+  expect("hote arbitre", res.status, 200);
+  expect("proposition videe", res.data.proposition, null);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/deconnecter", {
+    auth: b.data,
+    body: {}
+  }), env));
+  expect("invite deconnecte", res.status, 200);
+  amis = res.data.joueurs.filter(function (j) { return j.id === b.data.id; })[0];
+  expect("invite marque parti", amis && amis.connecte, false);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/rejoindre", {
+    auth: b.data,
+    body: {}
+  }), env));
+  expect("invite revient", res.status, 200);
+  amis = res.data.joueurs.filter(function (j) { return j.id === b.data.id; })[0];
+  expect("invite reconnecte", amis && amis.connecte, true);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/retirer", {
+    auth: b.data,
+    body: { id: a.data.id }
+  }), env));
+  expect("invite ne retire pas", res.status, 403);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/retirer", {
+    auth: a.data,
+    body: { id: b.data.id }
+  }), env));
+  expect("hote retire", res.status, 200);
+  expect("un joueur reste", res.data.joueurs.length, 1);
+
+  sqlDb = new DatabaseSync(":memory:");
+  horloge = (function () {
+    var t = 1000;
+    return function () { t += 1; return t; };
+  })();
+  mem = creerSalleMemoire(sqlFromSqlite(sqlDb), horloge);
+  res = mem.fetchAction({ type: "creer", salle: "salle-memoire-1", mode: "coop", ouverte: true }, {
+    profil: { id: "hote-1", surnom: "Hote" }
+  });
+  expect("memoire creer", res.status, 201);
+  res = mem.fetchAction({ type: "rejoindre" }, { profil: { id: "x", surnom: "X" }, amiHote: false });
+  expect("memoire refus non ami", res.status, 403);
+  res = mem.fetchAction({ type: "rejoindre" }, { profil: { id: "ami-1", surnom: "Ami" }, amiHote: true });
+  expect("memoire rejoindre", res.status, 200);
+  res = mem.fetchAction({ type: "nom", nom: "Maurice Richard", points: 20 }, {
+    profil: { id: "ami-1", surnom: "Ami" },
+    amiHote: true
+  });
+  expect("memoire tour distant", res.status, 200);
+  res = mem.fetchAction({ type: "deconnecter" }, { profil: { id: "ami-1", surnom: "Ami" }, amiHote: true });
+  expect("memoire deconnexion", res.status, 200);
+  res = mem.fetchAction({ type: "rejoindre" }, { profil: { id: "ami-1", surnom: "Ami" }, amiHote: true });
+  expect("memoire retour", res.status, 200);
+  res = mem.fetchAction({ type: "retirer", id: "ami-1" }, { profil: { id: "hote-1", surnom: "Hote" }, amiHote: true });
+  expect("memoire retrait hote", res.status, 200);
+  expect("export SallePartie", typeof SallePartie, "function");
+}
+
 main().catch(function (error) {
   console.error(error && error.stack ? error.stack : error);
   process.exit(1);
 });
+
