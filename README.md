@@ -6,7 +6,7 @@ Deux onglets :
 - **Test micro** — sonde go / no-go. Le passager voit si le micro reste vivant quand on passe en Drive ou quand la voiture roule.
 - **Mini jeu des noms** — à la voix quand le navigateur sait reconnaître le français, sinon au clavier.
 
-Aucun outil de construction, aucune dépendance. Les noms passent par un relais Grok déjà publié (`https://jeu-des-noms-relais.marack.workers.dev`, `js/config.js`). Aucune clé n'est dans le dépôt. Si le relais ne répond pas, le jeu revient à la liste locale et à Wikidata.
+Aucun outil de construction, aucune dépendance. Les noms passent par un relais Grok déjà publié (`https://jeu-des-noms-relais.marack.workers.dev`, `js/config.js`). Aucune clé n'est dans le dépôt. Si le relais ne répond pas, s'il est trop lent, ou si l'appareil est hors ligne, le jeu l'annonce une fois par partie, puis vérifie les noms avec la liste locale (comportement Essentiel). Dès que le relais répond de nouveau, le mode Pro reprend, sans répéter le message. Le journal (`/journal`) en échec reste silencieux.
 Le vumètre reste dans l'appareil. La reconnaissance vocale de Chrome et d'Edge, elle, envoie en général la parole à un service du navigateur : c'est écrit à l'écran et dans le rapport.
 
 ## Lancer sur un ordinateur
@@ -178,6 +178,8 @@ Le portrait de Claudia est une vidéo, sous `assets/claudia/` : `arrivee`, `depa
 
 Claudia est un personnage ouvert d'[anabology](https://claudia.gallery), généré par IA. Les phrases viennent de Grok. Le jeu est non officiel. Claudia est toujours adulte.
 - `js/app.js` — micro, capacités, jeu et voix
+- `js/panne-relais.js` — panne, lenteur ou hors ligne du relais : un message, validation locale, retour au relais
+- `sw.js` — service worker : cache hors ligne de l'application, portée du dossier du site
 - `tests.html` et `js/tests.js` — essais de la règle
 - `_headers`, `vercel.json` — en-têtes HTTPS pour l'isolation
 - `.nojekyll` — pour GitHub Pages
@@ -209,9 +211,17 @@ npx wrangler deploy
 
 L'adresse prévue est `https://jeu-des-noms-amis.marack.workers.dev`. CORS : seulement l'origine `https://marack69.github.io`. Essais sans déployer : `node amis-worker/test.js`.
 
+## Jeu hors ligne
+
+Après une première visite en HTTPS (ou sur `localhost`), le service worker `sw.js` garde l'application et `data/celebrites.json` dans l'appareil. On peut alors jouer en Essentiel, et dans les modes qui n'ont pas besoin du réseau, même sans signal. L'enregistrement ne se fait qu'en HTTPS ou sur localhost ; si le navigateur n'a pas de service worker, le jeu continue sans cache.
+
+Le nom du cache contient la VERSION (`jeu-des-noms-` + numéro). `index.html` et `js/version.js` passent d'abord par le réseau, avec repli sur le cache. Le reste est servi depuis le cache, et un nouveau numéro de VERSION ouvre un nouveau cache. À l'activation, les anciens caches de ce jeu sont effacés ; `skipWaiting` et `clients.claim` évitent de rester coincé sur une vieille version. Les appels au relais et au Worker amis ne sont jamais mis en cache.
+
+La musique de fond n'est plus téléchargée à l'ouverture du menu : elle part au début de la partie.
+
 ## Version des fichiers
 
-GitHub Pages garde chaque fichier environ dix minutes. Le numéro unique est dans `js/version.js`. Il est recopié sur les liens locaux de `index.html` et `tests.html`, sur les photos du décor dans le CSS, et sur les clips du portrait. Pour le faire avancer avant une mise en ligne : `node tools/bump-version.js`. La page HTML elle-même peut rester en cache jusqu'à dix minutes ; dès qu'elle se recharge, le CSS, les scripts, les vidéos et les décors arrivent avec le nouveau numéro.
+GitHub Pages garde chaque fichier environ dix minutes. Le numéro unique est dans `js/version.js`. Il est recopié sur les liens locaux de `index.html` et `tests.html`, sur les photos du décor dans le CSS, sur les clips du portrait, et dans `sw.js`. Pour le faire avancer avant une mise en ligne : `node tools/bump-version.js`. La page HTML et `js/version.js` sont demandés au réseau d'abord ; dès qu'ils se rechargent, le CSS, les scripts, les vidéos et les décors arrivent avec le nouveau numéro.
 
 ## Activer GitHub Pages
 

@@ -3771,6 +3771,11 @@
     if (!game.mode) game.mode = "strict";
     game.finished = false;
     game.started = true;
+    if (panneRelais) {
+      panneRelais.nouvellePartie();
+      if (typeof navigator !== "undefined" && navigator.onLine === false) noterRelaisKo("/valider");
+      else if (panneRelais.etat().local) noterRelaisKo("/valider");
+    }
     game.turn = 0;
     game.required = null;
     game.last = null;
@@ -4105,6 +4110,84 @@
     return "pro";
   }
 
+  function modeValidation() {
+    if (panneRelais && panneRelais.validationLocale(typeof navigator !== "undefined" ? navigator : null)) {
+      return "essentiel";
+    }
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return "essentiel";
+    return modeRecherche();
+  }
+
+  function enregistrerHorsLigne() {
+    try {
+      if (!navigator.serviceWorker) return;
+      var https = location.protocol === "https:";
+      var local = location.hostname === "localhost" || location.hostname === "127.0.0.1";
+      if (!https && !local) return;
+      navigator.serviceWorker.register("sw.js").then(function () {}, function () {});
+    } catch (error) { /* le jeu continue sans cache hors ligne */ }
+  }
+
+  function textePanneRelais() {
+    if (window.Phrases && window.Phrases.t) return window.Phrases.t("relaisPanne");
+    if (panneRelais) return panneRelais.message();
+    return "Connexion perdue : je vérifie les noms avec la liste de l'auto.";
+  }
+
+  function montrerPanneRelais(visible) {
+    var node = $("relais-panne");
+    if (!node) return;
+    if (!visible) {
+      node.hidden = true;
+      node.textContent = "";
+      document.body.classList.remove("relais-panne");
+      return;
+    }
+    node.hidden = false;
+    node.textContent = textePanneRelais();
+    document.body.classList.add("relais-panne");
+  }
+
+  function direSynthesePanne(texte) {
+    if (!texte) return;
+    try {
+      if (window.speechSynthesis && typeof SpeechSynthesisUtterance === "function") {
+        var utter = new SpeechSynthesisUtterance(texte);
+        utter.lang = window.Phrases ? window.Phrases.speechCode() : "fr-CA";
+        window.speechSynthesis.speak(utter);
+        return;
+      }
+    } catch (error) {}
+    speak(texte, function () {}, "panne-relais");
+  }
+
+  function noterRelaisOk() {
+    if (!panneRelais) return;
+    panneRelais.noterSucces();
+    montrerPanneRelais(false);
+  }
+
+  function noterRelaisKo(path) {
+    if (!panneRelais) return;
+    if (window.PanneRelais && window.PanneRelais.estJournal(path)) return;
+    var plan = panneRelais.noterEchec({ path: path || "/valider" });
+    if (plan.annoncer) {
+      montrerPanneRelais(true);
+      direSynthesePanne(plan.message);
+    } else if (plan.local && game && game.started) {
+      montrerPanneRelais(true);
+    }
+    debug("relais · panne · " + (path || "") + " · validation locale");
+  }
+
+  function sonderRelais() {
+    if (!relaisClient || !relaisClient.lireNoms) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    relaisClient.lireNoms().then(function () {
+      noterRelaisOk();
+    }, function () {});
+  }
+
   function peindreRecherche() {
     var select = $("recherche-mode");
     if (!select) return;
@@ -4173,7 +4256,7 @@
     }
     var token = personToken;
     var tour = tourJeton;
-    var mode = modeRecherche();
+    var mode = modeValidation();
     var clos = false;
     function vivant() {
       return token === personToken && tour === tourJeton && game.started;
@@ -4212,7 +4295,8 @@
             debug("son · valider repris");
             return suivi.promesse;
           }
-          if (Date.now() < grokFroidJusqua || !relaisClient || !relaisClient.valider) {
+          if (modeValidation() === "essentiel" || Date.now() < grokFroidJusqua || !relaisClient || !relaisClient.valider) {
+            if (modeValidation() === "essentiel") sonderRelais();
             return Promise.reject({ erreur: "froid" });
           }
           setVoiceState("cherche");
@@ -4221,11 +4305,13 @@
           debug("son · candidats · " + (corps.alternatives || []).join(" | "));
           return relaisClient.valider(corps, 3000).then(function (data) {
             grokEchecs = 0;
+            noterRelaisOk();
             debug("son · pro · " + (Date.now() - depuis) + " ms · " + (data && data.nom_officiel ? data.nom_officiel : "inconnu"));
             return data;
           }, function (error) {
             grokEchecs += 1;
             if (grokEchecs >= 2) grokFroidJusqua = Date.now() + 60000;
+            noterRelaisKo("/valider");
             debug("son · pro · " + (Date.now() - depuis) + " ms · erreur");
             return Promise.reject(error);
           });
@@ -4234,6 +4320,27 @@
         if (!vivant()) return;
         if (suiviValider && suiviValider.applique) return;
         debug("son · " + mode + " · " + (decision.action || "") + " · " + (decision.nom || decision.raison || ""));
+        if (decision.repli === "essentiel" && mode === "pro") {
+          noterRelaisKo("/valider");
+          window.Sons.resoudre({
+            index: index,
+            phrase: raw,
+            lettre: game.required || "",
+            counts: game.counts,
+            mode: "essentiel",
+            Noms: window.Noms,
+            Voix: window.Voix,
+            langue: window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr"
+          }).then(function (local) {
+            if (!vivant()) return;
+            if (local.action === "accepter" && local.nom) {
+              gagner(function () { accepterSon(local.nom, local.description); });
+              return;
+            }
+            suite({ grok: false });
+          }, function () { suite({ grok: false }); });
+          return;
+        }
         if (decision.action === "aucun" || decision.raison === "vide" || decision.raison === "son faible") {
           gagner(function () { direRefus({ action: "refuser", raison: "pas un nom" }); });
           return;
@@ -4607,9 +4714,10 @@
       appliquerDecisionGrok(nom, info, player, token, cache.decision, 0, repli);
       return;
     }
-    if (Date.now() < grokFroidJusqua || !relaisClient || !relaisClient.valider) {
+    if (modeValidation() === "essentiel" || Date.now() < grokFroidJusqua || !relaisClient || !relaisClient.valider) {
       debug("validation · grok · " + nom + " · 0 ms · erreur");
       setVoiceState("");
+      if (modeValidation() === "essentiel") sonderRelais();
       if (repli) repli();
       else retryTurn(window.Phrases ? window.Phrases.t("verif") : "Je ne peux pas vérifier pour l'instant, essaie un autre nom.");
       return;
@@ -4626,6 +4734,7 @@
     }, 3000).then(function (data) {
       if (token !== personToken || !game.started) return;
       grokEchecs = 0;
+      noterRelaisOk();
       var decision = window.Voix && window.Voix.decisionGrok ? window.Voix.decisionGrok(data) : { action: "refuser", raison: "inconnu" };
       var ms = Date.now() - depuis;
       var cout = data && data.usage && typeof data.usage.cout_usd === "number" ? " · " + data.usage.cout_usd + " usd" : "";
@@ -4637,6 +4746,7 @@
       var detail = window.Relais && window.Relais.decrireErreur ? window.Relais.decrireErreur(error) : { erreur: "erreur", status: 0 };
       grokEchecs += 1;
       if (grokEchecs >= 2) grokFroidJusqua = Date.now() + 60000;
+      noterRelaisKo("/valider");
       debug("validation · grok · " + nom + " · " + (Date.now() - depuis) + " ms · erreur");
       setVoiceState("");
       if (repli) repli();
@@ -5027,6 +5137,8 @@
     }
     posterJournal(true, false);
     oublierExtraits();
+    if (panneRelais) panneRelais.finPartie();
+    montrerPanneRelais(false);
   }
 
   function replaySame() {
@@ -5507,6 +5619,7 @@
   var relaisEchecs = 0;
   var grokEchecs = 0;
   var grokFroidJusqua = 0;
+  var panneRelais = window.PanneRelais ? window.PanneRelais.creer() : null;
   var finPhraseJoueur = 0;
   var specul = { cle: "", token: 0, promise: null };
   var ecouteVerrou = 0;
@@ -7148,6 +7261,7 @@
       }
       if ((plan && plan.action === "accepter") || (!plan && decision.action === "entendre")) {
         debug(decision.journal + " · " + ms + " ms");
+        noterRelaisOk();
         creditsEchecs = 0;
         couperSuite(suiteSession);
         validerTexte(window.Ecoute && window.Ecoute.joindreSuite
@@ -7157,6 +7271,8 @@
       }
       var resume = window.Ecoute && window.Ecoute.resumeCorps ? window.Ecoute.resumeCorps(rep.corps) : "";
       debug(decision.journal + " · " + ms + " ms · HTTP " + rep.status + (resume ? " · " + resume : ""));
+      if (rep.status !== 200 || (rep.corps && (rep.corps.erreur || rep.corps.error))) noterRelaisKo("/ecouter");
+      else noterRelaisOk();
       if (noterCredits(decision.journal)) return;
       if (suiteSession && suiteSession.parle) {
         noterHesitation();
@@ -7288,6 +7404,7 @@
             finTranscription();
             if (garde.fini || !vivant()) return;
             debug("enreg · erreur · " + window.Enregistre.erreurMessage(error));
+            noterRelaisKo("/ecouter");
             if (suiteSession && suiteSession.parle) {
               noterHesitation();
               return;
@@ -7318,6 +7435,7 @@
             var message = window.Enregistre.erreurMessage(error);
             if (error && error.name === "AbortError") message = "délai 8 s";
             debug("enreg · erreur · " + message);
+            noterRelaisKo("/ecouter");
             if (noterCredits(message)) return;
             if (suiteSession && suiteSession.parle) {
               noterHesitation();
@@ -7942,6 +8060,7 @@
     }, function (error) {
       if (!game.started) return;
       hideSearch();
+      noterRelaisKo("/comprendre");
       var detail = window.Relais && window.Relais.decrireErreur ? window.Relais.decrireErreur(error) : { erreur: "rejet", nom: "", message: "", stack: "", status: "" };
       debug("relais · échec · " + detail.erreur + " · HTTP " + detail.status + " · nom=" + (detail.nom || "") + " · " + (detail.message || ""));
       var cible = clue;
@@ -8704,8 +8823,10 @@
       nom: detail && detail.nom ? detail.nom : "",
       langue: window.Phrases ? window.Phrases.lang() : "fr"
     }).then(function (data) {
+      noterRelaisOk();
       say(data && data.texte ? data.texte : local);
     }, function () {
+      noterRelaisKo("/phrase");
       say(local);
     });
   }
@@ -8754,7 +8875,7 @@
 
   function speculerNom(texte) {
     if (!window.Personnes || !window.Noms || !game.started) return;
-    if (modeRecherche() === "pro") return;
+    if (modeValidation() === "pro") return;
     var cleaned = window.Noms.extractSpokenName(texte) || texte;
     cleaned = String(cleaned || "").replace(/\s+/g, " ").trim();
     if (cleaned.length < 4) return;
@@ -8812,8 +8933,9 @@
     var token = personToken;
     var tour = tourJeton;
     if (!finPhraseJoueur) finPhraseJoueur = Date.now();
-    if (Date.now() < relaisFroidJusqua) {
+    if (Date.now() < relaisFroidJusqua || (panneRelais && panneRelais.validationLocale(navigator))) {
       debug("relais · sauté · échec récent, repli local sans nouvel appel · " + text);
+      if (panneRelais && panneRelais.validationLocale(navigator)) sonderRelais();
       commitCelebrity(text, false);
       return;
     }
@@ -8847,11 +8969,11 @@
         comprendreLance: true,
         validerLance: validerLance,
         hey: !!(planEntree && planEntree.raison === "hey"),
-        mode: modeRecherche()
+        mode: modeValidation()
       }) : null;
       if (!plan || !plan.valider) return;
       if (personToken !== token) return;
-      if (Date.now() < grokFroidJusqua || !relaisClient || !relaisClient.valider) return;
+      if (modeValidation() === "essentiel" || Date.now() < grokFroidJusqua || !relaisClient || !relaisClient.valider) return;
       validerLance = true;
       var jeton = token;
       var depuisVal = Date.now();
@@ -8907,12 +9029,14 @@
         if (!infoVal) return;
         if (game.required && !window.Noms.firstNameMatches(juge.nom, game.required)) return;
         debug("validation · parallèle · " + (Date.now() - depuisVal) + " ms · " + juge.nom);
+        noterRelaisOk();
         poserValider(infoVal, decision, Date.now() - depuisVal);
       }, function (error) {
         if (suiviValider && suiviValider.promesse === promesse) {
           suiviValider.fini = true;
           suiviValider.erreur = error || { erreur: "erreur" };
         }
+        noterRelaisKo("/valider");
         debug("validation · parallèle · erreur");
       });
     }
@@ -8974,7 +9098,7 @@
     }
     var cle = window.Noms.normalizeName(window.Noms.extractSpokenName(text) || text);
     var localP = null;
-    if (modeRecherche() !== "pro" && window.Personnes) {
+    if (modeValidation() !== "pro" && window.Personnes) {
       localP = specul.cle === cle && specul.promise
         ? specul.promise
         : window.Personnes.lookup(window.Noms.extractSpokenName(text) || text, personOptions(token));
@@ -8998,7 +9122,7 @@
       lancerValiderParallele();
       conclure();
     }
-    if (modeRecherche() === "pro") {
+    if (modeValidation() === "pro") {
       localEtat = "manque";
       lancerValiderParallele();
       conclure();
@@ -9016,6 +9140,7 @@
       langue: relayLang()
     }, 3000).then(function (data) {
       relaisEchecs = 0;
+      noterRelaisOk();
       relaisData = data;
       if (localEtat === "ok" || repondu) return;
       if (localEtat === "attente") return;
@@ -9027,6 +9152,7 @@
       if (detail.erreur === "timeout" || detail.erreur.indexOf("Failed to fetch") !== -1 || detail.erreur === "json" || detail.status === 504) {
         noterEchecRelais(detail.erreur);
       }
+      noterRelaisKo("/comprendre");
       relaisErreur = detail;
       if (repondu || localEtat === "ok") return;
       if (localEtat === "attente") return;
@@ -11538,6 +11664,7 @@
     mic.supported = !!(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function");
     var restored = restoreJournal();
     restoreGame();
+    if (game.started && panneRelais) panneRelais.nouvellePartie();
     if (voteApercu === "voiture") roomRole = "host";
     if (voteApercu === "telephone") {
       roomRole = "guest";
@@ -11625,9 +11752,11 @@
           if (nameStore) nameStore.remember(noms[i]);
         }
         if (noms.length) debug("noms du relais · " + noms.length);
+        noterRelaisOk();
       }, function (error) {
         var detail = window.Relais && window.Relais.decrireErreur ? window.Relais.decrireErreur(error) : { erreur: "rejet", status: "", nom: "", message: "" };
         debug("noms du relais indisponibles · " + detail.erreur + " · HTTP " + detail.status + " · nom=" + (detail.nom || ""));
+        noterRelaisKo("/noms");
       });
     }
     try { portraitSound = localStorage.getItem("rth-claudia-son") !== "0"; } catch (error) { portraitSound = true; }
@@ -11664,8 +11793,9 @@
     playPortraitClip("idle", false, null);
     noterMilieu();
     bootRoom();
-    preparerMusique();
     planMusique("chargement");
+    enregistrerHorsLigne();
+    if (panneRelais) panneRelais.noterHorsLigne(navigator);
   }
 
   function applyLang(code, fromUser) {
@@ -11674,6 +11804,8 @@
     if (window.Phrases) window.Phrases.setLang(code === "en" ? "en" : "fr");
     try { localStorage.setItem("rth-langue", window.Phrases ? window.Phrases.lang() : "fr"); } catch (error) { /* privé */ }
     applyChrome();
+    if (panneRelais) panneRelais.setLangue(code === "en" ? "en" : "fr");
+    if ($("relais-panne") && !$("relais-panne").hidden) montrerPanneRelais(true);
     if (userPaused) setVoiceState("pause");
     else if (speechListening) paintMic("ecoute");
     else {

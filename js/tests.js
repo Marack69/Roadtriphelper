@@ -37,6 +37,8 @@
   var Vote = typeof window !== "undefined" ? window.Vote : require("./vote.js");
   var Modes = typeof window !== "undefined" ? window.Modes : require("./modes.js");
   var VraiFaux = typeof window !== "undefined" ? window.VraiFaux : require("./vrai-faux.js");
+  var PanneRelais = typeof window !== "undefined" ? window.PanneRelais : require("./panne-relais.js");
+  var HorsLigne = typeof window !== "undefined" ? window.HorsLigne : require("../sw.js");
   if (typeof globalThis !== "undefined") {
     globalThis.Phrases = Phrases;
     globalThis.Chrono = Chrono;
@@ -50,6 +52,8 @@
     globalThis.Vote = Vote;
     globalThis.Modes = Modes;
     globalThis.VraiFaux = VraiFaux;
+    globalThis.PanneRelais = PanneRelais;
+    globalThis.HorsLigne = HorsLigne;
     globalThis.Noms = Noms;
   }
   var results = [];
@@ -4016,7 +4020,7 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2026-12-26-15");
+    expect("version demandée", Version.VERSION, "2026-12-26-16");
     expect("libellé du petit cadre masqué à l'accueil", cssMenu.indexOf("body.accueil-modes #found-kicker { display: none; }") !== -1, true);
     expect("libellé du petit cadre masqué en partie étroite", cssMenu.indexOf("body.partie-en-cours #found-kicker { display: none; }") !== -1, true);
     expect("état Oui/Non des options", pageMenu.indexOf('id="sens-inverse-etat"') !== -1 && pageMenu.indexOf('id="vote-passagers-etat"') !== -1, true);
@@ -4925,6 +4929,191 @@
           server.close();
           expect("mise en page Tesla mesurée", error && error.message ? error.message : "erreur", "");
         });
+      });
+    });
+  }
+
+  if (typeof window === "undefined") {
+    var fsHors = require("fs");
+    var pathHors = require("path");
+    var rootHors = pathHors.join(__dirname, "..");
+    expect("service worker présent", fsHors.existsSync(pathHors.join(rootHors, "sw.js")), true);
+    expect("nom du cache contient la VERSION", HorsLigne.nomCache().indexOf(Version.VERSION) !== -1, true);
+    expect("VERSION du service worker", HorsLigne.VERSION, Version.VERSION);
+    expect("index.html en réseau d'abord", HorsLigne.estReseauDabord("https://marack69.github.io/Roadtriphelper/index.html"), true);
+    expect("version.js en réseau d'abord", HorsLigne.estReseauDabord("https://marack69.github.io/Roadtriphelper/js/version.js?v=" + Version.VERSION), true);
+    expect("app.js en cache d'abord", HorsLigne.estReseauDabord("https://marack69.github.io/Roadtriphelper/js/app.js"), false);
+    expect("relais jamais en cache", HorsLigne.peutMettreEnCache("https://jeu-des-noms-relais.marack.workers.dev/valider"), false);
+    expect("worker amis jamais en cache", HorsLigne.peutMettreEnCache("https://jeu-des-noms-amis.marack.workers.dev/amis"), false);
+    expect("enregistrement https", HorsLigne.peutEnregistrer({ protocol: "https:", hostname: "marack69.github.io" }, { serviceWorker: {} }), true);
+    expect("enregistrement localhost", HorsLigne.peutEnregistrer({ protocol: "http:", hostname: "localhost" }, { serviceWorker: {} }), true);
+    expect("pas d'enregistrement http distant", HorsLigne.peutEnregistrer({ protocol: "http:", hostname: "exemple.test" }, { serviceWorker: {} }), false);
+    expect("pas d'enregistrement sans service worker", HorsLigne.peutEnregistrer({ protocol: "https:", hostname: "marack69.github.io" }, {}), false);
+    var fichiersCache = HorsLigne.fichiers();
+    var manquantCache = "";
+    var fi;
+    for (fi = 0; fi < fichiersCache.length; fi++) {
+      var relatif = fichiersCache[fi] === "./" ? "index.html" : fichiersCache[fi];
+      if (!fsHors.existsSync(pathHors.join(rootHors, relatif))) manquantCache = relatif;
+    }
+    expect("fichiers du cache présents dans le dépôt", manquantCache, "");
+    expect("liste locale dans le cache", fichiersCache.indexOf("data/celebrites.json") !== -1, true);
+    var bumpSrc = fsHors.readFileSync(pathHors.join(rootHors, "tools/bump-version.js"), "utf8");
+    expect("bump-version met à jour le service worker", bumpSrc.indexOf("sw.js") !== -1, true);
+    var swSrc = fsHors.readFileSync(pathHors.join(rootHors, "sw.js"), "utf8");
+    expect("service worker synchronisé", swSrc.indexOf(Version.VERSION) !== -1, true);
+    var pageHors = fsHors.readFileSync(pathHors.join(rootHors, "index.html"), "utf8");
+    expect("module panne chargé", pageHors.indexOf("js/panne-relais.js?v=" + Version.VERSION) !== -1, true);
+    expect("bandeau de panne", pageHors.indexOf('id="relais-panne"') !== -1, true);
+    var jeuHors = fsHors.readFileSync(pathHors.join(__dirname, "app.js"), "utf8");
+    expect("musique différée après le menu", jeuHors.slice(jeuHors.indexOf("function boot("), jeuHors.indexOf("function applyLang")).indexOf("preparerMusique()") === -1, true);
+    expect("journal silencieux côté panne", jeuHors.indexOf("noterRelaisKo(\"/journal\")") === -1, true);
+
+    function fauxCaches() {
+      var magasins = {};
+      return {
+        open: function (nom) {
+          if (!magasins[nom]) magasins[nom] = {};
+          var table = magasins[nom];
+          return Promise.resolve({
+            addAll: function (liste) {
+              var i;
+              for (i = 0; i < liste.length; i++) table[liste[i]] = { ok: true, url: liste[i], clone: function () { return this; } };
+              return Promise.resolve();
+            },
+            put: function (cle, res) {
+              table[String(cle)] = res;
+              return Promise.resolve();
+            },
+            match: function (cle) {
+              var key = typeof cle === "string" ? cle : (cle && cle.url) || "";
+              return Promise.resolve(table[key] || table[HorsLigne.urlSansVersion(key)] || null);
+            }
+          });
+        },
+        keys: function () { return Promise.resolve(Object.keys(magasins)); },
+        delete: function (nom) {
+          var avait = !!magasins[nom];
+          delete magasins[nom];
+          return Promise.resolve(avait);
+        },
+        _magasins: magasins
+      };
+    }
+
+    pending = pending.then(function () {
+      var cachesApi = fauxCaches();
+      cachesApi._magasins["jeu-des-noms-ancien"] = { vieux: true };
+      cachesApi._magasins["autre-appli"] = { garde: true };
+      return HorsLigne.installer(cachesApi, Version.VERSION).then(function (nom) {
+        expect("cache installé avec VERSION", nom, "jeu-des-noms-" + Version.VERSION);
+        return HorsLigne.activer(cachesApi, Version.VERSION);
+      }).then(function () {
+        return cachesApi.keys();
+      }).then(function (noms) {
+        expect("ancien cache du jeu supprimé", noms.indexOf("jeu-des-noms-ancien") === -1, true);
+        expect("cache d'une autre appli gardé", noms.indexOf("autre-appli") !== -1, true);
+        expect("cache courant gardé", noms.indexOf("jeu-des-noms-" + Version.VERSION) !== -1, true);
+        var vuRelais = 0;
+        var pose = 0;
+        var cachesRelais = fauxCaches();
+        var origOpen = cachesRelais.open;
+        cachesRelais.open = function (nom) {
+          return origOpen(nom).then(function (cache) {
+            var put = cache.put;
+            cache.put = function () { pose += 1; return put.apply(cache, arguments); };
+            return cache;
+          });
+        };
+        return HorsLigne.repondre({
+          request: { method: "GET", url: "https://jeu-des-noms-relais.marack.workers.dev/valider", mode: "cors" }
+        }, {
+          caches: cachesRelais,
+          fetch: function () {
+            vuRelais += 1;
+            return Promise.resolve({ ok: true, status: 200, clone: function () { return this; } });
+          }
+        }).then(function () {
+          expect("appel relais passé au réseau", vuRelais, 1);
+          expect("appel relais non rangé", pose, 0);
+        });
+      });
+    });
+
+    pending = pending.then(function () {
+      var listePanne = require("../data/celebrites.json");
+      var indexPanne = Sons.preparer(listePanne, { Noms: Noms, Voix: Voix });
+      var session = PanneRelais.creer();
+      session.nouvellePartie();
+      function jsonOk(data) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: function () { return Promise.resolve(data); }
+        });
+      }
+      function fetchPanne() {
+        return Promise.reject(new TypeError("Failed to fetch"));
+      }
+      function fetchLent() {
+        return new Promise(function () {});
+      }
+      function fetchInvalide() {
+        return jsonOk({ bizarre: true });
+      }
+      function fetchOk(url) {
+        if (String(url).indexOf("/noms") !== -1) return jsonOk({ noms: [] });
+        return jsonOk({ connu: true, nom_officiel: "Sigourney Weaver", description: "actrice", confiance: 0.93 });
+      }
+      var opts = {
+        Sons: Sons,
+        Relais: Relais,
+        Noms: Noms,
+        Voix: Voix,
+        index: indexPanne,
+        phrase: "C'est Derny Weaver",
+        lettre: "S",
+        mode: "pro",
+        delai: 40,
+        base: "https://exemple.test"
+      };
+      return PanneRelais.tourValidation(session, Object.assign({ fetch: fetchPanne }, opts)).then(function (panne) {
+        expect("panne réseau, partie continue", panne.partieContinue, true);
+        expect("panne réseau, un message", panne.messages.length, 1);
+        expect("panne réseau, texte", panne.messages[0], PanneRelais.MESSAGE_FR);
+        expect("panne réseau, bascule locale", panne.bascule, "essentiel");
+        expect("panne réseau, Céline trop loin ici, Derny refusé ou local", panne.partieContinue, true);
+        return PanneRelais.tourValidation(session, Object.assign({ fetch: fetchPanne }, opts));
+      }).then(function (encore) {
+        expect("deuxième panne sans second message", encore.messages.length, 0);
+        expect("deuxième panne toujours locale", encore.bascule, "essentiel");
+        session = PanneRelais.creer();
+        session.nouvellePartie();
+        return PanneRelais.tourValidation(session, Object.assign({ fetch: fetchLent, delai: 30 }, opts));
+      }).then(function (lent) {
+        expect("relais lent, partie continue", lent.partieContinue, true);
+        expect("relais lent, un message", lent.messages.length, 1);
+        expect("relais lent, bascule locale", lent.bascule, "essentiel");
+        session = PanneRelais.creer();
+        session.nouvellePartie();
+        return PanneRelais.tourValidation(session, Object.assign({ fetch: fetchInvalide }, opts));
+      }).then(function (invalide) {
+        expect("réponse invalide, partie continue", invalide.partieContinue, true);
+        expect("réponse invalide, un message", invalide.messages.length, 1);
+        expect("réponse invalide, bascule locale", invalide.bascule, "essentiel");
+        session.noterSucces();
+        return PanneRelais.tourValidation(session, Object.assign({ fetch: fetchOk }, opts));
+      }).then(function (retabli) {
+        expect("relais rétabli, Pro accepte Sigourney", retabli.action === "accepter" && retabli.nom, "Sigourney Weaver");
+        expect("relais rétabli, plus de bascule", retabli.bascule, "");
+        expect("relais rétabli, pas de nouveau message", retabli.messages.length, 0);
+        expect("journal en échec silencieux", PanneRelais.creer().noterEchec({ path: "/journal" }).annoncer, false);
+        var hors = PanneRelais.creer();
+        hors.nouvellePartie();
+        var planHors = hors.noterHorsLigne({ onLine: false });
+        expect("hors ligne, un message", planHors.annoncer, true);
+        expect("hors ligne, validation locale", hors.validationLocale({ onLine: false }), true);
+        expect("Hey Loïc toujours refusé après panne", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
       });
     });
   }

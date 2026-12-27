@@ -12,7 +12,8 @@ var files = [
   "js/version.js",
   "index.html",
   "tests.html",
-  "css/styles.css"
+  "css/styles.css",
+  "sw.js"
 ];
 
 function todayStamp() {
