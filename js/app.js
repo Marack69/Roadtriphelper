@@ -8429,7 +8429,7 @@
         names: nameHints()
       });
       var bit = heard.text;
-      if (purpose !== "accueil" && window.Voix && heard.alternatives && heard.alternatives.length) {
+      if (purpose !== "accueil" && purpose !== "essai" && window.Voix && heard.alternatives && heard.alternatives.length) {
         var choix = window.Voix.choisir(altsBruts(event), { noms: nameHints() });
         if (choix && choix.texte && choix.action !== "aucun") bit = choix.texte;
         if (choix) debug("comprehension · alternatives · " + choix.raison + " · score=" + choix.score + " · " + (choix.texte || ""));
@@ -8717,7 +8717,10 @@
     panel.hidden = !essaiActif;
     document.body.classList.toggle("essai-en-cours", essaiActif);
     if ($("essai-titre")) $("essai-titre").textContent = lang === "en" ? "Practice round" : "Manche d'essai";
-    if ($("essai-texte")) $("essai-texte").textContent = window.Essai.texteIntro(lang);
+    if ($("essai-texte")) {
+      $("essai-texte").textContent = "";
+      $("essai-texte").hidden = true;
+    }
     if ($("essai-tour")) {
       $("essai-tour").textContent = essaiEtat && essaiEtat.tours
         ? ((lang === "en" ? "Turn " : "Tour ") + essaiEtat.tours + " / " + window.Essai.TOURS)
@@ -8725,6 +8728,22 @@
     }
     if ($("btn-essai-commencer")) $("btn-essai-commencer").textContent = lang === "en" ? "Start" : "Commencer";
     if ($("btn-essai-passer")) $("btn-essai-passer").textContent = lang === "en" ? "Skip" : "Passer";
+  }
+
+  function rendreMicroEssai() {
+    setClaudia("neutre");
+    setVoiceState("");
+    paintMic("neutre");
+  }
+
+  function chargerListeEssai() {
+    return chargerSons();
+  }
+
+  function ecouterEssai() {
+    chargerListeEssai().then(function () {
+      if (essaiActif) listen("essai", onEssaiHeard);
+    });
   }
 
   function finirEssai(passe) {
@@ -8736,42 +8755,50 @@
     peindreEssai();
     peindreMenuModes();
     setBubble(window.Essai.texteModes(lang));
-    speak(window.Essai.texteModes(lang), null, "essai-modes");
+    speak(window.Essai.texteModes(lang), function () {
+      rendreMicroEssai();
+    }, "essai-modes");
     debug("essai · fin · " + (passe ? "passer" : "trois tours"));
   }
 
   function onEssaiHeard(heard) {
-    var suite;
     if (!essaiActif || !window.Essai) return;
-    suite = window.Essai.juger(essaiEtat || window.Essai.etatVide(), heard, window.Noms);
-    essaiEtat = suite.etat;
-    peindreEssai();
-    if (suite.action === "passer") {
-      finirEssai(true);
-      return;
-    }
-    if (suite.action === "accepter") {
-      if (suite.etat.fini) {
-        finirEssai(false);
+    chargerListeEssai().then(function () {
+      var suite;
+      if (!essaiActif || !window.Essai) return;
+      suite = window.Essai.juger(essaiEtat || window.Essai.etatVide(), heard, window.Noms);
+      essaiEtat = suite.etat;
+      peindreEssai();
+      if (suite.action === "passer") {
+        finirEssai(true);
         return;
       }
-      speak((langUi() === "en" ? "Next first name starts with " : "Le prochain prénom commence par ") + suite.lettre + ".", function () {
-        if (essaiActif) listen("essai", onEssaiHeard);
-      }, "essai-suite");
-      return;
-    }
-    speak(langUi() === "en" ? "Try another name, or say skip." : "Essaie un autre nom, ou dis passer.", function () {
-      if (essaiActif) listen("essai", onEssaiHeard);
-    }, "essai-refus");
+      if (suite.action === "accepter") {
+        if (suite.etat.fini) {
+          finirEssai(false);
+          return;
+        }
+        speak((langUi() === "en" ? "Next first name starts with " : "Le prochain prénom commence par ") + suite.lettre + ".", function () {
+          ecouterEssai();
+        }, "essai-suite");
+        return;
+      }
+      speak(langUi() === "en" ? "Try another name, or say skip." : "Essaie un autre nom, ou dis passer.", function () {
+        ecouterEssai();
+      }, "essai-refus");
+    });
   }
 
   function commencerEssai() {
     if (!essaiActif) return;
     unlockAudio();
     essaiEtat = window.Essai.etatVide();
-    speak(window.Essai.texteIntro(langUi()), function () {
-      if (essaiActif) listen("essai", onEssaiHeard);
-    }, "essai-intro");
+    chargerListeEssai().then(function () {
+      if (!essaiActif) return;
+      speak(window.Essai.texteIntro(langUi()), function () {
+        ecouterEssai();
+      }, "essai-intro");
+    });
   }
 
   function preparerEssai() {
@@ -8789,7 +8816,10 @@
     marquerEssaiVu();
     peindreEssai();
     setBubble(window.Essai.texteIntro(langUi()));
-    speak(window.Essai.texteIntro(langUi()), null, "essai-propose");
+    chargerListeEssai();
+    speak(window.Essai.texteIntro(langUi()), function () {
+      if (essaiActif) rendreMicroEssai();
+    }, "essai-propose");
   }
 
   function remoteTurn() {
@@ -12382,6 +12412,8 @@
       var store = magasin();
       try { if (store) store.effacer(); } catch (error) {}
       effacerEssaiVu();
+      try { localStorage.removeItem(JOUEURS_KEY); } catch (error) {}
+      try { sessionStorage.removeItem(GAME_KEY); } catch (error) {}
       profilActif = "";
       nouveauxProfils = [];
       if ($("parties-effacer-confirm")) $("parties-effacer-confirm").hidden = true;
@@ -12448,7 +12480,7 @@
       }
       listenFromGesture = true;
       if (plan.action === "resume") {
-        if (essaiActif) listen("essai", onEssaiHeard);
+        if (essaiActif) ecouterEssai();
         else if (atHome()) ecouterAccueil();
         else if (!game.started) beginNewGame();
         else {
@@ -12457,7 +12489,7 @@
         }
         return;
       }
-      if (essaiActif) listen("essai", onEssaiHeard);
+      if (essaiActif) ecouterEssai();
       else if (atHome()) ecouterAccueil();
       else if (!game.started) beginNewGame();
       else if (micEmbedded) listenTurn();

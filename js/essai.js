@@ -80,6 +80,9 @@
     if (!nom || !nomsApi || !nomsApi.chainInfo || !nomsApi.chainInfo(nom)) {
       return { etat: next, action: "refuser", raison: "pas un nom" };
     }
+    if (nomsApi.precedeDeHey && nomsApi.precedeDeHey(phrase)) {
+      return { etat: next, action: "refuser", raison: "hey" };
+    }
     if (!nomsApi.knownLabel || !nomsApi.knownLabel(nom)) {
       return { etat: next, action: "refuser", raison: "inconnu" };
     }

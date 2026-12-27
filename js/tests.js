@@ -4246,7 +4246,9 @@
     expect("module modes chargé", pageMenu.indexOf("js/modes.js?v=" + Version.VERSION) !== -1 && require("fs").readFileSync(require("path").join(__dirname, "../tests.html"), "utf8").indexOf("js/modes.js?v=" + Version.VERSION) !== -1, true);
     expect("module essai chargé", pageMenu.indexOf("js/essai.js?v=" + Version.VERSION) !== -1 && require("fs").readFileSync(require("path").join(__dirname, "../tests.html"), "utf8").indexOf("js/essai.js?v=" + Version.VERSION) !== -1, true);
     expect("essai sans réseau", require("fs").readFileSync(require("path").join(__dirname, "essai.js"), "utf8").indexOf("fetch(") === -1, true);
+    expect("essai charge la liste complète", jeuMenu.indexOf("function chargerListeEssai") !== -1 && jeuMenu.indexOf("chargerListeEssai()") !== -1, true);
     expect("effacer enlève le drapeau d'essai", jeuMenu.indexOf("effacerEssaiVu()") !== -1, true);
+    expect("effacer enlève les joueurs et la partie", jeuMenu.indexOf("localStorage.removeItem(JOUEURS_KEY)") !== -1 && jeuMenu.indexOf("sessionStorage.removeItem(GAME_KEY)") !== -1, true);
     expect("bouton passer de l'essai", pageMenu.indexOf('id="btn-essai-passer"') !== -1, true);
     expect("cibles 48 px", cssMenu.indexOf("--tap-min: 48px") !== -1 && cssMenu.indexOf("min-height: 48px") !== -1, true);
     expect("menu tactile 48 px", cssMenu.indexOf(".menu-fab") !== -1 && /\.menu-fab \{[\s\S]*min-height: 48px/.test(cssMenu), true);
@@ -5468,6 +5470,135 @@
                     return send("Runtime.evaluate", { expression: "document.getElementById('sens-inverse').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); document.getElementById('btn-mic-game').innerText", returnByValue: true }, sid);
                   }).then(function (res) {
                     expect("clic d'option ferme l'écoute d'accueil", res.result && res.result.value, "Je parle");
+                    return send("Target.closeTarget", { targetId: created.targetId });
+                  });
+                });
+              });
+            });
+            var nomsEssaiFroid = ["Han Solo", "Aamir Khan", "Aaron Swartz"];
+            nomsEssaiFroid.forEach(function (nomFroid) {
+              chain = chain.then(function () {
+                return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
+                  return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
+                    var sid = attached.sessionId;
+                    var bootFroid = "localStorage.clear();sessionStorage.clear();localStorage.setItem('rth-langue','fr');" +
+                      "localStorage.setItem('rth-ecoute-mode','navigateur');" +
+                      "window.__recs=[];" +
+                      "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){var self=this;window.__recs.push(self);setTimeout(function(){if(self.onstart)self.onstart();},20);};this.stop=function(){};this.abort=function(){};};" +
+                      "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onstart)u.onstart();if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};}";
+                    return send("Emulation.setDeviceMetricsOverride", { width: 1180, height: 650, deviceScaleFactor: 1, mobile: false }, sid).then(function () {
+                      return send("Page.enable", {}, sid);
+                    }).then(function () {
+                      return send("Page.addScriptToEvaluateOnNewDocument", { source: bootFroid }, sid);
+                    }).then(function () {
+                      return send("Page.navigate", { url: origin }, sid);
+                    }).then(function () {
+                      return new Promise(function (r) { setTimeout(r, 900); });
+                    }).then(function () {
+                      return send("Runtime.evaluate", { expression: "document.getElementById('panel-essai') && !document.getElementById('panel-essai').hidden ? 'essai' : 'absent'", returnByValue: true }, sid);
+                    }).then(function (vu) {
+                      expect("essai visible au premier lancement " + nomFroid, vu.result && vu.result.value, "essai");
+                      return send("Runtime.evaluate", { expression: "document.getElementById('btn-essai-commencer').click()", returnByValue: true }, sid);
+                    }).then(function () {
+                      var essais = 0;
+                      function attendreRec() {
+                        return send("Runtime.evaluate", { expression: "(window.__recs && window.__recs.length && window.__recs[window.__recs.length-1].onresult) ? 'pret' : 'attente'", returnByValue: true }, sid).then(function (etat) {
+                          if (etat.result && etat.result.value === "pret") return;
+                          essais += 1;
+                          if (essais > 40) return;
+                          return new Promise(function (r) { setTimeout(r, 100); }).then(attendreRec);
+                        });
+                      }
+                      return attendreRec();
+                    }).then(function () {
+                      var fire = "(function(){var rec=window.__recs[window.__recs.length-1]; if(!rec||!rec.onresult) return 'no-rec'; var alt={transcript:" + JSON.stringify(nomFroid) + ", confidence:0.95}; var row=[alt]; row.isFinal=true; row.length=1; rec.onresult({resultIndex:0, results:[row]}); return 'fired';})()";
+                      return send("Runtime.evaluate", { expression: fire, returnByValue: true }, sid);
+                    }).then(function (fired) {
+                      expect("essai froid entendu " + nomFroid, fired.result && fired.result.value, "fired");
+                      return new Promise(function (r) { setTimeout(r, 900); });
+                    }).then(function () {
+                      return send("Runtime.evaluate", { expression: "(document.getElementById('essai-tour')||{}).textContent||''", returnByValue: true }, sid);
+                    }).then(function (res) {
+                      expect("essai froid accepte " + nomFroid, res.result && res.result.value, "Tour 1 / 3");
+                      return send("Runtime.evaluate", { expression: "document.getElementById('btn-essai-passer').click()", returnByValue: true }, sid);
+                    }).then(function () {
+                      return new Promise(function (r) { setTimeout(r, 900); });
+                    }).then(function () {
+                      return send("Runtime.evaluate", { expression: "(document.getElementById('btn-mic-game')||{}).innerText||''", returnByValue: true }, sid);
+                    }).then(function (mic) {
+                      expect("micro normal après l'essai " + nomFroid, String(mic.result && mic.result.value || "").indexOf("Je parle") !== -1, true);
+                      return send("Target.closeTarget", { targetId: created.targetId });
+                    });
+                  });
+                });
+              });
+            });
+            chain = chain.then(function () {
+              return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
+                return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
+                  var sid = attached.sessionId;
+                  var bootEfface = "if(!sessionStorage.getItem('rth-boot-essai')){localStorage.clear();sessionStorage.clear();sessionStorage.setItem('rth-boot-essai','1');localStorage.setItem('rth-essai-vu','1');}" +
+                    "localStorage.setItem('rth-langue','fr');" +
+                    "localStorage.setItem('rth-ecoute-mode','navigateur');" +
+                    "window.__recs=[];" +
+                    "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){var self=this;window.__recs.push(self);setTimeout(function(){if(self.onstart)self.onstart();},20);};this.stop=function(){};this.abort=function(){};};" +
+                    "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onstart)u.onstart();if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};}";
+                  function attendre(expr, limite) {
+                    var essais = 0;
+                    function encore() {
+                      return send("Runtime.evaluate", { expression: expr, returnByValue: true }, sid).then(function (etat) {
+                        if (etat.result && etat.result.value === "pret") return;
+                        essais += 1;
+                        if (essais > (limite || 40)) return;
+                        return new Promise(function (r) { setTimeout(r, 120); }).then(encore);
+                      });
+                    }
+                    return encore();
+                  }
+                  function dire(phrase) {
+                    var fire = "(function(){var rec=window.__recs[window.__recs.length-1]; if(!rec||!rec.onresult) return 'no-rec'; var alt={transcript:" + JSON.stringify(phrase) + ", confidence:0.95}; var row=[alt]; row.isFinal=true; row.length=1; rec.onresult({resultIndex:0, results:[row]}); return 'fired';})()";
+                    return send("Runtime.evaluate", { expression: fire, returnByValue: true }, sid);
+                  }
+                  return send("Emulation.setDeviceMetricsOverride", { width: 1180, height: 650, deviceScaleFactor: 1, mobile: false }, sid).then(function () {
+                    return send("Page.enable", {}, sid);
+                  }).then(function () {
+                    return send("Page.addScriptToEvaluateOnNewDocument", { source: bootEfface }, sid);
+                  }).then(function () {
+                    return send("Page.navigate", { url: origin }, sid);
+                  }).then(function () {
+                    return new Promise(function (r) { setTimeout(r, 900); });
+                  }).then(function () {
+                    return send("Runtime.evaluate", { expression: "document.getElementById('btn-new-game').click()", returnByValue: true }, sid);
+                  }).then(function () {
+                    return attendre("(document.getElementById('panel-comment') && !document.getElementById('panel-comment').hidden) ? 'pret' : 'attente'");
+                  }).then(function () {
+                    return send("Runtime.evaluate", { expression: "document.getElementById('btn-comment-passer').click()", returnByValue: true }, sid);
+                  }).then(function () {
+                    return attendre("(document.getElementById('enroll-numpad') && !document.getElementById('enroll-numpad').hidden) ? 'pret' : 'attente'");
+                  }).then(function () {
+                    return send("Runtime.evaluate", { expression: "document.querySelector('#enroll-numpad button').click()", returnByValue: true }, sid);
+                  }).then(function () {
+                    return attendre("(window.__recs && window.__recs.length && window.__recs[window.__recs.length-1].onresult) ? 'pret' : 'attente'");
+                  }).then(function () {
+                    return dire("Eric");
+                  }).then(function () {
+                    return attendre("(sessionStorage.getItem('banc-tesla-jeu-v1')||'').indexOf('Eric') !== -1 && (localStorage.getItem('rth-derniers-joueurs')||'').indexOf('Eric') !== -1 ? 'pret' : 'attente'", 50);
+                  }).then(function () {
+                    return send("Runtime.evaluate", { expression: "document.getElementById('btn-menu').click(); document.getElementById('btn-parties').click(); document.getElementById('btn-effacer-donnees').click(); document.getElementById('btn-effacer-oui').click(); JSON.stringify({vu: localStorage.getItem('rth-essai-vu'), joueurs: localStorage.getItem('rth-derniers-joueurs'), jeu: sessionStorage.getItem('banc-tesla-jeu-v1')})", returnByValue: true }, sid);
+                  }).then(function (res) {
+                    var value = res.result && res.result.value ? String(res.result.value) : "{}";
+                    var lu = {};
+                    try { lu = JSON.parse(value); } catch (error) { lu = {}; }
+                    expect("effacer enlève le drapeau", lu.vu || "", "");
+                    expect("effacer enlève les joueurs mémorisés", lu.joueurs || "", "");
+                    expect("effacer enlève la partie sauvegardée", lu.jeu || "", "");
+                    return send("Page.navigate", { url: origin }, sid);
+                  }).then(function () {
+                    return new Promise(function (r) { setTimeout(r, 900); });
+                  }).then(function () {
+                    return send("Runtime.evaluate", { expression: "document.getElementById('panel-essai') && !document.getElementById('panel-essai').hidden ? 'essai' : 'absent'", returnByValue: true }, sid);
+                  }).then(function (res) {
+                    expect("après une partie et un effacement, l'essai revient", res.result && res.result.value, "essai");
                     return send("Target.closeTarget", { targetId: created.targetId });
                   });
                 });
