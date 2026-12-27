@@ -29,6 +29,7 @@ export var LIMITE_CORPS = 2048;
 export var LIMITE_SURNOM = 20;
 export var LIMITE_CODE = 6;
 export var PLAFOND_IP = 8;
+export var PLAFOND_SALLES_HEURE = 6;
 export var POINTS_MAX = 9999;
 export var ANIMAUX = ["Renard", "Loutre", "Hibou", "Castor", "Lynx", "Héron", "Caribou", "Marmotte"];
 export var COULEURS = ["bleu", "roux", "doré", "vert", "gris", "blanc", "noir", "ambre"];
@@ -216,7 +217,7 @@ async function profilAuth(env, request) {
   var auth = lireAuth(request);
   var row, hash;
   if (!auth) return null;
-  row = await env.DB.prepare("SELECT id, secret_hash, code, surnom FROM profils WHERE id = ?").bind(auth.id).first();
+  row = await env.DB.prepare("SELECT id, secret_hash, code, surnom, age_ok FROM profils WHERE id = ?").bind(auth.id).first();
   if (!row) return null;
   hash = await sha256Hex(auth.secret);
   if (!egalHex(hash, row.secret_hash)) return null;
@@ -243,6 +244,42 @@ async function plafondIp(env, ip, jour) {
     await env.DB.prepare("INSERT INTO compteur_ip (ip, jour, n) VALUES (?, ?, 1)").bind(ip, jour).run();
   }
   return true;
+}
+
+function ageAutorise(profil) {
+  return !!(profil && profil.age_ok === 1);
+}
+
+function refusAge(origin) {
+  return json({ erreur: "age" }, 403, origin);
+}
+
+async function plafondSalles(env, profilId) {
+  var heure = Math.floor(Date.now() / 3600000);
+  var row = await env.DB.prepare("SELECT n FROM compteur_salles WHERE profil_id = ? AND heure = ?").bind(profilId, heure).first();
+  var n = row && typeof row.n === "number" ? row.n : 0;
+  if (n >= PLAFOND_SALLES_HEURE) return false;
+  if (row) {
+    await env.DB.prepare("UPDATE compteur_salles SET n = n + 1 WHERE profil_id = ? AND heure = ?").bind(profilId, heure).run();
+  } else {
+    await env.DB.prepare("INSERT INTO compteur_salles (profil_id, heure, n) VALUES (?, ?, 1)").bind(profilId, heure).run();
+  }
+  return true;
+}
+
+async function confirmerAgeRoute(request, env, origin) {
+  var moi = await profilAuth(env, request);
+  var corps;
+  if (!moi) return json({ erreur: "auth" }, 401, origin);
+  corps = await lireCorps(request);
+  if (corps.trop) return json({ erreur: "corps trop grand" }, 413, origin);
+  if (corps.invalide) return json({ erreur: "json invalide" }, 400, origin);
+  if (corps.anneeNaissance != null || corps.annee != null || corps.prenom != null) {
+    return json({ erreur: "champ refuse" }, 400, origin);
+  }
+  if (corps.ageOk !== true) return json({ erreur: "age" }, 403, origin);
+  await env.DB.prepare("UPDATE profils SET age_ok = 1 WHERE id = ?").bind(moi.id).run();
+  return json({ ok: true, ageOk: true }, 200, origin);
 }
 
 async function sontAmis(env, a, b) {
@@ -420,13 +457,14 @@ async function battrePresence(request, env, origin) {
   var moi = await profilAuth(env, request);
   var corps, visible, salle, ouverte, mode, maintenant;
   if (!moi) return json({ erreur: "auth" }, 401, origin);
+  if (!ageAutorise(moi)) return refusAge(origin);
   corps = await lireCorps(request);
   if (corps.trop) return json({ erreur: "corps trop grand" }, 413, origin);
   if (corps.invalide) return json({ erreur: "json invalide" }, 400, origin);
   if (corps.voix != null || corps.position != null || corps.latitude != null || corps.longitude != null) {
     return json({ erreur: "champ refuse" }, 400, origin);
   }
-  visible = corps.visible === false ? 0 : 1;
+  visible = corps.visible === true ? 1 : 0;
   salle = corps.salle && salleIdValide(corps.salle) ? String(corps.salle) : "";
   ouverte = corps.ouverte === true && salle ? 1 : 0;
   mode = modeSalleOk(corps.mode) ? String(corps.mode) : "";
@@ -469,11 +507,13 @@ async function creerSalle(request, env, origin) {
   var moi = await profilAuth(env, request);
   var corps, salle, stub, headers, fwd, res;
   if (!moi) return json({ erreur: "auth" }, 401, origin);
+  if (!ageAutorise(moi)) return refusAge(origin);
   if (!env.SALLE) return json({ erreur: "salles indisponibles" }, 503, origin);
   corps = await lireCorps(request);
   if (corps.trop) return json({ erreur: "corps trop grand" }, 413, origin);
   if (corps.invalide) return json({ erreur: "json invalide" }, 400, origin);
   if (!modeSalleOk(corps.mode)) return json({ erreur: "mode incompatible" }, 400, origin);
+  if (!(await plafondSalles(env, moi.id))) return json({ erreur: "plafond salles" }, 429, origin);
   salle = idAleatoire();
   stub = stubSalle(env, salle);
   if (!stub) return json({ erreur: "salles indisponibles" }, 503, origin);
@@ -490,7 +530,7 @@ async function creerSalle(request, env, origin) {
   res = await stub.fetch(fwd);
   if (res.status < 300) {
     await env.DB.prepare(
-      "INSERT INTO presence (profil_id, vu_ms, visible, salle_id, ouverte, mode) VALUES (?, ?, 1, ?, ?, ?) ON CONFLICT(profil_id) DO UPDATE SET vu_ms = excluded.vu_ms, salle_id = excluded.salle_id, ouverte = excluded.ouverte, mode = excluded.mode"
+      "INSERT INTO presence (profil_id, vu_ms, visible, salle_id, ouverte, mode) VALUES (?, ?, 0, ?, ?, ?) ON CONFLICT(profil_id) DO UPDATE SET vu_ms = excluded.vu_ms, salle_id = excluded.salle_id, ouverte = excluded.ouverte, mode = excluded.mode"
     ).bind(moi.id, Date.now(), salle, corps.ouverte === false ? 0 : 1, corps.mode).run();
   }
   return res;
@@ -512,6 +552,7 @@ async function relayerSalle(request, env, origin, salleId, actionForcee) {
   var moi = await profilAuth(env, request);
   var stub, snap, ami, headers, fwd, corps, method;
   if (!moi) return json({ erreur: "auth" }, 401, origin);
+  if (!ageAutorise(moi)) return refusAge(origin);
   if (!salleIdValide(salleId)) return json({ erreur: "salle invalide" }, 400, origin);
   stub = stubSalle(env, salleId);
   if (!stub) return json({ erreur: "salles indisponibles" }, 503, origin);
@@ -545,6 +586,7 @@ async function ticketSalle(request, env, origin, salleId) {
   var moi = await profilAuth(env, request);
   var snap, ami, ticket, hash;
   if (!moi) return json({ erreur: "auth" }, 401, origin);
+  if (!ageAutorise(moi)) return refusAge(origin);
   if (!salleIdValide(salleId)) return json({ erreur: "salle invalide" }, 400, origin);
   snap = await lireHoteSalle(env, salleId);
   if (!snap) return json({ erreur: "salle inconnue" }, 404, origin);
@@ -572,8 +614,9 @@ async function websocketSalle(request, env, origin, salleId) {
     return json({ erreur: "ticket expire" }, 401, origin);
   }
   await env.DB.prepare("DELETE FROM tickets_salle WHERE ticket_hash = ?").bind(hash).run();
-  moi = await env.DB.prepare("SELECT id, surnom FROM profils WHERE id = ?").bind(row.profil_id).first();
+  moi = await env.DB.prepare("SELECT id, surnom, age_ok FROM profils WHERE id = ?").bind(row.profil_id).first();
   if (!moi) return json({ erreur: "auth" }, 401, origin);
+  if (!ageAutorise(moi)) return refusAge(origin);
   stub = stubSalle(env, salleId);
   if (!stub) return json({ erreur: "salles indisponibles" }, 503, origin);
   var snap = await lireHoteSalle(env, salleId);
@@ -683,6 +726,7 @@ async function supprimerProfil(request, env, origin) {
   await env.DB.prepare("DELETE FROM demandes WHERE de_id = ? OR vers_id = ?").bind(moi.id, moi.id).run();
   await env.DB.prepare("DELETE FROM presence WHERE profil_id = ?").bind(moi.id).run();
   await env.DB.prepare("DELETE FROM tickets_salle WHERE profil_id = ?").bind(moi.id).run();
+  await env.DB.prepare("DELETE FROM compteur_salles WHERE profil_id = ?").bind(moi.id).run();
   await supprimerLiaisonsProfil(env, moi.id);
   await env.DB.prepare("DELETE FROM profils WHERE id = ?").bind(moi.id).run();
   return json({ ok: true }, 200, origin);
@@ -705,6 +749,7 @@ export async function handleRequest(request, env) {
     if (path === "/v1/sante" && request.method === "GET") return json({ ok: true }, 200, origin);
     if (path === "/v1/profil" && request.method === "POST") return creerProfil(request, env, origin);
     if (path === "/v1/profil" && request.method === "GET") return lireProfil(request, env, origin);
+    if (path === "/v1/profil/age" && request.method === "POST") return confirmerAgeRoute(request, env, origin);
     if ((path === "/v1/profil" && request.method === "PATCH") || (path === "/v1/profil/surnom" && request.method === "POST")) {
       return changerSurnom(request, env, origin);
     }

@@ -7,6 +7,7 @@ import worker, {
   ALPHABET_CODE,
   ORIGINE,
   PLAFOND_IP,
+  PLAFOND_SALLES_HEURE,
   SallePartie,
   codeAmiValide,
   handleRequest,
@@ -503,6 +504,13 @@ async function essaisLiaison() {
   expect("suppression profil avec liaisons", res.status, 200);
 }
 
+async function autoriserAge(env, profil) {
+  return jsonDe(await handleRequest(req("POST", "/v1/profil/age", {
+    auth: profil.data,
+    body: { ageOk: true }
+  }), env));
+}
+
 async function devenirAmis(env, a, b) {
   await handleRequest(req("POST", "/v1/demandes", { auth: a.data, body: { code: b.data.code } }), env);
   var demandes = await jsonDe(await handleRequest(req("GET", "/v1/demandes", { auth: b.data }), env));
@@ -513,7 +521,7 @@ async function devenirAmis(env, a, b) {
 }
 
 async function essaisPresenceEtSalles() {
-  var pack, env, db, a, b, c, res, salle, mem, sqlDb, horloge, amis;
+  var pack, env, db, a, b, c, res, salle, mem, sqlDb, horloge, amis, i;
 
   pack = ouvrirDb();
   env = pack.env;
@@ -525,6 +533,22 @@ async function essaisPresenceEtSalles() {
 
   res = await jsonDe(await handleRequest(req("POST", "/v1/presence", { body: { visible: true } }), env));
   expect("presence sans auth", res.status, 401);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/presence", {
+    auth: a.data,
+    body: { visible: true }
+  }), env));
+  expect("presence refusee sans age", res.status, 403);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle", {
+    auth: a.data,
+    body: { mode: "chaine", ouverte: true }
+  }), env));
+  expect("creation salle refusee sans age", res.status, 403);
+
+  await autoriserAge(env, a);
+  await autoriserAge(env, b);
+  await autoriserAge(env, c);
 
   res = await jsonDe(await handleRequest(req("POST", "/v1/presence", {
     auth: a.data,
@@ -679,6 +703,107 @@ async function essaisPresenceEtSalles() {
   }), env));
   expect("hote retire", res.status, 200);
   expect("un joueur reste", res.data.joueurs.length, 1);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/profil/age", {
+    auth: a.data,
+    body: { ageOk: true, anneeNaissance: 2011 }
+  }), env));
+  expect("age refuse l annee", res.status, 400);
+
+  pack = ouvrirDb();
+  env = pack.env;
+  a = await creer(env, "2.2.2.1");
+  b = await creer(env, "2.2.2.2");
+  await autoriserAge(env, a);
+  await devenirAmis(env, a, b);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/presence", {
+    auth: a.data,
+    body: { visible: true }
+  }), env));
+  expect("presence acceptee avec age", res.status, 200);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle", {
+    auth: a.data,
+    body: { mode: "chaine", ouverte: true }
+  }), env));
+  expect("creation acceptee avec age", res.status, 201);
+  salle = res.data.salle;
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/rejoindre", {
+    auth: b.data,
+    body: {}
+  }), env));
+  expect("entree refusee sans age", res.status, 403);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/ticket", {
+    auth: b.data,
+    body: {}
+  }), env));
+  expect("ticket refuse sans age", res.status, 403);
+
+  await autoriserAge(env, b);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/rejoindre", {
+    auth: b.data,
+    body: {}
+  }), env));
+  expect("entree acceptee avec age", res.status, 200);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/ticket", {
+    auth: b.data,
+    body: {}
+  }), env));
+  expect("ticket accepte avec age", res.status, 200);
+  var ticketAge = res.data.ticket;
+  pack.db.prepare("UPDATE profils SET age_ok = 0 WHERE id = ?").run(b.data.id);
+  res = await handleRequest(req("GET", "/v1/salle/" + salle + "/ws?ticket=" + encodeURIComponent(ticketAge), {
+    headers: { Upgrade: "websocket" }
+  }), env);
+  expect("websocket refuse sans age", res.status, 403);
+  pack.db.prepare("UPDATE profils SET age_ok = 1 WHERE id = ?").run(b.data.id);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/ticket", {
+    auth: b.data,
+    body: {}
+  }), env));
+  res = await handleRequest(req("GET", "/v1/salle/" + salle + "/ws?ticket=" + encodeURIComponent(res.data.ticket), {
+    headers: { Upgrade: "websocket" }
+  }), env);
+  expect("websocket passe la porte d age", res.status !== 403 && res.status !== 401, true);
+
+  pack = ouvrirDb();
+  env = pack.env;
+  a = await creer(env, "3.3.3.1");
+  b = await creer(env, "3.3.3.2");
+  await autoriserAge(env, a);
+  await autoriserAge(env, b);
+  await devenirAmis(env, a, b);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/presence", {
+    auth: a.data,
+    body: { visible: false }
+  }), env));
+  expect("presence invisible", res.status, 200);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle", {
+    auth: a.data,
+    body: { mode: "coop", ouverte: true }
+  }), env));
+  expect("salle ouverte sans visibilite", res.status, 201);
+  res = await jsonDe(await handleRequest(req("GET", "/v1/amis", { auth: b.data }), env));
+  expect("partie ouverte ne publie pas si invisible", res.data.amis[0].statut, "hors-ligne");
+  expect("pas de salle publiee si invisible", res.data.amis[0].salle, "");
+
+  pack = ouvrirDb();
+  env = pack.env;
+  a = await creer(env, "4.4.4.1");
+  await autoriserAge(env, a);
+  for (i = 0; i < PLAFOND_SALLES_HEURE; i++) {
+    res = await jsonDe(await handleRequest(req("POST", "/v1/salle", {
+      auth: a.data,
+      body: { mode: "chaine", ouverte: true }
+    }), env));
+    expect("salle sous plafond " + i, res.status, 201);
+  }
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle", {
+    auth: a.data,
+    body: { mode: "chaine", ouverte: true }
+  }), env));
+  expect("plafond salles", res.status, 429);
 
   sqlDb = new DatabaseSync(":memory:");
   horloge = (function () {

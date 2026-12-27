@@ -3155,10 +3155,14 @@
     var etat = store ? store.lire() : null;
     if (!store || !window.Amis) return Promise.reject({ status: 0 });
     if (!window.Amis.fonctionsAutorisees(etat)) return Promise.reject({ status: 0, erreur: "desactive" });
-    if (etat.id && etat.secret) return Promise.resolve(etat);
+    function confirmerSiAutorise(profil) {
+      if (!window.Amis.fonctionsAutorisees(store.lire())) return Promise.resolve(profil);
+      return window.Amis.confirmerAge({ etat: profil }).then(function () { return profil; });
+    }
+    if (etat.id && etat.secret) return confirmerSiAutorise(etat);
     return window.Amis.creerProfil({}).then(function (profil) {
       return store.garderProfil(profil);
-    });
+    }).then(confirmerSiAutorise);
   }
 
   function chargerAmisReseau() {
@@ -3258,7 +3262,7 @@
     if ($("amis-suppr-question")) $("amis-suppr-question").textContent = texteAmis("friendsDeleteAsk", "Supprimer mon profil en ligne ?");
     if ($("btn-amis-fermer")) $("btn-amis-fermer").textContent = texteAmis("backToGame", "Retour au jeu");
     if ($("amis-montrer-label")) $("amis-montrer-label").textContent = texteAmis("friendsShowOnline", "Me montrer en ligne");
-    if ($("amis-montrer-en-ligne")) $("amis-montrer-en-ligne").checked = etat.montrerEnLigne !== false;
+    if ($("amis-montrer-en-ligne")) $("amis-montrer-en-ligne").checked = etat.montrerEnLigne === true;
     if ($("btn-amis-vue-amis")) $("btn-amis-vue-amis").textContent = texteAmis("friendsTitle", "Amis");
     if ($("btn-amis-vue-rang")) $("btn-amis-vue-rang").textContent = langUi() === "en" ? "Ranking" : "Classement";
     cacherEcransAmis();
@@ -3601,7 +3605,7 @@
     if (!window.Amis || !etat || !window.Amis.fonctionsAutorisees(etat) || !etat.id) return;
     window.Amis.battrePresence({
       etat: etat,
-      visible: etat.montrerEnLigne !== false,
+      visible: etat.montrerEnLigne === true,
       salle: salleAmisId,
       ouverte: !!(salleAmisId && amisRole === "hote"),
       mode: game.typeId || ""

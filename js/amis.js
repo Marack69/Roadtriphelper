@@ -70,7 +70,7 @@
       code: "",
       surnom: "",
       dernierEnvoi: "",
-      montrerEnLigne: true
+      montrerEnLigne: false
     };
   }
 
@@ -86,7 +86,7 @@
     out.code = codeAmiValide(src.code) ? String(src.code).toUpperCase() : "";
     out.surnom = nettoyerSurnom(src.surnom);
     out.dernierEnvoi = /^\d{4}-\d{2}-\d{2}$/.test(String(src.dernierEnvoi || "")) ? String(src.dernierEnvoi) : "";
-    out.montrerEnLigne = src.montrerEnLigne !== false;
+    out.montrerEnLigne = src.montrerEnLigne === true;
     return out;
   }
 
@@ -265,12 +265,11 @@
           return sauver();
         }
         memoire.enLigne = true;
-        if (memoire.montrerEnLigne !== false) memoire.montrerEnLigne = true;
         return sauver();
       },
       montrerEnLigne: function (oui) {
         charger();
-        memoire.montrerEnLigne = oui !== false;
+        memoire.montrerEnLigne = oui === true;
         return sauver();
       },
       desactiver: function () {
@@ -390,6 +389,18 @@
       chemin: "/v1/profil",
       methode: "POST",
       corps: {}
+    });
+  }
+
+  function confirmerAge(options) {
+    options = options || {};
+    return appeler({
+      fetch: options.fetch,
+      base: options.base,
+      etat: options.etat,
+      chemin: "/v1/profil/age",
+      methode: "POST",
+      corps: { ageOk: true }
     });
   }
 
@@ -634,7 +645,7 @@
       chemin: "/v1/presence",
       methode: "POST",
       corps: {
-        visible: options.visible !== false,
+        visible: options.visible === true,
         salle: options.salle || "",
         ouverte: options.ouverte === true,
         mode: options.mode || ""
@@ -877,6 +888,7 @@
     openLocal: openLocal,
     sante: sante,
     creerProfil: creerProfil,
+    confirmerAge: confirmerAge,
     lireProfil: lireProfil,
     lireRecuperation: lireRecuperation,
     changerSurnom: changerSurnom,

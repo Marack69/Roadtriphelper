@@ -197,7 +197,7 @@ Données envoyées, seulement après consentement : surnom, code d'ami, scores d
 
 Si les fonctions en ligne sont activées, et si le joueur a 14 ans ou plus (ou le consentement d'un parent), l'écran Amis propose **Lier mon compte Facebook** et **Lier mon compte X**. La liaison passe par le Worker, sans SDK Facebook dans la page. Le serveur ne garde que le fournisseur, l'identifiant externe, le nom affiché et la date. Aucun jeton d'accès n'est conservé. Les boutons de partage en fin de partie restent ceux d'avant.
 
-Présence : un ami accepté voit **En ligne** (application ouverte, battement toutes les 45 s, expiration après 2 min), **En partie** ou **Hors ligne**. Le réglage **Me montrer en ligne** est activé par défaut quand les fonctions en ligne le sont, et on peut le couper. Un inconnu ne voit rien.
+Présence : un ami accepté voit **En ligne** (application ouverte, battement toutes les 45 s, expiration après 2 min), **En partie** ou **Hors ligne**. Le réglage **Me montrer en ligne** est désactivé par défaut (Loi 25, paramètres les plus protecteurs). Tant qu'il n'est pas coché, une partie « Ouverte aux amis » n'apparaît pas dans la liste des amis. Le Worker refuse le battement et l'entrée dans une salle si le profil n'a pas l'indicateur 14 ans et plus ou consentement parental. L'année de naissance n'est pas envoyée. Un profil peut créer au plus 6 salles par heure. Un inconnu ne voit rien.
 
 Parties rejoignables : l'hôte peut ouvrir sa partie aux amis. Modes compatibles : Classique, Contre-la-montre, Catégorie, Coopératif, Équipes, Élimination. Modes laissés en local : Défi du jour, Solo contre Claudia, Vrai ou faux nom, Défi d'un ami. Dans la liste d'amis, **Rejoindre** (au moins 48 px) apparaît si un ami a une partie ouverte. Les tours alternent entre appareils. Chaque appareil garde son micro et sa synthèse vocale. L'appareil qui a la parole valide le nom ; l'hôte arbitre et reste l'autorité de l'état. Si un joueur distant se déconnecte, son tour est passé ; il peut revenir. L'hôte peut retirer un joueur. Maximum 8 joueurs. Le Worker utilise des Durable Objects SQLite et le WebSocket Hibernation, avec repli en polling HTTP. Forfait gratuit : [tarifs Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/).
 
@@ -224,7 +224,7 @@ npx wrangler deploy
 
 L'adresse prévue est `https://jeu-des-noms-amis.marack.workers.dev`. CORS : seulement l'origine `https://marack69.github.io`. Essais sans déployer : `node amis-worker/test.js`.
 
-Si la base D1 existe déjà, appliquer aussi `migration-presence.sql`. Les Durable Objects SQLite (`SallePartie`, `new_sqlite_classes`) sont déclarés dans `wrangler.toml`. Sur le forfait Workers Free, seuls ces Durable Objects SQLite sont disponibles. Aucun `wrangler deploy` n'est lancé depuis ce dépôt.
+Si la base D1 existe déjà, appliquer aussi `migration-presence.sql` (présence, indicateur d'âge, plafond de salles). Les Durable Objects SQLite (`SallePartie`, `new_sqlite_classes`) sont déclarés dans `wrangler.toml`. Sur le forfait Workers Free, seuls ces Durable Objects SQLite sont disponibles. Aucun `wrangler deploy` n'est lancé depuis ce dépôt.
 
 Les secrets `X_CLIENT_ID`, `X_CLIENT_SECRET`, `FB_APP_ID` et `FB_APP_SECRET` se posent avec `npx wrangler secret put`, jamais dans le code. Détail : [docs/liaison-comptes.md](docs/liaison-comptes.md).
 

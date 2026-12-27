@@ -729,7 +729,9 @@
     expect("retour liaison ok", Amis.lireRetourLiaison("?liaison=ok&fournisseur=x").fournisseur, "x");
     expect("retour liaison jeton ignoré", Amis.lireRetourLiaison("?liaison=ok&fournisseur=facebook&access_token=abc").liaison, "ok");
     expect("retour liaison inconnu", Amis.lireRetourLiaison("?foo=1"), null);
-    expect("montrer en ligne par défaut", Amis.etatVide().montrerEnLigne, true);
+    expect("montrer en ligne par défaut", Amis.etatVide().montrerEnLigne, false);
+    expect("ancien profil sans champ reste invisible", Amis.copierEtat({ enLigne: true, montrerEnLigne: undefined }).montrerEnLigne, false);
+    expect("seul true rend visible", Amis.copierEtat({ montrerEnLigne: true }).montrerEnLigne, true);
     expect("classique compatible", Amis.modeCompatible("chaine"), true);
     expect("contre compatible", Amis.modeCompatible("contre"), true);
     expect("coop compatible", Amis.modeCompatible("coop"), true);
@@ -2534,6 +2536,7 @@
     expect("boutons lier facebook et x", pageJeu.indexOf('id="btn-lier-facebook"') !== -1 && pageJeu.indexOf("Lier mon compte Facebook") !== -1 && pageJeu.indexOf('id="btn-lier-x"') !== -1 && pageJeu.indexOf("Lier mon compte X") !== -1, true);
     expect("boutons delier", pageJeu.indexOf('id="btn-delier-facebook"') !== -1 && pageJeu.indexOf('id="btn-delier-x"') !== -1, true);
     expect("reglage montrer en ligne", pageJeu.indexOf('id="amis-montrer-en-ligne"') !== -1 && pageJeu.indexOf("Me montrer en ligne") !== -1, true);
+    expect("montrer en ligne decoche", pageJeu.indexOf('id="amis-montrer-en-ligne"') !== -1 && !/id="amis-montrer-en-ligne"[^>]*checked/.test(pageJeu), true);
     expect("ouvrir aux amis", pageJeu.indexOf('id="amis-ouvrir-partie"') !== -1 && pageJeu.indexOf("Ouverte aux amis") !== -1, true);
     expect("arbitrage hote", pageJeu.indexOf('id="btn-amis-nom-ok"') !== -1 && pageJeu.indexOf('id="btn-amis-nom-non"') !== -1, true);
     expect("rejoindre 48 px", require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8").indexOf(".amis-ligne .btn-rejoindre") !== -1, true);
