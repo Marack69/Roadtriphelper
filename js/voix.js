@@ -573,6 +573,15 @@
       verdict.raison = "commande exacte";
       return verdict;
     }
+    var nomConnu = !!(options.estConnu && (options.estConnu(normalise) || options.estConnu(brut)));
+    if (nomConnu) {
+      verdict.intention = "nom";
+      verdict.action = "nom";
+      verdict.texte = brut;
+      verdict.score = 1;
+      verdict.raison = "nom connu";
+      return verdict;
+    }
     if (aliasPause(normalise) && !(options.estConnu && options.estConnu(normalise))) {
       verdict.intention = "commande";
       verdict.action = "commande";

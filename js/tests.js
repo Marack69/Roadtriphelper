@@ -4254,7 +4254,7 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2026-12-26-28");
+    expect("version demandée", Version.VERSION, "2026-12-26-29");
     expect("bouton créer profil", pageJeu.indexOf('id="btn-amis-creer"') !== -1 && pageJeu.indexOf("Créer mon profil") !== -1, true);
     expect("bouton partager code", pageJeu.indexOf('id="btn-amis-partager"') !== -1, true);
     expect("entrée envoie la demande", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf('event.key !== "Enter"') !== -1, true);
@@ -5705,6 +5705,203 @@
         expect("Hey Loïc toujours refusé après panne", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
       });
     });
+  }
+
+  if (typeof window === "undefined") {
+    var listeChaine = require("./../data/celebrites.json");
+    var ic, ia;
+    for (ic = 0; ic < listeChaine.length; ic++) {
+      if (!listeChaine[ic] || !listeChaine[ic].nom) continue;
+      Noms.rememberName(listeChaine[ic].nom);
+      if (Array.isArray(listeChaine[ic].alias)) {
+        for (ia = 0; ia < listeChaine[ic].alias.length; ia++) Noms.rememberName(listeChaine[ic].alias[ia]);
+      }
+    }
+    var indexChaine = Sons.preparer(listeChaine, { Noms: Noms, Voix: Voix });
+    var connuTour = { noms: ["Eric"], estConnu: function (nom) { return !!Noms.knownLabel(nom); } };
+
+    expect("Jean Chrétien garde le nom complet", Ecoute.readTranscript([{
+      isFinal: true, length: 2,
+      0: { transcript: "Jean Chrétien", confidence: 0.7 },
+      1: { transcript: "Jean", confidence: 0.92 }
+    }], { names: ["Eric"], purpose: "tour" }).text, "Jean Chrétien");
+    expect("Marc Chagall garde le nom complet", Ecoute.readTranscript([{
+      isFinal: true, length: 2,
+      0: { transcript: "Marc Chagall", confidence: 0.68 },
+      1: { transcript: "Marc", confidence: 0.9 }
+    }], { names: ["Eric"], purpose: "tour" }).text, "Marc Chagall");
+    expect("Paul McCartney garde le nom complet", Ecoute.readTranscript([{
+      isFinal: true, length: 2,
+      0: { transcript: "Paul McCartney", confidence: 0.66 },
+      1: { transcript: "Paul", confidence: 0.91 }
+    }], { names: ["Eric"], purpose: "tour" }).text, "Paul McCartney");
+    expect("Marc reste reconnu à l'inscription", Ecoute.judgeName("Marc", {
+      names: ["Marc"], purpose: "joueur", isFinal: true, alternatives: ["Marc"]
+    }).text, "Marc");
+
+    expect("deux finaux Céline Dion", Ecoute.readTranscript([
+      { isFinal: true, 0: { transcript: "Céline" } },
+      { isFinal: true, 0: { transcript: "Dion" } }
+    ]).text, "Céline Dion");
+    var seqFinale = Ecoute.noteFragment(null, "Céline", 1000, { isFinal: true });
+    seqFinale = Ecoute.noteFragment(seqFinale, "Dion", 1180, { isFinal: false });
+    expect("provisoire plus court ne remplace pas le final", seqFinale.text, "Céline");
+    seqFinale = Ecoute.noteFragment(seqFinale, "Dion", 1400, { isFinal: true });
+    expect("final provisoire final donne Céline Dion", seqFinale.text, "Céline Dion");
+    expect("répétitions encore repliées", Ecoute.collapseHeard("écoute-moi écoute-moi il faut arrêter"), "écoute-moi il faut arrêter");
+
+    function jugerFamille(phrase, lettre, counts) {
+      return Sons.jugerSouple(Sons.chercher(indexChaine, phrase, {
+        lettre: lettre, Noms: Noms, Voix: Voix, counts: counts || {}, limite: 5
+      }));
+    }
+    expect("Gretzky accepté en W", jugerFamille("Gretzky", "W").nom, "Wayne Gretzky");
+    expect("DiCaprio accepté en L", jugerFamille("DiCaprio", "L").nom, "Leonardo DiCaprio");
+    expect("Crosby accepté en S", jugerFamille("Crosby", "S").nom, "Sidney Crosby");
+    expect("nom de famille ambigu refusé", jugerFamille("Adams", "A").action, "refuser");
+    var dejaGretzky = {};
+    dejaGretzky[Noms.identityKey("Wayne Gretzky")] = 1;
+    expect("Gretzky déjà dit refusé", jugerFamille("Gretzky", "W", dejaGretzky).action, "refuser");
+
+    var ditNomSolo = Solo.phraseNom("Leonardo DiCaprio", "L", "Eric", "fr");
+    var ditTourSolo = Solo.annonceTour("Eric", "L", "moyen", null, "fr");
+    var phrasesSolo = [ditNomSolo, ditTourSolo];
+    var nAToi = 0;
+    var ip;
+    for (ip = 0; ip < phrasesSolo.length; ip++) if (phrasesSolo[ip].indexOf("À toi") !== -1) nAToi++;
+    expect("une seule phrase contient À toi", nAToi, 1);
+    expect("phrase de Claudia sans consigne", ditNomSolo, "Leonardo DiCaprio.");
+    expect("consigne ensuite", ditTourSolo, "À toi, Eric, un nom qui commence par L.");
+
+    expect("Han Solo n'est pas une commande", Voix.comprendre("Han Solo", connuTour).action !== "commande", true);
+    expect("Yan Solo n'est pas une commande", Voix.comprendre("Yan Solo", connuTour).action !== "commande", true);
+    expect("Leia Organa Solo n'est pas une commande", Voix.comprendre("Leia Organa Solo", connuTour).action !== "commande", true);
+    expect("Charlie Pace n'est pas une commande", Voix.comprendre("Charlie Pace", connuTour).action !== "commande", true);
+    expect("solo reste une commande", Voix.comprendre("solo", connuTour).id, "solo");
+    expect("passe reste une commande", Voix.comprendre("passe", connuTour).id, "passe");
+    expect("je passe reste une commande", Voix.comprendre("je passe", connuTour).id, "passe");
+
+    var corpsLectures = Sons.corpsValider("Jean", "J", { candidats: [{ nom: "Jean Chrétien", desc: "" }] }, "fr", ["Jean Chrétien", "Jean"]);
+    expect("alternatives de reconnaissance dans le corps", corpsLectures.alternatives.indexOf("Jean Chrétien") !== -1, true);
+    var lectureDansCandidats = false;
+    var icCand;
+    for (icCand = 0; icCand < corpsLectures.candidats.length; icCand++) {
+      if (corpsLectures.candidats[icCand].nom === "Jean Chrétien") lectureDansCandidats = true;
+    }
+    expect("candidats reçoivent la lecture", lectureDansCandidats, true);
+
+    expect("silence du tour à 1,3 s", Enregistre.silencePour("tour"), 1300);
+    expect("pré-roulement 300 ms", Enregistre.PREROLL_MS, 300);
+    expect("durée max 8 s", Enregistre.MAX_MS, 8000);
+    expect("bip ignoré au début", Enregistre.ignorerBip({ depuisMs: 80 }), true);
+    expect("bip fini, on écoute", Enregistre.ignorerBip({ depuisMs: 220 }), false);
+    expect("Tesla n'anticipe pas la fin de Claudia", Enregistre.planEcouteApresVoix({ mode: "grok" }).anticiper, false);
+    expect("relance transcription sans consigne", Enregistre.planRelanceTranscription({ essais: 1 }).redireConsigne, false);
+    expect("trois échecs arrêtent la boucle", Enregistre.planRelanceTranscription({ essais: 3 }).action, "arreter");
+    expect("phrase courte après trop d'échecs", Enregistre.planRelanceTranscription({ essais: 3 }).phrase, "Je n'ai pas saisi.");
+
+    function decisionTourSolo(texte, lettre) {
+      var lu = Voix.comprendre(texte, connuTour);
+      if (lu && lu.action === "commande" && !Noms.knownLabel(texte)) {
+        return Promise.resolve({ action: "commande", id: lu.id, nom: "" });
+      }
+      return Sons.resoudre({
+        index: indexChaine,
+        phrase: texte,
+        lettre: lettre || "",
+        counts: {},
+        mode: "pro",
+        Noms: Noms,
+        Voix: Voix,
+        langue: "fr"
+      });
+    }
+
+    pending = pending.then(function () {
+      var entenduJC = Ecoute.absorbSpeech(null, {
+        type: "result",
+        resultIndex: 0,
+        purpose: "tour",
+        names: ["Eric"],
+        results: [{
+          isFinal: true, length: 2,
+          0: { transcript: "Jean Chrétien", confidence: 0.71 },
+          1: { transcript: "Jean", confidence: 0.93 }
+        }]
+      });
+      expect("chaîne alternatives Jean Chrétien", entenduJC.text, "Jean Chrétien");
+      var entenduMorceaux = Ecoute.absorbSpeech(null, {
+        type: "result",
+        resultIndex: 0,
+        purpose: "tour",
+        names: ["Eric"],
+        results: [
+          { isFinal: true, 0: { transcript: "Céline" } },
+          { isFinal: true, 0: { transcript: "Dion" } }
+        ]
+      });
+      expect("chaîne morceaux Céline Dion", entenduMorceaux.text, "Céline Dion");
+      return decisionTourSolo(entenduJC.text, "J").then(function (dJC) {
+        expect("chaîne Jean Chrétien accepté", dJC.action === "accepter" && dJC.nom, "Jean Chrétien");
+        return decisionTourSolo(entenduMorceaux.text, "C");
+      }).then(function (dCD) {
+        expect("chaîne Céline Dion acceptée", dCD.action === "accepter" && dCD.nom, "Céline Dion");
+        return decisionTourSolo("Han Solo", "H");
+      }).then(function (dHan) {
+        expect("chaîne Han Solo joué comme nom", dHan.action, "accepter");
+        expect("chaîne Han Solo nom officiel", dHan.nom, "Han Solo");
+        return decisionTourSolo("Charlie Pace", "C");
+      }).then(function (dPace) {
+        expect("chaîne Charlie Pace joué comme nom", dPace.action, "accepter");
+        expect("solo pendant la chaîne reste commande", Voix.comprendre("solo", connuTour).id, "solo");
+        expect("À toi une seule fois dans la chaîne", nAToi, 1);
+
+        var videTesla = Enregistre.suiteApresReponse(200, { texte: "", ms: 90 });
+        expect("Tesla vide, action vide", videTesla.action, "vide");
+        var planVide = Ecoute.planSuitePrise({ texte: videTesla.texte });
+        expect("Tesla vide, on continue sans décider", planVide.action, "continuer");
+        expect("Tesla vide, pas de phrase longue", videTesla.dit, "");
+
+        var lent = Enregistre.planRelanceTranscription({ essais: 1 });
+        expect("Tesla lent, relance l'enregistrement", lent.action, "relancer");
+        expect("Tesla lent, ne redit pas la consigne", lent.redireConsigne, false);
+        expect("Tesla minuterie 8 s", Enregistre.ECOUTER_MS, 8000);
+
+        var partiel = Enregistre.suiteApresReponse(200, { texte: "Jean", ms: 70 });
+        expect("Tesla partiel, texte Jean", partiel.texte, "Jean");
+        expect("Tesla partiel, prénom tenu", Enregistre.nomPartiel(partiel.texte, { connu: false, commande: false }), true);
+        var suitePartiel = Ecoute.joindreSuite("Jean", "Chrétien");
+        expect("Tesla partiel recollé", suitePartiel, "Jean Chrétien");
+        return decisionTourSolo(suitePartiel, "J");
+      }).then(function (dJoin) {
+        expect("Tesla partiel puis nom complet", dJoin.action === "accepter" && dJoin.nom, "Jean Chrétien");
+        return decisionTourSolo("Gretzky", "W");
+      }).then(function (dG) {
+        expect("Tesla nom de famille seul accepté", dG.nom, "Wayne Gretzky");
+        expect("Hey Loïc intact", Noms.precedeDeHey("Hey Loïc"), true);
+        expect("Hey Loïc toujours refusé après chaîne", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
+      });
+    });
+
+    var manifeste = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "../manifest.webmanifest"), "utf8"));
+    expect("manifeste name", manifeste.name, "Le jeu des noms");
+    expect("manifeste short_name", manifeste.short_name, "Jeu des noms");
+    expect("manifeste display", manifeste.display === "standalone" || manifeste.display === "fullscreen", true);
+    expect("manifeste start_url", !!manifeste.start_url, true);
+    expect("manifeste scope", !!manifeste.scope, true);
+    expect("manifeste theme", manifeste.theme_color, "#0b0d11");
+    expect("manifeste background", manifeste.background_color, "#0b0d11");
+    var icones = manifeste.icons || [];
+    var a192 = false, a512 = false, aMask = false, ii;
+    for (ii = 0; ii < icones.length; ii++) {
+      if (icones[ii].sizes === "192x192") a192 = true;
+      if (icones[ii].sizes === "512x512" && icones[ii].purpose !== "maskable") a512 = true;
+      if (String(icones[ii].purpose || "").indexOf("maskable") !== -1) aMask = true;
+    }
+    expect("icône 192", a192, true);
+    expect("icône 512", a512, true);
+    expect("icône maskable", aMask, true);
+    expect("index lie le manifeste", pageJeu.indexOf("manifest.webmanifest") !== -1, true);
   }
 
   pending.then(finishTests, function (error) {

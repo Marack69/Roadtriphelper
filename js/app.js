@@ -5101,6 +5101,7 @@
         Noms: window.Noms,
         Voix: window.Voix,
         langue: window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr",
+        lectures: dernieresLectures,
         delai: 3000,
         valider: function (corps) {
           var suivi = suiviValider;
@@ -5152,7 +5153,8 @@
             mode: "essentiel",
             Noms: window.Noms,
             Voix: window.Voix,
-            langue: window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr"
+            langue: window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr",
+            lectures: dernieresLectures
           }).then(function (local) {
             if (!vivant()) return;
             if (local.action === "accepter" && local.nom) {
@@ -6791,9 +6793,9 @@
       node.textContent = "";
       paintMic("cherche");
     } else if (kind === "transcrit") {
-      node.hidden = true;
-      node.className = "voice-state";
-      node.textContent = "";
+      node.hidden = false;
+      node.className = "voice-state listen";
+      node.textContent = "Je transcris";
       paintMic("reflechit");
       peindreBandeau("");
     } else if (kind === "geste") {
@@ -7382,6 +7384,10 @@
       };
       audio.ontimeupdate = function () {
         if (anticipe || token !== speakToken || !audio.duration || !isFinite(audio.duration)) return;
+        var planVoix = window.Enregistre && window.Enregistre.planEcouteApresVoix
+          ? window.Enregistre.planEcouteApresVoix({ mode: modeEffectif() })
+          : { anticiper: true };
+        if (!planVoix.anticiper) return;
         var reste = Math.round((audio.duration - audio.currentTime) * 1000);
         if (reste > 180 || reste < 40) return;
         anticipe = true;
@@ -7697,6 +7703,7 @@
       var judged = window.Ecoute.judgeName(text, {
         names: nameHints(),
         isFinal: !!isFinal,
+        purpose: "joueur",
         alternatives: alternatives && alternatives.length ? alternatives : [text]
       });
       if (judged.action === "wait") {
@@ -8016,6 +8023,22 @@
       setVoiceState("");
       hearFragment(propre, true, [propre]);
     }
+    function textePartiel(texte) {
+      var propre = String(texte || "").replace(/\s+/g, " ").trim();
+      var mots, given, i, cle;
+      if (!propre || purpose !== "tour") return false;
+      mots = propre.split(/\s+/).filter(Boolean);
+      if (mots.length !== 1) return false;
+      if (window.Noms && window.Noms.knownLabel && window.Noms.knownLabel(propre)) return false;
+      if (window.Noms && window.Noms.commandOf && window.Noms.commandOf(propre)) return false;
+      if (garde.pending) return true;
+      given = window.Ecoute && window.Ecoute.givenNames ? window.Ecoute.givenNames() : [];
+      cle = propre.toLowerCase();
+      for (i = 0; i < given.length; i++) {
+        if (String(given[i] || "").toLowerCase() === cle) return true;
+      }
+      return false;
+    }
     function passerFile() {
       var i, item;
       if (tourne) return;
@@ -8099,13 +8122,25 @@
         return;
       }
       if ((plan && plan.action === "accepter") || (!plan && decision.action === "entendre")) {
+        var entendu = window.Ecoute && window.Ecoute.joindreSuite
+          ? window.Ecoute.joindreSuite(garde.pending, plan ? plan.texte : decision.texte)
+          : decision.texte;
+        if (textePartiel(entendu) && !garde.partielTenu) {
+          debug(decision.journal + " · " + ms + " ms · morceau tenu · " + entendu);
+          garde.pending = entendu;
+          garde.partielTenu = true;
+          noterHesitation();
+          setVoiceState("j-ecoute");
+          showTranscript(garde.pending, true);
+          couperSuite(suiteSession);
+          if (!enregistrement) relancerEcoute(200);
+          return;
+        }
         debug(decision.journal + " · " + ms + " ms");
         noterRelaisOk();
         creditsEchecs = 0;
         couperSuite(suiteSession);
-        validerTexte(window.Ecoute && window.Ecoute.joindreSuite
-          ? window.Ecoute.joindreSuite(garde.pending, plan ? plan.texte : decision.texte)
-          : decision.texte);
+        validerTexte(entendu);
         return;
       }
       var resume = window.Ecoute && window.Ecoute.resumeCorps ? window.Ecoute.resumeCorps(rep.corps) : "";
@@ -8118,6 +8153,19 @@
         return;
       }
       couperSuite(suiteSession);
+      garde.essais = (garde.essais || 0) + 1;
+      var planErr = window.Enregistre.planRelanceTranscription
+        ? window.Enregistre.planRelanceTranscription({ essais: garde.essais, langue: langUi() })
+        : { action: "relancer" };
+      if (planErr.action === "arreter") {
+        montrerErreur(planErr.phrase || decision.dit);
+        if (planErr.phrase) {
+          speak(planErr.phrase, function () {
+            if (vivant() && game.started) listenTurn();
+          }, "relance-courte");
+        }
+        return;
+      }
       montrerErreur(decision.dit);
       setTimeout(function () {
         if (!vivant() || creditsCoupes) return;
@@ -8136,6 +8184,8 @@
         inscription: purpose === "nombre" || purpose === "joueur" || purpose === "memes",
         attenteMs: (purpose === "nombre" || purpose === "joueur" || purpose === "memes") && window.Enregistre.ATTENTE_INSCRIPTION_MS ? window.Enregistre.ATTENTE_INSCRIPTION_MS : undefined,
         silenceMs: window.Enregistre.silencePour ? window.Enregistre.silencePour(purpose) : undefined,
+        maxMs: window.Enregistre.MAX_MS,
+        ignorerMs: window.Enregistre.IGNORER_BIP_MS,
         journal: function (ligne) { debug(ligne); },
         peut: function () {
           return vivant() && window.Enregistre.peutEnregistrer({
@@ -8223,7 +8273,7 @@
         var controle = typeof AbortController === "function" ? new AbortController() : null;
         var coupeHttp = setTimeout(function () {
           if (controle) controle.abort();
-        }, 8000);
+        }, window.Enregistre.ECOUTER_MS || 8000);
         transcriptions += 1;
         transcriptionEnCours = true;
         var requete;
@@ -8281,7 +8331,20 @@
               return;
             }
             couperSuite(suiteSession);
+            garde.essais = (garde.essais || 0) + 1;
+            var planRelanceTx = window.Enregistre.planRelanceTranscription
+              ? window.Enregistre.planRelanceTranscription({ essais: garde.essais, langue: langUi() })
+              : { action: "relancer", parler: false };
             setVoiceState("");
+            if (planRelanceTx.action === "arreter") {
+              setHearStatus(planRelanceTx.phrase || message);
+              if (planRelanceTx.parler && planRelanceTx.phrase) {
+                speak(planRelanceTx.phrase, function () {
+                  if (vivant() && game.started) listenTurn();
+                }, "relance-courte");
+              }
+              return;
+            }
             setHearStatus(message);
             setTimeout(function () {
               if (!vivant() || creditsCoupes) return;
@@ -8539,11 +8602,15 @@
         type: "result",
         resultIndex: typeof event.resultIndex === "number" ? event.resultIndex : 0,
         results: event.results,
-        names: nameHints()
+        names: nameHints(),
+        purpose: purpose
       });
       var bit = heard.text;
       if (purpose !== "accueil" && window.Voix && heard.alternatives && heard.alternatives.length) {
-        var choix = window.Voix.choisir(altsBruts(event), { noms: nameHints() });
+        var choix = window.Voix.choisir(altsBruts(event), {
+          noms: nameHints(),
+          estConnu: function (nom) { return !!(window.Noms && window.Noms.knownLabel(nom)); }
+        });
         if (choix && choix.texte && choix.action !== "aucun") bit = choix.texte;
         if (choix) debug("comprehension · alternatives · " + choix.raison + " · score=" + choix.score + " · " + (choix.texte || ""));
       }
@@ -9678,15 +9745,16 @@
       return;
     }
     var lu = lireUtterance(raw);
+    var nomConnuTour = !!(window.Noms && window.Noms.knownLabel && window.Noms.knownLabel(raw));
     if (lu && lu.action === "confirmer") {
       demanderConfirmation(lu);
       return;
     }
-    if (lu && lu.action === "commande") {
+    if (!nomConnuTour && lu && lu.action === "commande") {
       runCommand({ id: lu.id, rest: "", brut: raw });
       return;
     }
-    var cmd = window.Noms.commandOf(raw);
+    var cmd = nomConnuTour ? null : window.Noms.commandOf(raw);
     if (cmd) {
       cmd.brut = raw;
       runCommand(cmd);

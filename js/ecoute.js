@@ -227,8 +227,8 @@
     return out;
   }
 
-  function namesOf(list) {
-    var out = GIVEN_NAMES.slice();
+  function namesOf(list, purpose) {
+    var out = purpose === "tour" ? [] : GIVEN_NAMES.slice();
     var i;
     if (!list) return out;
     for (i = 0; i < list.length; i++) if (list[i]) out.push(String(list[i]));
@@ -261,15 +261,19 @@
     return "";
   }
 
-  function pickAlternative(alts, names) {
+  function pickAlternative(alts, names, options) {
+    options = options || {};
     var best = "";
     var bestScore = -1;
     var i, alt, folded, score, known, prefix;
+    var tour = options.purpose === "tour";
+    var premierPlusieurs = tour && alts && alts[0] && wordCount(alts[0].transcript) > 1;
     if (!alts || !alts.length) return "";
     for (i = 0; i < alts.length; i++) {
       alt = alts[i];
       folded = foldKey(alt.transcript);
       if (!folded) continue;
+      if (premierPlusieurs && wordCount(alt.transcript) <= 1) continue;
       known = canonicalName(folded, names);
       prefix = uniquePrefix(folded, names);
       score = known ? 100 : (prefix ? 50 : 1);
@@ -280,6 +284,7 @@
         best = known || alt.transcript;
       }
     }
+    if (!best && alts[0]) best = alts[0].transcript;
     return best;
   }
 
@@ -316,7 +321,7 @@
   function joinParts(parts) {
     var out = "";
     var i;
-    for (i = 0; i < parts.length; i++) out = mergeUtterance(out, parts[i]);
+    for (i = 0; i < parts.length; i++) out = mergeUtterance(out, parts[i], { isFinal: true });
     return collapseHeard(out);
   }
 
@@ -325,10 +330,12 @@
     if (!results) return empty;
     var index = 0;
     var names = null;
+    var purpose = "";
     if (typeof options === "number") index = options;
     else if (options && typeof options === "object") {
       if (typeof options.resultIndex === "number") index = options.resultIndex;
-      if (options.names) names = namesOf(options.names);
+      purpose = options.purpose || "";
+      if (options.names) names = namesOf(options.names, purpose);
     }
     if (index < 0) index = 0;
     var n = typeof results.length === "number" ? results.length : 0;
@@ -340,7 +347,7 @@
       row = rowAt(results, i);
       if (!row) continue;
       alts = listAlts(row);
-      chosen = names ? pickAlternative(alts, names) : (alts[0] ? alts[0].transcript : "");
+      chosen = names ? pickAlternative(alts, names, { purpose: purpose }) : (alts[0] ? alts[0].transcript : "");
       bit = takeInterim(chosen);
       if (i < index) {
         if (row.isFinal && bit) parts.push(bit);
@@ -353,8 +360,14 @@
         alternatives = alts;
       }
     }
-    if (lastInterim) parts.push(lastInterim);
-    else if (n) {
+    if (lastInterim) {
+      var accumule = parts.length ? joinParts(parts) : "";
+      var af = foldKey(lastInterim);
+      var pf = foldKey(accumule);
+      var prolonge = !pf || !af || af === pf || af.indexOf(pf) === 0 || pf.indexOf(af) === 0;
+      if (!accumule || prolonge || lastInterim.length > accumule.length) parts.push(lastInterim);
+      else lastInterim = "";
+    } else if (n) {
       row = rowAt(results, n - 1);
       if (row) alternatives = listAlts(row);
     }
@@ -387,7 +400,7 @@
 
   function judgeName(text, options) {
     options = options || {};
-    var names = namesOf(options.names);
+    var names = namesOf(options.names, options.purpose);
     var alts = [];
     var i, raw;
     if (options.alternatives && options.alternatives.length) {
@@ -398,7 +411,7 @@
       }
     }
     if (!alts.length && text) alts.push({ transcript: String(text), confidence: 0 });
-    var picked = pickAlternative(alts, names) || takeInterim(text);
+    var picked = pickAlternative(alts, names, { purpose: options.purpose }) || takeInterim(text);
     var folded = foldKey(picked);
     var exact = canonicalName(folded, names);
     var suggestion = uniquePrefix(folded, names);
@@ -425,7 +438,8 @@
     }
     var heard = readTranscript(event.results, {
       resultIndex: event.resultIndex,
-      names: event.names
+      names: event.names,
+      purpose: event.purpose
     });
     return {
       text: heard.text,
@@ -540,9 +554,21 @@
     var prev = state && state.text ? state.text : "";
     var at = state && typeof state.at === "number" ? state.at : now;
     var silence = prev && typeof now === "number" ? now - at : 0;
-    var merged = mergeUtterance(prev, text, { silenceMs: silence, isFinal: !!options.isFinal });
+    var add = takeInterim(text);
+    if (state && state.final && !options.isFinal && prev && add) {
+      var pf = foldKey(prev);
+      var af = foldKey(add);
+      var prolonge = af === pf || af.indexOf(pf) === 0 || pf.indexOf(af) === 0;
+      if (!prolonge && add.length <= prev.length) {
+        return { text: prev, at: at, final: true };
+      }
+    }
+    var merged = mergeUtterance(prev, text, {
+      silenceMs: silence,
+      isFinal: !!options.isFinal || !!(state && state.final)
+    });
     var changed = foldKey(merged) !== foldKey(prev);
-    return { text: merged, at: changed ? now : at, final: !!options.isFinal };
+    return { text: merged, at: changed ? now : at, final: !!options.isFinal || !!(state && state.final) };
   }
 
   function planIndice(state) {

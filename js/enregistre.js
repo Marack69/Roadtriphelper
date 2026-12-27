@@ -17,6 +17,9 @@
   var ATTENTE_INSCRIPTION_MS = 4500;
   var PLAFOND_OCTETS = 900 * 1024;
   var PHRASE_REPETE = "Je n'ai pas compris, répète.";
+  var IGNORER_BIP_MS = 220;
+  var ECOUTER_MS = 8000;
+  var ESSAIS_TRANSCRIPTION_MAX = 3;
   var DUREE_MIN_MS = 400;
   var NIVEAU_MIN = 0.055;
   var NIVEAU_MIN_INSCRIPTION = 0.04;
@@ -44,6 +47,50 @@
   function silencePour(but) {
     if (but === "joueur" || but === "tour") return 1300;
     return SILENCE_MS;
+  }
+
+  function ignorerBip(etat) {
+    etat = etat || {};
+    var depuis = typeof etat.depuisMs === "number" ? etat.depuisMs : 0;
+    var fenetre = typeof etat.fenetreMs === "number" ? etat.fenetreMs : IGNORER_BIP_MS;
+    return depuis < fenetre;
+  }
+
+  function planEcouteApresVoix(etat) {
+    etat = etat || {};
+    if (etat.mode === "grok") return { anticiper: false, attendreFin: true };
+    return { anticiper: true, attendreFin: false };
+  }
+
+  function planRelanceTranscription(etat) {
+    etat = etat || {};
+    var essais = typeof etat.essais === "number" ? etat.essais : 0;
+    var max = typeof etat.max === "number" ? etat.max : ESSAIS_TRANSCRIPTION_MAX;
+    if (essais >= max) {
+      return {
+        action: "arreter",
+        parler: true,
+        phrase: etat.langue === "en" ? "I didn't catch that." : "Je n'ai pas saisi.",
+        redireConsigne: false
+      };
+    }
+    return {
+      action: "relancer",
+      parler: false,
+      phrase: "",
+      redireConsigne: false
+    };
+  }
+
+  function nomPartiel(texte, options) {
+    options = options || {};
+    var brut = String(texte || "").replace(/\s+/g, " ").trim();
+    if (!brut) return false;
+    var mots = brut.split(" ").filter(Boolean);
+    if (mots.length !== 1) return false;
+    if (options.connu) return false;
+    if (options.commande) return false;
+    return true;
   }
 
   function raisonMode(options) {
@@ -684,6 +731,9 @@
       }
       var niveau = analyser ? niveauAnalyseur(analyser, tampon) : 0;
       if (options.onNiveau) options.onNiveau(niveau);
+      if (!recording && ignorerBip({ depuisMs: maintenant - debut, fenetreMs: options.ignorerMs })) {
+        return;
+      }
       if (recording && niveau > niveauMax) niveauMax = niveau;
           var decisionNiveau = avancer({
             recording: recording,
@@ -692,6 +742,7 @@
             speechAt: speechAt,
             silentSince: silentSince,
             silenceMs: options.silenceMs,
+            maxMs: typeof options.maxMs === "number" ? options.maxMs : MAX_MS,
             seuil: options.inscription ? SEUIL_INSCRIPTION : SEUIL
           });
       if (decisionNiveau.action === "commencer") {
@@ -739,6 +790,13 @@
     PREROLL_MS: PREROLL_MS,
     PLAFOND_OCTETS: PLAFOND_OCTETS,
     PHRASE_REPETE: PHRASE_REPETE,
+    IGNORER_BIP_MS: IGNORER_BIP_MS,
+    ECOUTER_MS: ECOUTER_MS,
+    ESSAIS_TRANSCRIPTION_MAX: ESSAIS_TRANSCRIPTION_MAX,
+    ignorerBip: ignorerBip,
+    planEcouteApresVoix: planEcouteApresVoix,
+    planRelanceTranscription: planRelanceTranscription,
+    nomPartiel: nomPartiel,
     DUREE_MIN_MS: DUREE_MIN_MS,
     NIVEAU_MIN: NIVEAU_MIN,
     NIVEAU_MIN_INSCRIPTION: NIVEAU_MIN_INSCRIPTION,

@@ -12,7 +12,7 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  var VERSION = "2026-12-26-28";
+  var VERSION = "2026-12-26-29";
   var PREFIXE = "jeu-des-noms-";
 
   var FICHIERS = [
@@ -68,7 +68,11 @@
     "assets/decor/mur_pierre.jpg",
     "assets/decor/torche_droite.png",
     "assets/decor/torche_gauche.png",
-    "assets/musique/fond-claudia-synthwave.ogg"
+    "assets/musique/fond-claudia-synthwave.ogg",
+    "manifest.webmanifest",
+    "assets/icones/icone-192.png",
+    "assets/icones/icone-512.png",
+    "assets/icones/icone-512-maskable.png"
   ];
 
   function nomCache(version) {
