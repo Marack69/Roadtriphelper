@@ -1596,10 +1596,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2026-12-26-24 */
+/* mur-pierre 2026-12-26-25 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-26-24");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-26-25");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;
@@ -3066,54 +3066,34 @@ body.vote-invite .lede { display: none; }
 }
 .mode-option-label {
   display: grid;
-  grid-template-columns: 48px auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   grid-template-rows: auto auto;
   column-gap: 8px;
   align-items: center;
   min-height: 48px;
   cursor: pointer;
+  position: relative;
 }
 .mode-option-label input {
-  grid-column: 1;
-  grid-row: 1 / span 2;
-  appearance: none;
-  -webkit-appearance: none;
+  position: absolute;
   width: 48px;
   height: 48px;
   min-width: 48px;
   min-height: 48px;
   margin: 0;
-  border: 3px solid #f0d48a;
-  border-radius: 10px;
-  background: #1a140c;
-  position: relative;
+  opacity: 0;
   cursor: pointer;
 }
-.mode-option-label input:checked {
-  background: #f0b429;
-  border-color: #f0b429;
-}
-.mode-option-label input:checked::after {
-  content: "";
-  position: absolute;
-  left: 15px;
-  top: 7px;
-  width: 12px;
-  height: 22px;
-  border: solid #1c1506;
-  border-width: 0 4px 4px 0;
-  transform: rotate(45deg);
-}
 .mode-option-label .mode-carte-nom {
-  grid-column: 3;
+  grid-column: 2;
   grid-row: 1;
 }
 .mode-option-label .mode-carte-ligne {
-  grid-column: 3;
+  grid-column: 2;
   grid-row: 2;
 }
 .mode-option-etat {
-  grid-column: 2;
+  grid-column: 1;
   grid-row: 1 / span 2;
   min-width: 48px;
   min-height: 48px;
@@ -3126,6 +3106,10 @@ body.vote-invite .lede { display: none; }
   color: #f0d48a;
   font-size: 1.15rem;
   font-weight: 800;
+}
+.mode-option-label:focus-within .mode-option-etat {
+  outline: 3px solid #f0d48a;
+  outline-offset: 2px;
 }
 .mode-option-etat.is-on {
   background: #f0b429;
@@ -3207,21 +3191,45 @@ body.fiche-ouverte .menu-modes { pointer-events: none; }
   .menu-modes-options { grid-template-columns: 1fr; }
   .mode-carte { min-height: 48px; padding: 6px 8px; }
   .mode-carte-option { grid-template-columns: minmax(0, 1fr) auto; }
-  body.accueil-modes .claudia-hero { gap: 4px; margin-bottom: 4px; }
-  body.accueil-modes .frame-row { display: none; }
+  body.accueil-modes:not(.partie-en-cours):not(.partie-terminee) .claudia-hero {
+    display: grid;
+    grid-template-columns: 68px minmax(0, 1fr);
+    gap: 6px;
+    align-items: center;
+    margin-bottom: 4px;
+  }
+  body.accueil-modes:not(.partie-en-cours):not(.partie-terminee) .frame-row {
+    display: grid;
+    width: 68px;
+    max-width: 68px;
+    grid-template-columns: 1fr;
+  }
+  body.accueil-modes:not(.partie-en-cours):not(.partie-terminee) .frame-row .cadre:last-child { display: none; }
   body.accueil-modes .heard-line,
   body.accueil-modes .ai-note,
-  body.accueil-modes .lede,
-  body.accueil-modes .btn-mic { display: none; }
+  body.accueil-modes .lede { display: none; }
+  body.accueil-modes:not(.partie-en-cours):not(.partie-terminee) .btn-mic {
+    display: inline-flex;
+    width: 100%;
+    min-height: 48px;
+    font-size: 1.05rem;
+  }
+  body.accueil-modes .claudia-bubble {
+    min-height: 32px;
+    padding: 4px 8px;
+    font-size: 0.92rem;
+  }
   body.accueil-modes .menu-modes { gap: 4px; margin-top: 4px; }
   body.accueil-modes .menu-modes-grille,
   body.accueil-modes .menu-modes-options { gap: 4px; }
-  body.accueil-modes .mode-carte-nom { font-size: 0.98rem; }
-  body.accueil-modes .mode-carte-ligne { font-size: 0.78rem; }
-  body.accueil-modes .mode-carte-aide { width: auto; font-size: 0.78rem; padding: 4px 6px; }
-  body.accueil-modes .mode-option-label { grid-template-columns: 48px auto minmax(0, 1fr); }
+  body.accueil-modes .mode-carte { min-height: 48px; padding: 4px 8px; }
+  body.accueil-modes .mode-carte-nom { font-size: 0.92rem; }
+  body.accueil-modes .mode-carte-ligne { display: none; }
+  body.accueil-modes .mode-carte-aide { width: auto; font-size: 0.72rem; padding: 4px 6px; min-height: 48px; }
+  body.accueil-modes .mode-option-label { grid-template-columns: auto minmax(0, 1fr); }
   body.accueil-modes .mode-option-label .mode-carte-nom { white-space: nowrap; font-size: 0.92rem; }
   body.accueil-modes .mode-carte-option .mode-carte-ligne { display: none; }
+  body.accueil-modes .menu-modes h2 { font-size: 1.05rem; }
   body.partie-en-cours .wrap { padding: 6px 10px 6px; }
   body.partie-en-cours header { margin-bottom: 4px; }
   body.partie-en-cours .frame-row { width: min(100%, 168px); }

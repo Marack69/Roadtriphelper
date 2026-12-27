@@ -73,6 +73,34 @@
     return { ok: true, reason: "" };
   }
 
+  var ACCUEIL_RELANCES_MAX = 2;
+  var ACCUEIL_SILENCE_MS = 8000;
+
+  function planSilenceAccueil(state) {
+    state = state || {};
+    var attempt = typeof state.attempt === "number" ? state.attempt : 0;
+    var plafond = typeof state.plafond === "number" ? state.plafond : ACCUEIL_RELANCES_MAX;
+    var limite = typeof state.limiteMs === "number" ? state.limiteMs : ACCUEIL_SILENCE_MS;
+    var next;
+    if (state.entendu || state.clic) {
+      return { action: "annuler", delay: 0, attempt: attempt, message: "", raison: state.clic ? "clic" : "entendu" };
+    }
+    if (typeof state.muetMs === "number" && state.muetMs >= limite) {
+      return { action: "classique", delay: 0, attempt: attempt, message: "", raison: "minuterie" };
+    }
+    next = attempt + 1;
+    if (next > plafond) {
+      return { action: "classique", delay: 0, attempt: next, message: "", raison: "relances" };
+    }
+    return {
+      action: "again",
+      delay: typeof state.elapsed === "number" && state.elapsed >= 0 && state.elapsed < 500 ? 160 : 90,
+      attempt: next,
+      message: "",
+      raison: "relance"
+    };
+  }
+
   function planListenResume(state) {
     state = state || {};
     var code = state.code || "";
@@ -120,6 +148,7 @@
     if (code === "no-speech" || code === "ended" || code === "") {
       var court = typeof state.silenceCourt === "number" ? state.silenceCourt : 160;
       var vite = typeof state.silenceVite === "number" ? state.silenceVite : 90;
+      if (state.accueil) return planSilenceAccueil(state);
       if (typeof state.elapsed === "number" && state.elapsed >= 0 && state.elapsed < 500) {
         return { action: "again", delay: court, attempt: attempt, message: "" };
       }
@@ -923,6 +952,9 @@
 
   return {
     planListenResume: planListenResume,
+    planSilenceAccueil: planSilenceAccueil,
+    ACCUEIL_RELANCES_MAX: ACCUEIL_RELANCES_MAX,
+    ACCUEIL_SILENCE_MS: ACCUEIL_SILENCE_MS,
     nomIntegre: nomIntegre,
     embeddedBrowser: embeddedBrowser,
     planAccueil: planAccueil,

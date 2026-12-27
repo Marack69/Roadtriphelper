@@ -2489,8 +2489,9 @@
     expect("journal du relais vocal", jeuVoix.indexOf("parole · relais · début") !== -1 && jeuVoix.indexOf("parole · relais · fin") !== -1 && jeuVoix.indexOf("parole · relais · erreur · ") !== -1, true);
     expect("réglage visible", pageJeu.indexOf('id="ecoute-mode"') !== -1 && pageJeu.indexOf("enregistrement Grok") !== -1, true);
     expect("plus de gros bouton fixe", decor.indexOf("padding-bottom: 120px") === -1 && decor.indexOf("body.partie-en-cours #btn-new-game") === -1, true);
-    expect("pas d'écoute à l'accueil", jeu.indexOf('listen("accueil"') === -1 && jeu.indexOf("function armHomeListen") === -1, true);
     var bootMusique = jeu.slice(jeu.indexOf("function boot("), jeu.indexOf("function applyLang"));
+    expect("pas d'écoute automatique à l'accueil", jeu.indexOf("function armHomeListen") === -1 && bootMusique.indexOf("ecouterAccueil") === -1 && bootMusique.indexOf('listen("accueil"') === -1, true);
+    expect("Je parle à l'accueil écoute un mode", jeu.indexOf("function ecouterAccueil") !== -1 && jeu.indexOf('listen("accueil", onAccueilHeard)') !== -1 && jeu.indexOf("Modes.suiteAccueil") !== -1, true);
     var commencerMusique = jeu.slice(jeu.indexOf("function commencer("), jeu.indexOf("function beginNewGame"));
     var finMusique = jeu.slice(jeu.indexOf("function terminerPartie"), jeu.indexOf("function backToSetup"));
     var prepMusique = jeu.slice(jeu.indexOf("function preparerMusique"), jeu.indexOf("function couperMusique"));
@@ -4112,6 +4113,78 @@
   catSetup.categorie = true;
   catSetup = Noms.applySetup(Noms.applySetup(catSetup, "1"), "Alex");
   expect("catégorie saute le choix du type", catSetup.phase, "ask-categorie");
+  expect("voix classique", Modes.depuisVoix("classique"), "chaine");
+  expect("voix classique anglais", Modes.depuisVoix("classic"), "chaine");
+  expect("voix contre-la-montre", Modes.depuisVoix("contre-la-montre"), "contre");
+  expect("voix contre la montre", Modes.depuisVoix("contre la montre"), "contre");
+  expect("voix contrelamontre", Modes.depuisVoix("contrelamontre"), "contre");
+  expect("voix time attack", Modes.depuisVoix("time attack"), "contre");
+  expect("voix coopératif", Modes.depuisVoix("coopératif"), "coop");
+  expect("voix cooperatif", Modes.depuisVoix("cooperatif"), "coop");
+  expect("voix catégorie", Modes.depuisVoix("catégorie"), "categorie");
+  expect("voix élimination", Modes.depuisVoix("élimination"), "elimination");
+  expect("voix vrai ou faux", Modes.depuisVoix("vrai ou faux"), "vrai-faux");
+  expect("voix contre Claudia reste solo", Modes.depuisVoix("contre Claudia"), "solo");
+  expect("voix défi du jour", Modes.depuisVoix("défi du jour"), "defi");
+  expect("voix équipes", Modes.depuisVoix("équipes"), "equipes");
+  expect("un nom n'est pas un mode", Modes.depuisVoix("Céline Dion"), "");
+  expect("nom entendu à l'accueil lance le classique", Modes.suiteAccueil("Céline Dion").action, "classique");
+  expect("nom entendu à l'accueil sans boucle", Modes.suiteAccueil("Céline Dion").boucle, false);
+  expect("mode entendu à l'accueil ouvre ce mode", Modes.suiteAccueil("contre-la-montre").id, "contre");
+  expect("mode entendu à l'accueil", Modes.suiteAccueil("contre-la-montre").action, "mode");
+  expect("classique entendu à l'accueil", Modes.suiteAccueil("classique").id, "chaine");
+  expect("silence à l'accueil lance le classique", Modes.suiteAccueil("").action, "classique");
+  expect("silence à l'accueil sans boucle", Modes.suiteAccueil("").boucle, false);
+  expect("silence blanc à l'accueil sans boucle", Modes.suiteAccueil("   ").boucle, false);
+  if (typeof window === "undefined") {
+    var listeAccueil = require("./../data/celebrites.json");
+    var iaListe, ibListe;
+    for (iaListe = 0; iaListe < listeAccueil.length; iaListe++) {
+      if (!listeAccueil[iaListe] || !listeAccueil[iaListe].nom) continue;
+      Noms.rememberName(listeAccueil[iaListe].nom);
+      if (Array.isArray(listeAccueil[iaListe].alias)) {
+        for (ibListe = 0; ibListe < listeAccueil[iaListe].alias.length; ibListe++) {
+          Noms.rememberName(listeAccueil[iaListe].alias[ibListe]);
+        }
+      }
+    }
+  }
+  var connuAccueil = { estConnu: function (nom) { return !!Noms.knownLabel(nom); } };
+  expect("Han Solo reste un nom", Modes.suiteAccueil("Han Solo", connuAccueil).action, "classique");
+  expect("Yan Solo reste un nom", Modes.suiteAccueil("Yan Solo", connuAccueil).action, "classique");
+  expect("Leia Organa Solo reste un nom", Modes.suiteAccueil("Leia Organa Solo", connuAccueil).action, "classique");
+  expect("Michel Équipes reste un nom", Modes.suiteAccueil("Michel Équipes", connuAccueil).action, "classique");
+  expect("Catherine Vote reste un nom", Modes.suiteAccueil("Catherine Vote", connuAccueil).action, "classique");
+  expect("nom avec défi reste un nom", Modes.suiteAccueil("Marie Défi", connuAccueil).action, "classique");
+  expect("nom avec contre reste un nom", Modes.suiteAccueil("Jean Contre", connuAccueil).action, "classique");
+  expect("Han Solo connu passe avant le mode", Modes.suiteAccueil("Han Solo", connuAccueil).raison, "nom");
+  expect("mode classique seul", Modes.suiteAccueil("classique").id, "chaine");
+  expect("mode contre-la-montre seul", Modes.suiteAccueil("contre-la-montre").id, "contre");
+  expect("mode défi du jour seul", Modes.suiteAccueil("défi du jour").id, "defi");
+  expect("mode catégorie seul", Modes.suiteAccueil("catégorie").id, "categorie");
+  expect("mode contre Claudia seul", Modes.suiteAccueil("contre Claudia").id, "solo");
+  expect("mode élimination seul", Modes.suiteAccueil("élimination").id, "elimination");
+  expect("mode coopératif seul", Modes.suiteAccueil("coopératif").id, "coop");
+  expect("mode équipes seul", Modes.suiteAccueil("équipes").id, "equipes");
+  expect("mode vrai ou faux seul", Modes.suiteAccueil("vrai ou faux").id, "vrai-faux");
+  expect("mode défi d'un ami seul", Modes.suiteAccueil("défi d'un ami").id, "defi-ami");
+  expect("mode solo seul", Modes.suiteAccueil("solo").id, "solo");
+  expect("préfixe mode classique", Modes.depuisVoix("mode classique"), "chaine");
+  var relanceAccueil = 0;
+  var planSilence;
+  var nSpeech;
+  for (nSpeech = 0; nSpeech < 14; nSpeech++) {
+    planSilence = Ecoute.planListenResume({ code: "no-speech", attempt: relanceAccueil, accueil: true, elapsed: 1200 });
+    if (planSilence.action === "again") relanceAccueil = planSilence.attempt;
+    else break;
+  }
+  expect("no-speech accueil plafonne les relances", planSilence.action, "classique");
+  expect("no-speech accueil après deux relances", relanceAccueil, 2);
+  expect("session muette lance le classique", Ecoute.planSilenceAccueil({ muetMs: 8000 }).action, "classique");
+  expect("session encore courte ne lance pas", Ecoute.planSilenceAccueil({ muetMs: 7999 }).action, "again");
+  expect("clic annule la minuterie d'accueil", Ecoute.planSilenceAccueil({ clic: true, muetMs: 9000 }).action, "annuler");
+  expect("nom entendu annule la minuterie d'accueil", Ecoute.planSilenceAccueil({ entendu: true }).action, "annuler");
+  expect("silence de partie toujours relancé", Ecoute.planListenResume({ code: "no-speech", attempt: 5 }).attempt, 0);
   expect("Hey Loïc toujours refusé après menu", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
   if (typeof window === "undefined") {
     var pageMenu = require("fs").readFileSync(require("path").join(__dirname, "../index.html"), "utf8");
@@ -4142,11 +4215,22 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2026-12-26-24");
+    expect("version demandée", Version.VERSION, "2026-12-26-25");
     expect("question d'inscription mise à jour pendant l'écoute", jeu.indexOf("inscription · question mise à jour pendant l'écoute") !== -1, true);
     expect("cadres masqués pendant l'inscription courte", cssMenu.indexOf("body.setup-en-cours .frame-row { display: none; }") !== -1, true);
     expect("inscription courte en une colonne", cssMenu.indexOf("body.setup-en-cours:not(.partie-en-cours):not(.partie-terminee) .claudia-hero") !== -1, true);
     expect("option téléphone sur une ligne", cssMenu.indexOf("body.accueil-modes .mode-option-label .mode-carte-nom { white-space: nowrap; font-size: 0.92rem; }") !== -1, true);
+    expect("Je parle visible à l'accueil sous 700 px", cssMenu.indexOf("body.accueil-modes .btn-mic { display: none; }") === -1 && cssMenu.indexOf("body.accueil-modes:not(.partie-en-cours):not(.partie-terminee) .btn-mic {\n    display: inline-flex;\n    width: 100%;\n    min-height: 48px;") !== -1, true);
+    expect("petite Claudia à l'accueil téléphone", cssMenu.indexOf("body.accueil-modes .frame-row { display: none; }") === -1 && cssMenu.indexOf("body.accueil-modes:not(.partie-en-cours):not(.partie-terminee) .frame-row {\n    display: grid;\n    width: 68px;") !== -1, true);
+    expect("écoute d'un mode à l'accueil", jeuMenu.indexOf("function ecouterAccueil") !== -1 && jeuMenu.indexOf('listen("accueil", onAccueilHeard)') !== -1 && jeuMenu.indexOf("Modes.suiteAccueil") !== -1, true);
+    var corpsAccueil = jeuMenu.slice(jeuMenu.indexOf("function onAccueilHeard"), jeuMenu.indexOf("function ecouterAccueil"));
+    var corpsClassique = jeuMenu.slice(jeuMenu.indexOf("function lancerClassiqueDepuisAccueil"), jeuMenu.indexOf("function armerMinuteurAccueil"));
+    expect("nom à l'accueil lance le classique", corpsClassique.indexOf("beginNewGame()") !== -1 && corpsAccueil.indexOf("lancerClassiqueDepuisAccueil") !== -1, true);
+    expect("accueil sans relance d'écoute", corpsAccueil.indexOf("listen(") === -1, true);
+    expect("bulle d'accueil nom ou mode", pageMenu.indexOf("Dis un nom, ou un mode.") !== -1 && jeuMenu.indexOf("Say a name, or a mode.") !== -1, true);
+    expect("bulle mise à jour après un nom", corpsClassique.indexOf("setBubble(setup.prompt)") !== -1, true);
+    expect("minuterie d'accueil 8 s", jeuMenu.indexOf("function armerMinuteurAccueil") !== -1 && jeuMenu.indexOf("ACCUEIL_SILENCE_MS") !== -1, true);
+    expect("plafond de relances à l'accueil", jeuMenu.indexOf('accueil: purpose === "accueil"') !== -1 && jeuMenu.indexOf('plan.action === "classique"') !== -1, true);
     expect("partie téléphone sans débordement horizontal", cssMenu.indexOf("html, body.partie-en-cours { overflow-x: hidden; }") !== -1, true);
     expect("légende du cadre masquée si le relais tombe", cssMenu.indexOf("body.relais-panne.partie-en-cours .found-frame figcaption { display: none; }") !== -1, true);
     var journal24 = require("fs").readFileSync(require("path").join(__dirname, "../docs/journal-24h.md"), "utf8");
@@ -4154,9 +4238,8 @@
     expect("libellé du petit cadre masqué à l'accueil", cssMenu.indexOf("body.accueil-modes #found-kicker { display: none; }") !== -1, true);
     expect("libellé du petit cadre masqué en partie étroite", cssMenu.indexOf("body.partie-en-cours #found-kicker { display: none; }") !== -1, true);
     expect("état Oui/Non des options", pageMenu.indexOf('id="sens-inverse-etat"') !== -1 && pageMenu.indexOf('id="vote-passagers-etat"') !== -1, true);
-    expect("case d'option 48 px", cssMenu.indexOf(".mode-option-label input") !== -1 && cssMenu.indexOf("width: 48px") !== -1 && cssMenu.indexOf("height: 48px") !== -1, true);
-    expect("crochet de case cochée", cssMenu.indexOf(".mode-option-label input:checked::after") !== -1, true);
-    expect("grille d'option sans chevauchement", cssMenu.indexOf("grid-template-columns: 48px auto minmax(0, 1fr)") !== -1, true);
+    expect("un seul contrôle d'option visible", cssMenu.indexOf(".mode-option-label input") !== -1 && cssMenu.indexOf(".mode-option-label input:checked::after") === -1 && cssMenu.indexOf("grid-template-columns: auto minmax(0, 1fr)") !== -1, true);
+    expect("pastille d'option 48 px", cssMenu.indexOf(".mode-option-etat") !== -1 && cssMenu.indexOf("min-width: 48px") !== -1 && cssMenu.indexOf("min-height: 48px") !== -1, true);
   }
 
   function finishTests() {
@@ -5209,6 +5292,127 @@
                     return lire("document.getElementById('btn-conditions-fermer').click(); document.getElementById('panel-conditions').hidden");
                   }).then(function (fermeEn) {
                     expect("panneau refermé en anglais", fermeEn, true);
+                    return send("Target.closeTarget", { targetId: created.targetId });
+                  });
+                });
+              });
+            });
+            var accueilsTel = [[390, 844], [360, 740]];
+            accueilsTel.forEach(function (size) {
+              chain = chain.then(function () {
+                return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
+                  return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
+                    var sid = attached.sessionId;
+                    var bootTel = "localStorage.setItem('rth-langue','fr');" +
+                      "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){};this.stop=function(){};this.abort=function(){};};" +
+                      "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};}";
+                    return send("Emulation.setDeviceMetricsOverride", { width: size[0], height: size[1], deviceScaleFactor: 1, mobile: true }, sid).then(function () {
+                      return send("Page.enable", {}, sid);
+                    }).then(function () {
+                      return send("Page.addScriptToEvaluateOnNewDocument", { source: bootTel }, sid);
+                    }).then(function () {
+                      return send("Page.navigate", { url: origin }, sid);
+                    }).then(function () {
+                      return new Promise(function (r) { setTimeout(r, 700); });
+                    }).then(function () {
+                      var exprTel = "(function(){var mic=document.getElementById('btn-mic-game');var cadre=document.querySelector('body.accueil-modes .frame-row .cadre');var etat=document.getElementById('sens-inverse-etat');var box=document.getElementById('sens-inverse');var mr=mic?mic.getBoundingClientRect():{height:0,width:0};var cr=cadre?cadre.getBoundingClientRect():{height:0,width:0};var br=box?box.getBoundingClientRect():{width:0,height:0};var visible=mic&&getComputedStyle(mic).display!=='none'&&mr.height>=48;var claudia=cadre&&getComputedStyle(cadre).display!=='none'&&cr.height>24;var une=etat&&getComputedStyle(box).opacity==='0';return [visible?'mic':'', claudia?'claudia':'', une?'un':'', Math.round(mr.height), Math.round(cr.height)].join('|');})()";
+                      return send("Runtime.evaluate", { expression: exprTel, returnByValue: true }, sid);
+                    }).then(function (res) {
+                      var value = res.result && res.result.value ? String(res.result.value) : "erreur";
+                      var parts = value.split("|");
+                      var label = size[0] + "x" + size[1];
+                      expect("Je parle visible " + label, parts[0], "mic");
+                      expect("petite Claudia visible " + label, parts[1], "claudia");
+                      expect("un seul contrôle d'option " + label, parts[2], "un");
+                      expect("Je parle au moins 48 px " + label, Number(parts[3]) >= 48, true);
+                      return send("Target.closeTarget", { targetId: created.targetId });
+                    });
+                  });
+                });
+              });
+            });
+            var phrasesChaine = [
+              ["Han Solo", "classique"],
+              ["Yan Solo", "classique"],
+              ["Leia Organa Solo", "classique"],
+              ["solo", "solo"],
+              ["le mode solo", "solo"]
+            ];
+            phrasesChaine.forEach(function (cas) {
+              chain = chain.then(function () {
+                return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
+                  return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
+                    var sid = attached.sessionId;
+                    var bootChaine = "localStorage.setItem('rth-langue','fr');" +
+                      "localStorage.setItem('rth-ecoute-mode','navigateur');" +
+                      "window.__recs=[];" +
+                      "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){var self=this;window.__recs.push(self);setTimeout(function(){if(self.onstart)self.onstart();},20);};this.stop=function(){};this.abort=function(){};};" +
+                      "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};}";
+                    return send("Emulation.setDeviceMetricsOverride", { width: 1180, height: 650, deviceScaleFactor: 1, mobile: false }, sid).then(function () {
+                      return send("Page.enable", {}, sid);
+                    }).then(function () {
+                      return send("Page.addScriptToEvaluateOnNewDocument", { source: bootChaine }, sid);
+                    }).then(function () {
+                      return send("Page.navigate", { url: origin }, sid);
+                    }).then(function () {
+                      return new Promise(function (r) { setTimeout(r, 900); });
+                    }).then(function () {
+                      return send("Runtime.evaluate", { expression: "document.getElementById('btn-mic-game').click()", returnByValue: true }, sid);
+                    }).then(function () {
+                      var essais = 0;
+                      function attendreRec() {
+                        return send("Runtime.evaluate", { expression: "(window.__recs && window.__recs.length && window.__recs[window.__recs.length-1].onresult) ? 'pret' : 'attente'", returnByValue: true }, sid).then(function (etat) {
+                          if (etat.result && etat.result.value === "pret") return;
+                          essais += 1;
+                          if (essais > 20) return;
+                          return new Promise(function (r) { setTimeout(r, 100); }).then(attendreRec);
+                        });
+                      }
+                      return attendreRec();
+                    }).then(function () {
+                      var phraseJs = JSON.stringify(cas[0]);
+                      var fire = "(function(){var rec=window.__recs[window.__recs.length-1]; if(!rec||!rec.onresult) return 'no-rec'; var alt={transcript:" + phraseJs + ", confidence:0.95}; var row=[alt]; row.isFinal=true; row.length=1; rec.onresult({resultIndex:0, results:[row]}); return 'fired';})()";
+                      return send("Runtime.evaluate", { expression: fire, returnByValue: true }, sid);
+                    }).then(function (fired) {
+                      expect("chaîne accueil entendue " + cas[0], fired.result && fired.result.value, "fired");
+                      return new Promise(function (r) { setTimeout(r, 2200); });
+                    }).then(function () {
+                      var lire = "(function(){var fiche=document.getElementById('panel-comment'); var titre=document.getElementById('comment-titre'); var setup=document.getElementById('setup'); var entendu=(document.getElementById('heard-line')||{}).textContent||''; if(fiche && !fiche.hidden && titre && /Contre Claudia|Against Claudia/.test(titre.textContent)) return 'solo|' + entendu; if(setup && !setup.hidden) return 'classique|' + entendu; return 'accueil|' + entendu;})()";
+                      return send("Runtime.evaluate", { expression: lire, returnByValue: true }, sid);
+                    }).then(function (res) {
+                      var value = res.result && res.result.value ? String(res.result.value) : "erreur";
+                      expect("chaîne accueil " + cas[0], value.split("|")[0], cas[1]);
+                      return send("Target.closeTarget", { targetId: created.targetId });
+                    });
+                  });
+                });
+              });
+            });
+            chain = chain.then(function () {
+              return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
+                return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
+                  var sid = attached.sessionId;
+                  var bootClic = "localStorage.setItem('rth-langue','fr');" +
+                    "localStorage.setItem('rth-ecoute-mode','navigateur');" +
+                    "window.__recs=[];" +
+                    "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){var self=this;window.__recs.push(self);setTimeout(function(){if(self.onstart)self.onstart();},20);};this.stop=function(){this._stopped=true;};this.abort=function(){};};" +
+                    "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};}";
+                  return send("Emulation.setDeviceMetricsOverride", { width: 1180, height: 650, deviceScaleFactor: 1, mobile: false }, sid).then(function () {
+                    return send("Page.enable", {}, sid);
+                  }).then(function () {
+                    return send("Page.addScriptToEvaluateOnNewDocument", { source: bootClic }, sid);
+                  }).then(function () {
+                    return send("Page.navigate", { url: origin }, sid);
+                  }).then(function () {
+                    return new Promise(function (r) { setTimeout(r, 900); });
+                  }).then(function () {
+                    return send("Runtime.evaluate", { expression: "document.getElementById('btn-mic-game').click()", returnByValue: true }, sid);
+                  }).then(function () {
+                    return new Promise(function (r) { setTimeout(r, 350); });
+                  }).then(function () {
+                    return send("Runtime.evaluate", { expression: "document.getElementById('sens-inverse').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); document.getElementById('btn-mic-game').innerText", returnByValue: true }, sid);
+                  }).then(function (res) {
+                    expect("clic d'option ferme l'écoute d'accueil", res.result && res.result.value, "Je parle");
                     return send("Target.closeTarget", { targetId: created.targetId });
                   });
                 });

@@ -222,6 +222,8 @@
   var reprisesAuto = 0;
   var homeKeepListening = false;
   var homeTimer = 0;
+  var accueilMinuteur = 0;
+  var accueilEcouteDepuis = 0;
   var speakToken = 0;
   var hearToken = 0;
   var resumeToken = 0;
@@ -4906,6 +4908,16 @@
       if (!res.ok) throw new Error("liste");
       return res.json();
     }).then(function (data) {
+      var ic, ia;
+      if (window.Noms && window.Noms.rememberName && Array.isArray(data)) {
+        for (ic = 0; ic < data.length; ic++) {
+          if (!data[ic] || !data[ic].nom) continue;
+          window.Noms.rememberName(data[ic].nom);
+          if (Array.isArray(data[ic].alias)) {
+            for (ia = 0; ia < data[ic].alias.length; ia++) window.Noms.rememberName(data[ic].alias[ia]);
+          }
+        }
+      }
       sonsIndex = window.Sons.preparer(data, outilsSon());
       debug("son · liste · " + (sonsIndex && sonsIndex.items ? sonsIndex.items.length : 0));
       return sonsIndex;
@@ -6150,7 +6162,7 @@
     try { sessionStorage.removeItem(DEFI_AMI_KEY); } catch (error) {}
     setGameMsg("", "");
     showTranscript("", false);
-    setBubble("Dis un nom. Je m'occupe du reste.");
+    setBubble(texteBulleAccueil());
     personToken += 1;
     clearWho();
     hidePerson();
@@ -6886,6 +6898,7 @@
     clearTimeout(homeTimer);
     homeTimer = 0;
     homeKeepListening = false;
+    annulerMinuteurAccueil();
     resumeToken += 1;
     speakingNow = false;
     answerState = null;
@@ -8415,7 +8428,7 @@
         names: nameHints()
       });
       var bit = heard.text;
-      if (window.Voix && heard.alternatives && heard.alternatives.length) {
+      if (purpose !== "accueil" && window.Voix && heard.alternatives && heard.alternatives.length) {
         var choix = window.Voix.choisir(altsBruts(event), { noms: nameHints() });
         if (choix && choix.texte && choix.action !== "aucun") bit = choix.texte;
         if (choix) debug("comprehension · alternatives · " + choix.raison + " · score=" + choix.score + " · " + (choix.texte || ""));
@@ -8466,8 +8479,13 @@
         speaking: speakingNow || speechOutputBusy(),
         gotFinal: false,
         embedded: micEmbedded,
-        denied: micDenied
+        denied: micDenied,
+        accueil: purpose === "accueil"
       });
+      if (purpose === "accueil" && plan.action === "classique") {
+        lancerClassiqueDepuisAccueil(plan.raison || "silence");
+        return;
+      }
       if (plan.action !== "again") log("RECONNAISSANCE erreur " + code);
       follow(plan, lang);
     };
@@ -8504,14 +8522,19 @@
       var duree = Date.now() - rec._startedAt;
       var planFin = window.Ecoute.planListenResume({
         code: "ended",
-        restart: !micEmbedded && !micDenied,
+        restart: purpose === "accueil" ? false : (!micEmbedded && !micDenied),
         attempt: attempt,
         elapsed: duree,
         speaking: speakingNow || speechOutputBusy(),
         gotFinal: false,
         embedded: micEmbedded,
-        denied: micDenied
+        denied: micDenied,
+        accueil: purpose === "accueil"
       });
+      if (purpose === "accueil" && planFin.action === "classique") {
+        lancerClassiqueDepuisAccueil(planFin.raison || "silence");
+        return;
+      }
       var pourquoi = planFin.action === "again"
         ? (duree >= 2500 && duree <= 7000 && !rec._interim
           ? "silence navigateur, session fermée sans résultat, relance"
@@ -8578,6 +8601,81 @@
   function atHome() {
     if (roomRole === "guest" || pendingJoin) return false;
     return currentTab === "jeu" && !game.started && !game.finished && !setup;
+  }
+
+  function lancerDepuisVoix(id) {
+    var lancer = null;
+    if (id === "chaine") lancer = commencer;
+    else if (id === "contre") lancer = lancerContre;
+    else if (id === "categorie") lancer = lancerCategorie;
+    else if (id === "defi") lancer = lancerDefi;
+    else if (id === "solo") lancer = lancerSolo;
+    else if (id === "elimination") lancer = lancerElimination;
+    else if (id === "coop") lancer = lancerCoop;
+    else if (id === "equipes") lancer = lancerEquipes;
+    else if (id === "vrai-faux") lancer = lancerVraiFaux;
+    else if (id !== "defi-ami") return;
+    stopListening();
+    ouvrirMode(id, lancer);
+  }
+
+  function texteBulleAccueil() {
+    return langUi() === "en" ? "Say a name, or a mode." : "Dis un nom, ou un mode.";
+  }
+
+  function annulerMinuteurAccueil() {
+    if (accueilMinuteur) clearTimeout(accueilMinuteur);
+    accueilMinuteur = 0;
+  }
+
+  function lancerClassiqueDepuisAccueil(raison) {
+    annulerMinuteurAccueil();
+    if (!atHome()) return;
+    debug("accueil · classique · " + (raison || "silence"));
+    stopListening();
+    beginNewGame();
+    if (setup && setup.prompt) setBubble(setup.prompt);
+  }
+
+  function armerMinuteurAccueil() {
+    var limite = window.Ecoute && window.Ecoute.ACCUEIL_SILENCE_MS ? window.Ecoute.ACCUEIL_SILENCE_MS : 8000;
+    annulerMinuteurAccueil();
+    accueilEcouteDepuis = Date.now();
+    accueilMinuteur = setTimeout(function () {
+      var plan;
+      accueilMinuteur = 0;
+      if (!atHome()) return;
+      plan = window.Ecoute && window.Ecoute.planSilenceAccueil
+        ? window.Ecoute.planSilenceAccueil({ muetMs: Date.now() - accueilEcouteDepuis })
+        : { action: "classique" };
+      if (plan.action === "classique") lancerClassiqueDepuisAccueil("minuterie");
+    }, limite);
+  }
+
+  function onAccueilHeard(heard) {
+    var suite;
+    if (!atHome()) return;
+    annulerMinuteurAccueil();
+    suite = window.Modes && window.Modes.suiteAccueil
+      ? window.Modes.suiteAccueil(heard, {
+        estConnu: function (nom) { return !!(window.Noms && window.Noms.knownLabel(nom)); }
+      })
+      : { action: "classique", id: "chaine", raison: "repli", boucle: false };
+    if (suite.action === "mode" && suite.id) {
+      debug("accueil · mode · " + suite.id + " · " + String(heard || "").slice(0, 80));
+      lancerDepuisVoix(suite.id);
+      return;
+    }
+    debug("accueil · classique · " + (suite.raison || "") + " · " + String(heard || "").slice(0, 80));
+    lancerClassiqueDepuisAccueil(suite.raison || "nom");
+  }
+
+  function ecouterAccueil() {
+    if (!atHome()) return;
+    setBubble(texteBulleAccueil());
+    armerMinuteurAccueil();
+    chargerSons();
+    listen("accueil", onAccueilHeard);
   }
 
   function remoteTurn() {
@@ -12205,14 +12303,16 @@
       }
       listenFromGesture = true;
       if (plan.action === "resume") {
-        if (!game.started) beginNewGame();
+        if (atHome()) ecouterAccueil();
+        else if (!game.started) beginNewGame();
         else {
           listenTurn();
           armNudges();
         }
         return;
       }
-      if (!game.started) beginNewGame();
+      if (atHome()) ecouterAccueil();
+      else if (!game.started) beginNewGame();
       else if (micEmbedded) listenTurn();
       else announceTurn(true);
     });
@@ -12321,9 +12421,18 @@
       hideStage();
     });
     $("btn-replay").addEventListener("click", replayQuestion);
-    document.addEventListener("pointerdown", function () {
+    document.addEventListener("pointerdown", function (event) {
       unlockAudio();
       pageActiveA = Date.now();
+      if (accueilMinuteur) annulerMinuteurAccueil();
+      if (atHome() && (speechListening || speechRec)) {
+        var micAccueil = $("btn-mic-game");
+        var cibleAccueil = event && event.target;
+        if (!(micAccueil && cibleAccueil && micAccueil.contains(cibleAccueil))) {
+          stopListening("accueil");
+          paintMic("neutre");
+        }
+      }
       if (pageGel) {
         pageGel = false;
         var gel = $("voice-state");
@@ -12637,6 +12746,7 @@
     pickVoice();
     if (game) renderGame();
     else peindreMenuModes();
+    if (atHome()) setBubble(texteBulleAccueil());
     if ($("panel-amis") && !$("panel-amis").hidden) peindreAmis();
   }
 
