@@ -1397,8 +1397,14 @@
       $("vf-revelation").textContent = vf.revelation || "";
     }
     if ($("vf-actions")) $("vf-actions").hidden = vf.phase !== "question";
-    if ($("btn-vf-vrai")) $("btn-vf-vrai").textContent = lang === "en" ? "True" : "Vrai";
-    if ($("btn-vf-faux")) $("btn-vf-faux").textContent = lang === "en" ? "False" : "Faux";
+    if ($("btn-vf-vrai")) {
+      $("btn-vf-vrai").textContent = lang === "en" ? "True" : "Vrai";
+      $("btn-vf-vrai").setAttribute("aria-label", lang === "en" ? "True, this name is known" : "Vrai, ce nom est connu");
+    }
+    if ($("btn-vf-faux")) {
+      $("btn-vf-faux").textContent = lang === "en" ? "False" : "Faux";
+      $("btn-vf-faux").setAttribute("aria-label", lang === "en" ? "False, this name is invented" : "Faux, ce nom est inventé");
+    }
     if ($("btn-vf-piege")) {
       $("btn-vf-piege").hidden = vf.phase !== "question" || game.players.length < 2;
       $("btn-vf-piege").textContent = lang === "en" ? "Trap the others" : "Piéger les autres";
@@ -2950,6 +2956,7 @@
       row = rows[i];
       ligne = document.createElement("div");
       ligne.className = "amis-ligne";
+      ligne.setAttribute("role", "listitem");
       nom = document.createElement("span");
       nom.textContent = (row.surnom || "") + (row.code ? " · " + row.code : "");
       if (actions === "amis") {
@@ -2968,6 +2975,7 @@
         btn.type = "button";
         btn.className = "btn btn-rejoindre";
         btn.textContent = texteAmis("friendsJoin", "Rejoindre");
+        btn.setAttribute("aria-label", (langUi() === "en" ? "Join " : "Rejoindre ") + (row.surnom || ""));
         btn.setAttribute("data-salle", row.salle || "");
         btn.addEventListener("click", function (event) {
           rejoindrePartieAmi(event.currentTarget.getAttribute("data-salle"));
@@ -2979,6 +2987,7 @@
         btn.type = "button";
         btn.className = "btn";
         btn.textContent = langUi() === "en" ? "Accept" : "Accepter";
+        btn.setAttribute("aria-label", (langUi() === "en" ? "Accept " : "Accepter ") + (row.surnom || ""));
         btn.setAttribute("data-id", row.id);
         btn.addEventListener("click", function (event) {
           repondreDemandeAmi(event.currentTarget.getAttribute("data-id"), true);
@@ -2988,6 +2997,7 @@
         btn.type = "button";
         btn.className = "btn secondary";
         btn.textContent = langUi() === "en" ? "Decline" : "Refuser";
+        btn.setAttribute("aria-label", (langUi() === "en" ? "Decline " : "Refuser ") + (row.surnom || ""));
         btn.setAttribute("data-id", row.id);
         btn.addEventListener("click", function (event) {
           repondreDemandeAmi(event.currentTarget.getAttribute("data-id"), false);
@@ -3189,7 +3199,10 @@
       }).catch(function () { return etat; });
     }).then(function (etat) {
       if ($("amis-code")) $("amis-code").textContent = etat.code || "——————";
-      if ($("amis-surnom")) $("amis-surnom").textContent = etat.surnom || "";
+      if ($("amis-surnom")) {
+      $("amis-surnom").textContent = etat.surnom || "";
+      $("amis-surnom").setAttribute("aria-label", (langUi() === "en" ? "Change nickname, " : "Changer le surnom, ") + (etat.surnom || ""));
+    }
       dessinerQrAmis($("amis-qr"), etat.code || "");
       return Promise.all([
         window.Amis.listerDemandes({ etat: etat }),
@@ -3288,7 +3301,10 @@
     peindreLiaisons();
     if (liaisonApercu) {
       if ($("amis-code")) $("amis-code").textContent = etat.code || "AB3DEF";
-      if ($("amis-surnom")) $("amis-surnom").textContent = etat.surnom || "Renard bleu";
+      if ($("amis-surnom")) {
+        $("amis-surnom").textContent = etat.surnom || "Renard bleu";
+        $("amis-surnom").setAttribute("aria-label", "Changer le surnom, " + ($("amis-surnom").textContent || ""));
+      }
       dessinerQrAmis($("amis-qr"), etat.code || "AB3DEF");
       return;
     }
@@ -3302,8 +3318,14 @@
   function peindreVueAmis() {
     if ($("amis-vue-amis")) $("amis-vue-amis").hidden = amisVue !== "amis";
     if ($("amis-vue-rang")) $("amis-vue-rang").hidden = amisVue !== "rang";
-    if ($("btn-amis-vue-amis")) $("btn-amis-vue-amis").classList.toggle("secondary", amisVue !== "amis");
-    if ($("btn-amis-vue-rang")) $("btn-amis-vue-rang").classList.toggle("secondary", amisVue !== "rang");
+    if ($("btn-amis-vue-amis")) {
+      $("btn-amis-vue-amis").classList.toggle("secondary", amisVue !== "amis");
+      $("btn-amis-vue-amis").setAttribute("aria-pressed", amisVue === "amis" ? "true" : "false");
+    }
+    if ($("btn-amis-vue-rang")) {
+      $("btn-amis-vue-rang").classList.toggle("secondary", amisVue !== "rang");
+      $("btn-amis-vue-rang").setAttribute("aria-pressed", amisVue === "rang" ? "true" : "false");
+    }
   }
 
   function ouvrirAmis() {
@@ -12516,6 +12538,8 @@
       "btn-parties": "myGames",
       "btn-amis": "friends",
       "guest-send": "join",
+      "guest-titre": "join",
+      "guest-bienvenue": "welcomeTitle",
       "btn-about": "about",
       "btn-back-game": "backToGame",
       "btn-conditions": "terms",

@@ -149,6 +149,7 @@ Le portrait de Claudia est une vidéo, sous `assets/claudia/` : `arrivee`, `depa
 - `tools/banc-validation.js` — banc hors ligne de la validation Essentiel (vrais noms, faux noms). `node tools/banc-validation.js` depuis la racine ; une 2e graine : `node tools/banc-validation.js . 31415926`. Mode strict : `node tools/banc-validation.js . 20261226 strict`
 - `js/vrai-faux.js` — mode Vrai ou faux nom : questions, faux locaux et pièges, sans interface ni réseau
 - `docs/essai-tesla.md` — liste à cocher pour un essai dans la Tesla
+- `docs/accessibilite.md` — passe rapide sur Amis, Rejoindre et Vrai ou faux nom, et ce qui reste
 - `js/categorie.js` — catégorie imposée : table, mots-clés, bonus et phrases, sans interface
 - `js/solo.js` — solo contre Claudia : niveaux, choix local, échec, fin et phrases, sans interface
 - `js/elimination.js` — élimination et survie : tours, erreurs, classement et phrases, sans interface
