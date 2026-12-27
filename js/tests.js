@@ -2550,6 +2550,12 @@
     expect("focus visible", decor.indexOf(":focus-visible") !== -1 && decor.indexOf("outline: 3px solid var(--warn)") !== -1, true);
     expect("cibles amis 48 px", decor.indexOf(".panel-amis .btn") !== -1 && decor.indexOf("min-height: 48px") !== -1, true);
     expect("doc accessibilité", require("fs").existsSync(require("path").join(__dirname, "../docs/accessibilite.md")), true);
+    expect("listes d'amis natives", pageJeu.indexOf('<ul id="amis-liste"') !== -1 && pageJeu.indexOf('<ul id="amis-demandes"') !== -1 && pageJeu.indexOf('role="list"') === -1, true);
+    expect("éléments de liste amis", jeu.indexOf('document.createElement("li")') !== -1 && jeu.indexOf('ligne.className = "amis-ligne"') !== -1, true);
+    expect("mouvement réduit élargi", decor.indexOf("prefers-reduced-motion") !== -1 && decor.indexOf("animation-duration: 0.01ms") !== -1 && jeu.indexOf("mouvementReduit") !== -1 && jeu.indexOf("montrerPortraitFixe") !== -1, true);
+    expect("contraste case décochée", decor.indexOf('.switch input[type="checkbox"]') !== -1 && decor.indexOf("border: 3px solid #f0d48a") !== -1, true);
+    expect("QR ami 160 px téléphone", decor.indexOf("width: 160px") !== -1 && decor.indexOf("height: 160px") !== -1, true);
+    expect("micro et terminer vrai ou faux 48 px", decor.indexOf("body.vrai-faux-mode.partie-en-cours .btn-mic") !== -1 && decor.indexOf("body.vrai-faux-mode.partie-en-cours #btn-finir") !== -1, true);
     expect("confidentialite presence", require("fs").readFileSync(require("path").join(__dirname, "../confidentialite.html"), "utf8").indexOf("Me montrer en ligne") !== -1, true);
     expect("wrangler sqlite do", require("fs").readFileSync(require("path").join(__dirname, "../amis-worker/wrangler.toml"), "utf8").indexOf("new_sqlite_classes") !== -1, true);
     expect("pas de sdk facebook", pageJeu.indexOf("connect.facebook.net") === -1 && pageJeu.indexOf("facebook-jssdk") === -1, true);
@@ -4079,7 +4085,7 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2026-12-26-20");
+    expect("version demandée", Version.VERSION, "2026-12-26-21");
     expect("libellé du petit cadre masqué à l'accueil", cssMenu.indexOf("body.accueil-modes #found-kicker { display: none; }") !== -1, true);
     expect("libellé du petit cadre masqué en partie étroite", cssMenu.indexOf("body.partie-en-cours #found-kicker { display: none; }") !== -1, true);
     expect("état Oui/Non des options", pageMenu.indexOf('id="sens-inverse-etat"') !== -1 && pageMenu.indexOf('id="vote-passagers-etat"') !== -1, true);
