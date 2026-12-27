@@ -8428,7 +8428,7 @@
         names: nameHints()
       });
       var bit = heard.text;
-      if (window.Voix && heard.alternatives && heard.alternatives.length) {
+      if (purpose !== "accueil" && window.Voix && heard.alternatives && heard.alternatives.length) {
         var choix = window.Voix.choisir(altsBruts(event), { noms: nameHints() });
         if (choix && choix.texte && choix.action !== "aucun") bit = choix.texte;
         if (choix) debug("comprehension · alternatives · " + choix.raison + " · score=" + choix.score + " · " + (choix.texte || ""));
@@ -12421,10 +12421,18 @@
       hideStage();
     });
     $("btn-replay").addEventListener("click", replayQuestion);
-    document.addEventListener("pointerdown", function () {
+    document.addEventListener("pointerdown", function (event) {
       unlockAudio();
       pageActiveA = Date.now();
       if (accueilMinuteur) annulerMinuteurAccueil();
+      if (atHome() && (speechListening || speechRec)) {
+        var micAccueil = $("btn-mic-game");
+        var cibleAccueil = event && event.target;
+        if (!(micAccueil && cibleAccueil && micAccueil.contains(cibleAccueil))) {
+          stopListening("accueil");
+          paintMic("neutre");
+        }
+      }
       if (pageGel) {
         pageGel = false;
         var gel = $("voice-state");

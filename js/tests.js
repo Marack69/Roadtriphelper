@@ -5331,6 +5331,93 @@
                 });
               });
             });
+            var phrasesChaine = [
+              ["Han Solo", "classique"],
+              ["Yan Solo", "classique"],
+              ["Leia Organa Solo", "classique"],
+              ["solo", "solo"],
+              ["le mode solo", "solo"]
+            ];
+            phrasesChaine.forEach(function (cas) {
+              chain = chain.then(function () {
+                return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
+                  return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
+                    var sid = attached.sessionId;
+                    var bootChaine = "localStorage.setItem('rth-langue','fr');" +
+                      "localStorage.setItem('rth-ecoute-mode','navigateur');" +
+                      "window.__recs=[];" +
+                      "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){var self=this;window.__recs.push(self);setTimeout(function(){if(self.onstart)self.onstart();},20);};this.stop=function(){};this.abort=function(){};};" +
+                      "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};}";
+                    return send("Emulation.setDeviceMetricsOverride", { width: 1180, height: 650, deviceScaleFactor: 1, mobile: false }, sid).then(function () {
+                      return send("Page.enable", {}, sid);
+                    }).then(function () {
+                      return send("Page.addScriptToEvaluateOnNewDocument", { source: bootChaine }, sid);
+                    }).then(function () {
+                      return send("Page.navigate", { url: origin }, sid);
+                    }).then(function () {
+                      return new Promise(function (r) { setTimeout(r, 900); });
+                    }).then(function () {
+                      return send("Runtime.evaluate", { expression: "document.getElementById('btn-mic-game').click()", returnByValue: true }, sid);
+                    }).then(function () {
+                      var essais = 0;
+                      function attendreRec() {
+                        return send("Runtime.evaluate", { expression: "(window.__recs && window.__recs.length && window.__recs[window.__recs.length-1].onresult) ? 'pret' : 'attente'", returnByValue: true }, sid).then(function (etat) {
+                          if (etat.result && etat.result.value === "pret") return;
+                          essais += 1;
+                          if (essais > 20) return;
+                          return new Promise(function (r) { setTimeout(r, 100); }).then(attendreRec);
+                        });
+                      }
+                      return attendreRec();
+                    }).then(function () {
+                      var phraseJs = JSON.stringify(cas[0]);
+                      var fire = "(function(){var rec=window.__recs[window.__recs.length-1]; if(!rec||!rec.onresult) return 'no-rec'; var alt={transcript:" + phraseJs + ", confidence:0.95}; var row=[alt]; row.isFinal=true; row.length=1; rec.onresult({resultIndex:0, results:[row]}); return 'fired';})()";
+                      return send("Runtime.evaluate", { expression: fire, returnByValue: true }, sid);
+                    }).then(function (fired) {
+                      expect("chaîne accueil entendue " + cas[0], fired.result && fired.result.value, "fired");
+                      return new Promise(function (r) { setTimeout(r, 2200); });
+                    }).then(function () {
+                      var lire = "(function(){var fiche=document.getElementById('panel-comment'); var titre=document.getElementById('comment-titre'); var setup=document.getElementById('setup'); var entendu=(document.getElementById('heard-line')||{}).textContent||''; if(fiche && !fiche.hidden && titre && /Contre Claudia|Against Claudia/.test(titre.textContent)) return 'solo|' + entendu; if(setup && !setup.hidden) return 'classique|' + entendu; return 'accueil|' + entendu;})()";
+                      return send("Runtime.evaluate", { expression: lire, returnByValue: true }, sid);
+                    }).then(function (res) {
+                      var value = res.result && res.result.value ? String(res.result.value) : "erreur";
+                      expect("chaîne accueil " + cas[0], value.split("|")[0], cas[1]);
+                      return send("Target.closeTarget", { targetId: created.targetId });
+                    });
+                  });
+                });
+              });
+            });
+            chain = chain.then(function () {
+              return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
+                return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
+                  var sid = attached.sessionId;
+                  var bootClic = "localStorage.setItem('rth-langue','fr');" +
+                    "localStorage.setItem('rth-ecoute-mode','navigateur');" +
+                    "window.__recs=[];" +
+                    "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){var self=this;window.__recs.push(self);setTimeout(function(){if(self.onstart)self.onstart();},20);};this.stop=function(){this._stopped=true;};this.abort=function(){};};" +
+                    "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};}";
+                  return send("Emulation.setDeviceMetricsOverride", { width: 1180, height: 650, deviceScaleFactor: 1, mobile: false }, sid).then(function () {
+                    return send("Page.enable", {}, sid);
+                  }).then(function () {
+                    return send("Page.addScriptToEvaluateOnNewDocument", { source: bootClic }, sid);
+                  }).then(function () {
+                    return send("Page.navigate", { url: origin }, sid);
+                  }).then(function () {
+                    return new Promise(function (r) { setTimeout(r, 900); });
+                  }).then(function () {
+                    return send("Runtime.evaluate", { expression: "document.getElementById('btn-mic-game').click()", returnByValue: true }, sid);
+                  }).then(function () {
+                    return new Promise(function (r) { setTimeout(r, 350); });
+                  }).then(function () {
+                    return send("Runtime.evaluate", { expression: "document.getElementById('sens-inverse').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); document.getElementById('btn-mic-game').innerText", returnByValue: true }, sid);
+                  }).then(function (res) {
+                    expect("clic d'option ferme l'écoute d'accueil", res.result && res.result.value, "Je parle");
+                    return send("Target.closeTarget", { targetId: created.targetId });
+                  });
+                });
+              });
+            });
             return chain.then(function () {
               ws.close();
               proc.kill();
