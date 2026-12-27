@@ -9007,6 +9007,11 @@
           }
           return;
         }
+        if (ecouteTour && ecouteTour.pending) {
+          debug("relance · nom tenu avant la relance");
+          validerNomTenu();
+          return;
+        }
         debug("relance · partie");
         fireNudge("relance");
       }, attente));
@@ -9036,8 +9041,24 @@
     return true;
   }
 
+  function validerNomTenu() {
+    var texte = ecouteTour && ecouteTour.pending ? String(ecouteTour.pending).replace(/\s+/g, " ").trim() : "";
+    var suite;
+    if (!texte || !game.started) return false;
+    suite = listenSink && listenSink.onFinal ? listenSink.onFinal : null;
+    ecouteTour.pending = "";
+    ecouteTour.partielTenu = false;
+    ecouteTour.essais = 0;
+    debug("écoute · nom tenu validé · " + texte);
+    stopListening("nom tenu");
+    if (suite) suite(texte);
+    else if (game.started) takeTurnUtterance(texte);
+    return true;
+  }
+
   function fireNudge(kind) {
     debug("relance · voix · " + kind);
+    if (kind === "relance" && validerNomTenu()) return;
     var player = game.players[game.turn];
     if (!player || !claudiaOn()) return;
     if (player.seat === "phone" && player.connected === false) return;

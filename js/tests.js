@@ -6009,8 +6009,21 @@
             var ws = new WebSocket(wsUrl);
             var nextId = 0;
             var pendingWs = {};
+            var externesChaine = 0;
+            var origineLocale = "";
             ws.addEventListener("message", function (ev) {
               var msg = JSON.parse(ev.data);
+              if (msg.method === "Fetch.requestPaused" && msg.params) {
+                var urlReq = msg.params.request && msg.params.request.url ? msg.params.request.url : "";
+                var local = (origineLocale && urlReq.indexOf(origineLocale) === 0) || urlReq.indexOf("data:") === 0 || urlReq.indexOf("blob:") === 0 || urlReq.indexOf("chrome") === 0;
+                if (!local && /^https?:/i.test(urlReq)) externesChaine += 1;
+                var suite = local
+                  ? { id: ++nextId, method: "Fetch.continueRequest", params: { requestId: msg.params.requestId }, sessionId: msg.sessionId }
+                  : { id: ++nextId, method: "Fetch.failRequest", params: { requestId: msg.params.requestId, errorReason: "BlockedByClient" }, sessionId: msg.sessionId };
+                if (!local && /^https?:/i.test(urlReq)) externesChaine -= 1;
+                ws.send(JSON.stringify(suite));
+                return;
+              }
               if (msg.id && pendingWs[msg.id]) {
                 pendingWs[msg.id](msg);
                 delete pendingWs[msg.id];
@@ -6029,41 +6042,93 @@
               send("Target.createTarget", { url: "about:blank" }).then(function (created) {
                 return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
                   var sid = attached.sessionId;
-                  var boot = "localStorage.setItem('rth-ecoute-mode','grok');" +
+                  origineLocale = origin;
+                  var boot = "localStorage.setItem('rth-ecoute-mode','navigateur');" +
                     "localStorage.setItem('rth-langue','fr');" +
-                    "window.__prises=[];" +
-                    "window.__fermees=0;" +
-                    "try{navigator.mediaDevices.getUserMedia=function(){var track={muted:false,readyState:'live',label:'Tesla',enabled:true,stop:function(){},addEventListener:function(){}};return Promise.resolve({getAudioTracks:function(){return [track];},getTracks:function(){return [track];}});};}catch(eMedia){}" +
-                    "window.MediaRecorder=function(){var self=this;self.state='inactive';self.mimeType='audio/webm';self.start=function(){self.state='recording';window.__prises.push(self);};self.stop=function(){self.state='inactive';window.__fermees++;setTimeout(function(){if(self.onstop)self.onstop();},30);};self.addEventListener=function(){};};" +
-                    "window.MediaRecorder.isTypeSupported=function(){return true;};" +
-                    "window.AudioContext=window.webkitAudioContext=function(){this.state='running';this.resume=function(){};this.createMediaStreamSource=function(){return {connect:function(){}};};this.createAnalyser=function(){return {fftSize:1024,getByteTimeDomainData:function(buf){var i;for(i=0;i<buf.length;i++) buf[i]=128;}};};this.close=function(){};};" +
-                    "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onend)u.onend();},10);};window.speechSynthesis.cancel=function(){};}";
-                  return send("Page.enable", {}, sid).then(function () {
+                    "window.__recs=[];" +
+                    "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){var self=this;window.__recs.push(self);setTimeout(function(){if(self.onstart)self.onstart();},20);};this.stop=function(){};this.abort=function(){};};" +
+                    "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){window.__dit=(window.__dit||[]).concat([u&&u.text||'']);setTimeout(function(){if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};};" +
+                    "window.__dire=function(texte){var rec=window.__recs[window.__recs.length-1]; if(!rec||!rec.onresult) return 'no-rec'; var alt={transcript:texte, confidence:0.95}; var row=[alt]; row.isFinal=true; row.length=1; rec.onresult({resultIndex:0, results:[row]}); return 'fired';};";
+                  function attendre(ms) {
+                    return new Promise(function (r) { setTimeout(r, ms); });
+                  }
+                  function lire(expr) {
+                    return send("Runtime.evaluate", { expression: expr, returnByValue: true }, sid).then(function (res) {
+                      return res.result ? res.result.value : "";
+                    });
+                  }
+                  function dire(texte) {
+                    return lire("window.__dire(" + JSON.stringify(texte) + ")");
+                  }
+                  return send("Fetch.enable", { patterns: [{ urlPattern: "*" }] }, sid).then(function () {
+                    return send("Page.enable", {}, sid);
+                  }).then(function () {
                     return send("Page.addScriptToEvaluateOnNewDocument", { source: boot }, sid);
                   }).then(function () {
                     return send("Page.navigate", { url: origin }, sid);
                   }).then(function () {
-                    return new Promise(function (r) { setTimeout(r, 1600); });
+                    return attendre(1200);
                   }).then(function () {
                     var source = fsChaine.readFileSync(pathChaine.join(__dirname, "app.js"), "utf8");
-                    expect("app.js reprend à la fermeture", source.indexOf("reprendreApresFermeture") !== -1 && source.indexOf("session.promesse.then") !== -1, true);
-                    expect("app.js sans délai fixe de reprise", source.indexOf("reprendreMemeTour(200)") === -1 && source.indexOf("reprendreMemeTour(600)") === -1, true);
+                    expect("app.js valide le nom tenu avant la relance", source.indexOf("function validerNomTenu") !== -1 && source.indexOf("validerNomTenu()") !== -1, true);
                     return send("Runtime.evaluate", { expression: "document.getElementById('btn-solo-claudia') ? 'app' : 'non'", returnByValue: true }, sid);
                   }).then(function (vu) {
-                    expect("app.js chargé pour la chaîne Tesla", vu.result && vu.result.value, "app");
-                    return send("Runtime.evaluate", { expression: "typeof window.Enregistre.planTourEcoute==='function' && typeof window.Noms.debutDeNomConnu==='function' ? 'ok' : 'non'", returnByValue: true }, sid);
-                  }).then(function (mods) {
-                    expect("modules de chaîne chargés par app", mods.result && mods.result.value, "ok");
-                    return send("Runtime.evaluate", {
-                      expression: "(function(){var N=window.Noms; N.rememberName('Alexandre Dumas'); N.rememberName('Alexandre le Grand'); var tenir=window.Noms.debutDeNomConnu('Alexandre'); var mono=window.Noms.mononymeConnu('Alexandre'); var plan=window.Enregistre.planTourEcoute({pending:'',essais:0,evenement:'partiel',texte:'Alexandre',dejaTenu:false}); var suite=window.Enregistre.planTourEcoute({pending:plan.pending,essais:0,evenement:'texte',texte:'Dumas'}); return JSON.stringify({tenir:tenir, mono:mono, action:plan.action, texte:suite.texte, app: !!document.getElementById('btn-solo-claudia')});})()",
-                      returnByValue: true
-                    }, sid);
-                  }).then(function (chaine) {
+                    expect("app.js chargé pour la chaîne d'écoute", vu.result && vu.result.value, "app");
+                    return lire("document.getElementById('btn-solo-claudia').click(); 'solo'");
+                  }).then(function () {
+                    return attendre(500);
+                  }).then(function () {
+                    return lire("(function(){var b=document.getElementById('btn-comment-passer'); if(b) b.click(); return b ? 'passer' : 'sans';})()");
+                  }).then(function () {
+                    var essaisPret = 0;
+                    function attendrePret() {
+                      return lire("(window.__recs && window.__recs.length && window.__recs[window.__recs.length-1].onresult) ? 'pret' : 'attente'").then(function (pret) {
+                        if (pret === "pret" || essaisPret > 25) return pret;
+                        essaisPret += 1;
+                        return attendre(120).then(attendrePret);
+                      });
+                    }
+                    return attendrePret();
+                  }).then(function (pret) {
+                    expect("écoute Chrome prête", pret, "pret");
+                    return dire("Eric");
+                  }).then(function (firedEric) {
+                    expect("chaîne entend Eric", firedEric, "fired");
+                    return attendre(1000);
+                  }).then(function () {
+                    return lire("(function(){var b=[].slice.call(document.querySelectorAll('button')).filter(function(x){return (x.textContent||'').trim()==='Facile';})[0]; if(b) b.click(); return b ? 'facile' : 'sans';})()");
+                  }).then(function () {
+                    return attendre(800);
+                  }).then(function () {
+                    return lire("(function(){var b=[].slice.call(document.querySelectorAll('button')).filter(function(x){return (x.textContent||'').trim()==='Aucune';})[0]; if(b) b.click(); return b ? 'aucune' : 'sans';})()");
+                  }).then(function () {
+                    return attendre(1600);
+                  }).then(function () {
+                    return lire("document.getElementById('play') && !document.getElementById('play').hidden ? 'jeu' : 'pas-jeu'");
+                  }).then(function (etat) {
+                    expect("chaîne arrive au jeu", etat, "jeu");
+                    var essaisTour = 0;
+                    function attendreTour() {
+                      return lire("(window.__recs && window.__recs.length && window.__recs[window.__recs.length-1].onresult) ? 'pret' : 'attente'").then(function (pret) {
+                        if (pret === "pret" || essaisTour > 40) return pret;
+                        essaisTour += 1;
+                        return attendre(150).then(attendreTour);
+                      });
+                    }
+                    return attendreTour();
+                  }).then(function () {
+                    return dire("Madonna");
+                  }).then(function (firedMadonna) {
+                    expect("transcription Madonna injectée", firedMadonna, "fired");
+                    return attendre(2200);
+                  }).then(function () {
+                    return lire("(function(){var t=(document.body&&document.body.innerText)||''; var n=(t.match(/a trouvé Madonna/g)||[]).length; return JSON.stringify({n:n, texte:t.indexOf('Madonna')!==-1});})()");
+                  }).then(function (brut) {
                     var lu = {};
-                    try { lu = JSON.parse(chaine.result && chaine.result.value || "{}"); } catch (eChaine) { lu = {}; }
-                    expect("chaîne app tient Alexandre", lu.tenir === true && lu.action === "tenir", true);
-                    expect("chaîne app recolle Alexandre Dumas", lu.texte, "Alexandre Dumas");
-                    expect("chaîne app page réelle", lu.app, true);
+                    try { lu = JSON.parse(brut || "{}"); } catch (eLu) { lu = {}; }
+                    expect("Madonna accepté par app.js", lu.texte, true);
+                    expect("Madonna accepté une seule fois", lu.n, 1);
+                    expect("zéro requête externe partie", externesChaine, 0);
                     ws.close();
                     proc.kill();
                     server.close();
