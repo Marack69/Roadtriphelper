@@ -8580,6 +8580,41 @@
     return currentTab === "jeu" && !game.started && !game.finished && !setup;
   }
 
+  function lancerDepuisVoix(id) {
+    var lancer = null;
+    if (id === "chaine") lancer = commencer;
+    else if (id === "contre") lancer = lancerContre;
+    else if (id === "categorie") lancer = lancerCategorie;
+    else if (id === "defi") lancer = lancerDefi;
+    else if (id === "solo") lancer = lancerSolo;
+    else if (id === "elimination") lancer = lancerElimination;
+    else if (id === "coop") lancer = lancerCoop;
+    else if (id === "equipes") lancer = lancerEquipes;
+    else if (id === "vrai-faux") lancer = lancerVraiFaux;
+    else if (id !== "defi-ami") return;
+    stopListening();
+    ouvrirMode(id, lancer);
+  }
+
+  function onAccueilHeard(heard) {
+    var id;
+    if (!atHome()) return;
+    id = window.Modes && window.Modes.depuisVoix ? window.Modes.depuisVoix(heard) : "";
+    if (id) {
+      debug("accueil · mode · " + id + " · " + String(heard || "").slice(0, 80));
+      lancerDepuisVoix(id);
+      return;
+    }
+    debug("accueil · pas un mode · " + String(heard || "").slice(0, 80));
+    listen("accueil", onAccueilHeard);
+  }
+
+  function ecouterAccueil() {
+    if (!atHome()) return;
+    setBubble(langUi() === "en" ? "Say a mode." : "Dis un mode.");
+    listen("accueil", onAccueilHeard);
+  }
+
   function remoteTurn() {
     if (!game.started) return false;
     if (amisRole === "invite") return !inviteAmiPossedeTour();
@@ -12205,14 +12240,16 @@
       }
       listenFromGesture = true;
       if (plan.action === "resume") {
-        if (!game.started) beginNewGame();
+        if (atHome()) ecouterAccueil();
+        else if (!game.started) beginNewGame();
         else {
           listenTurn();
           armNudges();
         }
         return;
       }
-      if (!game.started) beginNewGame();
+      if (atHome()) ecouterAccueil();
+      else if (!game.started) beginNewGame();
       else if (micEmbedded) listenTurn();
       else announceTurn(true);
     });

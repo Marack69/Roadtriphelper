@@ -195,6 +195,53 @@
     return out;
   }
 
+  function plierVoix(value) {
+    var text = String(value || "");
+    if (typeof text.normalize === "function") {
+      text = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    }
+    return text.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  var ALIAS_VOIX = [
+    { id: "solo", alias: ["solo contre claudia", "contre claudia", "solo against claudia", "against claudia", "solo"] },
+    { id: "contre", alias: ["contre la montre", "contrelamontre", "contre montre", "time attack", "timeattack", "chrono"] },
+    { id: "vrai-faux", alias: ["vrai ou faux nom", "true or false name", "vrai ou faux", "true or false", "vrai faux"] },
+    { id: "defi-ami", alias: ["defi d un ami", "defi dun ami", "friend challenge", "defi ami"] },
+    { id: "defi", alias: ["le defi du jour", "defi du jour", "daily challenge", "the daily challenge"] },
+    { id: "categorie", alias: ["categorie imposee", "imposed category", "categorie", "category"] },
+    { id: "elimination", alias: ["mode elimination", "elimination", "survie", "survival"] },
+    { id: "coop", alias: ["mode cooperatif", "cooperative mode", "cooperatif", "cooperative", "coop"] },
+    { id: "equipes", alias: ["mode equipes", "team mode", "en equipes", "equipes", "equipe", "teams"] },
+    { id: "chaine", alias: ["chaine des noms celebres", "chain of famous names", "noms celebres", "classique", "classic", "chaine", "chain"] }
+  ];
+
+  function depuisVoix(phrase) {
+    var folded = plierVoix(phrase);
+    var compact, i, j, alias, aliasCompact, best, bestLen;
+    if (!folded) return "";
+    folded = folded.replace(/^(dis|dit|le mode|la mode|mode|on joue|joue a|joue|lance|lancer|je veux|on fait|play)\s+/g, "");
+    folded = folded.replace(/^(le|la|les|the|a|un|une)\s+/, "");
+    compact = folded.replace(/ /g, "");
+    best = "";
+    bestLen = 0;
+    for (i = 0; i < ALIAS_VOIX.length; i++) {
+      for (j = 0; j < ALIAS_VOIX[i].alias.length; j++) {
+        alias = ALIAS_VOIX[i].alias[j];
+        aliasCompact = alias.replace(/ /g, "");
+        if (folded === alias || compact === aliasCompact ||
+            (" " + folded + " ").indexOf(" " + alias + " ") !== -1) {
+          if (alias.length > bestLen) {
+            best = ALIAS_VOIX[i].id;
+            bestLen = alias.length;
+          }
+        }
+      }
+    }
+    if (!best && (folded === "contre" || compact === "contre")) return "contre";
+    return best;
+  }
+
   return {
     liste: liste,
     parId: parId,
@@ -203,6 +250,7 @@
     fiche: fiche,
     phrasesFiche: phrasesFiche,
     ficheValide: ficheValide,
-    ids: ids
+    ids: ids,
+    depuisVoix: depuisVoix
   };
 });

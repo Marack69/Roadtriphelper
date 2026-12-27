@@ -2489,8 +2489,9 @@
     expect("journal du relais vocal", jeuVoix.indexOf("parole · relais · début") !== -1 && jeuVoix.indexOf("parole · relais · fin") !== -1 && jeuVoix.indexOf("parole · relais · erreur · ") !== -1, true);
     expect("réglage visible", pageJeu.indexOf('id="ecoute-mode"') !== -1 && pageJeu.indexOf("enregistrement Grok") !== -1, true);
     expect("plus de gros bouton fixe", decor.indexOf("padding-bottom: 120px") === -1 && decor.indexOf("body.partie-en-cours #btn-new-game") === -1, true);
-    expect("pas d'écoute à l'accueil", jeu.indexOf('listen("accueil"') === -1 && jeu.indexOf("function armHomeListen") === -1, true);
     var bootMusique = jeu.slice(jeu.indexOf("function boot("), jeu.indexOf("function applyLang"));
+    expect("pas d'écoute automatique à l'accueil", jeu.indexOf("function armHomeListen") === -1 && bootMusique.indexOf("ecouterAccueil") === -1 && bootMusique.indexOf('listen("accueil"') === -1, true);
+    expect("Je parle à l'accueil écoute un mode", jeu.indexOf("function ecouterAccueil") !== -1 && jeu.indexOf('listen("accueil", onAccueilHeard)') !== -1 && jeu.indexOf("Modes.depuisVoix") !== -1, true);
     var commencerMusique = jeu.slice(jeu.indexOf("function commencer("), jeu.indexOf("function beginNewGame"));
     var finMusique = jeu.slice(jeu.indexOf("function terminerPartie"), jeu.indexOf("function backToSetup"));
     var prepMusique = jeu.slice(jeu.indexOf("function preparerMusique"), jeu.indexOf("function couperMusique"));
@@ -4112,6 +4113,21 @@
   catSetup.categorie = true;
   catSetup = Noms.applySetup(Noms.applySetup(catSetup, "1"), "Alex");
   expect("catégorie saute le choix du type", catSetup.phase, "ask-categorie");
+  expect("voix classique", Modes.depuisVoix("classique"), "chaine");
+  expect("voix classique anglais", Modes.depuisVoix("classic"), "chaine");
+  expect("voix contre-la-montre", Modes.depuisVoix("contre-la-montre"), "contre");
+  expect("voix contre la montre", Modes.depuisVoix("contre la montre"), "contre");
+  expect("voix contrelamontre", Modes.depuisVoix("contrelamontre"), "contre");
+  expect("voix time attack", Modes.depuisVoix("time attack"), "contre");
+  expect("voix coopératif", Modes.depuisVoix("coopératif"), "coop");
+  expect("voix cooperatif", Modes.depuisVoix("cooperatif"), "coop");
+  expect("voix catégorie", Modes.depuisVoix("catégorie"), "categorie");
+  expect("voix élimination", Modes.depuisVoix("élimination"), "elimination");
+  expect("voix vrai ou faux", Modes.depuisVoix("vrai ou faux"), "vrai-faux");
+  expect("voix contre Claudia reste solo", Modes.depuisVoix("contre Claudia"), "solo");
+  expect("voix défi du jour", Modes.depuisVoix("défi du jour"), "defi");
+  expect("voix équipes", Modes.depuisVoix("équipes"), "equipes");
+  expect("un nom n'est pas un mode", Modes.depuisVoix("Céline Dion"), "");
   expect("Hey Loïc toujours refusé après menu", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
   if (typeof window === "undefined") {
     var pageMenu = require("fs").readFileSync(require("path").join(__dirname, "../index.html"), "utf8");
@@ -4142,11 +4158,14 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2026-12-26-24");
+    expect("version demandée", Version.VERSION, "2026-12-26-25");
     expect("question d'inscription mise à jour pendant l'écoute", jeu.indexOf("inscription · question mise à jour pendant l'écoute") !== -1, true);
     expect("cadres masqués pendant l'inscription courte", cssMenu.indexOf("body.setup-en-cours .frame-row { display: none; }") !== -1, true);
     expect("inscription courte en une colonne", cssMenu.indexOf("body.setup-en-cours:not(.partie-en-cours):not(.partie-terminee) .claudia-hero") !== -1, true);
     expect("option téléphone sur une ligne", cssMenu.indexOf("body.accueil-modes .mode-option-label .mode-carte-nom { white-space: nowrap; font-size: 0.92rem; }") !== -1, true);
+    expect("Je parle visible à l'accueil sous 700 px", cssMenu.indexOf("body.accueil-modes .btn-mic { display: none; }") === -1 && cssMenu.indexOf("body.accueil-modes:not(.partie-en-cours):not(.partie-terminee) .btn-mic {\n    display: inline-flex;\n    width: 100%;\n    min-height: 48px;") !== -1, true);
+    expect("petite Claudia à l'accueil téléphone", cssMenu.indexOf("body.accueil-modes .frame-row { display: none; }") === -1 && cssMenu.indexOf("body.accueil-modes:not(.partie-en-cours):not(.partie-terminee) .frame-row {\n    display: grid;\n    width: 68px;") !== -1, true);
+    expect("écoute d'un mode à l'accueil", jeuMenu.indexOf("function ecouterAccueil") !== -1 && jeuMenu.indexOf('listen("accueil", onAccueilHeard)') !== -1 && jeuMenu.indexOf("Modes.depuisVoix") !== -1, true);
     expect("partie téléphone sans débordement horizontal", cssMenu.indexOf("html, body.partie-en-cours { overflow-x: hidden; }") !== -1, true);
     expect("légende du cadre masquée si le relais tombe", cssMenu.indexOf("body.relais-panne.partie-en-cours .found-frame figcaption { display: none; }") !== -1, true);
     var journal24 = require("fs").readFileSync(require("path").join(__dirname, "../docs/journal-24h.md"), "utf8");
@@ -4154,9 +4173,8 @@
     expect("libellé du petit cadre masqué à l'accueil", cssMenu.indexOf("body.accueil-modes #found-kicker { display: none; }") !== -1, true);
     expect("libellé du petit cadre masqué en partie étroite", cssMenu.indexOf("body.partie-en-cours #found-kicker { display: none; }") !== -1, true);
     expect("état Oui/Non des options", pageMenu.indexOf('id="sens-inverse-etat"') !== -1 && pageMenu.indexOf('id="vote-passagers-etat"') !== -1, true);
-    expect("case d'option 48 px", cssMenu.indexOf(".mode-option-label input") !== -1 && cssMenu.indexOf("width: 48px") !== -1 && cssMenu.indexOf("height: 48px") !== -1, true);
-    expect("crochet de case cochée", cssMenu.indexOf(".mode-option-label input:checked::after") !== -1, true);
-    expect("grille d'option sans chevauchement", cssMenu.indexOf("grid-template-columns: 48px auto minmax(0, 1fr)") !== -1, true);
+    expect("un seul contrôle d'option visible", cssMenu.indexOf(".mode-option-label input") !== -1 && cssMenu.indexOf(".mode-option-label input:checked::after") === -1 && cssMenu.indexOf("grid-template-columns: auto minmax(0, 1fr)") !== -1, true);
+    expect("pastille d'option 48 px", cssMenu.indexOf(".mode-option-etat") !== -1 && cssMenu.indexOf("min-width: 48px") !== -1 && cssMenu.indexOf("min-height: 48px") !== -1, true);
   }
 
   function finishTests() {
@@ -5210,6 +5228,40 @@
                   }).then(function (fermeEn) {
                     expect("panneau refermé en anglais", fermeEn, true);
                     return send("Target.closeTarget", { targetId: created.targetId });
+                  });
+                });
+              });
+            });
+            var accueilsTel = [[390, 844], [360, 740]];
+            accueilsTel.forEach(function (size) {
+              chain = chain.then(function () {
+                return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
+                  return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
+                    var sid = attached.sessionId;
+                    var bootTel = "localStorage.setItem('rth-langue','fr');" +
+                      "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){};this.stop=function(){};this.abort=function(){};};" +
+                      "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};}";
+                    return send("Emulation.setDeviceMetricsOverride", { width: size[0], height: size[1], deviceScaleFactor: 1, mobile: true }, sid).then(function () {
+                      return send("Page.enable", {}, sid);
+                    }).then(function () {
+                      return send("Page.addScriptToEvaluateOnNewDocument", { source: bootTel }, sid);
+                    }).then(function () {
+                      return send("Page.navigate", { url: origin }, sid);
+                    }).then(function () {
+                      return new Promise(function (r) { setTimeout(r, 700); });
+                    }).then(function () {
+                      var exprTel = "(function(){var mic=document.getElementById('btn-mic-game');var cadre=document.querySelector('body.accueil-modes .frame-row .cadre');var etat=document.getElementById('sens-inverse-etat');var box=document.getElementById('sens-inverse');var mr=mic?mic.getBoundingClientRect():{height:0,width:0};var cr=cadre?cadre.getBoundingClientRect():{height:0,width:0};var br=box?box.getBoundingClientRect():{width:0,height:0};var visible=mic&&getComputedStyle(mic).display!=='none'&&mr.height>=48;var claudia=cadre&&getComputedStyle(cadre).display!=='none'&&cr.height>24;var une=etat&&getComputedStyle(box).opacity==='0';return [visible?'mic':'', claudia?'claudia':'', une?'un':'', Math.round(mr.height), Math.round(cr.height)].join('|');})()";
+                      return send("Runtime.evaluate", { expression: exprTel, returnByValue: true }, sid);
+                    }).then(function (res) {
+                      var value = res.result && res.result.value ? String(res.result.value) : "erreur";
+                      var parts = value.split("|");
+                      var label = size[0] + "x" + size[1];
+                      expect("Je parle visible " + label, parts[0], "mic");
+                      expect("petite Claudia visible " + label, parts[1], "claudia");
+                      expect("un seul contrôle d'option " + label, parts[2], "un");
+                      expect("Je parle au moins 48 px " + label, Number(parts[3]) >= 48, true);
+                      return send("Target.closeTarget", { targetId: created.targetId });
+                    });
                   });
                 });
               });
