@@ -748,6 +748,32 @@
     expect("libelle en partie", Amis.libelleStatut("en-partie", "fr"), "En partie");
     expect("bouton rejoindre si partie ouverte", Amis.peutRejoindre({ statut: "en-partie", ouverte: true, salle: "salle-1" }), true);
     expect("pas de rejoindre si seulement en ligne", Amis.peutRejoindre({ statut: "en-ligne" }), false);
+    var snapRejoin = {
+      salle: "salle-1",
+      hote: "hote-a",
+      joueurs: [
+        { id: "hote-a", surnom: "Renard bleu", role: "hote", connecte: true, ordre: 0 },
+        { id: "invite-b", surnom: "Hibou doré", role: "invite", connecte: true, ordre: 1 }
+      ],
+      etat: {
+        started: true,
+        players: [{ id: 1, name: "Renard bleu", seat: "car", profilId: "hote-a", connected: true }]
+      }
+    };
+    expect("bogue B absent de etat.players avant fusion", Amis.joueurDansListe(snapRejoin.etat.players, "invite-b"), null);
+    expect("B présent dans joueurs du snapshot", !!Amis.joueurDansListe(snapRejoin.joueurs, "invite-b"), true);
+    expect("B se voit via joueurs même si etat est en retard", Amis.moiPresentDansSalle(snapRejoin, "invite-b"), true);
+    var fusionB = Amis.fusionnerJoueursPartie(snapRejoin.etat.players, snapRejoin.joueurs, {
+      scores: { 1: 0 },
+      nextId: 2,
+      inclureHote: true
+    });
+    expect("fusion invite ajoute B", fusionB.players.length, 2);
+    expect("fusion invite garde le surnom de B", fusionB.players[1] && fusionB.players[1].name, "Hibou doré");
+    expect("fusion invite B connecté", fusionB.players[1] && fusionB.players[1].connected, true);
+    expect("fusion invite B profil", fusionB.players[1] && fusionB.players[1].profilId, "invite-b");
+    expect("snap erreur seule inutile", Amis.snapSalleUtile({ erreur: "pas dans la salle" }), false);
+    expect("snap joueurs utile", Amis.snapSalleUtile(snapRejoin), true);
     expect("repli hors ligne statut 0", Amis.fonctionsEnLigneIndispo({ status: 0 }), true);
     expect("repli serveur absent", Amis.fonctionsEnLigneIndispo({ status: 503 }), true);
     expect("pas de repli si 403", Amis.fonctionsEnLigneIndispo({ status: 403 }), false);
@@ -2551,6 +2577,8 @@
     expect("reglage montrer en ligne", pageJeu.indexOf('id="amis-montrer-en-ligne"') !== -1 && pageJeu.indexOf("Me montrer en ligne") !== -1, true);
     expect("montrer en ligne decoche", pageJeu.indexOf('id="amis-montrer-en-ligne"') !== -1 && !/id="amis-montrer-en-ligne"[^>]*checked/.test(pageJeu), true);
     expect("ouvrir aux amis", pageJeu.indexOf('id="amis-ouvrir-partie"') !== -1 && pageJeu.indexOf("Ouverte aux amis") !== -1, true);
+    expect("invite fusionne joueurs du snapshot", jeu.indexOf("fusionnerJoueursPartie") !== -1 && jeu.indexOf("inclureHote: true") !== -1, true);
+    expect("hote republie après nouvel arrivant", jeu.indexOf("game.players.length !== avantHote") !== -1, true);
     expect("arbitrage hote", pageJeu.indexOf('id="btn-amis-nom-ok"') !== -1 && pageJeu.indexOf('id="btn-amis-nom-non"') !== -1, true);
     expect("rejoindre 48 px", require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8").indexOf(".amis-ligne .btn-rejoindre") !== -1, true);
     expect("année étiquetée", pageJeu.indexOf('for="amis-annee-choix"') !== -1 && pageJeu.indexOf('id="amis-annee-choix"') !== -1, true);
@@ -2602,7 +2630,8 @@
     expect("essais worker amis", workerAmis.status, 0);
     expect("worker amis PASS", String(workerAmis.stdout || "").indexOf("PASS") !== -1, true);
     var wranglerAmis = require("fs").readFileSync(require("path").join(__dirname, "../amis-worker/wrangler.toml"), "utf8");
-    expect("worker amis séparé", wranglerAmis.indexOf('name = "jeu-des-noms-amis"') !== -1 && wranglerAmis.indexOf('binding = "DB"') !== -1 && wranglerAmis.indexOf("A_REMPLIR") !== -1, true);
+    expect("worker amis séparé", wranglerAmis.indexOf('name = "jeu-des-noms-amis"') !== -1 && wranglerAmis.indexOf('binding = "DB"') !== -1 && wranglerAmis.indexOf("4fbd458e-d555-4a20-a005-48c0c83fc76a") !== -1, true);
+    expect("database_id renseigne", /database_id = "4fbd458e-d555-4a20-a005-48c0c83fc76a"/.test(wranglerAmis), true);
     expect("relais intact", require("fs").readFileSync(require("path").join(__dirname, "../jeu-des-noms-relais/wrangler.toml"), "utf8").indexOf("jeu-des-noms-relais") !== -1, true);
     expect("bouton contre Claudia", pageJeu.indexOf('id="btn-solo-claudia"') !== -1, true);
     expect("bouton élimination", pageJeu.indexOf('id="btn-elimination"') !== -1, true);
@@ -4111,7 +4140,7 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2026-12-26-23");
+    expect("version demandée", Version.VERSION, "2026-12-26-24");
     expect("question d'inscription mise à jour pendant l'écoute", jeu.indexOf("inscription · question mise à jour pendant l'écoute") !== -1, true);
     expect("cadres masqués pendant l'inscription courte", cssMenu.indexOf("body.setup-en-cours .frame-row { display: none; }") !== -1, true);
     expect("inscription courte en une colonne", cssMenu.indexOf("body.setup-en-cours:not(.partie-en-cours):not(.partie-terminee) .claudia-hero") !== -1, true);
@@ -4173,6 +4202,161 @@
       list.appendChild(li);
     }
   }
+
+  pending = pending.then(function () {
+    var vus = [];
+    var polls = 0;
+    function fetchSalle(url, init) {
+      var chemin = String(url || "");
+      var methode = (init && init.method) || "GET";
+      var snap = {
+        salle: "salle-bogue-b",
+        hote: "hote-a",
+        joueurs: [
+          { id: "hote-a", surnom: "Renard bleu", role: "hote", connecte: true },
+          { id: "invite-b", surnom: "Hibou doré", role: "invite", connecte: true }
+        ],
+        etat: {
+          started: true,
+          players: [{ id: 1, name: "Renard bleu", seat: "car", profilId: "hote-a", connected: true }]
+        },
+        seq: 2
+      };
+      if (chemin.indexOf("/ticket") !== -1 && methode === "POST") {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          text: function () { return Promise.resolve(JSON.stringify({ ticket: "ticket-bogue-bogue-12" })); }
+        });
+      }
+      if (chemin.indexOf("/v1/salle/") !== -1 && methode === "GET") {
+        polls += 1;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          text: function () { return Promise.resolve(JSON.stringify(snap)); }
+        });
+      }
+      return Promise.resolve({
+        ok: false,
+        status: 404,
+        text: function () { return Promise.resolve("{}"); }
+      });
+    }
+    function SocketRepli() {
+      this.readyState = 3;
+      var self = this;
+      setTimeout(function () {
+        if (self.onerror) self.onerror({});
+        if (self.onclose) self.onclose({ code: 1006 });
+      }, 0);
+    }
+    SocketRepli.prototype.send = function () {};
+    SocketRepli.prototype.close = function () {};
+    var lienPoll = Amis.ouvrirLienSalle({
+      fetch: fetchSalle,
+      base: "https://exemple.test",
+      etat: { id: "invite-b", secret: "bbbbbbbbbbbbbbbb", surnom: "Hibou doré" },
+      salle: "salle-bogue-b",
+      WebSocket: SocketRepli,
+      pollMs: 30,
+      onEtat: function (snap) { vus.push(snap); }
+    });
+    return new Promise(function (resolve) {
+      setTimeout(function () {
+        lienPoll.fermer();
+        expect("repli HTTP lit la salle", polls > 0, true);
+        expect("repli HTTP livre B dans joueurs", vus.some(function (s) {
+          return Amis.moiPresentDansSalle(s, "invite-b");
+        }), true);
+        resolve();
+      }, 80);
+    });
+  });
+
+  pending = pending.then(function () {
+    var vusWs = [];
+    function fetchTicket(url, init) {
+      var chemin = String(url || "");
+      var methode = (init && init.method) || "GET";
+      if (chemin.indexOf("/ticket") !== -1 && methode === "POST") {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          text: function () { return Promise.resolve(JSON.stringify({ ticket: "ticket-ws-bogue-1234" })); }
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        text: function () {
+          return Promise.resolve(JSON.stringify({
+            salle: "salle-ws-b",
+            joueurs: [
+              { id: "hote-a", surnom: "Renard bleu", role: "hote", connecte: true },
+              { id: "invite-b", surnom: "Hibou doré", role: "invite", connecte: true }
+            ],
+            seq: 3
+          }));
+        }
+      });
+    }
+    function SocketSalle(url) {
+      this.url = url;
+      this.readyState = 0;
+      var self = this;
+      setTimeout(function () {
+        self.readyState = 1;
+        if (self.onopen) self.onopen();
+      }, 0);
+    }
+    SocketSalle.prototype.send = function (data) {
+      var self = this;
+      var msg = {};
+      try { msg = JSON.parse(data); } catch (error) { msg = {}; }
+      if (msg.type === "auth") {
+        setTimeout(function () {
+          if (self.onmessage) {
+            self.onmessage({
+              data: JSON.stringify({
+                type: "salle",
+                salle: {
+                  salle: "salle-ws-b",
+                  joueurs: [
+                    { id: "hote-a", surnom: "Renard bleu", role: "hote", connecte: true },
+                    { id: "invite-b", surnom: "Hibou doré", role: "invite", connecte: true }
+                  ],
+                  etat: {
+                    started: true,
+                    players: [{ id: 1, name: "Renard bleu", seat: "car", profilId: "hote-a", connected: true }]
+                  },
+                  seq: 3
+                }
+              })
+            });
+          }
+        }, 0);
+      }
+    };
+    SocketSalle.prototype.close = function () { this.readyState = 3; };
+    var lienWs = Amis.ouvrirLienSalle({
+      fetch: fetchTicket,
+      base: "https://exemple.test",
+      etat: { id: "invite-b", secret: "bbbbbbbbbbbbbbbb", surnom: "Hibou doré" },
+      salle: "salle-ws-b",
+      WebSocket: SocketSalle,
+      onEtat: function (snap) { vusWs.push(snap); }
+    });
+    return new Promise(function (resolve) {
+      setTimeout(function () {
+        lienWs.fermer();
+        expect("websocket livre B dans joueurs", vusWs.some(function (s) {
+          return Amis.moiPresentDansSalle(s, "invite-b");
+        }), true);
+        resolve();
+      }, 80);
+    });
+  });
 
   pending = pending.then(function () {
     if (typeof window !== "undefined") return;

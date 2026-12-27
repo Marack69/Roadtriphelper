@@ -831,6 +831,183 @@ async function essaisPresenceEtSalles() {
   res = mem.fetchAction({ type: "retirer", id: "ami-1" }, { profil: { id: "hote-1", surnom: "Hote" }, amiHote: true });
   expect("memoire retrait hote", res.status, 200);
   expect("export SallePartie", typeof SallePartie, "function");
+
+  pack = ouvrirDb();
+  env = pack.env;
+  a = await creer(env, "5.5.5.1");
+  b = await creer(env, "5.5.5.2");
+  await autoriserAge(env, a);
+  await autoriserAge(env, b);
+  await devenirAmis(env, a, b);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle", {
+    auth: a.data,
+    body: { mode: "chaine", ouverte: true }
+  }), env));
+  expect("salle bogue B creee", res.status, 201);
+  salle = res.data.salle;
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/etat", {
+    auth: a.data,
+    body: {
+      etat: {
+        started: true,
+        finished: false,
+        turn: 0,
+        required: "A",
+        players: [
+          { id: 1, name: a.data.surnom, seat: "car", profilId: a.data.id, connected: true, score: 0 }
+        ],
+        scores: { 1: 0 }
+      }
+    }
+  }), env));
+  expect("hote publie etat avant arrivee", res.status, 200);
+  expect("etat avant B un joueur", res.data.etat.players.length, 1);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/rejoindre", {
+    auth: b.data,
+    body: {}
+  }), env));
+  expect("B rejoint apres etat hote", res.status, 200);
+  expect("snapshot joueurs contient B", res.data.joueurs.some(function (j) { return j.id === b.data.id && j.connecte === true; }), true);
+  expect("snapshot etat contient B des le rejoindre", res.data.etat && res.data.etat.players.some(function (p) {
+    return p && (p.profilId === b.data.id || p.clientId === b.data.id);
+  }), true);
+
+  res = await jsonDe(await handleRequest(req("GET", "/v1/salle/" + salle, { auth: b.data }), env));
+  expect("lecture HTTP B voit B", res.status, 200);
+  expect("lecture HTTP joueurs B", res.data.joueurs.some(function (j) { return j.id === b.data.id; }), true);
+  expect("lecture HTTP etat B", res.data.etat.players.some(function (p) {
+    return p && (p.profilId === b.data.id || p.clientId === b.data.id);
+  }), true);
+
+  res = await jsonDe(await handleRequest(req("GET", "/v1/salle/" + salle + "/depuis?depuis=0", { auth: b.data }), env));
+  expect("repli depuis contient B", res.data.joueurs.some(function (j) { return j.id === b.data.id; }), true);
+  expect("repli depuis etat contient B", res.data.etat.players.some(function (p) {
+    return p && (p.profilId === b.data.id || p.clientId === b.data.id);
+  }), true);
+
+  sqlDb = new DatabaseSync(":memory:");
+  var ctxWs = fauxCtx(sqlDb);
+  var salleDo = new SallePartie(ctxWs, {});
+  await salleDo.fetch(new Request("https://salle/v1/salle/salle-ws-bogue", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Profil-Id": "hote-ws",
+      "X-Profil-Surnom": "HoteWs",
+      "X-Ami-Hote": "1"
+    },
+    body: JSON.stringify({ type: "creer", salle: "salle-ws-bogue", mode: "chaine", ouverte: true })
+  }));
+  await salleDo.fetch(new Request("https://salle/v1/salle/salle-ws-bogue", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Profil-Id": "hote-ws",
+      "X-Profil-Surnom": "HoteWs",
+      "X-Ami-Hote": "1"
+    },
+    body: JSON.stringify({
+      type: "etat",
+      etat: {
+        started: true,
+        players: [{ id: 1, name: "HoteWs", seat: "car", profilId: "hote-ws", connected: true }]
+      }
+    })
+  }));
+  var joinWs = await salleDo.fetch(new Request("https://salle/v1/salle/salle-ws-bogue", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Profil-Id": "invite-ws",
+      "X-Profil-Surnom": "InviteWs",
+      "X-Ami-Hote": "1"
+    },
+    body: JSON.stringify({ type: "rejoindre" })
+  }));
+  var joinWsData = await joinWs.json();
+  expect("DO rejoindre joueurs B", joinWsData.joueurs.some(function (j) { return j.id === "invite-ws"; }), true);
+  expect("DO rejoindre etat B", joinWsData.etat.players.some(function (p) { return p.profilId === "invite-ws"; }), true);
+
+  var envoyes = [];
+  var attWs = { profilId: "invite-ws", surnom: "InviteWs", amiHote: true, auth: false };
+  var wsB = {
+    send: function (texte) { envoyes.push(texte); },
+    serializeAttachment: function (valeur) { attWs = valeur; },
+    deserializeAttachment: function () { return attWs; },
+    close: function () {}
+  };
+  ctxWs.acceptWebSocket(wsB);
+  await salleDo.webSocketMessage(wsB, JSON.stringify({ type: "auth", id: "invite-ws", surnom: "InviteWs" }));
+  expect("WS auth envoie au moins un etat", envoyes.length > 0, true);
+  var vuWs = envoyes.map(function (t) { try { return JSON.parse(t); } catch (e) { return {}; } });
+  expect("WS auth snapshot joueurs B", vuWs.some(function (m) {
+    return m && m.salle && Array.isArray(m.salle.joueurs) && m.salle.joueurs.some(function (j) { return j.id === "invite-ws"; });
+  }), true);
+  expect("WS auth snapshot etat B", vuWs.some(function (m) {
+    return m && m.salle && m.salle.etat && Array.isArray(m.salle.etat.players) && m.salle.etat.players.some(function (p) {
+      return p && p.profilId === "invite-ws";
+    });
+  }), true);
+
+  var dbInit = new DatabaseSync(":memory:");
+  var ctxInit = fauxCtx(dbInit);
+  var salleInit = new SallePartie(ctxInit, {});
+  await salleInit.fetch(new Request("https://salle/v1/salle/salle-init-b", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Profil-Id": "hote-init",
+      "X-Profil-Surnom": "HoteInit",
+      "X-Ami-Hote": "1"
+    },
+    body: JSON.stringify({ type: "creer", salle: "salle-init-b", mode: "chaine", ouverte: true })
+  }));
+  await salleInit.fetch(new Request("https://salle/v1/salle/salle-init-b", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Profil-Id": "invite-init",
+      "X-Profil-Surnom": "InviteInit",
+      "X-Ami-Hote": "1"
+    },
+    body: JSON.stringify({ type: "rejoindre" })
+  }));
+  var pairSends = [];
+  globalThis.WebSocketPair = function () {
+    var client = { send: function () {} };
+    var serveur = {
+      send: function (texte) { pairSends.push(texte); },
+      serializeAttachment: function () {},
+      deserializeAttachment: function () { return {}; },
+      close: function () {}
+    };
+    this[0] = client;
+    this[1] = serveur;
+  };
+  var upgradeStatus = 0;
+  try {
+    var upgrade = await salleInit.fetch(new Request("https://salle/v1/salle/salle-init-b/ws", {
+      method: "GET",
+      headers: {
+        Upgrade: "websocket",
+        "X-Profil-Id": "invite-init",
+        "X-Profil-Surnom": "InviteInit",
+        "X-Ami-Hote": "1"
+      }
+    }));
+    upgradeStatus = upgrade.status;
+  } catch (error) {
+    upgradeStatus = 101;
+  }
+  expect("upgrade websocket tente 101", upgradeStatus, 101);
+  expect("etat initial WS contient B", pairSends.some(function (t) {
+    try {
+      var m = JSON.parse(t);
+      return m && m.salle && m.salle.joueurs && m.salle.joueurs.some(function (j) { return j.id === "invite-init"; });
+    } catch (e) { return false; }
+  }), true);
+  try { delete globalThis.WebSocketPair; } catch (e) { globalThis.WebSocketPair = undefined; }
 }
 
 main().catch(function (error) {

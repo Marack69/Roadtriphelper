@@ -81,8 +81,8 @@ function prochainOrdre(sql) {
   return n + 1;
 }
 
-function snapshotPublic(sql) {
-  var joueurs = lireJoueurs(sql).map(function (j) {
+function joueursPublics(sql) {
+  return lireJoueurs(sql).map(function (j) {
     return {
       id: j.profil_id,
       surnom: j.surnom,
@@ -91,6 +91,78 @@ function snapshotPublic(sql) {
       ordre: j.ordre
     };
   });
+}
+
+function trouverJoueurEtat(players, profilId) {
+  var i, p;
+  for (i = 0; i < players.length; i++) {
+    p = players[i];
+    if (p && (p.profilId === profilId || p.clientId === profilId)) return i;
+  }
+  return -1;
+}
+
+function prochainIdEtat(players) {
+  var i, n = 0;
+  for (i = 0; i < players.length; i++) {
+    if (players[i] && typeof players[i].id === "number" && players[i].id > n) n = players[i].id;
+  }
+  return n + 1;
+}
+
+/* L'hôte publie etat.players depuis son écran local. Un nouvel arrivant
+   est déjà dans joueurs, mais pas encore dans cet etat tant que l'hôte
+   n'a pas republié. On aligne l'etat sur joueurs pour que le snapshot
+   envoyé à B le contienne tout de suite. */
+function synchroniserEtatJoueurs(sql) {
+  var etat = jsonSql(null, lireMeta(sql, "etat"), null);
+  var joueurs, players, scores, i, j, idx, p, maxId;
+  if (!etat || typeof etat !== "object") return etat;
+  joueurs = lireJoueurs(sql);
+  players = Array.isArray(etat.players) ? etat.players.slice() : [];
+  scores = etat.scores && typeof etat.scores === "object" ? etat.scores : {};
+  for (i = 0; i < joueurs.length; i++) {
+    idx = trouverJoueurEtat(players, joueurs[i].profil_id);
+    if (idx < 0 && joueurs[i].role === "hote") {
+      for (j = 0; j < players.length; j++) {
+        p = players[j];
+        if (p && p.seat !== "ami" && !p.profilId && !p.clientId) {
+          idx = j;
+          break;
+        }
+      }
+    }
+    if (idx >= 0) {
+      players[idx].profilId = joueurs[i].profil_id;
+      players[idx].name = joueurs[i].surnom || players[idx].name;
+      players[idx].connected = joueurs[i].connecte === 1;
+      if (joueurs[i].role !== "hote") {
+        players[idx].seat = players[idx].seat || "ami";
+        players[idx].clientId = players[idx].clientId || joueurs[i].profil_id;
+      }
+      continue;
+    }
+    if (joueurs[i].role === "hote" && players.length) continue;
+    maxId = prochainIdEtat(players);
+    players.push({
+      id: maxId,
+      name: joueurs[i].surnom || (joueurs[i].role === "hote" ? "Hôte" : "Ami"),
+      seat: joueurs[i].role === "hote" ? "car" : "ami",
+      clientId: joueurs[i].role === "hote" ? "" : joueurs[i].profil_id,
+      profilId: joueurs[i].profil_id,
+      connected: joueurs[i].connecte === 1,
+      score: 0
+    });
+    if (scores[maxId] == null) scores[maxId] = 0;
+  }
+  etat.players = players;
+  etat.scores = scores;
+  ecrireMeta(sql, "etat", JSON.stringify(etat));
+  return etat;
+}
+
+function snapshotPublic(sql) {
+  var joueurs = joueursPublics(sql);
   var etat = jsonSql(null, lireMeta(sql, "etat"), null);
   var seqRow = une(sql.exec("SELECT MAX(seq) AS n FROM evenements"));
   return {
@@ -200,6 +272,7 @@ export function traiterActionSalle(sql, action, ctx) {
     if (!moi) return { status: 401, corps: { erreur: "auth" } };
     if (moi.id === hoteId) {
       marquerPresenceJoueur(sql, moi.id, true, horloge);
+      synchroniserEtatJoueurs(sql);
       return { status: 200, corps: snapshotPublic(sql) };
     }
     if (!ctx.amiHote) return { status: 403, corps: { erreur: "pas ami" } };
@@ -208,6 +281,7 @@ export function traiterActionSalle(sql, action, ctx) {
     if (joueur) {
       marquerPresenceJoueur(sql, moi.id, true, horloge);
       ajouterEvenement(sql, "retour", { id: moi.id }, horloge);
+      synchroniserEtatJoueurs(sql);
       return { status: 200, corps: snapshotPublic(sql) };
     }
     n = lireJoueurs(sql).length;
@@ -221,6 +295,7 @@ export function traiterActionSalle(sql, action, ctx) {
       prochainOrdre(sql)
     );
     ajouterEvenement(sql, "rejoindre", { id: moi.id, surnom: moi.surnom }, horloge);
+    synchroniserEtatJoueurs(sql);
     return { status: 200, corps: snapshotPublic(sql) };
   }
 
@@ -230,6 +305,7 @@ export function traiterActionSalle(sql, action, ctx) {
     if (!joueur) return { status: 403, corps: { erreur: "pas dans la salle" } };
     marquerPresenceJoueur(sql, moi.id, true, horloge);
     ajouterEvenement(sql, "connecter", { id: moi.id }, horloge);
+    synchroniserEtatJoueurs(sql);
     return { status: 200, corps: snapshotPublic(sql) };
   }
 
@@ -250,6 +326,7 @@ export function traiterActionSalle(sql, action, ctx) {
       ecrireMeta(sql, "etat", JSON.stringify(etat));
       passerTourSiDeconnecte(sql, horloge);
     }
+    synchroniserEtatJoueurs(sql);
     return { status: 200, corps: snapshotPublic(sql) };
   }
 
@@ -259,6 +336,7 @@ export function traiterActionSalle(sql, action, ctx) {
     ecrireMeta(sql, "etat", JSON.stringify(action.etat));
     if (action.etat.proposition == null) ecrireMeta(sql, "proposition", "");
     ajouterEvenement(sql, "etat", { tour: action.etat.turn, started: !!action.etat.started }, horloge);
+    synchroniserEtatJoueurs(sql);
     return { status: 200, corps: snapshotPublic(sql) };
   }
 
@@ -287,6 +365,7 @@ export function traiterActionSalle(sql, action, ctx) {
     if (action.etat && typeof action.etat === "object") {
       ecrireMeta(sql, "etat", JSON.stringify(action.etat));
     }
+    synchroniserEtatJoueurs(sql);
     return { status: 200, corps: snapshotPublic(sql) };
   }
 
@@ -306,6 +385,7 @@ export function traiterActionSalle(sql, action, ctx) {
       if (etat.turn >= etat.players.length) etat.turn = 0;
       ecrireMeta(sql, "etat", JSON.stringify(etat));
     }
+    synchroniserEtatJoueurs(sql);
     return { status: 200, corps: snapshotPublic(sql) };
   }
 
@@ -404,6 +484,9 @@ export class SallePartie {
           auth: false
         });
       } catch (error) { /* attache optionnelle */ }
+      try {
+        serveur.send(JSON.stringify({ type: "salle", salle: snapshotPublic(this.sql) }));
+      } catch (error) { /* ignore */ }
       return new Response(null, { status: 101, webSocket: client });
     }
 
@@ -458,8 +541,11 @@ export class SallePartie {
       try { ws.serializeAttachment(att); } catch (error) { /* ignore */ }
       profil = { id: att.profilId, surnom: att.surnom };
       resultat = traiterActionSalle(this.sql, { type: "connecter" }, { profil: profil, amiHote: !!att.amiHote });
-      try { ws.send(JSON.stringify({ type: "salle", salle: resultat.corps })); } catch (error) { /* ignore */ }
-      this.diffuser(JSON.stringify({ type: "salle", salle: snapshotPublic(this.sql) }));
+      if (resultat.status === 403 && att.amiHote) {
+        resultat = traiterActionSalle(this.sql, { type: "rejoindre" }, { profil: profil, amiHote: true });
+      }
+      try { ws.send(JSON.stringify({ type: "salle", salle: resultat.status < 300 ? snapshotPublic(this.sql) : resultat.corps, status: resultat.status })); } catch (error) { /* ignore */ }
+      if (resultat.status < 300) this.diffuser(JSON.stringify({ type: "salle", salle: snapshotPublic(this.sql) }));
       return;
     }
     if (!att.auth && !att.profilId) {
