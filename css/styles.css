@@ -1805,6 +1805,13 @@ body.partie-terminee #play {
   margin-top: 4px;
 }
 body.partie-terminee #ranking { gap: 4px; }
+body.partie-terminee .ranking-solo { display: none; }
+body.partie-terminee .defi-ami-fin,
+body.partie-terminee .partage-fin,
+body.partie-terminee .amis-envoi { opacity: 0.92; }
+body.partie-terminee .partage-actions .btn,
+body.partie-terminee .partage-qr-choix .btn,
+body.partie-terminee #btn-defi-ami { min-height: 40px; font-size: 0.92rem; }
 body.partie-terminee .ranking-list,
 body.partie-terminee #ranking-noms { display: none; }
 body.partie-terminee .ranking-actions {
@@ -1896,6 +1903,11 @@ body.partie-terminee #play {
 body.partie-terminee #play-scores {
   min-height: 0;
   overflow: hidden;
+  align-self: start;
+  height: auto;
+}
+body.partie-terminee #ranking {
+  flex: 0 0 auto;
 }
 .ranking-noms {
   margin: 0;

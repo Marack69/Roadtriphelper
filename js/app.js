@@ -2478,7 +2478,7 @@
     }
     var ligneSolo = $("ranking-solo");
     if (ligneSolo) {
-      var montrerSolo = !!(soloActif() && game.finished && !game.started);
+      var montrerSolo = false;
       ligneSolo.hidden = !montrerSolo;
       ligneSolo.textContent = montrerSolo && window.Solo
         ? window.Solo.texteFin(game.niveauId, game.categorieId, langUi(), window.Categorie)
@@ -5944,13 +5944,8 @@
   }
 
   function partagerFin() {
-    var texte = ($("claudia-bubble") && $("claudia-bubble").textContent) || "";
-    var plan = window.Fin ? window.Fin.planPartage(navigator) : "copier";
-    if (plan === "share") {
-      navigator.share({ text: texte }).catch(function () { copyText(texte); });
-      return;
-    }
-    copyText(texte);
+    qrMode = "resultat";
+    renderRanking();
   }
 
   function endGame() {
@@ -12780,7 +12775,7 @@
       "vote-passagers", "vote-kicker", "vote-titre", "vote-consigne", "vote-liste", "vote-compte", "vote-resultat", "vote-attente", "btn-vote-clore", "vote-passagers-opt",
       "ranking-noms", "ranking-defi-ami", "defi-ami-fin", "btn-defi-ami", "defi-ami-inclure-surnom", "defi-ami-surnom-label", "defi-ami-surnom",
       "partage-fin", "btn-partage-x", "btn-partage-facebook",
-      "partage-qr", "partage-qr-hint", "partage-sans-prenoms", "btn-qr-jeu", "btn-qr-resultat",
+      "partage-qr", "partage-qr-hint", "partage-sans-prenoms", "btn-qr-jeu",
       "panel-defi-ami", "defi-ami-titre", "defi-ami-texte", "btn-defi-ami-relever", "btn-defi-ami-accueil",
       "panel-resultat", "resultat-titre", "resultat-texte", "btn-resultat-x", "btn-resultat-facebook", "btn-resultat-jeu",
       "panel-parties", "btn-parties", "parties-titre", "parties-defi", "parties-solo", "parties-liste", "btn-effacer-donnees", "btn-parties-fermer",

@@ -621,6 +621,11 @@
             <p id="ranking-defi-ami" class="ranking-defi-ami" hidden></p>
             <ol id="ranking-list" class="scores ranking-list"></ol>
             <p id="ranking-noms" class="ranking-noms"></p>
+            <div class="ranking-actions">
+              <button type="button" class="btn block" id="btn-replay-same" hidden>Rejouer ce mode</button>
+              <button type="button" class="btn secondary block" id="btn-other" hidden>Changer de mode</button>
+              <button type="button" class="btn secondary block" id="btn-partager" hidden>Partager</button>
+            </div>
             <div id="amis-envoi" class="amis-envoi" hidden>
               <button type="button" class="btn block" id="btn-amis-envoyer">Envoyer mon résultat à mes amis</button>
               <p id="amis-envoi-msg" class="hint" hidden></p>
@@ -645,16 +650,10 @@
               <div class="partage-qr-wrap">
                 <div class="partage-qr-choix">
                   <button type="button" class="btn secondary" id="btn-qr-jeu">Ouvrir le jeu sur le téléphone</button>
-                  <button type="button" class="btn" id="btn-qr-resultat">Partager ce résultat</button>
                 </div>
                 <div id="partage-qr" class="partage-qr" role="img" aria-label="Code QR du résultat"></div>
                 <p id="partage-qr-hint" class="hint">Scanne pour ouvrir ce résultat</p>
               </div>
-            </div>
-            <div class="ranking-actions">
-              <button type="button" class="btn block" id="btn-replay-same" hidden>Rejouer ce mode</button>
-              <button type="button" class="btn secondary block" id="btn-other" hidden>Changer de mode</button>
-              <button type="button" class="btn secondary block" id="btn-partager" hidden>Partager</button>
             </div>
           </section>
         </section>

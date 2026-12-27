@@ -2696,7 +2696,7 @@
     expect("surnom du défi décoché", pageJeu.indexOf('id="defi-ami-inclure-surnom"') !== -1 && !/id="defi-ami-inclure-surnom"[^>]*checked/.test(pageJeu), true);
     expect("accueil du défi", pageJeu.indexOf('id="panel-defi-ami"') !== -1 && pageJeu.indexOf('id="btn-defi-ami-relever"') !== -1 && pageJeu.indexOf("Relever le défi") !== -1, true);
     expect("option sans les prénoms", pageJeu.indexOf('id="partage-sans-prenoms"') !== -1 && /id="partage-sans-prenoms"[^>]*checked/.test(pageJeu), true);
-    expect("deux choix de QR", pageJeu.indexOf('id="btn-qr-jeu"') !== -1 && pageJeu.indexOf('id="btn-qr-resultat"') !== -1, true);
+    expect("un seul partage général", pageJeu.indexOf('id="btn-qr-jeu"') !== -1 && pageJeu.indexOf('id="btn-partager"') !== -1 && pageJeu.indexOf('id="btn-qr-resultat"') === -1, true);
     expect("page résultat #r=", pageJeu.indexOf('id="panel-resultat"') !== -1 && pageJeu.indexOf('id="resultat-texte"') !== -1, true);
     expect("écran Mes parties", pageJeu.indexOf('id="btn-parties"') !== -1 && pageJeu.indexOf('id="panel-parties"') !== -1 && pageJeu.indexOf("Mes parties") !== -1, true);
     expect("Open Graph complet", pageJeu.indexOf('property="og:title"') !== -1 && pageJeu.indexOf('property="og:description"') !== -1 && pageJeu.indexOf('property="og:url"') !== -1 && pageJeu.indexOf('property="og:type"') !== -1, true);
@@ -5286,7 +5286,7 @@
                     }).then(function () {
                       return new Promise(function (r) { setTimeout(r, 800); });
                     }).then(function () {
-                      var exprFin = "(function(){var ids=['btn-partage-x','btn-partage-facebook','btn-replay-same','btn-other','partage-qr','partage-sans-prenoms','btn-qr-jeu','btn-qr-resultat','btn-defi-ami','defi-ami-inclure-surnom'];var bad=[];var i,el,r;for(i=0;i<ids.length;i++){el=document.getElementById(ids[i]);if(!el||el.hidden){bad.push(ids[i]+'?');continue;}r=el.getBoundingClientRect();if(r.height<8||r.bottom>window.innerHeight+1||r.top<0||r.right>window.innerWidth+1)bad.push(ids[i]);}var qr=document.getElementById('partage-qr');var svg=qr&&qr.querySelector('svg');return bad.join(',')+'|'+document.documentElement.scrollHeight+'|'+document.documentElement.clientHeight+'|'+(svg?'qr':'vide')+'|'+(document.getElementById('ranking-noms')||{}).textContent;})()";
+                      var exprFin = "(function(){var ids=['btn-partage-x','btn-partage-facebook','btn-replay-same','btn-other','btn-partager','partage-qr','partage-sans-prenoms','btn-qr-jeu','btn-defi-ami','defi-ami-inclure-surnom'];var bad=[];var i,el,r;for(i=0;i<ids.length;i++){el=document.getElementById(ids[i]);if(!el||el.hidden){bad.push(ids[i]+'?');continue;}r=el.getBoundingClientRect();if(r.height<8||r.bottom>window.innerHeight+1||r.top<0||r.right>window.innerWidth+1)bad.push(ids[i]);}var qr=document.getElementById('partage-qr');var svg=qr&&qr.querySelector('svg');return bad.join(',')+'|'+document.documentElement.scrollHeight+'|'+document.documentElement.clientHeight+'|'+(svg?'qr':'vide')+'|'+(document.getElementById('ranking-noms')||{}).textContent;})()";
                       return send("Runtime.evaluate", { expression: exprFin, returnByValue: true }, sid);
                     }).then(function (res) {
                       var value = res.result && res.result.value ? String(res.result.value) : "erreur";
