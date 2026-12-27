@@ -2954,9 +2954,8 @@
     rows = rows || [];
     for (i = 0; i < rows.length; i++) {
       row = rows[i];
-      ligne = document.createElement("div");
+      ligne = document.createElement("li");
       ligne.className = "amis-ligne";
-      ligne.setAttribute("role", "listitem");
       nom = document.createElement("span");
       nom.textContent = (row.surnom || "") + (row.code ? " · " + row.code : "");
       if (actions === "amis") {
@@ -4621,6 +4620,7 @@
   }
 
   function celebrate() {
+    if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     var host = document.querySelector(".claudia-hero");
     if (!host) return;
     var i, star;
@@ -8730,6 +8730,26 @@
     return once;
   }
 
+  function mouvementReduit() {
+    try {
+      return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function montrerPortraitFixe() {
+    var video = $("portrait-video");
+    var frame = $("portrait");
+    if (frame) frame.classList.remove("is-away");
+    if (!video) return;
+    try { video.pause(); } catch (error) {}
+    video.removeAttribute("src");
+    try { video.load(); } catch (error) {}
+    video.hidden = false;
+    video.poster = window.Version ? window.Version.asset("assets/claudia/portrait.jpg") : "assets/claudia/portrait.jpg";
+  }
+
   function playPortraitClip(clip, thenIdle, done) {
     var video = $("portrait-video");
     var frame = $("portrait");
@@ -8738,6 +8758,11 @@
     var empty = frame ? frame.querySelector(".portrait-empty") : null;
     if (empty) empty.hidden = true;
     video.hidden = false;
+    if (mouvementReduit()) {
+      montrerPortraitFixe();
+      if (done) done();
+      return;
+    }
     var finished = false;
     function finish() {
       if (finished) return;
