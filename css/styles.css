@@ -275,12 +275,15 @@ body.relais-panne.partie-en-cours .claudia-hero { margin-bottom: 4px; }
   body.relais-panne.partie-en-cours #scores-hint { display: none; }
   body.relais-panne.partie-en-cours #btn-finir { min-height: 40px; }
   body.relais-panne.partie-en-cours .letter { font-size: clamp(2.2rem, 8vh, 4.2rem); }
+  body.relais-panne.partie-en-cours .found-frame figcaption { display: none; }
 }
 @media (max-width: 700px) {
   body.relais-panne.partie-en-cours .frame-row { width: min(100%, 148px); }
   body.relais-panne.partie-en-cours .claudia-bubble { min-height: 36px; padding: 6px 10px; }
   body.relais-panne.partie-en-cours #scores-hint { display: none; }
   body.relais-panne.partie-en-cours #play .card { padding: 8px 10px; }
+  body.relais-panne.partie-en-cours .found-frame figcaption { display: none; }
+  html, body.partie-en-cours { overflow-x: hidden; }
 }
 
 .status-list { margin: 0; }
@@ -1593,10 +1596,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2026-12-26-21 */
+/* mur-pierre 2026-12-26-22 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-26-21");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-26-22");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;
@@ -3211,8 +3214,9 @@ body.fiche-ouverte .menu-modes { pointer-events: none; }
   body.accueil-modes .menu-modes-options { gap: 4px; }
   body.accueil-modes .mode-carte-nom { font-size: 0.98rem; }
   body.accueil-modes .mode-carte-ligne { font-size: 0.78rem; }
-  body.accueil-modes .mode-carte-aide { width: auto; font-size: 0.82rem; }
+  body.accueil-modes .mode-carte-aide { width: auto; font-size: 0.78rem; padding: 4px 6px; }
   body.accueil-modes .mode-option-label { grid-template-columns: 48px auto minmax(0, 1fr); }
+  body.accueil-modes .mode-option-label .mode-carte-nom { white-space: nowrap; font-size: 0.92rem; }
   body.accueil-modes .mode-carte-option .mode-carte-ligne { display: none; }
   body.partie-en-cours .wrap { padding: 6px 10px 6px; }
   body.partie-en-cours header { margin-bottom: 4px; }
@@ -3227,6 +3231,22 @@ body.fiche-ouverte .menu-modes { pointer-events: none; }
   body.partie-en-cours #play .card { padding: 8px 10px; }
   body.partie-en-cours #play .stack { gap: 4px; }
   body.partie-en-cours #btn-finir { min-height: 48px; }
+}
+@media (min-width: 701px) and (max-height: 740px) {
+  body.setup-en-cours .frame-row { display: none; }
+  body.setup-en-cours:not(.partie-en-cours):not(.partie-terminee) .claudia-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body.setup-en-cours .claudia-side,
+  body.setup-en-cours .btn-mic { width: 100%; }
+  body.setup-en-cours .btn-mic { min-height: 48px; }
+}
+@media (max-width: 700px) {
+  body.setup-en-cours .frame-row { display: none; }
+  body.setup-en-cours .claudia-hero { grid-template-columns: minmax(0, 1fr); }
+  body.setup-en-cours .claudia-side,
+  body.setup-en-cours .btn-mic { width: 100%; }
+  body.setup-en-cours .btn-mic { min-height: 48px; }
 }
 @media (min-width: 701px) and (max-height: 680px) {
   body.accueil-modes .heard-line,
