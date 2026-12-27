@@ -2577,6 +2577,7 @@
     expect("reglage montrer en ligne", pageJeu.indexOf('id="amis-montrer-en-ligne"') !== -1 && pageJeu.indexOf("Me montrer en ligne") !== -1, true);
     expect("montrer en ligne decoche", pageJeu.indexOf('id="amis-montrer-en-ligne"') !== -1 && !/id="amis-montrer-en-ligne"[^>]*checked/.test(pageJeu), true);
     expect("ouvrir aux amis", pageJeu.indexOf('id="amis-ouvrir-partie"') !== -1 && pageJeu.indexOf("Ouverte aux amis") !== -1, true);
+    expect("invite cache la case ouverte aux amis", jeu.indexOf('labelOuvrir.hidden = amisRole === "invite"') !== -1, true);
     expect("invite fusionne joueurs du snapshot", jeu.indexOf("fusionnerJoueursPartie") !== -1 && jeu.indexOf("inclureHote: true") !== -1, true);
     expect("hote republie après nouvel arrivant", jeu.indexOf("game.players.length !== avantHote") !== -1, true);
     expect("arbitrage hote", pageJeu.indexOf('id="btn-amis-nom-ok"') !== -1 && pageJeu.indexOf('id="btn-amis-nom-non"') !== -1, true);
@@ -2632,6 +2633,7 @@
     var wranglerAmis = require("fs").readFileSync(require("path").join(__dirname, "../amis-worker/wrangler.toml"), "utf8");
     expect("worker amis séparé", wranglerAmis.indexOf('name = "jeu-des-noms-amis"') !== -1 && wranglerAmis.indexOf('binding = "DB"') !== -1 && wranglerAmis.indexOf("4fbd458e-d555-4a20-a005-48c0c83fc76a") !== -1, true);
     expect("database_id renseigne", /database_id = "4fbd458e-d555-4a20-a005-48c0c83fc76a"/.test(wranglerAmis), true);
+    expect("constantes worker hors index", require("fs").readFileSync(require("path").join(__dirname, "../amis-worker/src/index.js"), "utf8").indexOf("export var ORIGINE") === -1 && require("fs").existsSync(require("path").join(__dirname, "../amis-worker/src/constantes.js")), true);
     expect("relais intact", require("fs").readFileSync(require("path").join(__dirname, "../jeu-des-noms-relais/wrangler.toml"), "utf8").indexOf("jeu-des-noms-relais") !== -1, true);
     expect("bouton contre Claudia", pageJeu.indexOf('id="btn-solo-claudia"') !== -1, true);
     expect("bouton élimination", pageJeu.indexOf('id="btn-elimination"') !== -1, true);

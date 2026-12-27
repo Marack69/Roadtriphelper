@@ -3630,6 +3630,8 @@
     }
     document.body.classList.toggle("partie-amis", !barre.hidden);
     if ($("amis-ouvrir-partie")) {
+      var labelOuvrir = $("amis-ouvrir-partie").closest ? $("amis-ouvrir-partie").closest("label") : $("amis-ouvrir-partie").parentNode;
+      if (labelOuvrir) labelOuvrir.hidden = amisRole === "invite";
       $("amis-ouvrir-partie").disabled = amisRole === "invite" || !compatible;
       $("amis-ouvrir-partie").checked = !!salleAmisId && amisRole === "hote";
     }

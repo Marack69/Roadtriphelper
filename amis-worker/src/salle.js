@@ -161,6 +161,25 @@ function synchroniserEtatJoueurs(sql) {
   return etat;
 }
 
+function identiteServeur(headers) {
+  return {
+    id: (headers && headers.get("X-Profil-Id")) || "",
+    surnom: (headers && headers.get("X-Profil-Surnom")) || ""
+  };
+}
+
+function actionSansIdentiteClient(action) {
+  var out = {};
+  var cle;
+  action = action && typeof action === "object" ? action : {};
+  for (cle in action) {
+    if (!Object.prototype.hasOwnProperty.call(action, cle)) continue;
+    if (cle === "profil" || cle === "profilId" || cle === "profil_id" || cle === "hote" || cle === "moi") continue;
+    out[cle] = action[cle];
+  }
+  return out;
+}
+
 function snapshotPublic(sql) {
   var joueurs = joueursPublics(sql);
   var etat = jsonSql(null, lireMeta(sql, "etat"), null);
@@ -478,8 +497,8 @@ export class SallePartie {
       this.ctx.acceptWebSocket(serveur);
       try {
         serveur.serializeAttachment({
-          profilId: request.headers.get("X-Profil-Id") || "",
-          surnom: request.headers.get("X-Profil-Surnom") || "",
+          profilId: identiteServeur(request.headers).id,
+          surnom: identiteServeur(request.headers).surnom,
           amiHote: request.headers.get("X-Ami-Hote") === "1",
           auth: false
         });
@@ -491,10 +510,7 @@ export class SallePartie {
     }
 
     if (request.method === "GET") {
-      profil = {
-        id: request.headers.get("X-Profil-Id") || "",
-        surnom: request.headers.get("X-Profil-Surnom") || ""
-      };
+      profil = identiteServeur(request.headers);
       resultat = traiterActionSalle(this.sql, { type: url.searchParams.get("depuis") != null ? "depuis" : "lire", seq: Number(url.searchParams.get("depuis") || "0") }, {
         profil: profil,
         amiHote: request.headers.get("X-Ami-Hote") === "1"
@@ -508,11 +524,8 @@ export class SallePartie {
       return reponseJson({ erreur: "json invalide" }, 400, origin, origineOk);
     }
     action = corps && typeof corps === "object" ? corps : {};
-    profil = {
-      id: request.headers.get("X-Profil-Id") || "",
-      surnom: request.headers.get("X-Profil-Surnom") || ""
-    };
-    resultat = traiterActionSalle(this.sql, action, {
+    profil = identiteServeur(request.headers);
+    resultat = traiterActionSalle(this.sql, actionSansIdentiteClient(action), {
       profil: profil,
       amiHote: request.headers.get("X-Ami-Hote") === "1"
     });
@@ -535,9 +548,11 @@ export class SallePartie {
     }
     att = att || {};
     if (data && data.type === "auth") {
+      if (!att.profilId) {
+        try { ws.send(JSON.stringify({ erreur: "auth" })); } catch (error) { /* ignore */ }
+        return;
+      }
       att.auth = true;
-      att.profilId = data.id || att.profilId;
-      att.surnom = data.surnom || att.surnom;
       try { ws.serializeAttachment(att); } catch (error) { /* ignore */ }
       profil = { id: att.profilId, surnom: att.surnom };
       resultat = traiterActionSalle(this.sql, { type: "connecter" }, { profil: profil, amiHote: !!att.amiHote });
@@ -548,12 +563,12 @@ export class SallePartie {
       if (resultat.status < 300) this.diffuser(JSON.stringify({ type: "salle", salle: snapshotPublic(this.sql) }));
       return;
     }
-    if (!att.auth && !att.profilId) {
+    if (!att.profilId) {
       try { ws.send(JSON.stringify({ erreur: "auth" })); } catch (error) { /* ignore */ }
       return;
     }
     profil = { id: att.profilId, surnom: att.surnom };
-    resultat = traiterActionSalle(this.sql, data, { profil: profil, amiHote: !!att.amiHote });
+    resultat = traiterActionSalle(this.sql, actionSansIdentiteClient(data), { profil: profil, amiHote: !!att.amiHote });
     try { ws.send(JSON.stringify({ type: "salle", salle: resultat.corps, status: resultat.status })); } catch (error) { /* ignore */ }
     if (resultat.status < 300) this.diffuser(JSON.stringify({ type: "salle", salle: snapshotPublic(this.sql) }));
   }
