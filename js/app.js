@@ -2525,6 +2525,7 @@
         })
         : "";
     }
+    peindrePodiumFin(rows);
     if (gagnant) gagnant.textContent = window.Noms.annonceClassement ? window.Noms.annonceClassement(rows) : "";
     if (gagnant && window.Chrono && window.Chrono.actif(game.typeId)) {
       var modeFin = libelleMode(window.Noms.partyType(game.typeId)) || (window.Phrases ? window.Phrases.t("partyContre") : "Contre-la-montre");
@@ -4317,11 +4318,15 @@
     document.body.classList.toggle("joueurs-nombreux", finished && game.players.length >= 4);
     if ($("btn-replay-same")) {
       $("btn-replay-same").hidden = !finished || roomRole === "guest";
-      $("btn-replay-same").textContent = window.Phrases ? window.Phrases.t("replaySame") : "Rejouer";
+      $("btn-replay-same").textContent = langUi() === "en" ? "Replay this mode" : "Rejouer ce mode";
     }
     if ($("btn-other")) {
       $("btn-other").hidden = !finished || roomRole === "guest";
-      $("btn-other").textContent = window.Phrases ? window.Phrases.t("goHome") : "Accueil";
+      $("btn-other").textContent = langUi() === "en" ? "Change mode" : "Changer de mode";
+    }
+    if ($("btn-partager")) {
+      $("btn-partager").hidden = !finished || roomRole === "guest";
+      $("btn-partager").textContent = langUi() === "en" ? "Share" : "Partager";
     }
     if ($("game-form")) $("game-form").hidden = finished;
     if ($("btn-listen")) $("btn-listen").hidden = finished;
@@ -4464,6 +4469,8 @@
 
   function startGame() {
     if (game.players.length < 1) return;
+    finVoixFaite = false;
+    recordsFin = [];
     dernierTour = null;
     if (!game.mode) game.mode = "strict";
     game.finished = false;
@@ -5773,6 +5780,66 @@
     return true;
   }
 
+  var finVoixFaite = false;
+  var recordsFin = [];
+
+  function recordsAvantFin() {
+    var store = magasin();
+    var out = [];
+    var i, points, profil, avant;
+    if (!store || !window.Fin) return out;
+    for (i = 0; i < game.players.length; i++) {
+      if (!game.players[i] || game.players[i].cpu) continue;
+      points = game.scores[game.players[i].id] || 0;
+      profil = null;
+      try { profil = store.lireProfil(game.players[i].name); } catch (error) { profil = null; }
+      avant = profil && typeof profil.meilleurScore === "number" ? profil.meilleurScore : 0;
+      if (window.Fin.estRecord(points, avant)) {
+        out.push({ name: game.players[i].name, points: points });
+      }
+    }
+    return out;
+  }
+
+  function peindrePodiumFin(rows) {
+    var box = $("ranking-podium");
+    var record = $("ranking-record");
+    var places, i, li, rang, nom;
+    if (box && window.Fin) {
+      while (box.firstChild) box.removeChild(box.firstChild);
+      places = window.Fin.podium(rows);
+      box.hidden = !places.length;
+      for (i = 0; i < places.length; i++) {
+        li = document.createElement("li");
+        rang = document.createElement("span");
+        rang.className = "podium-rang";
+        rang.textContent = places[i].rang === 1 ? "1er" : (places[i].rang === 2 ? "2e" : "3e");
+        if (langUi() === "en") rang.textContent = places[i].rang === 1 ? "1st" : (places[i].rang === 2 ? "2nd" : "3rd");
+        nom = document.createElement("span");
+        nom.textContent = places[i].name + " · " + places[i].points;
+        li.appendChild(rang);
+        li.appendChild(nom);
+        box.appendChild(li);
+      }
+    }
+    if (record) {
+      record.hidden = !recordsFin.length;
+      record.textContent = recordsFin.length && window.Fin
+        ? window.Fin.texteRecord(recordsFin[0].name, recordsFin[0].points, langUi())
+        : "";
+    }
+  }
+
+  function partagerFin() {
+    var texte = ($("claudia-bubble") && $("claudia-bubble").textContent) || "";
+    var plan = window.Fin ? window.Fin.planPartage(navigator) : "copier";
+    if (plan === "share") {
+      navigator.share({ text: texte }).catch(function () { copyText(texte); });
+      return;
+    }
+    copyText(texte);
+  }
+
   function endGame() {
     if (!game.started || !game.players.length) return;
     dernierTour = null;
@@ -5841,6 +5908,7 @@
     clearWho();
     hidePerson();
     saveGame();
+    recordsFin = recordsAvantFin();
     enregistrerProfilsFin();
     if (defiActif() && compteSerieDefiAmi()) enregistrerDefiFin();
     ouvrirVoteFin();
@@ -5850,7 +5918,14 @@
     setClaudia("content");
     setBubble(speech);
     playPortraitClip("depart", false, function () { showPortraitAway(); });
-    if (claudiaOn()) speak(speech, function () {}, "fin");
+    if (recordsFin.length && window.Fin) {
+      speech = speech + " " + window.Fin.texteRecord(recordsFin[0].name, recordsFin[0].points, langUi());
+      setBubble(speech);
+    }
+    if (claudiaOn() && !finVoixFaite) {
+      finVoixFaite = true;
+      speak(speech, function () {}, "fin");
+    }
     if (window.Config && window.Config.NTFY && tracesCompletes) {
       tracesNouvelles = true;
       dernierEnvoiTraces = Date.now();
@@ -11856,6 +11931,7 @@
       if ($("report-details").open) $("report-full").value = buildReport();
     });
     $("btn-replay-same").addEventListener("click", replaySame);
+    if ($("btn-partager")) $("btn-partager").addEventListener("click", partagerFin);
     $("btn-other").addEventListener("click", backToSetup);
     $("btn-new-game").addEventListener("click", function () {
       ouvrirMode("chaine", commencer);
@@ -12573,7 +12649,7 @@
       "game-msg",
       "score-list", "history",
       "btn-replay-same", "btn-other",
-      "ranking", "ranking-title", "ranking-winner", "ranking-defi", "ranking-serie", "ranking-categorie", "ranking-solo", "ranking-elimination", "ranking-coop", "ranking-equipes", "ranking-vote", "ranking-rejeu", "ranking-list",
+      "ranking", "ranking-title", "ranking-podium", "ranking-record", "ranking-winner", "btn-partager", "ranking-defi", "ranking-serie", "ranking-categorie", "ranking-solo", "ranking-elimination", "ranking-coop", "ranking-equipes", "ranking-vote", "ranking-rejeu", "ranking-list",
       "vote-passagers", "vote-kicker", "vote-titre", "vote-consigne", "vote-liste", "vote-compte", "vote-resultat", "vote-attente", "btn-vote-clore", "vote-passagers-opt",
       "ranking-noms", "ranking-defi-ami", "defi-ami-fin", "btn-defi-ami", "defi-ami-inclure-surnom", "defi-ami-surnom-label", "defi-ami-surnom",
       "partage-fin", "btn-partage-x", "btn-partage-facebook",

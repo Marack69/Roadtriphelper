@@ -1596,10 +1596,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2026-12-26-26 */
+/* mur-pierre 2026-12-26-31 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-26-26");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-26-31");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;
@@ -1804,7 +1804,42 @@ body.partie-terminee #play {
   grid-template-columns: 1fr;
   margin-top: 4px;
 }
-body.partie-terminee #ranking { gap: 6px; }
+body.partie-terminee #ranking { gap: 4px; }
+body.partie-terminee .ranking-list,
+body.partie-terminee #ranking-noms { display: none; }
+body.partie-terminee .ranking-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+}
+body.partie-terminee .partage-qr {
+  width: min(18vh, 120px);
+  height: min(18vh, 120px);
+  min-width: 96px;
+  min-height: 96px;
+}
+body.partie-terminee .claudia-hero { grid-template-columns: 72px minmax(0, 1fr); }
+body.partie-terminee .frame-row,
+body.partie-terminee .cadre { width: 72px; max-width: 72px; }
+.ranking-podium {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+}
+.ranking-podium li {
+  border: 1px solid rgba(232, 184, 74, 0.45);
+  border-radius: 10px;
+  padding: 6px 8px;
+  text-align: center;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.ranking-podium .podium-rang { display: block; color: var(--gold); font-size: 0.85rem; }
+.ranking-record { margin: 0; color: var(--gold); font-weight: 800; }
+body.partie-terminee .ranking-actions .btn { min-height: 48px; }
 body.partie-terminee #ranking-winner { display: none; }
 body.partie-terminee .ranking-actions .btn {
   min-height: 48px;
@@ -3187,6 +3222,17 @@ body.fiche-ouverte .menu-modes { pointer-events: none; }
   body:not(.partie-en-cours):not(.partie-terminee) .mode-carte-aide { font-size: 0.82rem; padding: 6px 8px; }
 }
 @media (max-width: 700px) {
+  body.partie-terminee .ranking-actions { grid-template-columns: 1fr; gap: 4px; }
+  body.partie-terminee .ranking-actions .btn { min-height: 44px; }
+  body.partie-terminee .ranking-podium { gap: 4px; }
+  body.partie-terminee .ranking-podium li { padding: 4px; font-size: 0.85rem; }
+  body.partie-terminee .partage-qr { width: 84px; height: 84px; min-width: 84px; min-height: 84px; }
+  body.partie-terminee #partage-qr-hint,
+  body.partie-terminee .ranking-solo,
+  body.partie-terminee .claudia-hero { display: none; }
+  body.partie-terminee .partage-actions .btn,
+  body.partie-terminee .partage-qr-choix .btn,
+  body.partie-terminee #btn-defi-ami { min-height: 40px; padding-top: 4px; padding-bottom: 4px; }
   .menu-modes-grille { grid-template-columns: 1fr 1fr; }
   .menu-modes-options { grid-template-columns: 1fr; }
   .mode-carte { min-height: 48px; padding: 6px 8px; }

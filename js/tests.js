@@ -36,6 +36,7 @@
   var Equipes = typeof window !== "undefined" ? window.Equipes : require("./equipes.js");
   var Vote = typeof window !== "undefined" ? window.Vote : require("./vote.js");
   var Modes = typeof window !== "undefined" ? window.Modes : require("./modes.js");
+  var Fin = typeof window !== "undefined" ? window.Fin : require("./fin.js");
   var VraiFaux = typeof window !== "undefined" ? window.VraiFaux : require("./vrai-faux.js");
   var PanneRelais = typeof window !== "undefined" ? window.PanneRelais : require("./panne-relais.js");
   var HorsLigne = typeof window !== "undefined" ? window.HorsLigne : require("../sw.js");
@@ -4228,6 +4229,7 @@
     expect("menu des modes dans la page", pageMenu.indexOf('id="menu-modes"') !== -1 && pageMenu.indexOf('id="btn-contre"') !== -1 && pageMenu.indexOf('id="btn-categorie"') !== -1 && pageMenu.indexOf('id="btn-menu-defi-ami"') !== -1 && pageMenu.indexOf('id="btn-vrai-faux"') !== -1, true);
     expect("fiche comment jouer dans la page", pageMenu.indexOf('id="panel-comment"') !== -1 && pageMenu.indexOf('id="btn-comment-ecouter"') !== -1 && pageMenu.indexOf('id="btn-comment-passer"') !== -1, true);
     expect("module modes chargé", pageMenu.indexOf("js/modes.js?v=" + Version.VERSION) !== -1 && require("fs").readFileSync(require("path").join(__dirname, "../tests.html"), "utf8").indexOf("js/modes.js?v=" + Version.VERSION) !== -1, true);
+    expect("module fin chargé", pageMenu.indexOf("js/fin.js?v=" + Version.VERSION) !== -1 && require("fs").readFileSync(require("path").join(__dirname, "../tests.html"), "utf8").indexOf("js/fin.js?v=" + Version.VERSION) !== -1, true);
     expect("cibles 48 px", cssMenu.indexOf("--tap-min: 48px") !== -1 && cssMenu.indexOf("min-height: 48px") !== -1, true);
     expect("menu tactile 48 px", cssMenu.indexOf(".menu-fab") !== -1 && /\.menu-fab \{[\s\S]*min-height: 48px/.test(cssMenu), true);
     expect("fiche sans phrase Grok", jeuMenu.indexOf("function parlerFiche") !== -1 && jeuMenu.slice(jeuMenu.indexOf("function parlerFiche"), jeuMenu.indexOf("function montrerFiche")).indexOf("relaisClient") === -1 && jeuMenu.slice(jeuMenu.indexOf("function parlerFiche"), jeuMenu.indexOf("function montrerFiche")).indexOf("/phrase") === -1, true);
@@ -4250,7 +4252,33 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2026-12-26-26");
+    expect("version demandée", Version.VERSION, "2026-12-26-31");
+    expect("podium trois places", Fin.podium([{ name: "Eric", points: 4 }, { name: "Mario", points: 9 }, { name: "Sam", points: 2 }, { name: "Lea", points: 1 }]).map(function (p) { return p.rang + ":" + p.name; }).join(","), "1:Mario,2:Eric,3:Sam");
+    expect("record battu", Fin.estRecord(12, 9), true);
+    expect("record égal pas battu", Fin.estRecord(9, 9), false);
+    expect("record annoncé une fois dans le texte", Fin.texteRecord("Eric", 12, "fr").indexOf("Nouveau record") !== -1, true);
+    expect("partage sans service externe", Fin.planPartage({}), "copier");
+    expect("partage natif si disponible", Fin.planPartage({ share: function () {} }), "share");
+    expect("série seulement si elle existe", Fin.texteSerie(0, 0, "fr"), "");
+    expect("série et meilleure série", Fin.texteSerie(3, 5, "fr"), "Série : 3 · Meilleure série : 5");
+    (function () {
+      var mem = {};
+      var store = Profil.openLocal({
+        getItem: function (k) { return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },
+        setItem: function (k, v) { mem[k] = String(v); },
+        removeItem: function (k) { delete mem[k]; }
+      });
+      store.enregistrerPartie({ date: "2026-12-26", mode: "Classique", joueurs: [{ name: "Eric", points: 8 }] });
+      expect("premier score devient le record", store.lireProfil("Eric").meilleurScore, 8);
+      expect("record pas encore battu", Fin.estRecord(8, store.lireProfil("Eric").meilleurScore), false);
+      expect("record battu ensuite", Fin.estRecord(11, store.lireProfil("Eric").meilleurScore), true);
+      store.enregistrerPartie({ date: "2026-12-26", mode: "Classique", joueurs: [{ name: "Eric", points: 11 }] });
+      expect("record local gardé", store.lireProfil("Eric").meilleurScore, 11);
+      store.effacer();
+      expect("effacer enlève le record", store.lireProfil("Eric"), null);
+    })();
+    expect("fin sans réseau", require("fs").readFileSync(require("path").join(__dirname, "fin.js"), "utf8").indexOf("fetch(") === -1, true);
+    expect("fin vocale une seule fois", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf("finVoixFaite") !== -1, true);
     expect("question d'inscription mise à jour pendant l'écoute", jeu.indexOf("inscription · question mise à jour pendant l'écoute") !== -1, true);
     expect("cadres masqués pendant l'inscription courte", cssMenu.indexOf("body.setup-en-cours .frame-row { display: none; }") !== -1, true);
     expect("inscription courte en une colonne", cssMenu.indexOf("body.setup-en-cours:not(.partie-en-cours):not(.partie-terminee) .claudia-hero") !== -1, true);
@@ -5256,6 +5284,47 @@
                       expect("noms dits " + label, parts[4], "21 noms");
                       return send("Target.closeTarget", { targetId: created.targetId });
                     });
+                  });
+                });
+              });
+            });
+            chain = chain.then(function () {
+              return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
+                return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
+                  var sid = attached.sessionId;
+                  var etatRejeu = {
+                    players: [{ id: 1, name: "Eric" }, { id: 2, name: "Mario" }],
+                    scores: { 1: 12, 2: 9 },
+                    history: [],
+                    started: false,
+                    finished: true,
+                    nextId: 3,
+                    counts: {},
+                    turn: 0,
+                    typeId: "contre",
+                    chronoSec: 15
+                  };
+                  var bootRejeu = "localStorage.setItem('rth-langue','fr');" +
+                    "sessionStorage.setItem('banc-tesla-jeu-v1'," + JSON.stringify(JSON.stringify(etatRejeu)) + ");" +
+                    "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){};this.stop=function(){};this.abort=function(){};};" +
+                    "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};}";
+                  return send("Emulation.setDeviceMetricsOverride", { width: 1180, height: 650, deviceScaleFactor: 1, mobile: false }, sid).then(function () {
+                    return send("Page.enable", {}, sid);
+                  }).then(function () {
+                    return send("Page.addScriptToEvaluateOnNewDocument", { source: bootRejeu }, sid);
+                  }).then(function () {
+                    return send("Page.navigate", { url: origin }, sid);
+                  }).then(function () {
+                    return new Promise(function (r) { setTimeout(r, 800); });
+                  }).then(function () {
+                    return send("Runtime.evaluate", { expression: "document.getElementById('btn-replay-same').click(); 'ok'", returnByValue: true }, sid);
+                  }).then(function () {
+                    return new Promise(function (r) { setTimeout(r, 400); });
+                  }).then(function () {
+                    return send("Runtime.evaluate", { expression: "(function(){var g=JSON.parse(sessionStorage.getItem('banc-tesla-jeu-v1')||'{}'); var noms=(g.players||[]).map(function(p){return p.name;}).join(','); return (g.typeId||'')+'|'+noms+'|'+(g.started?'oui':'non');})()", returnByValue: true }, sid);
+                  }).then(function (res) {
+                    expect("rejouer garde le mode et les joueurs", res.result && res.result.value, "contre|Eric,Mario|oui");
+                    return send("Target.closeTarget", { targetId: created.targetId });
                   });
                 });
               });
