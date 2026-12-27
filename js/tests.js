@@ -36,6 +36,7 @@
   var Equipes = typeof window !== "undefined" ? window.Equipes : require("./equipes.js");
   var Vote = typeof window !== "undefined" ? window.Vote : require("./vote.js");
   var Modes = typeof window !== "undefined" ? window.Modes : require("./modes.js");
+  var Essai = typeof window !== "undefined" ? window.Essai : require("./essai.js");
   var VraiFaux = typeof window !== "undefined" ? window.VraiFaux : require("./vrai-faux.js");
   var PanneRelais = typeof window !== "undefined" ? window.PanneRelais : require("./panne-relais.js");
   var HorsLigne = typeof window !== "undefined" ? window.HorsLigne : require("../sw.js");
@@ -4220,6 +4221,21 @@
   expect("clic annule la minuterie d'accueil", Ecoute.planSilenceAccueil({ clic: true, muetMs: 9000 }).action, "annuler");
   expect("nom entendu annule la minuterie d'accueil", Ecoute.planSilenceAccueil({ entendu: true }).action, "annuler");
   expect("silence de partie toujours relancé", Ecoute.planListenResume({ code: "no-speech", attempt: 5 }).attempt, 0);
+  expect("essai proposé sur un appareil neuf", Essai.doitProposer({ vu: "", profils: [], joueurs: [] }), true);
+  expect("essai déjà vu", Essai.doitProposer({ vu: "1", profils: [], joueurs: [] }), false);
+  expect("joueur habitué sans essai", Essai.doitProposer({ vu: "", profils: [{ nom: "Eric" }], joueurs: [] }), false);
+  expect("partie déjà en stockage sans essai", Essai.doitProposer({ vu: "", profils: [], joueurs: ["Eric"] }), false);
+  expect("drapeau essai", Essai.marquerVu(), "1");
+  expect("passer est reconnu", Essai.estPasser("passer") && Essai.estPasser("Passer."), true);
+  expect("intro contient l'exemple", Essai.texteIntro("fr").indexOf("Céline Dion") !== -1 && Essai.texteIntro("fr").indexOf("commence par D") !== -1, true);
+  var essai0 = Essai.etatVide();
+  var essai1 = Essai.juger(essai0, "Céline Dion", Noms);
+  expect("premier tour d'essai", essai1.action === "accepter" && essai1.etat.tours === 1 && essai1.lettre === "D", true);
+  var essai2 = Essai.juger(essai1.etat, "Diane Dufresne", Noms);
+  expect("deuxième tour d'essai", essai2.action === "accepter" && essai2.etat.tours === 2, true);
+  var essai3 = Essai.juger(essai2.etat, "Daniel Bélanger", Noms);
+  expect("trois tours d'essai", essai3.action === "accepter" && essai3.etat.tours === 3 && essai3.etat.fini, true);
+  expect("passer termine l'essai", Essai.juger(Essai.etatVide(), "passer", Noms).action, "passer");
   expect("Hey Loïc toujours refusé après menu", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
   if (typeof window === "undefined") {
     var pageMenu = require("fs").readFileSync(require("path").join(__dirname, "../index.html"), "utf8");
@@ -4228,6 +4244,10 @@
     expect("menu des modes dans la page", pageMenu.indexOf('id="menu-modes"') !== -1 && pageMenu.indexOf('id="btn-contre"') !== -1 && pageMenu.indexOf('id="btn-categorie"') !== -1 && pageMenu.indexOf('id="btn-menu-defi-ami"') !== -1 && pageMenu.indexOf('id="btn-vrai-faux"') !== -1, true);
     expect("fiche comment jouer dans la page", pageMenu.indexOf('id="panel-comment"') !== -1 && pageMenu.indexOf('id="btn-comment-ecouter"') !== -1 && pageMenu.indexOf('id="btn-comment-passer"') !== -1, true);
     expect("module modes chargé", pageMenu.indexOf("js/modes.js?v=" + Version.VERSION) !== -1 && require("fs").readFileSync(require("path").join(__dirname, "../tests.html"), "utf8").indexOf("js/modes.js?v=" + Version.VERSION) !== -1, true);
+    expect("module essai chargé", pageMenu.indexOf("js/essai.js?v=" + Version.VERSION) !== -1 && require("fs").readFileSync(require("path").join(__dirname, "../tests.html"), "utf8").indexOf("js/essai.js?v=" + Version.VERSION) !== -1, true);
+    expect("essai sans réseau", require("fs").readFileSync(require("path").join(__dirname, "essai.js"), "utf8").indexOf("fetch(") === -1, true);
+    expect("effacer enlève le drapeau d'essai", jeuMenu.indexOf("effacerEssaiVu()") !== -1, true);
+    expect("bouton passer de l'essai", pageMenu.indexOf('id="btn-essai-passer"') !== -1, true);
     expect("cibles 48 px", cssMenu.indexOf("--tap-min: 48px") !== -1 && cssMenu.indexOf("min-height: 48px") !== -1, true);
     expect("menu tactile 48 px", cssMenu.indexOf(".menu-fab") !== -1 && /\.menu-fab \{[\s\S]*min-height: 48px/.test(cssMenu), true);
     expect("fiche sans phrase Grok", jeuMenu.indexOf("function parlerFiche") !== -1 && jeuMenu.slice(jeuMenu.indexOf("function parlerFiche"), jeuMenu.indexOf("function montrerFiche")).indexOf("relaisClient") === -1 && jeuMenu.slice(jeuMenu.indexOf("function parlerFiche"), jeuMenu.indexOf("function montrerFiche")).indexOf("/phrase") === -1, true);
@@ -4250,7 +4270,7 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2026-12-26-26");
+    expect("version demandée", Version.VERSION, "2026-12-26-27");
     expect("question d'inscription mise à jour pendant l'écoute", jeu.indexOf("inscription · question mise à jour pendant l'écoute") !== -1, true);
     expect("cadres masqués pendant l'inscription courte", cssMenu.indexOf("body.setup-en-cours .frame-row { display: none; }") !== -1, true);
     expect("inscription courte en une colonne", cssMenu.indexOf("body.setup-en-cours:not(.partie-en-cours):not(.partie-terminee) .claudia-hero") !== -1, true);
@@ -5178,7 +5198,7 @@
                   return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
                     return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
                       var sid = attached.sessionId;
-                      var boot = "localStorage.setItem('rth-langue','fr');" +
+                      var boot = "localStorage.setItem('rth-langue','fr');localStorage.setItem('rth-essai-vu','1');" +
                         (saved ? "localStorage.setItem('rth-derniers-joueurs'," + JSON.stringify(JSON.stringify(saved)) + ");" : "localStorage.removeItem('rth-derniers-joueurs');") +
                         "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){};this.stop=function(){};this.abort=function(){};};" +
                         "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};}";
@@ -5231,7 +5251,7 @@
                       counts: {},
                       turn: 0
                     };
-                    var bootFin = "localStorage.setItem('rth-langue','fr');" +
+                    var bootFin = "localStorage.setItem('rth-langue','fr');localStorage.setItem('rth-essai-vu','1');" +
                       "sessionStorage.setItem('banc-tesla-jeu-v1'," + JSON.stringify(JSON.stringify(etat)) + ");" +
                       "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){};this.stop=function(){};this.abort=function(){};};" +
                       "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};}";
@@ -5264,7 +5284,7 @@
               return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
                 return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
                   var sid = attached.sessionId;
-                  var boot = "localStorage.setItem('rth-langue','fr');" +
+                  var boot = "localStorage.setItem('rth-langue','fr');localStorage.setItem('rth-essai-vu','1');" +
                     "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){};this.stop=function(){};this.abort=function(){};};" +
                     "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};}";
                   function pause(ms) {
@@ -5338,7 +5358,7 @@
                 return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
                   return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
                     var sid = attached.sessionId;
-                    var bootTel = "localStorage.setItem('rth-langue','fr');" +
+                    var bootTel = "localStorage.setItem('rth-langue','fr');localStorage.setItem('rth-essai-vu','1');" +
                       "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){};this.stop=function(){};this.abort=function(){};};" +
                       "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};}";
                     return send("Emulation.setDeviceMetricsOverride", { width: size[0], height: size[1], deviceScaleFactor: 1, mobile: true }, sid).then(function () {
@@ -5378,7 +5398,7 @@
                 return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
                   return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
                     var sid = attached.sessionId;
-                    var bootChaine = "localStorage.setItem('rth-langue','fr');" +
+                    var bootChaine = "localStorage.setItem('rth-langue','fr');localStorage.setItem('rth-essai-vu','1');" +
                       "localStorage.setItem('rth-ecoute-mode','navigateur');" +
                       "window.__recs=[];" +
                       "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){var self=this;window.__recs.push(self);setTimeout(function(){if(self.onstart)self.onstart();},20);};this.stop=function(){};this.abort=function(){};};" +
@@ -5427,7 +5447,7 @@
               return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
                 return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
                   var sid = attached.sessionId;
-                  var bootClic = "localStorage.setItem('rth-langue','fr');" +
+                  var bootClic = "localStorage.setItem('rth-langue','fr');localStorage.setItem('rth-essai-vu','1');" +
                     "localStorage.setItem('rth-ecoute-mode','navigateur');" +
                     "window.__recs=[];" +
                     "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){var self=this;window.__recs.push(self);setTimeout(function(){if(self.onstart)self.onstart();},20);};this.stop=function(){this._stopped=true;};this.abort=function(){};};" +

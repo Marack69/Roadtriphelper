@@ -8679,6 +8679,119 @@
     listen("accueil", onAccueilHeard);
   }
 
+  var essaiEtat = null;
+  var essaiActif = false;
+
+  function lireEssaiVu() {
+    try { return localStorage.getItem(window.Essai.CLE) || ""; } catch (error) { return ""; }
+  }
+
+  function marquerEssaiVu() {
+    try { localStorage.setItem(window.Essai.CLE, window.Essai.marquerVu()); } catch (error) {}
+  }
+
+  function effacerEssaiVu() {
+    try { localStorage.removeItem(window.Essai.CLE); } catch (error) {}
+  }
+
+  function etatHabitue() {
+    var store = magasin();
+    var profils = [];
+    var joueurs = [];
+    var partie = null;
+    try { profils = store && store.lister ? store.lister() : []; } catch (error) { profils = []; }
+    try { joueurs = JSON.parse(localStorage.getItem(JOUEURS_KEY) || "[]"); } catch (error) { joueurs = []; }
+    try { partie = readStore(GAME_KEY); } catch (error) { partie = null; }
+    return {
+      vu: lireEssaiVu(),
+      profils: profils,
+      joueurs: Array.isArray(joueurs) ? joueurs : [],
+      partieSauvee: !!(partie && ((partie.players && partie.players.length) || partie.started || partie.finished))
+    };
+  }
+
+  function peindreEssai() {
+    var panel = $("panel-essai");
+    var lang = langUi();
+    if (!panel || !window.Essai) return;
+    panel.hidden = !essaiActif;
+    document.body.classList.toggle("essai-en-cours", essaiActif);
+    if ($("essai-titre")) $("essai-titre").textContent = lang === "en" ? "Practice round" : "Manche d'essai";
+    if ($("essai-texte")) $("essai-texte").textContent = window.Essai.texteIntro(lang);
+    if ($("essai-tour")) {
+      $("essai-tour").textContent = essaiEtat && essaiEtat.tours
+        ? ((lang === "en" ? "Turn " : "Tour ") + essaiEtat.tours + " / " + window.Essai.TOURS)
+        : "";
+    }
+    if ($("btn-essai-commencer")) $("btn-essai-commencer").textContent = lang === "en" ? "Start" : "Commencer";
+    if ($("btn-essai-passer")) $("btn-essai-passer").textContent = lang === "en" ? "Skip" : "Passer";
+  }
+
+  function finirEssai(passe) {
+    var lang = langUi();
+    essaiActif = false;
+    essaiEtat = null;
+    marquerEssaiVu();
+    stopListening();
+    peindreEssai();
+    peindreMenuModes();
+    setBubble(window.Essai.texteModes(lang));
+    speak(window.Essai.texteModes(lang), null, "essai-modes");
+    debug("essai · fin · " + (passe ? "passer" : "trois tours"));
+  }
+
+  function onEssaiHeard(heard) {
+    var suite;
+    if (!essaiActif || !window.Essai) return;
+    suite = window.Essai.juger(essaiEtat || window.Essai.etatVide(), heard, window.Noms);
+    essaiEtat = suite.etat;
+    peindreEssai();
+    if (suite.action === "passer") {
+      finirEssai(true);
+      return;
+    }
+    if (suite.action === "accepter") {
+      if (suite.etat.fini) {
+        finirEssai(false);
+        return;
+      }
+      speak((langUi() === "en" ? "Next first name starts with " : "Le prochain prénom commence par ") + suite.lettre + ".", function () {
+        if (essaiActif) listen("essai", onEssaiHeard);
+      }, "essai-suite");
+      return;
+    }
+    speak(langUi() === "en" ? "Try another name, or say skip." : "Essaie un autre nom, ou dis passer.", function () {
+      if (essaiActif) listen("essai", onEssaiHeard);
+    }, "essai-refus");
+  }
+
+  function commencerEssai() {
+    if (!essaiActif) return;
+    unlockAudio();
+    essaiEtat = window.Essai.etatVide();
+    speak(window.Essai.texteIntro(langUi()), function () {
+      if (essaiActif) listen("essai", onEssaiHeard);
+    }, "essai-intro");
+  }
+
+  function preparerEssai() {
+    var etat;
+    if (!window.Essai) return;
+    etat = etatHabitue();
+    if (!window.Essai.doitProposer(etat)) {
+      if (!window.Essai.dejaVu(etat.vu) && window.Essai.habitue(etat)) marquerEssaiVu();
+      essaiActif = false;
+      peindreEssai();
+      return;
+    }
+    essaiActif = true;
+    essaiEtat = window.Essai.etatVide();
+    marquerEssaiVu();
+    peindreEssai();
+    setBubble(window.Essai.texteIntro(langUi()));
+    speak(window.Essai.texteIntro(langUi()), null, "essai-propose");
+  }
+
   function remoteTurn() {
     if (!game.started) return false;
     if (amisRole === "invite") return !inviteAmiPossedeTour();
@@ -12268,6 +12381,7 @@
     if ($("btn-effacer-oui")) $("btn-effacer-oui").addEventListener("click", function () {
       var store = magasin();
       try { if (store) store.effacer(); } catch (error) {}
+      effacerEssaiVu();
       profilActif = "";
       nouveauxProfils = [];
       if ($("parties-effacer-confirm")) $("parties-effacer-confirm").hidden = true;
@@ -12315,6 +12429,10 @@
       if (menu.contains(target) || (btn && btn.contains(target))) return;
       closeGameMenu();
     });
+    if ($("btn-essai-commencer")) $("btn-essai-commencer").addEventListener("click", commencerEssai);
+    if ($("btn-essai-passer")) $("btn-essai-passer").addEventListener("click", function () {
+      if (essaiActif) finirEssai(true);
+    });
     if ($("btn-mic-game")) $("btn-mic-game").addEventListener("click", function () {
       if (micDenied) {
         showVoiceFallback();
@@ -12330,7 +12448,8 @@
       }
       listenFromGesture = true;
       if (plan.action === "resume") {
-        if (atHome()) ecouterAccueil();
+        if (essaiActif) listen("essai", onEssaiHeard);
+        else if (atHome()) ecouterAccueil();
         else if (!game.started) beginNewGame();
         else {
           listenTurn();
@@ -12338,7 +12457,8 @@
         }
         return;
       }
-      if (atHome()) ecouterAccueil();
+      if (essaiActif) listen("essai", onEssaiHeard);
+      else if (atHome()) ecouterAccueil();
       else if (!game.started) beginNewGame();
       else if (micEmbedded) listenTurn();
       else announceTurn(true);
@@ -12452,7 +12572,7 @@
       unlockAudio();
       pageActiveA = Date.now();
       if (accueilMinuteur) annulerMinuteurAccueil();
-      if (atHome() && (speechListening || speechRec)) {
+      if (atHome() && !essaiActif && (speechListening || speechRec)) {
         var micAccueil = $("btn-mic-game");
         var cibleAccueil = event && event.target;
         if (!(micAccueil && cibleAccueil && micAccueil.contains(cibleAccueil))) {
@@ -12644,6 +12764,7 @@
     renderLog();
     renderMarks();
     renderGame();
+    preparerEssai();
     armBillboard();
     renderMic();
     if (window.Salon && window.Salon.readCode(location.search)) pendingJoin = true;
@@ -12773,7 +12894,8 @@
     pickVoice();
     if (game) renderGame();
     else peindreMenuModes();
-    if (atHome()) setBubble(texteBulleAccueil());
+    if (essaiActif && window.Essai) setBubble(window.Essai.texteIntro(langUi()));
+    else if (atHome()) setBubble(texteBulleAccueil());
     if ($("panel-amis") && !$("panel-amis").hidden) peindreAmis();
   }
 

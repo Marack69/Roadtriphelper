@@ -1596,10 +1596,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2026-12-26-26 */
+/* mur-pierre 2026-12-26-27 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-26-26");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-26-27");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;
@@ -3010,6 +3010,15 @@ body.vote-invite .lede { display: none; }
   body.vote-en-cours .vote-liste { gap: 6px; }
 }
 
+.panel-essai {
+  margin-top: 8px;
+  padding: 12px;
+  gap: 8px;
+}
+.panel-essai h2 { margin: 0; font-size: 1.25rem; }
+.essai-texte { margin: 0; font-size: 1.05rem; line-height: 1.35; }
+.panel-essai .btn { min-height: 48px; }
+body.essai-en-cours .menu-modes { display: none; }
 .menu-modes {
   display: flex;
   flex-direction: column;
