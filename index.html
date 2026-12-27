@@ -167,6 +167,10 @@
       <section class="card stack glass">
         <h2 id="amis-titre">Amis</h2>
         <p id="amis-msg" class="msg" role="status" hidden></p>
+        <div id="amis-creer" class="amis-ecran" hidden>
+          <p id="amis-creer-texte" class="hint">Crée ton profil pour ajouter des amis. L'année de naissance reste dans cet appareil.</p>
+          <button type="button" class="btn block" id="btn-amis-creer">Créer mon profil</button>
+        </div>
         <div id="amis-annee" class="amis-ecran" hidden>
           <label id="amis-annee-label" for="amis-annee-choix">Année de naissance</label>
           <p id="amis-annee-note" class="hint">Seulement l'année. Elle reste dans cet appareil et n'est pas envoyée.</p>
@@ -215,6 +219,7 @@
             <div class="amis-code-bloc">
               <p class="eyebrow" id="amis-code-label">Mon code d'ami</p>
               <p id="amis-code" class="amis-code" aria-labelledby="amis-code-label">——————</p>
+              <button type="button" class="btn secondary" id="btn-amis-partager">Copier / Partager</button>
               <button type="button" class="amis-surnom-btn" id="amis-surnom" aria-label="Changer le surnom"></button>
               <div id="amis-surnom-edit" hidden>
                 <label for="amis-surnom-saisie" id="amis-surnom-saisie-label">Surnom</label>
@@ -226,7 +231,7 @@
           </div>
           <div class="amis-ajout">
             <label for="amis-code-saisie" id="amis-code-saisie-label">Ajouter un ami</label>
-            <input id="amis-code-saisie" type="text" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" inputmode="text">
+            <input id="amis-code-saisie" type="text" maxlength="120" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="send" inputmode="text">
             <div class="btn-row">
               <button type="button" class="btn" id="btn-amis-ajouter">Demander</button>
               <button type="button" class="btn secondary" id="btn-amis-dire">Dire le code</button>

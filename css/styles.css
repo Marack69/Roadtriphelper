@@ -2663,11 +2663,10 @@ a.btn {
 @media (min-width: 701px) {
   .amis-vue { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 8px 16px; align-items: start; }
   #amis-vue-amis .amis-haut,
-  #amis-vue-amis .amis-ajout,
-  #amis-demandes-bloc { grid-column: 1; }
-  #amis-liste-haut { grid-column: 2; grid-row: 2 / span 6; }
+  #amis-vue-amis .amis-ajout { grid-column: 1; }
+  #amis-demandes-bloc { grid-column: 2; grid-row: 2; }
+  #amis-liste-haut { grid-column: 2; grid-row: 3 / span 5; }
   #amis-vue-amis .amis-ajout { grid-row: 3; }
-  #amis-demandes-bloc { grid-row: 4; }
   #amis-vue-amis > .switch,
   #amis-vue-amis > #amis-presence-note { grid-column: 1 / -1; }
   #amis-vue-rang { grid-template-columns: 1fr; }
@@ -3435,7 +3434,7 @@ body.vrai-faux-mode.partie-en-cours #game-msg { display: none; }
 @media (min-width: 701px) and (max-height: 680px) {
   body.page-amis #amis-liaisons-note { display: none; }
   body.page-amis .amis-qr { width: 56px; height: 56px; }
-  body.page-amis #amis-demandes-bloc { display: none; }
+  body.page-amis #amis-demandes-bloc { display: block; }
 }
 
 /* Accessibilité v-21 */

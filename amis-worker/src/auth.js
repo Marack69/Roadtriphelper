@@ -378,7 +378,13 @@ export async function retourOauth(request, env, fournisseur, jourEst) {
   var code = url.searchParams.get("code") || "";
   var row, profil, resultat, retour;
   if (!secretsPresents(env, fournisseur)) {
-    return json({ erreur: "liaison non configurée" }, 503, "");
+    return new Response(JSON.stringify({ erreur: "liaison non configurée" }), {
+      status: 503,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store"
+      }
+    });
   }
   if (err === "access_denied" || err === "user_denied") {
     if (state) await env.DB.prepare("DELETE FROM oauth_etats WHERE state = ?").bind(state).run();

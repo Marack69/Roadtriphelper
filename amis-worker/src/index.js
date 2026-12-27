@@ -27,6 +27,8 @@ import {
   LIMITE_SURNOM,
   LIMITE_CODE,
   PLAFOND_IP,
+  PLAFOND_DEMANDES,
+  PLAFOND_DEMANDES_IP,
   PLAFOND_SALLES_HEURE,
   POINTS_MAX,
   ANIMAUX,
@@ -71,8 +73,15 @@ export function debutSemaine(jour) {
   return isoJourUtc(utc);
 }
 
+export function normaliserCodeAmi(code) {
+  var text = String(code || "").toUpperCase().replace(/[\s-]+/g, "");
+  if (ALPHABET_CODE.indexOf("O") === -1) text = text.replace(/O/g, "0");
+  if (ALPHABET_CODE.indexOf("I") === -1) text = text.replace(/I/g, "1");
+  return text;
+}
+
 export function codeAmiValide(code) {
-  var text = String(code || "").toUpperCase();
+  var text = normaliserCodeAmi(code);
   var i;
   if (text.length !== LIMITE_CODE) return false;
   for (i = 0; i < text.length; i++) {
@@ -235,16 +244,55 @@ async function codeLibre(env) {
   return null;
 }
 
-async function plafondIp(env, ip, jour) {
-  var row = await env.DB.prepare("SELECT n FROM compteur_ip WHERE ip = ? AND jour = ?").bind(ip, jour).first();
+function selIpPresent(env) {
+  return !!(env && typeof env.SEL_IP === "string" && env.SEL_IP.length > 0);
+}
+
+function refusSel(origin) {
+  return json({ erreur: "compteur indisponible" }, 503, origin);
+}
+
+async function hacherCompteur(env, jour, cle) {
+  return sha256Hex(String(env.SEL_IP) + "\n" + String(jour) + "\n" + String(cle));
+}
+
+function jourMoins(jour, jours) {
+  var parts = String(jour || "").split("-");
+  var utc = Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  return isoJourUtc(utc - jours * 86400000);
+}
+
+async function purgerCompteurs(env, jour) {
+  var limite = jourMoins(jour, 2);
+  await env.DB.prepare("DELETE FROM compteur_ip WHERE jour < ?").bind(limite).run();
+  await env.DB.prepare("DELETE FROM compteur_ip WHERE length(ip) <> 64").run();
+}
+
+async function plafondCle(env, cle, jour, plafond) {
+  var row = await env.DB.prepare(
+    "INSERT INTO compteur_ip (ip, jour, n) VALUES (?, ?, 1) ON CONFLICT(ip, jour) DO UPDATE SET n = n + 1 RETURNING n"
+  ).bind(cle, jour).first();
   var n = row && typeof row.n === "number" ? row.n : 0;
-  if (n >= PLAFOND_IP) return false;
-  if (row) {
-    await env.DB.prepare("UPDATE compteur_ip SET n = n + 1 WHERE ip = ? AND jour = ?").bind(ip, jour).run();
-  } else {
-    await env.DB.prepare("INSERT INTO compteur_ip (ip, jour, n) VALUES (?, ?, 1)").bind(ip, jour).run();
-  }
-  return true;
+  return n > 0 && n <= plafond;
+}
+
+async function plafondIp(env, ip, jour) {
+  var cle;
+  if (!selIpPresent(env)) return null;
+  await purgerCompteurs(env, jour);
+  cle = await hacherCompteur(env, jour, "creation:" + ip);
+  return plafondCle(env, cle, jour, PLAFOND_IP);
+}
+
+async function plafondDemandes(env, profilId, ip, jour) {
+  var cleIp, cleProfil, okIp, okProfil;
+  if (!selIpPresent(env)) return null;
+  await purgerCompteurs(env, jour);
+  cleIp = await hacherCompteur(env, jour, "demande-ip:" + ip);
+  cleProfil = await hacherCompteur(env, jour, "demande-profil:" + profilId);
+  okIp = await plafondCle(env, cleIp, jour, PLAFOND_DEMANDES_IP);
+  okProfil = await plafondCle(env, cleProfil, jour, PLAFOND_DEMANDES);
+  return okIp && okProfil;
 }
 
 function ageAutorise(profil) {
@@ -304,6 +352,7 @@ async function creerProfil(request, env, origin) {
     return json({ erreur: "champ refuse" }, 400, origin);
   }
   ok = await plafondIp(env, ip, jour);
+  if (ok == null) return refusSel(origin);
   if (!ok) return json({ erreur: "plafond atteint" }, 429, origin);
   code = await codeLibre(env);
   if (!code) return json({ erreur: "code indisponible" }, 503, origin);
@@ -344,17 +393,22 @@ async function demanderAmi(request, env, origin) {
   var moi = await profilAuth(env, request);
   var corps, code, cible, existante, inverse, jour;
   if (!moi) return json({ erreur: "auth" }, 401, origin);
+  if (!ageAutorise(moi)) return refusAge(origin);
   corps = await lireCorps(request);
   if (corps.trop) return json({ erreur: "corps trop grand" }, 413, origin);
   if (corps.invalide) return json({ erreur: "json invalide" }, 400, origin);
-  code = String(corps.code || "").toUpperCase().replace(/\s+/g, "");
+  jour = jourEst();
+  var plafondOk = await plafondDemandes(env, moi.id, ipDe(request), jour);
+  if (plafondOk == null) return refusSel(origin);
+  if (!plafondOk) return json({ erreur: "plafond demandes" }, 429, origin);
+  code = normaliserCodeAmi(corps.code);
   if (!codeAmiValide(code)) return json({ erreur: "code invalide" }, 400, origin);
-  cible = await env.DB.prepare("SELECT id, surnom, code FROM profils WHERE code = ?").bind(code).first();
+  cible = await env.DB.prepare("SELECT id, surnom, code, age_ok FROM profils WHERE code = ?").bind(code).first();
   if (!cible) return json({ erreur: "code inconnu" }, 404, origin);
+  if (!ageAutorise(cible)) return refusAge(origin);
   if (cible.id === moi.id) return json({ erreur: "soi-meme" }, 400, origin);
   if (await sontAmis(env, moi.id, cible.id)) return json({ erreur: "deja amis", ami: true }, 409, origin);
   inverse = await env.DB.prepare("SELECT id FROM demandes WHERE de_id = ? AND vers_id = ?").bind(cible.id, moi.id).first();
-  jour = jourEst();
   if (inverse) {
     await creerAmitie(env, moi.id, cible.id, jour);
     await env.DB.prepare("DELETE FROM demandes WHERE id = ?").bind(inverse.id).run();
@@ -388,12 +442,17 @@ async function repondreDemande(request, env, origin, accepter) {
   var moi = await profilAuth(env, request);
   var corps, demande, jour;
   if (!moi) return json({ erreur: "auth" }, 401, origin);
+  if (!ageAutorise(moi)) return refusAge(origin);
   corps = await lireCorps(request);
   if (corps.trop) return json({ erreur: "corps trop grand" }, 413, origin);
   if (corps.invalide) return json({ erreur: "json invalide" }, 400, origin);
   if (!corps.id || String(corps.id).length > 80) return json({ erreur: "demande invalide" }, 400, origin);
   demande = await env.DB.prepare("SELECT id, de_id, vers_id FROM demandes WHERE id = ?").bind(String(corps.id)).first();
   if (!demande || demande.vers_id !== moi.id) return json({ erreur: "demande inconnue" }, 404, origin);
+  if (accepter) {
+    var expediteur = await env.DB.prepare("SELECT id, age_ok FROM profils WHERE id = ?").bind(demande.de_id).first();
+    if (!ageAutorise(expediteur)) return refusAge(origin);
+  }
   jour = jourEst();
   if (accepter) await creerAmitie(env, demande.de_id, demande.vers_id, jour);
   await env.DB.prepare("DELETE FROM demandes WHERE id = ?").bind(demande.id).run();
@@ -473,7 +532,38 @@ async function battrePresence(request, env, origin) {
   await env.DB.prepare(
     "INSERT INTO presence (profil_id, vu_ms, visible, salle_id, ouverte, mode) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(profil_id) DO UPDATE SET vu_ms = excluded.vu_ms, visible = excluded.visible, salle_id = excluded.salle_id, ouverte = excluded.ouverte, mode = excluded.mode"
   ).bind(moi.id, maintenant, visible, salle || null, ouverte, mode || null).run();
-  return json({ ok: true, vu: maintenant, expireMs: PRESENCE_EXPIRE_MS }, 200, origin);
+  var demandes = await env.DB.prepare(
+    "SELECT d.id AS id, p.surnom AS surnom, p.code AS code FROM demandes d JOIN profils p ON p.id = d.de_id WHERE d.vers_id = ? ORDER BY d.cree_le ASC"
+  ).bind(moi.id).all();
+  var rows = demandes && demandes.results ? demandes.results : [];
+  var out = [];
+  var i;
+  for (i = 0; i < rows.length && i < 50; i++) {
+    out.push({ id: rows[i].id, surnom: rows[i].surnom, code: rows[i].code });
+  }
+  var amisRows = await env.DB.prepare(
+    "SELECT p.id AS id, p.surnom AS surnom, p.code AS code FROM amities a JOIN profils p ON p.id = a.b_id WHERE a.a_id = ? ORDER BY p.surnom ASC"
+  ).bind(moi.id).all();
+  var amisListe = amisRows && amisRows.results ? amisRows.results : [];
+  var amisOut = [];
+  var ids = [];
+  var presence;
+  var info;
+  for (i = 0; i < amisListe.length && i < 80; i++) ids.push(amisListe[i].id);
+  presence = await lirePresenceIds(env, ids);
+  for (i = 0; i < amisListe.length && i < 80; i++) {
+    info = statutPresence(presence[amisListe[i].id], maintenant);
+    amisOut.push({
+      id: amisListe[i].id,
+      surnom: amisListe[i].surnom,
+      code: amisListe[i].code,
+      statut: info.statut,
+      salle: info.salle,
+      mode: info.mode,
+      ouverte: info.ouverte
+    });
+  }
+  return json({ ok: true, vu: maintenant, expireMs: PRESENCE_EXPIRE_MS, demandes: out, amis: amisOut }, 200, origin);
 }
 
 async function lirePresenceAmis(request, env, origin) {

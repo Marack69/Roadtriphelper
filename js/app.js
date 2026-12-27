@@ -182,6 +182,8 @@
   var profilActif = "";
   var partiesOuvertes = false;
   var amisOuverts = false;
+  var amisCreationOuverte = false;
+  var codeAmiEnAttente = "";
   var magasinAmis = null;
   var amisPeriode = "jour";
   var amisVue = "amis";
@@ -2912,6 +2914,61 @@
     dessinerQr(host, texte);
   }
 
+  function lienCodeAmi(code) {
+    var propre = window.Amis && window.Amis.codeAmiValide(code) ? window.Amis.normaliserCodeAmi(code) : "";
+    return "https://marack69.github.io/Roadtriphelper/?ami=" + propre;
+  }
+
+  function profilAmisPret() {
+    var store = magasinAmisLocal();
+    var etat = store ? store.lire() : null;
+    return !!(window.Amis && etat && window.Amis.fonctionsAutorisees(etat));
+  }
+
+  function remplirCodeAmiEnAttente() {
+    if (!codeAmiEnAttente || !profilAmisPret()) return;
+    if ($("amis-code-saisie") && !$("amis-code-saisie").value) $("amis-code-saisie").value = codeAmiEnAttente;
+  }
+
+  function lireLienAmi() {
+    var params, brut, code;
+    try { params = new URLSearchParams(location.search); } catch (error) { return; }
+    brut = params.get("ami");
+    if (brut == null) return;
+    code = window.Amis && window.Amis.codeAmiValide(brut) ? window.Amis.normaliserCodeAmi(brut) : "";
+    if (code) {
+      codeAmiEnAttente = code;
+      try { localStorage.setItem("rth-ami-code", code); } catch (error) {}
+    }
+    params.delete("ami");
+    try {
+      history.replaceState(null, "", location.pathname + (params.toString() ? "?" + params.toString() : "") + location.hash);
+    } catch (error) {}
+    remplirCodeAmiEnAttente();
+  }
+
+  function partagerCodeAmi() {
+    var store = magasinAmisLocal();
+    var etat = store ? store.lire() : null;
+    var code = etat && etat.code ? etat.code : "";
+    var lien = lienCodeAmi(code);
+    var texte = (langUi() === "en" ? "My friend code: " : "Mon code d'ami : ") + code + " " + lien;
+    if (!code) return;
+    if (navigator.share) {
+      navigator.share({ title: langUi() === "en" ? "Friend code" : "Code d'ami", text: texte, url: lien }).catch(function () {});
+      return;
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(lien).then(function () {
+        montrerMsgAmis(langUi() === "en" ? "Link copied" : "Lien copié");
+      }).catch(function () {
+        montrerMsgAmis(lien);
+      });
+      return;
+    }
+    montrerMsgAmis(lien);
+  }
+
   function remplirAnneesAmis() {
     var select = $("amis-annee-choix");
     var now = window.Amis && window.Amis.anneeCourante ? window.Amis.anneeCourante() : new Date().getFullYear();
@@ -2941,6 +2998,7 @@
   }
 
   function cacherEcransAmis() {
+    if ($("amis-creer")) $("amis-creer").hidden = true;
     if ($("amis-annee")) $("amis-annee").hidden = true;
     if ($("amis-accepte")) $("amis-accepte").hidden = true;
     if ($("amis-parent")) $("amis-parent").hidden = true;
@@ -3023,6 +3081,24 @@
   function messageErreurAmis(error) {
     if (error && error.status === 503 && error.erreur === "liaison non configurée") {
       return texteAmis("friendsLinkOff", "La liaison des comptes n'est pas encore configurée.");
+    }
+    if (error && error.erreur === "code invalide") {
+      return langUi() === "en" ? "That friend code is not valid." : "Ce code d'ami n'est pas valide.";
+    }
+    if (error && error.erreur === "code inconnu") {
+      return langUi() === "en" ? "No profile has that friend code." : "Aucun profil n'a ce code d'ami.";
+    }
+    if (error && error.erreur === "soi-meme") {
+      return langUi() === "en" ? "That is your own friend code." : "C'est ton propre code d'ami.";
+    }
+    if (error && error.erreur === "deja amis") {
+      return langUi() === "en" ? "You are already friends." : "Vous êtes déjà amis.";
+    }
+    if (error && (error.status === 429 || error.erreur === "plafond demandes")) {
+      return langUi() === "en" ? "Too many friend requests. Try again later." : "Trop de demandes d'ami. Réessaie plus tard.";
+    }
+    if (error && error.erreur === "age") {
+      return langUi() === "en" ? "Online friends need the age confirmation." : "Les amis en ligne demandent la confirmation d'âge.";
     }
     if (!error || error.status === 0) return texteAmis("friendsUndeployed", "Le serveur des amis n'est pas encore en ligne. Le jeu continue.");
     return texteAmis("friendsOffline", "Le serveur des amis ne répond pas. Le jeu continue.");
@@ -3193,6 +3269,8 @@
     montrerMsgAmis(messageRetourLiaison(retour));
   }
 
+  var creationProfilAmis = null;
+
   function assurerProfilAmis() {
     var store = magasinAmisLocal();
     var etat = store ? store.lire() : null;
@@ -3203,9 +3281,17 @@
       return window.Amis.confirmerAge({ etat: profil }).then(function () { return profil; });
     }
     if (etat.id && etat.secret) return confirmerSiAutorise(etat);
-    return window.Amis.creerProfil({}).then(function (profil) {
+    if (creationProfilAmis) return creationProfilAmis;
+    creationProfilAmis = window.Amis.creerProfil({}).then(function (profil) {
       return store.garderProfil(profil);
-    }).then(confirmerSiAutorise);
+    }).then(confirmerSiAutorise).then(function (profil) {
+      creationProfilAmis = null;
+      return profil;
+    }, function (error) {
+      creationProfilAmis = null;
+      throw error;
+    });
+    return creationProfilAmis;
   }
 
   function chargerAmisReseau() {
@@ -3236,7 +3322,7 @@
       $("amis-surnom").textContent = etat.surnom || "";
       $("amis-surnom").setAttribute("aria-label", (langUi() === "en" ? "Change nickname, " : "Changer le surnom, ") + (etat.surnom || ""));
     }
-      dessinerQrAmis($("amis-qr"), etat.code || "");
+      dessinerQrAmis($("amis-qr"), lienCodeAmi(etat.code || ""));
       return Promise.all([
         window.Amis.listerDemandes({ etat: etat }),
         window.Amis.listerAmis({ etat: etat }),
@@ -3294,6 +3380,7 @@
     if ($("amis-parent-label")) $("amis-parent-label").textContent = texteAmis("friendsParentAccept", "Un parent accepte les fonctions en ligne");
     if ($("btn-amis-parent-ok")) $("btn-amis-parent-ok").textContent = texteAmis("friendsYearOk", "Continuer");
     if ($("amis-code-label")) $("amis-code-label").textContent = texteAmis("friendsMyCode", "Mon code d'ami");
+    if ($("btn-amis-partager")) $("btn-amis-partager").textContent = langUi() === "en" ? "Copy / Share" : "Copier / Partager";
     if ($("amis-code-saisie-label")) $("amis-code-saisie-label").textContent = texteAmis("friendsAdd", "Ajouter un ami");
     if ($("btn-amis-ajouter")) $("btn-amis-ajouter").textContent = texteAmis("friendsAsk", "Demander");
     if ($("btn-amis-dire")) $("btn-amis-dire").textContent = texteAmis("friendsSayCode", "Dire le code");
@@ -3314,6 +3401,14 @@
     if ($("btn-amis-vue-rang")) $("btn-amis-vue-rang").textContent = langUi() === "en" ? "Ranking" : "Classement";
     cacherEcransAmis();
     montrerMsgAmis("");
+    if (ecran === "annee" && !amisCreationOuverte) {
+      if ($("amis-creer")) $("amis-creer").hidden = false;
+      if ($("amis-creer-texte")) $("amis-creer-texte").textContent = langUi() === "en"
+        ? "Create your profile to add friends. Your birth year stays on this device."
+        : "Crée ton profil pour ajouter des amis. L'année de naissance reste dans cet appareil.";
+      if ($("btn-amis-creer")) $("btn-amis-creer").textContent = langUi() === "en" ? "Create my profile" : "Créer mon profil";
+      return;
+    }
     if (ecran === "annee") {
       remplirAnneesAmis();
       if ($("amis-annee")) $("amis-annee").hidden = false;
@@ -3331,6 +3426,7 @@
     }
     if ($("amis-corps")) $("amis-corps").hidden = false;
     if ($("amis-pied")) $("amis-pied").hidden = false;
+    remplirCodeAmiEnAttente();
     peindreVueAmis();
     peindreLiaisons();
     if (liaisonApercu) {
@@ -3339,7 +3435,7 @@
         $("amis-surnom").textContent = etat.surnom || "Renard bleu";
         $("amis-surnom").setAttribute("aria-label", "Changer le surnom, " + ($("amis-surnom").textContent || ""));
       }
-      dessinerQrAmis($("amis-qr"), etat.code || "AB3DEF");
+      dessinerQrAmis($("amis-qr"), lienCodeAmi(etat.code || "AB3DEF"));
       peindreListeAmis($("amis-liste"), [], "amis");
       peindreListeAmis($("amis-demandes"), [], "demandes");
       if ($("amis-demandes-bloc")) $("amis-demandes-bloc").hidden = true;
@@ -3423,16 +3519,26 @@
   function ajouterAmiSaisi(codeBrut) {
     var store = magasinAmisLocal();
     var etat = store ? store.lire() : null;
-    var code = window.Amis ? (window.Amis.codeAmiValide(codeBrut) ? String(codeBrut).toUpperCase() : window.Amis.extraireCode(codeBrut)) : "";
+    var code = window.Amis && window.Amis.codeDepuisTexte ? window.Amis.codeDepuisTexte(codeBrut) : "";
+    var amitieImmediate = false;
     if (!code) {
-      montrerMsgAmis(langUi() === "en" ? "That friend code is not valid." : "Ce code d'ami n'est pas valide.");
+      montrerMsgAmis(langUi() === "en"
+        ? "That friend code is not valid. A code never contains O, I, L, 0 or 1."
+        : "Ce code d'ami n'est pas valide. Un code ne contient jamais O, I, L, 0 ni 1.");
       return;
     }
     assurerProfilAmis().then(function (profil) {
       return window.Amis.demanderAmi({ etat: profil, code: code });
-    }).then(function () {
+    }).then(function (reponse) {
+      amitieImmediate = !!(reponse && reponse.accepte);
       if ($("amis-code-saisie")) $("amis-code-saisie").value = "";
+      codeAmiEnAttente = "";
+      try { localStorage.removeItem("rth-ami-code"); } catch (error) {}
       return chargerAmisReseau();
+    }).then(function () {
+      montrerMsgAmis(amitieImmediate
+        ? (langUi() === "en" ? "You are now friends" : "Vous êtes maintenant amis")
+        : (langUi() === "en" ? "Request sent" : "Demande envoyée"));
     }).catch(function (error) {
       montrerMsgAmis(messageErreurAmis(error));
     });
@@ -3703,8 +3809,15 @@
       salle: salleAmisId,
       ouverte: !!(salleAmisId && amisRole === "hote"),
       mode: game.typeId || ""
-    }).then(function () {
+    }).then(function (reponse) {
       serveurAmisOk = true;
+      if (amisOuverts && reponse && Array.isArray(reponse.demandes)) {
+        peindreListeAmis($("amis-demandes"), reponse.demandes, "demandes");
+        if ($("amis-demandes-bloc")) $("amis-demandes-bloc").hidden = !reponse.demandes.length;
+      }
+      if (amisOuverts && reponse && Array.isArray(reponse.amis)) {
+        peindreListeAmis($("amis-liste"), reponse.amis, "amis");
+      }
     }, function () {
       serveurAmisOk = false;
     });
@@ -12126,7 +12239,8 @@
       }
       store.accepter(true);
       store.activer();
-      peindreAmis();
+      if (codeAmiEnAttente) ouvrirAmis();
+      else peindreAmis();
     });
     if ($("btn-amis-parent-ok")) $("btn-amis-parent-ok").addEventListener("click", function () {
       var store = magasinAmisLocal();
@@ -12138,10 +12252,23 @@
       }
       store.consentirParent(true);
       store.activer();
+      if (codeAmiEnAttente) ouvrirAmis();
+      else peindreAmis();
+    });
+    if ($("btn-amis-creer")) $("btn-amis-creer").addEventListener("click", function () {
+      amisCreationOuverte = true;
       peindreAmis();
+    });
+    if ($("btn-amis-partager")) $("btn-amis-partager").addEventListener("click", function () {
+      partagerCodeAmi();
     });
     if ($("btn-amis-ajouter")) $("btn-amis-ajouter").addEventListener("click", function () {
       ajouterAmiSaisi($("amis-code-saisie") ? $("amis-code-saisie").value : "");
+    });
+    if ($("amis-code-saisie")) $("amis-code-saisie").addEventListener("keydown", function (event) {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      ajouterAmiSaisi($("amis-code-saisie").value);
     });
     if ($("btn-amis-dire")) $("btn-amis-dire").addEventListener("click", function () {
       amisEcouteCode = true;
@@ -12660,7 +12787,7 @@
       "panel-amis", "btn-amis", "amis-titre", "btn-amis-fermer", "amis-annee", "amis-annee-choix", "btn-amis-annee-ok",
       "amis-accepte", "amis-accepte-case", "btn-amis-accepte-ok", "amis-parent", "amis-parent-case", "btn-amis-parent-ok",
       "amis-corps", "amis-vue-amis", "amis-vue-rang", "btn-amis-vue-amis", "btn-amis-vue-rang",
-      "amis-code", "amis-qr", "amis-code-saisie", "btn-amis-ajouter", "btn-amis-dire",
+      "amis-creer", "btn-amis-creer", "amis-code", "amis-qr", "btn-amis-partager", "amis-code-saisie", "btn-amis-ajouter", "btn-amis-dire",
       "amis-demandes", "amis-liste", "btn-amis-jour", "btn-amis-semaine", "amis-rang", "amis-rang-voix",
       "btn-amis-recup", "amis-recup-qr", "btn-amis-supprimer", "btn-amis-envoyer",
       "amis-pied", "amis-surnom", "amis-surnom-saisie", "btn-amis-surnom-ok",
@@ -12696,6 +12823,8 @@
     magasin();
     preparerApercuLiaison();
     preparerApercuPresence();
+    try { codeAmiEnAttente = localStorage.getItem("rth-ami-code") || ""; } catch (error) { codeAmiEnAttente = ""; }
+    lireLienAmi();
     if (appliquerHash()) {
       if ($("btn-categorie-oui")) $("btn-categorie-oui").addEventListener("click", function () { onCategorieConfirmHeard("oui"); });
       if ($("btn-categorie-non")) $("btn-categorie-non").addEventListener("click", function () { onCategorieConfirmHeard("non"); });
@@ -12729,6 +12858,7 @@
     if (liaisonApercu) ouvrirAmis();
     else if (presenceApercu === "amis") ouvrirAmis();
     else if (presenceApercu === "partie") peindreApercuPresence();
+    else if (codeAmiEnAttente) ouvrirAmis();
     else appliquerRetourLiaison();
     demarrerPresence();
     log(
