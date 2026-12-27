@@ -2534,6 +2534,10 @@
     expect("changer le surnom", pageJeu.indexOf('id="btn-amis-surnom-ok"') !== -1 && pageJeu.indexOf('id="amis-surnom-saisie"') !== -1, true);
     expect("restaurer un profil", pageJeu.indexOf('id="btn-amis-restaurer-ok"') !== -1 && pageJeu.indexOf('id="amis-restaurer-saisie"') !== -1, true);
     expect("boutons lier facebook et x", pageJeu.indexOf('id="btn-lier-facebook"') !== -1 && pageJeu.indexOf("Lier mon compte Facebook") !== -1 && pageJeu.indexOf('id="btn-lier-x"') !== -1 && pageJeu.indexOf("Lier mon compte X") !== -1, true);
+    expect("drapeau liaison X inactif", Config.LIAISON_X_ACTIVE, false);
+    expect("bouton X caché par défaut", /id="amis-liaison-x"[^>]*\bhidden\b/.test(pageJeu), true);
+    expect("bouton Facebook visible", pageJeu.indexOf('id="btn-lier-facebook"') !== -1 && !/id="btn-lier-facebook"[^>]*\bhidden\b/.test(pageJeu), true);
+    expect("liaison seule en pleine largeur", require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8").indexOf(".amis-liaisons.liaison-x-active") !== -1 && require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8").indexOf(".amis-liaisons:not(.liaison-x-active) .amis-liaison-ligne") !== -1, true);
     expect("boutons delier", pageJeu.indexOf('id="btn-delier-facebook"') !== -1 && pageJeu.indexOf('id="btn-delier-x"') !== -1, true);
     expect("reglage montrer en ligne", pageJeu.indexOf('id="amis-montrer-en-ligne"') !== -1 && pageJeu.indexOf("Me montrer en ligne") !== -1, true);
     expect("montrer en ligne decoche", pageJeu.indexOf('id="amis-montrer-en-ligne"') !== -1 && !/id="amis-montrer-en-ligne"[^>]*checked/.test(pageJeu), true);
@@ -2565,7 +2569,14 @@
     var pageSuppr = require("fs").readFileSync(require("path").join(__dirname, "../suppression-donnees.html"), "utf8");
     expect("confidentialite presente", pageConf.indexOf("Politique de confidentialité") !== -1 && pageConf.indexOf("À COMPLÉTER") !== -1, true);
     expect("suppression presente", pageSuppr.indexOf("Suppression des données") !== -1 && pageSuppr.indexOf("À COMPLÉTER") !== -1, true);
+    expect("noindex confidentialite tant que contact à compléter", pageConf.indexOf("À COMPLÉTER") === -1 || pageConf.indexOf('<meta name="robots" content="noindex">') !== -1, true);
+    expect("noindex suppression tant que contact à compléter", pageSuppr.indexOf("À COMPLÉTER") === -1 || pageSuppr.indexOf('<meta name="robots" content="noindex">') !== -1, true);
+    expect("pages légales sans courriel", pageConf.indexOf("mailto:") === -1 && pageSuppr.indexOf("mailto:") === -1 && !/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(pageConf) && !/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(pageSuppr), true);
     expect("docs liaison", require("fs").existsSync(require("path").join(__dirname, "../docs/liaison-comptes.md")), true);
+    var docsLiaison = require("fs").readFileSync(require("path").join(__dirname, "../docs/liaison-comptes.md"), "utf8");
+    expect("docs facebook consommateur", docsLiaison.indexOf("Consommateur") !== -1 && docsLiaison.indexOf("Authenticate with Facebook Login") !== -1 && docsLiaison.indexOf("public_profile") !== -1, true);
+    expect("docs x payant bouton caché", docsLiaison.indexOf("payante à l'usage") !== -1 && docsLiaison.indexOf("0,01") !== -1 && docsLiaison.indexOf("caché par défaut") !== -1, true);
+    expect("docs liens officiels", docsLiaison.indexOf("https://developers.facebook.com/docs/facebook-login/") !== -1 && docsLiaison.indexOf("https://developers.facebook.com/docs/development/create-an-app/") !== -1 && docsLiaison.indexOf("https://docs.x.com/x-api/getting-started/pricing") !== -1 && docsLiaison.indexOf("https://developers.cloudflare.com/durable-objects/platform/pricing/") !== -1, true);
     expect("readme lien liaison", require("fs").readFileSync(require("path").join(__dirname, "../README.md"), "utf8").indexOf("docs/liaison-comptes.md") !== -1, true);
     expect("pas de fichier LICENSE", require("fs").existsSync(require("path").join(__dirname, "../LICENSE")), false);
     expect("avis droits readme", require("fs").readFileSync(require("path").join(__dirname, "../README.md"), "utf8").indexOf("© 2026 Eric Massicotte. Tous droits réservés. Aucune licence n'est accordée pour copier, modifier ou redistribuer ce code.") !== -1, true);

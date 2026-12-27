@@ -3033,6 +3033,14 @@
     return null;
   }
 
+  function liaisonXActive() {
+    return !!(window.Config && window.Config.LIAISON_X_ACTIVE === true);
+  }
+
+  function liaisonXVisible() {
+    return liaisonXActive() || !!liaisonDe("x");
+  }
+
   function peindreUneLiaison(fournisseur) {
     var lien = liaisonDe(fournisseur);
     var btn = $("btn-lier-" + fournisseur);
@@ -3058,7 +3066,6 @@
     if ($("amis-liaisons")) $("amis-liaisons").hidden = !ok;
     if (!ok) return;
     if ($("amis-liaisons-label")) $("amis-liaisons-label").textContent = texteAmis("friendsLinkTitle", "Comptes liés");
-    if ($("amis-liaisons-note")) $("amis-liaisons-note").textContent = texteAmis("friendsLinkNote", "");
     if ($("lien-confidentialite")) $("lien-confidentialite").textContent = texteAmis("friendsPrivacy", "Confidentialité");
     if ($("lien-suppression")) $("lien-suppression").textContent = texteAmis("friendsDeleteData", "Suppression des données");
     if (liaisonApercu === "lie") {
@@ -3069,8 +3076,17 @@
     } else if (liaisonApercu === "lier") {
       liaisonsCache = [];
     }
+    var xVisible = liaisonXVisible();
+    if ($("amis-liaison-x")) $("amis-liaison-x").hidden = !xVisible;
+    if ($("amis-liaisons")) $("amis-liaisons").classList.toggle("liaison-x-active", xVisible);
+    if ($("amis-liaisons-note")) {
+      $("amis-liaisons-note").textContent = xVisible
+        ? texteAmis("friendsLinkNote", "")
+        : texteAmis("friendsLinkNoteFacebook", "");
+    }
     peindreUneLiaison("facebook");
     peindreUneLiaison("x");
+    if (!liaisonXActive() && $("btn-lier-x")) $("btn-lier-x").hidden = true;
   }
 
   function messageRetourLiaison(retour) {
@@ -3110,6 +3126,7 @@
   function lancerLiaison(fournisseur) {
     var store = magasinAmisLocal();
     var etat = store ? store.lire() : null;
+    if (fournisseur === "x" && !liaisonXActive()) return;
     if (liaisonApercu) {
       montrerMsgAmis(texteAmis("friendsLinkOff", "La liaison des comptes n'est pas encore configurée."));
       return;

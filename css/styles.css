@@ -2636,10 +2636,12 @@ a.btn {
   #amis-vue-rang { grid-template-columns: 1fr; }
   .amis-ajout .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-content: start; grid-auto-rows: max-content; }
   #amis-corps > .amis-liaisons { grid-column: 1 / -1; }
-  .amis-liaisons { grid-template-columns: 1fr 1fr; }
+  .amis-liaisons { grid-template-columns: 1fr; }
+  .amis-liaisons.liaison-x-active { grid-template-columns: 1fr 1fr; }
   .amis-liaisons .eyebrow,
   .amis-liaisons .hint,
   .amis-liaisons-liens { grid-column: 1 / -1; }
+  .amis-liaisons:not(.liaison-x-active) .amis-liaison-ligne { grid-column: 1 / -1; }
 }
 .amis-code {
   margin: 0;
