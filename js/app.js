@@ -3322,6 +3322,9 @@
         $("amis-surnom").setAttribute("aria-label", "Changer le surnom, " + ($("amis-surnom").textContent || ""));
       }
       dessinerQrAmis($("amis-qr"), etat.code || "AB3DEF");
+      peindreListeAmis($("amis-liste"), [], "amis");
+      peindreListeAmis($("amis-demandes"), [], "demandes");
+      if ($("amis-demandes-bloc")) $("amis-demandes-bloc").hidden = true;
       return;
     }
     if (presenceApercu === "amis") {
@@ -12450,6 +12453,7 @@
     if (window.Salon && window.Salon.readCode(location.search)) pendingJoin = true;
     var savedTab = readStore(TAB_KEY);
     selectTab(savedTab === "propos" ? "propos" : "jeu");
+    bootLang();
     if (liaisonApercu) ouvrirAmis();
     else if (presenceApercu === "amis") ouvrirAmis();
     else if (presenceApercu === "partie") peindreApercuPresence();
@@ -12547,7 +12551,6 @@
         planMusique("interrupteur");
       });
     }
-    bootLang();
     playPortraitClip("idle", false, null);
     noterMilieu();
     bootRoom();
@@ -12574,6 +12577,7 @@
     pickVoice();
     if (game) renderGame();
     else peindreMenuModes();
+    if ($("panel-amis") && !$("panel-amis").hidden) peindreAmis();
   }
 
   function bootLang() {

@@ -2538,6 +2538,10 @@
     expect("bouton X caché par défaut", /id="amis-liaison-x"[^>]*\bhidden\b/.test(pageJeu), true);
     expect("bouton Facebook visible", pageJeu.indexOf('id="btn-lier-facebook"') !== -1 && !/id="btn-lier-facebook"[^>]*\bhidden\b/.test(pageJeu), true);
     expect("liaison seule en pleine largeur", require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8").indexOf(".amis-liaisons.liaison-x-active") !== -1 && require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8").indexOf(".amis-liaisons:not(.liaison-x-active) .amis-liaison-ligne") !== -1, true);
+    expect("liens confidentialité visibles sur téléphone", require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8").indexOf("body.page-amis .amis-liaisons-liens { display: none; }") === -1 && require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8").indexOf("body.page-amis .amis-liaisons-liens { display: block; }") !== -1, true);
+    expect("ordre amis code avant liste", pageJeu.indexOf('class="amis-haut"') !== -1 && pageJeu.indexOf('class="amis-haut"') < pageJeu.indexOf('id="amis-liste-haut"'), true);
+    expect("langue avant écran Amis", jeu.indexOf("bootLang();\n    if (liaisonApercu) ouvrirAmis();") !== -1, true);
+    expect("changement de langue repeint Amis", jeu.indexOf('if ($("panel-amis") && !$("panel-amis").hidden) peindreAmis();') !== -1, true);
     expect("boutons delier", pageJeu.indexOf('id="btn-delier-facebook"') !== -1 && pageJeu.indexOf('id="btn-delier-x"') !== -1, true);
     expect("reglage montrer en ligne", pageJeu.indexOf('id="amis-montrer-en-ligne"') !== -1 && pageJeu.indexOf("Me montrer en ligne") !== -1, true);
     expect("montrer en ligne decoche", pageJeu.indexOf('id="amis-montrer-en-ligne"') !== -1 && !/id="amis-montrer-en-ligne"[^>]*checked/.test(pageJeu), true);
