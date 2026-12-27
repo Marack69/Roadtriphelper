@@ -12,6 +12,7 @@ import {
 import worker, {
   SallePartie,
   codeAmiValide,
+  normaliserCodeAmi,
   handleRequest,
   jourEst,
   nettoyerSurnom
@@ -157,6 +158,10 @@ async function main() {
   expect("code 6 ok", codeAmiValide("AB3DEF"), true);
   expect("code trop court", codeAmiValide("ABCDE"), false);
   expect("code ambigu O", codeAmiValide("ABCDEO"), false);
+  expect("code minuscules et espaces", normaliserCodeAmi(" ab3-def "), "AB3DEF");
+  expect("code minuscules valide", codeAmiValide("ab3 def"), true);
+  expect("O devient 0", normaliserCodeAmi("ABCDEO"), "ABCDE0");
+  expect("I devient 1", normaliserCodeAmi("ABCDEI"), "ABCDE1");
   expect("surnom coupe", nettoyerSurnom("ABCDEFGHIJKLMNOPQRSTUVWXYZ").length, 20);
   expect("surnom html", nettoyerSurnom("<b>Anne</b>"), "Anne");
 
@@ -217,7 +222,7 @@ async function main() {
 
   res = await jsonDe(await handleRequest(req("POST", "/v1/demandes", {
     auth: a.data,
-    body: { code: b.data.code }
+    body: { code: (" " + b.data.code.toLowerCase() + " ").replace(/(.{3})/, "$1-") }
   }), env));
   expect("demande envoyee", res.status, 201);
 
@@ -401,6 +406,12 @@ async function essaisLiaison() {
   expect("secrets absents x", res.status, 503);
   expect("message liaison non configurée", res.data.erreur, "liaison non configurée");
 
+  res = await handleRequest(req("GET", "/v1/auth/facebook/retour?code=x&state=y", { origin: "" }), env);
+  expect("retour facebook sans secrets pas 500", res.status, 503);
+  texte = await res.text();
+  expect("retour facebook message", texte.indexOf("liaison non configurée") !== -1, true);
+  expect("retour facebook sans json manquant", texte.indexOf("json is not defined") === -1, true);
+
   res = await handleRequest(req("GET", "/v1/auth/facebook/debut?ticket=abcdefghijklmnop", { origin: "" }), env);
   expect("secrets absents facebook get", res.status, 503);
   texte = await res.text();
@@ -557,6 +568,7 @@ async function essaisPresenceEtSalles() {
     body: { visible: true }
   }), env));
   expect("battement presence", res.status, 200);
+  expect("battement rend les demandes", Array.isArray(res.data.demandes), true);
 
   res = await jsonDe(await handleRequest(req("POST", "/v1/presence", {
     auth: a.data,

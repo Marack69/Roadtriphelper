@@ -717,6 +717,10 @@
     expect("code ami sans I", Amis.codeAmiValide("ABCDEI"), false);
     expect("code ami sans L", Amis.codeAmiValide("ABCDEL"), false);
     expect("code entendu", Amis.extraireCode("A B 3 D E F"), "AB3DEF");
+    expect("code normalisé espaces", Amis.normaliserCodeAmi(" ab3-def "), "AB3DEF");
+    expect("code minuscules valide", Amis.codeAmiValide("ab3 def"), true);
+    expect("O devient 0", Amis.normaliserCodeAmi("ABCDEO"), "ABCDE0");
+    expect("I devient 1", Amis.normaliserCodeAmi("ABCDEI"), "ABCDE1");
     expect("phrase deuxième", Amis.phraseRang([{ surnom: "Anne", moi: false }, { surnom: "Renard bleu", moi: true }], "fr"), "Tu es deuxième derrière Anne.");
     expect("url amis", Amis.URL_BASE, "https://jeu-des-noms-amis.marack.workers.dev");
     expect("récupération lue", Amis.lireRecuperation("moi-1234.bbbbbbbbbbbbbbbb").id, "moi-1234");
@@ -4250,7 +4254,11 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2026-12-26-26");
+    expect("version demandée", Version.VERSION, "2026-12-26-28");
+    expect("bouton créer profil", pageJeu.indexOf('id="btn-amis-creer"') !== -1 && pageJeu.indexOf("Créer mon profil") !== -1, true);
+    expect("bouton partager code", pageJeu.indexOf('id="btn-amis-partager"') !== -1, true);
+    expect("entrée envoie la demande", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf('event.key !== "Enter"') !== -1, true);
+    expect("qr lien ami", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf("https://marack69.github.io/Roadtriphelper/?ami=") !== -1, true);
     expect("question d'inscription mise à jour pendant l'écoute", jeu.indexOf("inscription · question mise à jour pendant l'écoute") !== -1, true);
     expect("cadres masqués pendant l'inscription courte", cssMenu.indexOf("body.setup-en-cours .frame-row { display: none; }") !== -1, true);
     expect("inscription courte en une colonne", cssMenu.indexOf("body.setup-en-cours:not(.partie-en-cours):not(.partie-terminee) .claudia-hero") !== -1, true);

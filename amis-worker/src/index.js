@@ -71,8 +71,15 @@ export function debutSemaine(jour) {
   return isoJourUtc(utc);
 }
 
+export function normaliserCodeAmi(code) {
+  var text = String(code || "").toUpperCase().replace(/[\s-]+/g, "");
+  if (ALPHABET_CODE.indexOf("O") === -1) text = text.replace(/O/g, "0");
+  if (ALPHABET_CODE.indexOf("I") === -1) text = text.replace(/I/g, "1");
+  return text;
+}
+
 export function codeAmiValide(code) {
-  var text = String(code || "").toUpperCase();
+  var text = normaliserCodeAmi(code);
   var i;
   if (text.length !== LIMITE_CODE) return false;
   for (i = 0; i < text.length; i++) {
@@ -347,7 +354,7 @@ async function demanderAmi(request, env, origin) {
   corps = await lireCorps(request);
   if (corps.trop) return json({ erreur: "corps trop grand" }, 413, origin);
   if (corps.invalide) return json({ erreur: "json invalide" }, 400, origin);
-  code = String(corps.code || "").toUpperCase().replace(/\s+/g, "");
+  code = normaliserCodeAmi(corps.code);
   if (!codeAmiValide(code)) return json({ erreur: "code invalide" }, 400, origin);
   cible = await env.DB.prepare("SELECT id, surnom, code FROM profils WHERE code = ?").bind(code).first();
   if (!cible) return json({ erreur: "code inconnu" }, 404, origin);
@@ -473,7 +480,16 @@ async function battrePresence(request, env, origin) {
   await env.DB.prepare(
     "INSERT INTO presence (profil_id, vu_ms, visible, salle_id, ouverte, mode) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(profil_id) DO UPDATE SET vu_ms = excluded.vu_ms, visible = excluded.visible, salle_id = excluded.salle_id, ouverte = excluded.ouverte, mode = excluded.mode"
   ).bind(moi.id, maintenant, visible, salle || null, ouverte, mode || null).run();
-  return json({ ok: true, vu: maintenant, expireMs: PRESENCE_EXPIRE_MS }, 200, origin);
+  var demandes = await env.DB.prepare(
+    "SELECT d.id AS id, p.surnom AS surnom, p.code AS code FROM demandes d JOIN profils p ON p.id = d.de_id WHERE d.vers_id = ? ORDER BY d.cree_le ASC"
+  ).bind(moi.id).all();
+  var rows = demandes && demandes.results ? demandes.results : [];
+  var out = [];
+  var i;
+  for (i = 0; i < rows.length && i < 50; i++) {
+    out.push({ id: rows[i].id, surnom: rows[i].surnom, code: rows[i].code });
+  }
+  return json({ ok: true, vu: maintenant, expireMs: PRESENCE_EXPIRE_MS, demandes: out }, 200, origin);
 }
 
 async function lirePresenceAmis(request, env, origin) {

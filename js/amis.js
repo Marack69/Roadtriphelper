@@ -90,8 +90,15 @@
     return out;
   }
 
+  function normaliserCodeAmi(code) {
+    var text = String(code || "").toUpperCase().replace(/[\s-]+/g, "");
+    if (ALPHABET_CODE.indexOf("O") === -1) text = text.replace(/O/g, "0");
+    if (ALPHABET_CODE.indexOf("I") === -1) text = text.replace(/I/g, "1");
+    return text;
+  }
+
   function codeAmiValide(code) {
-    var text = String(code || "").toUpperCase();
+    var text = normaliserCodeAmi(code);
     var i;
     if (text.length !== LIMITE_CODE) return false;
     for (i = 0; i < text.length; i++) {
@@ -447,7 +454,7 @@
       etat: options.etat,
       chemin: "/v1/demandes",
       methode: "POST",
-      corps: { code: String(options.code || "").toUpperCase() }
+      corps: { code: normaliserCodeAmi(options.code) }
     });
   }
 
@@ -967,6 +974,7 @@
     moinsDe14Possible: moinsDe14Possible,
     etatVide: etatVide,
     copierEtat: copierEtat,
+    normaliserCodeAmi: normaliserCodeAmi,
     codeAmiValide: codeAmiValide,
     extraireCode: extraireCode,
     nettoyerSurnom: nettoyerSurnom,
