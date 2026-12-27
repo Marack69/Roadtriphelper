@@ -3580,35 +3580,26 @@
   }
 
   function fusionnerJoueursSalle(joueurs) {
-    var i, j, trouve, moi;
+    var fusion, moi, j;
     var store = magasinAmisLocal();
     moi = store ? store.lire() : null;
     joueurs = joueurs || [];
-    for (i = 0; i < joueurs.length; i++) {
-      if (!joueurs[i] || joueurs[i].role === "hote") continue;
-      trouve = false;
-      for (j = 0; j < game.players.length; j++) {
-        if (game.players[j].profilId === joueurs[i].id || game.players[j].clientId === joueurs[i].id) {
-          game.players[j].connected = joueurs[i].connecte !== false;
-          game.players[j].name = joueurs[i].surnom || game.players[j].name;
-          trouve = true;
-        }
-      }
-      if (!trouve && game.players.length < 8) {
-        game.players.push({
-          id: game.nextId++,
-          name: joueurs[i].surnom || "Ami",
-          seat: "ami",
-          clientId: joueurs[i].id,
-          profilId: joueurs[i].id,
-          connected: joueurs[i].connecte !== false
-        });
-        game.scores[game.players[game.players.length - 1].id] = 0;
-      }
+    if (window.Amis && window.Amis.fusionnerJoueursPartie) {
+      fusion = window.Amis.fusionnerJoueursPartie(game.players, joueurs, {
+        scores: game.scores,
+        nextId: game.nextId,
+        inclureHote: true
+      });
+      game.players = fusion.players;
+      game.scores = fusion.scores;
+      game.nextId = fusion.nextId;
     }
     if (moi) {
       for (j = 0; j < game.players.length; j++) {
         if (!game.players[j].profilId && j === 0) game.players[j].profilId = moi.id;
+      }
+      if (game.players[0] && moi.surnom && game.players[0].profilId === moi.id) {
+        game.players[0].name = moi.surnom;
       }
     }
     saveGame();
@@ -3732,16 +3723,22 @@
       return;
     }
     if (!window.Amis.modeCompatible(game.typeId || "chaine")) return;
+    var profilSalle = null;
     assurerProfilAmis().then(function (profil) {
+      profilSalle = profil;
       return window.Amis.creerSalle({ etat: profil, mode: game.typeId || "chaine", ouverte: true });
     }).then(function (snap) {
       serveurAmisOk = true;
       amisRole = "hote";
       salleAmisId = snap.salle;
       if (game.players[0]) {
-        game.players[0].profilId = etat.id;
+        game.players[0].profilId = (profilSalle && profilSalle.id) || etat.id;
         game.players[0].seat = game.players[0].seat || "car";
+        if ((profilSalle && profilSalle.surnom) || etat.surnom) {
+          game.players[0].name = (profilSalle && profilSalle.surnom) || etat.surnom;
+        }
       }
+      if (snap.joueurs) fusionnerJoueursSalle(snap.joueurs);
       brancherSalleAmis(snap.salle, "hote");
       publierSalleAmis();
       battrePresenceMaintenant();
@@ -6134,6 +6131,10 @@
   }
 
   function finirOuQuitter() {
+    if (amisRole === "invite") {
+      quitterPartieInvite();
+      return;
+    }
     if (game.started && game.players && game.players.length) {
       endGame();
       return;
@@ -10626,8 +10627,30 @@
     var finir = $("btn-finir");
     if (finir) {
       finir.hidden = !(game && game.started);
-      finir.textContent = window.Phrases ? window.Phrases.t("boutonFin") : "Terminer";
+      if (amisRole === "invite") {
+        finir.textContent = window.Phrases ? window.Phrases.t("boutonQuitterPartie") : "Quitter la partie";
+      } else {
+        finir.textContent = window.Phrases ? window.Phrases.t("boutonFin") : "Terminer";
+      }
     }
+  }
+
+  function quitterPartieInvite() {
+    var store = magasinAmisLocal();
+    var etat = store ? store.lire() : null;
+    var salle = salleAmisId;
+    if (salleAmisLien) {
+      try { salleAmisLien.fermer(); } catch (error) { /* ignore */ }
+      salleAmisLien = null;
+    }
+    if (salle && window.Amis && etat && window.Amis.deconnecterSalle) {
+      window.Amis.deconnecterSalle({ etat: etat, salle: salle }).catch(function () {});
+    }
+    amisRole = "";
+    salleAmisId = "";
+    amisSeq = 0;
+    amisProposition = null;
+    terminerPartie();
   }
 
   function renderEnroll() {
@@ -11928,6 +11951,10 @@
       envoyerVote(btn.getAttribute("data-nom") || "");
     });
     if ($("btn-finir")) $("btn-finir").addEventListener("click", function () {
+      if (amisRole === "invite") {
+        quitterPartieInvite();
+        return;
+      }
       endGame();
     });
     if ($("btn-terminer")) $("btn-terminer").addEventListener("click", function () {
@@ -12829,6 +12856,7 @@
       en.setAttribute("aria-pressed", english ? "true" : "false");
     }
     updateTitle();
+    peindreBoutonPartie();
   }
 
   function publishRoom() {
