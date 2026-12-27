@@ -2895,7 +2895,6 @@ body.page-amis #amis-pied .btn.secondary {
   .amis-code { font-size: 1.45rem; }
 }
 @media (min-width: 701px) and (max-height: 660px) {
-  body.page-amis .amis-liaisons-liens { display: none; }
   body.page-amis #amis-corps { padding-bottom: 4px; }
   body.page-amis .amis-corps,
   body.page-amis .amis-vue { gap: 4px; }
@@ -3416,7 +3415,6 @@ body.vrai-faux-mode.partie-en-cours #btn-finir {
     justify-self: end;
   }
   body.page-amis #amis-liaisons-note { display: none; }
-  body.page-amis .amis-liaisons-liens { display: none; }
   body.page-amis #amis-corps {
     padding-bottom: 28px;
     scroll-padding-bottom: 28px;

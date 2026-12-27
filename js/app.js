@@ -3086,6 +3086,7 @@
     }
     var xVisible = liaisonXVisible();
     var facebookVisible = liaisonFacebookVisible();
+    if ($("amis-liaisons-label")) $("amis-liaisons-label").hidden = !(facebookVisible || xVisible);
     if ($("amis-liaison-facebook")) $("amis-liaison-facebook").hidden = !facebookVisible;
     if ($("amis-liaison-x")) $("amis-liaison-x").hidden = !xVisible;
     if ($("amis-liaisons")) $("amis-liaisons").classList.toggle("liaison-x-active", xVisible && facebookVisible);
