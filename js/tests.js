@@ -4278,6 +4278,7 @@
     expect("effacer enlève le drapeau d'essai", jeuMenu.indexOf("effacerEssaiVu()") !== -1, true);
     expect("effacer enlève les joueurs et la partie", jeuMenu.indexOf("localStorage.removeItem(JOUEURS_KEY)") !== -1 && jeuMenu.indexOf("sessionStorage.removeItem(GAME_KEY)") !== -1, true);
     expect("bouton passer de l'essai", pageMenu.indexOf('id="btn-essai-passer"') !== -1, true);
+    expect("doublon de parole garde le rappel", jeuMenu.indexOf("garderRappelDoublon(propre, done)") !== -1, true);
     expect("cibles 48 px", cssMenu.indexOf("--tap-min: 48px") !== -1 && cssMenu.indexOf("min-height: 48px") !== -1, true);
     expect("menu tactile 48 px", cssMenu.indexOf(".menu-fab") !== -1 && /\.menu-fab \{[\s\S]*min-height: 48px/.test(cssMenu), true);
     expect("fiche sans phrase Grok", jeuMenu.indexOf("function parlerFiche") !== -1 && jeuMenu.slice(jeuMenu.indexOf("function parlerFiche"), jeuMenu.indexOf("function montrerFiche")).indexOf("relaisClient") === -1 && jeuMenu.slice(jeuMenu.indexOf("function parlerFiche"), jeuMenu.indexOf("function montrerFiche")).indexOf("/phrase") === -1, true);
@@ -5151,6 +5152,7 @@
       var fs = require("fs");
       var path = require("path");
       var child = require("child_process");
+      var os = require("os");
       var root = path.join(__dirname, "..");
       var chrome = "/usr/bin/google-chrome";
       if (!fs.existsSync(chrome)) {
@@ -5171,22 +5173,53 @@
         server.listen(0, "127.0.0.1", function () { resolve(server); });
       }).then(function (server) {
         var origin = "http://127.0.0.1:" + server.address().port + "/";
-        var port = 9333;
-        var proc = child.spawn(chrome, ["--headless=new", "--disable-gpu", "--no-sandbox", "--remote-debugging-port=" + port, "about:blank"], { stdio: "ignore" });
-        function attendre() {
+        var profilChrome = fs.mkdtempSync(path.join(os.tmpdir(), "rth-chrome-"));
+        var proc = child.spawn(chrome, ["--headless=new", "--disable-gpu", "--no-sandbox", "--user-data-dir=" + profilChrome, "--remote-debugging-port=0", "about:blank"], { stdio: "ignore" });
+        function lirePortChrome() {
           return new Promise(function (resolve, reject) {
             var n = 0;
             (function tick() {
-              http.get("http://127.0.0.1:" + port + "/json/version", function (res) {
-                var body = "";
-                res.on("data", function (c) { body += c; });
-                res.on("end", function () { resolve(JSON.parse(body).webSocketDebuggerUrl); });
-              }).on("error", function () {
+              fs.readFile(path.join(profilChrome, "DevToolsActivePort"), "utf8", function (err, texte) {
+                var portLu = !err && texte ? parseInt(String(texte).split("\n")[0], 10) : 0;
+                if (portLu) return resolve(portLu);
                 n += 1;
-                if (n > 40) reject(new Error("chrome"));
+                if (n > 50) reject(new Error("chrome"));
                 else setTimeout(tick, 100);
               });
             })();
+          });
+        }
+        function attendre() {
+          return lirePortChrome().then(function (port) {
+            return new Promise(function (resolve, reject) {
+              var n = 0;
+              (function tick() {
+                http.get("http://127.0.0.1:" + port + "/json/version", function (res) {
+                  var body = "";
+                  res.on("data", function (c) { body += c; });
+                  res.on("end", function () { resolve(JSON.parse(body).webSocketDebuggerUrl); });
+                }).on("error", function () {
+                  n += 1;
+                  if (n > 40) reject(new Error("chrome"));
+                  else setTimeout(tick, 100);
+                });
+              })();
+            });
+          });
+        }
+        function fermerChrome() {
+          return new Promise(function (resolve) {
+            var fini = false;
+            function fin() {
+              if (fini) return;
+              fini = true;
+              try { fs.rmSync(profilChrome, { recursive: true, force: true }); } catch (eRm) {}
+              resolve();
+            }
+            if (!proc) return fin();
+            proc.once("exit", fin);
+            try { proc.kill(); } catch (eKill) {}
+            setTimeout(fin, 4000);
           });
         }
         return attendre().then(function (wsUrl) {
@@ -5521,11 +5554,18 @@
                     }).then(function () {
                       return send("Page.navigate", { url: origin }, sid);
                     }).then(function () {
-                      return new Promise(function (r) { setTimeout(r, 900); });
-                    }).then(function () {
-                      return send("Runtime.evaluate", { expression: "document.getElementById('panel-essai') && !document.getElementById('panel-essai').hidden ? 'essai' : 'absent'", returnByValue: true }, sid);
+                      var prets = 0;
+                      function attendrePret() {
+                        return send("Runtime.evaluate", { expression: "document.getElementById('panel-essai') && !document.getElementById('panel-essai').hidden && document.getElementById('btn-essai-commencer') && ((document.getElementById('claudia-bubble')||{}).textContent||'').indexOf('Céline Dion') !== -1 ? 'pret' : 'attente'", returnByValue: true }, sid).then(function (etat) {
+                          if (etat.result && etat.result.value === "pret") return etat;
+                          prets += 1;
+                          if (prets > 40) return etat;
+                          return new Promise(function (r) { setTimeout(r, 100); }).then(attendrePret);
+                        });
+                      }
+                      return attendrePret();
                     }).then(function (vu) {
-                      expect("essai visible au premier lancement " + nomFroid, vu.result && vu.result.value, "essai");
+                      expect("essai visible au premier lancement " + nomFroid, vu.result && vu.result.value, "pret");
                       return send("Runtime.evaluate", { expression: "document.getElementById('btn-essai-commencer').click()", returnByValue: true }, sid);
                     }).then(function () {
                       var essais = 0;
@@ -5575,6 +5615,53 @@
                 });
               });
             });
+            chain = chain.then(function () {
+              return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
+                return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
+                  var sid = attached.sessionId;
+                  var bootImmediat = "localStorage.clear();sessionStorage.clear();localStorage.setItem('rth-langue','fr');" +
+                    "localStorage.setItem('rth-ecoute-mode','navigateur');" +
+                    "window.__recs=[];" +
+                    "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){var self=this;window.__recs.push(self);setTimeout(function(){if(self.onstart)self.onstart();},20);};this.stop=function(){};this.abort=function(){};};" +
+                    "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onstart)u.onstart();if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};}";
+                  return send("Emulation.setDeviceMetricsOverride", { width: 1180, height: 650, deviceScaleFactor: 1, mobile: false }, sid).then(function () {
+                    return send("Page.enable", {}, sid);
+                  }).then(function () {
+                    return send("Page.addScriptToEvaluateOnNewDocument", { source: bootImmediat }, sid);
+                  }).then(function () {
+                    return send("Page.navigate", { url: origin }, sid);
+                  }).then(function () {
+                    var prets = 0;
+                    function attendrePret() {
+                      return send("Runtime.evaluate", { expression: "document.getElementById('btn-essai-commencer') && document.getElementById('panel-essai') && !document.getElementById('panel-essai').hidden && ((document.getElementById('claudia-bubble')||{}).textContent||'').indexOf('Céline Dion') !== -1 ? 'pret' : 'attente'", returnByValue: true }, sid).then(function (etat) {
+                        if (etat.result && etat.result.value === "pret") return etat;
+                        prets += 1;
+                        if (prets > 40) return etat;
+                        return new Promise(function (r) { setTimeout(r, 100); }).then(attendrePret);
+                      });
+                    }
+                    return attendrePret();
+                  }).then(function (vu) {
+                    expect("essai prêt pour un clic immédiat", vu.result && vu.result.value, "pret");
+                    return send("Runtime.evaluate", { expression: "document.getElementById('btn-essai-commencer').click()", returnByValue: true }, sid);
+                  }).then(function () {
+                    var essais = 0;
+                    function attendreRec() {
+                      return send("Runtime.evaluate", { expression: "(window.__recs && window.__recs.length && window.__recs[window.__recs.length-1].onresult) ? 'pret' : 'attente'", returnByValue: true }, sid).then(function (etat) {
+                        if (etat.result && etat.result.value === "pret") return etat;
+                        essais += 1;
+                        if (essais > 40) return etat;
+                        return new Promise(function (r) { setTimeout(r, 100); }).then(attendreRec);
+                      });
+                    }
+                    return attendreRec();
+                  }).then(function (res) {
+                    expect("clic immédiat sur Commencer ouvre l'écoute", res.result && res.result.value, "pret");
+                    return send("Target.closeTarget", { targetId: created.targetId });
+                  });
+                });
+              });
+            });
             [0, 3000].forEach(function (delaiPasser) {
               chain = chain.then(function () {
                 return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
@@ -5592,8 +5679,18 @@
                     }).then(function () {
                       return send("Page.navigate", { url: origin }, sid);
                     }).then(function () {
-                      return new Promise(function (r) { setTimeout(r, 900); });
-                    }).then(function () {
+                      var prets = 0;
+                      function attendrePret() {
+                        return send("Runtime.evaluate", { expression: "document.getElementById('panel-essai') && !document.getElementById('panel-essai').hidden && document.getElementById('btn-essai-commencer') && ((document.getElementById('claudia-bubble')||{}).textContent||'').indexOf('Céline Dion') !== -1 ? 'pret' : 'attente'", returnByValue: true }, sid).then(function (etat) {
+                          if (etat.result && etat.result.value === "pret") return etat;
+                          prets += 1;
+                          if (prets > 40) return etat;
+                          return new Promise(function (r) { setTimeout(r, 100); }).then(attendrePret);
+                        });
+                      }
+                      return attendrePret();
+                    }).then(function (vu) {
+                      expect("consigne d'essai prête avant passer " + delaiPasser, vu.result && vu.result.value, "pret");
                       return send("Runtime.evaluate", { expression: "document.getElementById('btn-essai-commencer').click()", returnByValue: true }, sid);
                     }).then(function () {
                       var essais = 0;
@@ -5704,8 +5801,8 @@
             });
             return chain.then(function () {
               ws.close();
-              proc.kill();
               server.close();
+              return fermerChrome();
             });
           });
         }).catch(function (error) {

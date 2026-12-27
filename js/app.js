@@ -6959,6 +6959,34 @@
   var paroleVerrouAt = 0;
   var paroleCoupee = false;
   var paroleAttenteVoix = 0;
+  var paroleEnCoursItem = null;
+
+  function joindreRappelParole(item, done) {
+    var avant;
+    if (!item || typeof done !== "function") return;
+    avant = item.done;
+    item.done = function () {
+      if (typeof avant === "function") avant();
+      done();
+    };
+  }
+
+  function garderRappelDoublon(propre, done) {
+    var i, item;
+    if (typeof done !== "function") return;
+    if (paroleEnCoursItem && String(paroleEnCoursItem.text || "").replace(/\s+/g, " ").trim() === propre) {
+      joindreRappelParole(paroleEnCoursItem, done);
+      return;
+    }
+    for (i = fileParole.length - 1; i >= 0; i--) {
+      item = fileParole[i];
+      if (String(item.text || "").replace(/\s+/g, " ").trim() === propre) {
+        joindreRappelParole(item, done);
+        return;
+      }
+    }
+    done();
+  }
 
   function speak(text, done, qui) {
     pageActiveA = Date.now();
@@ -6972,6 +7000,7 @@
     var coupe = paroleCoupee;
     if (window.Ecoute && window.Ecoute.paroleDoublon && window.Ecoute.paroleDoublon(paroleVerrou, propre, maintenant - paroleVerrouAt, { coupe: coupe })) {
       debug("parole · doublon ignoré · " + propre);
+      garderRappelDoublon(propre, done);
       return;
     }
     paroleCoupee = false;
@@ -7001,9 +7030,11 @@
       paroleAttenteVoix = 0;
     }
     var item = fileParole.shift();
+    paroleEnCoursItem = item;
     prononcer(item.text, function () {
       var avant = speakToken;
       if (item.done) item.done();
+      if (paroleEnCoursItem === item) paroleEnCoursItem = null;
       if (speakToken !== avant) return;
       paroleEnCours = false;
       direMaintenant();
