@@ -725,8 +725,8 @@
     if (!b) return a;
     af = plierEntendu(a);
     bf = plierEntendu(b);
-    if (bf.indexOf(af) !== -1) return b;
-    if (af.indexOf(bf) !== -1) return a;
+    if ((" " + bf + " ").indexOf(" " + af + " ") !== -1) return b;
+    if ((" " + af + " ").indexOf(" " + bf + " ") !== -1) return a;
     return (a + " " + b).replace(/\s+/g, " ").trim();
   }
 

@@ -5948,6 +5948,141 @@
     expect("Kidder ne termine pas", Voix.comprendre("Kidder", connuTour).id !== "fin", true);
     expect("arrête reste une fin exacte", Voix.comprendre("arrête").id, "fin");
     expect("Hey Loïc intact après revue", Noms.precedeDeHey("Hey Loïc"), true);
+
+    expect("Jean plus Valjean", Ecoute.joindreSuite("Jean", "Valjean"), "Jean Valjean");
+    expect("Nasser n'est pas passe", Voix.comprendre("Nasser", connuTour).id !== "passe", true);
+    expect("Yasser n'est pas passe", Voix.comprendre("Yasser", connuTour).id !== "passe", true);
+    expect("Rossum n'est pas reprise", Voix.comprendre("Rossum", connuTour).id !== "reprise", true);
+    expect("je veux arrêter termine", Voix.comprendre("je veux arrêter").id, "fin");
+    expect("on arrête de jouer termine", Voix.comprendre("on arrête de jouer").id, "fin");
+    expect("Alexandre commence un nom connu", Noms.debutDeNomConnu("Alexandre"), true);
+    expect("Alexandre aussi mononyme", Noms.mononymeConnu("Alexandre"), true);
+  }
+
+  if (typeof window === "undefined") {
+    pending = pending.then(function () {
+      var httpChaine = require("http");
+      var fsChaine = require("fs");
+      var pathChaine = require("path");
+      var childChaine = require("child_process");
+      var rootChaine = pathChaine.join(__dirname, "..");
+      var chromeChaine = "/usr/bin/google-chrome";
+      if (!fsChaine.existsSync(chromeChaine)) {
+        expect("Chrome présent pour la chaîne Tesla", false, true);
+        return;
+      }
+      return new Promise(function (resolve) {
+        var server = httpChaine.createServer(function (req, res) {
+          var url = decodeURIComponent((req.url || "/").split("?")[0]);
+          if (url === "/") url = "/index.html";
+          fsChaine.readFile(pathChaine.join(rootChaine, url), function (err, data) {
+            if (err) { res.writeHead(404); res.end(); return; }
+            var ext = pathChaine.extname(url);
+            var type = ext === ".html" ? "text/html" : (ext === ".js" ? "text/javascript" : (ext === ".css" ? "text/css" : (ext === ".json" ? "application/json" : "application/octet-stream")));
+            res.writeHead(200, { "Content-Type": type });
+            res.end(data);
+          });
+        });
+        server.listen(0, "127.0.0.1", function () { resolve(server); });
+      }).then(function (server) {
+        var origin = "http://127.0.0.1:" + server.address().port + "/";
+        var port = 9344;
+        var proc = childChaine.spawn(chromeChaine, ["--headless=new", "--disable-gpu", "--no-sandbox", "--remote-debugging-port=" + port, "about:blank"], { stdio: "ignore" });
+        function attendre() {
+          return new Promise(function (resolve, reject) {
+            var n = 0;
+            (function tick() {
+              httpChaine.get("http://127.0.0.1:" + port + "/json/version", function (res) {
+                var body = "";
+                res.on("data", function (c) { body += c; });
+                res.on("end", function () { resolve(JSON.parse(body).webSocketDebuggerUrl); });
+              }).on("error", function () {
+                n += 1;
+                if (n > 40) reject(new Error("chrome"));
+                else setTimeout(tick, 100);
+              });
+            })();
+          });
+        }
+        return attendre().then(function (wsUrl) {
+          return new Promise(function (resolve, reject) {
+            var ws = new WebSocket(wsUrl);
+            var nextId = 0;
+            var pendingWs = {};
+            ws.addEventListener("message", function (ev) {
+              var msg = JSON.parse(ev.data);
+              if (msg.id && pendingWs[msg.id]) {
+                pendingWs[msg.id](msg);
+                delete pendingWs[msg.id];
+              }
+            });
+            function send(method, params, sessionId) {
+              return new Promise(function (resolveSend) {
+                var id = ++nextId;
+                pendingWs[id] = function (msg) { resolveSend(msg.result || {}); };
+                var payload = { id: id, method: method, params: params || {} };
+                if (sessionId) payload.sessionId = sessionId;
+                ws.send(JSON.stringify(payload));
+              });
+            }
+            function demarrerChaine() {
+              send("Target.createTarget", { url: "about:blank" }).then(function (created) {
+                return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
+                  var sid = attached.sessionId;
+                  var boot = "localStorage.setItem('rth-ecoute-mode','grok');" +
+                    "localStorage.setItem('rth-langue','fr');" +
+                    "window.__prises=[];" +
+                    "window.__fermees=0;" +
+                    "try{navigator.mediaDevices.getUserMedia=function(){var track={muted:false,readyState:'live',label:'Tesla',enabled:true,stop:function(){},addEventListener:function(){}};return Promise.resolve({getAudioTracks:function(){return [track];},getTracks:function(){return [track];}});};}catch(eMedia){}" +
+                    "window.MediaRecorder=function(){var self=this;self.state='inactive';self.mimeType='audio/webm';self.start=function(){self.state='recording';window.__prises.push(self);};self.stop=function(){self.state='inactive';window.__fermees++;setTimeout(function(){if(self.onstop)self.onstop();},30);};self.addEventListener=function(){};};" +
+                    "window.MediaRecorder.isTypeSupported=function(){return true;};" +
+                    "window.AudioContext=window.webkitAudioContext=function(){this.state='running';this.resume=function(){};this.createMediaStreamSource=function(){return {connect:function(){}};};this.createAnalyser=function(){return {fftSize:1024,getByteTimeDomainData:function(buf){var i;for(i=0;i<buf.length;i++) buf[i]=128;}};};this.close=function(){};};" +
+                    "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onend)u.onend();},10);};window.speechSynthesis.cancel=function(){};}";
+                  return send("Page.enable", {}, sid).then(function () {
+                    return send("Page.addScriptToEvaluateOnNewDocument", { source: boot }, sid);
+                  }).then(function () {
+                    return send("Page.navigate", { url: origin }, sid);
+                  }).then(function () {
+                    return new Promise(function (r) { setTimeout(r, 1600); });
+                  }).then(function () {
+                    var source = fsChaine.readFileSync(pathChaine.join(__dirname, "app.js"), "utf8");
+                    expect("app.js reprend à la fermeture", source.indexOf("reprendreApresFermeture") !== -1 && source.indexOf("session.promesse.then") !== -1, true);
+                    expect("app.js sans délai fixe de reprise", source.indexOf("reprendreMemeTour(200)") === -1 && source.indexOf("reprendreMemeTour(600)") === -1, true);
+                    return send("Runtime.evaluate", { expression: "document.getElementById('btn-solo-claudia') ? 'app' : 'non'", returnByValue: true }, sid);
+                  }).then(function (vu) {
+                    expect("app.js chargé pour la chaîne Tesla", vu.result && vu.result.value, "app");
+                    return send("Runtime.evaluate", { expression: "typeof window.Enregistre.planTourEcoute==='function' && typeof window.Noms.debutDeNomConnu==='function' ? 'ok' : 'non'", returnByValue: true }, sid);
+                  }).then(function (mods) {
+                    expect("modules de chaîne chargés par app", mods.result && mods.result.value, "ok");
+                    return send("Runtime.evaluate", {
+                      expression: "(function(){var N=window.Noms; N.rememberName('Alexandre Dumas'); N.rememberName('Alexandre le Grand'); var tenir=window.Noms.debutDeNomConnu('Alexandre'); var mono=window.Noms.mononymeConnu('Alexandre'); var plan=window.Enregistre.planTourEcoute({pending:'',essais:0,evenement:'partiel',texte:'Alexandre',dejaTenu:false}); var suite=window.Enregistre.planTourEcoute({pending:plan.pending,essais:0,evenement:'texte',texte:'Dumas'}); return JSON.stringify({tenir:tenir, mono:mono, action:plan.action, texte:suite.texte, app: !!document.getElementById('btn-solo-claudia')});})()",
+                      returnByValue: true
+                    }, sid);
+                  }).then(function (chaine) {
+                    var lu = {};
+                    try { lu = JSON.parse(chaine.result && chaine.result.value || "{}"); } catch (eChaine) { lu = {}; }
+                    expect("chaîne app tient Alexandre", lu.tenir === true && lu.action === "tenir", true);
+                    expect("chaîne app recolle Alexandre Dumas", lu.texte, "Alexandre Dumas");
+                    expect("chaîne app page réelle", lu.app, true);
+                    ws.close();
+                    proc.kill();
+                    server.close();
+                    resolve();
+                  });
+                });
+              }).catch(function (err) {
+                try { proc.kill(); } catch (eKill) {}
+                try { server.close(); } catch (eClose) {}
+                reject(err);
+              });
+            }
+            if (ws.readyState === 1) demarrerChaine();
+            else ws.addEventListener("open", demarrerChaine);
+            ws.addEventListener("error", reject);
+          });
+        });
+      });
+    });
   }
 
   pending.then(finishTests, function (error) {

@@ -8039,13 +8039,23 @@
       ecouteTour.partielTenu = !!garde.partielTenu;
       ecouteTour.cle = cleTour();
     }
-    function reprendreMemeTour(delai) {
+    function ouvrirSiLibre() {
+      if (!vivant() || creditsCoupes || garde.fini) return;
+      if (enregistrement) {
+        garde.reprendreApresFermeture = true;
+        return;
+      }
+      garde.reprendreApresFermeture = false;
+      if (!ouvrirSession()) listen(purpose, onFinal, 1, lang, 0, false, false);
+    }
+    function reprendreMemeTour() {
       sauverGarde();
-      setTimeout(function () {
-        if (!vivant() || creditsCoupes) return;
-        if (enregistrement) return;
-        if (!ouvrirSession()) listen(purpose, onFinal, 1, lang, 0, false, false);
-      }, delai || 200);
+      garde.reprendreApresFermeture = true;
+      ouvrirSiLibre();
+    }
+    function reprendreApresFermeture() {
+      if (!garde.reprendreApresFermeture || garde.fini) return;
+      ouvrirSiLibre();
     }
     function validerTexte(texte) {
       var propre = String(texte || "").replace(/\s+/g, " ").trim();
@@ -8067,9 +8077,9 @@
       if (!propre || purpose !== "tour") return false;
       mots = propre.split(/\s+/).filter(Boolean);
       if (mots.length !== 1) return false;
-      if (window.Noms && window.Noms.mononymeConnu && window.Noms.mononymeConnu(propre)) return false;
       if (window.Noms && window.Noms.commandOf && window.Noms.commandOf(propre)) return false;
       if (window.Noms && window.Noms.debutDeNomConnu && window.Noms.debutDeNomConnu(propre)) return true;
+      if (window.Noms && window.Noms.mononymeConnu && window.Noms.mononymeConnu(propre)) return false;
       if (garde.pending) return true;
       return false;
     }
@@ -8169,7 +8179,7 @@
         noterHesitation();
         setVoiceState("j-ecoute");
         showTranscript(garde.pending || "J'écoute", true);
-        if (!suiteSession && !enregistrement) reprendreMemeTour(200);
+        if (!suiteSession) reprendreMemeTour();
         return;
       }
       if ((plan && plan.action === "accepter") || (!plan && decision.action === "entendre")) {
@@ -8185,7 +8195,7 @@
           setVoiceState("j-ecoute");
           showTranscript(garde.pending, true);
           couperSuite(suiteSession);
-          reprendreMemeTour(200);
+          reprendreMemeTour();
           return;
         }
         debug(decision.journal + " · " + ms + " ms");
@@ -8220,7 +8230,7 @@
         return;
       }
       montrerErreur(decision.dit);
-      reprendreMemeTour(600);
+      reprendreMemeTour();
     }
     function ouvrirSession() {
       if (!vivant()) return null;
@@ -8263,6 +8273,7 @@
           quandPret(session.ticket, function () {
             if (!enregistrement && gen === enregGeneration) speechListening = false;
             essayerLecture();
+            reprendreApresFermeture();
           });
           return;
         }
@@ -8397,7 +8408,7 @@
               return;
             }
             setHearStatus(message);
-            reprendreMemeTour(600);
+            reprendreMemeTour();
           });
         });
       }, function (error) {

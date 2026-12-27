@@ -44,8 +44,10 @@ function tenuAvant(mot) {
 }
 
 function tenuApres(mot) {
-  if (!mot || (Noms.mononymeConnu && Noms.mononymeConnu(mot)) || Noms.commandOf(mot)) return false;
-  return !!(Noms.debutDeNomConnu && Noms.debutDeNomConnu(mot));
+  if (!mot || Noms.commandOf(mot)) return false;
+  if (Noms.debutDeNomConnu && Noms.debutDeNomConnu(mot)) return true;
+  if (Noms.mononymeConnu && Noms.mononymeConnu(mot)) return false;
+  return false;
 }
 
 var stats = {
@@ -71,13 +73,13 @@ for (i = 0; i < liste.length; i++) {
   var premier = parts[0];
   var reste = parts.slice(1).join(" ");
   if (tenuAvant(premier)) {
-    var recolleAvant = Enregistre.planTourEcoute({ pending: premier, essais: 0, evenement: "texte", texte: reste });
-    if (accepte(recolleAvant.texte, lettre) === r.nom) stats.coupeAvant++;
+    var recolleAvant = Ecoute.joindreSuite(premier, reste);
+    if (accepte(recolleAvant, lettre) === r.nom) stats.coupeAvant++;
   }
   if (tenuApres(premier)) {
     var tenu = Enregistre.planTourEcoute({ pending: "", essais: 0, evenement: "partiel", texte: premier, dejaTenu: false });
-    var recolle = Enregistre.planTourEcoute({ pending: tenu.pending, essais: 0, evenement: "texte", texte: reste });
-    if (accepte(recolle.texte, lettre) === r.nom) stats.coupeApres++;
+    var recolle = Ecoute.joindreSuite(tenu.pending, reste);
+    if (accepte(recolle, lettre) === r.nom) stats.coupeApres++;
   }
   var famille = parts[parts.length - 1];
   if (!Noms.firstNameMatches(famille, lettre)) stats.familleLettreAvant++;
@@ -107,4 +109,6 @@ var rapport = {
   }
 };
 
+rapport.commande = "node tools/banc-ecoute.js";
+rapport.graine = 20261226;
 console.log(JSON.stringify(rapport, null, 2));

@@ -177,6 +177,7 @@
     if (!texte || !phrase) return 0;
     if (texte === phrase) return 1;
     if (contient(texte, phrase)) return 0.96;
+    if (texte.indexOf(" ") === -1 && phrase.indexOf(" ") === -1) return 0;
     if (phrase.length <= 5) return 0;
     return similarite(texte, phrase);
   }
@@ -422,6 +423,7 @@
       return true;
     }
     if (folded.indexOf("fin de partie") !== -1 || folded === "game over" || folded === "quit") return true;
+    if (folded === "je veux arreter" || folded === "je veux arrêter" || folded === "on arrete de jouer" || folded === "on arrête de jouer") return true;
     sans = folded.replace(/\b(la|le|les|the|a|an)\b/g, " ").replace(/\s+/g, " ").trim();
     sans = sans.replace(/\bc est\b/g, "cest");
     verbe = {
