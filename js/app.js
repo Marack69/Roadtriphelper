@@ -247,6 +247,7 @@
   var audioRelais = null;
   var reseauSuite = 0;
   var enregistrement = null;
+  var microOuvertBut = "";
   var enregGeneration = 0;
   var echoUntil = 0;
   var lastSpoken = "";
@@ -6881,6 +6882,7 @@
     var rec = speechRec;
     speechRec = null;
     speechListening = false;
+    microOuvertBut = "";
     suiteMicro(false);
     if (!rec) return;
     if (rec._stableTimer) clearTimeout(rec._stableTimer);
@@ -6960,6 +6962,7 @@
   var paroleCoupee = false;
   var paroleAttenteVoix = 0;
   var paroleEnCoursItem = null;
+  var rappelDoublonPris = false;
 
   function joindreRappelParole(item, done) {
     var avant;
@@ -6974,6 +6977,8 @@
   function garderRappelDoublon(propre, done) {
     var i, item;
     if (typeof done !== "function") return;
+    if (rappelDoublonPris) return;
+    rappelDoublonPris = true;
     if (paroleEnCoursItem && String(paroleEnCoursItem.text || "").replace(/\s+/g, " ").trim() === propre) {
       joindreRappelParole(paroleEnCoursItem, done);
       return;
@@ -7006,6 +7011,7 @@
     paroleCoupee = false;
     paroleVerrou = propre;
     paroleVerrouAt = maintenant;
+    rappelDoublonPris = false;
     fileParole.push({ text: text, done: done });
     if (!paroleEnCours) direMaintenant();
   }
@@ -8317,14 +8323,15 @@
       }, gap);
       return false;
     }
-    if (speechListening) {
-      if (speakingNow || speechOutputBusy()) {
+    if (microOuvertBut === purpose || speechListening || enregistrement) {
+      if (microOuvertBut === purpose || (listenSink && listenSink.purpose === purpose) || speakingNow || speechOutputBusy()) {
         debug("voix · ouverture ignorée · déjà ouverte · but=" + purpose);
         return false;
       }
       debug("voix · réouverture · déjà ouverte · but=" + purpose);
       stopListening();
     }
+    microOuvertBut = purpose;
     if (noterRafale("écoute " + purpose)) {
       debug("voix · ouverture arrêtée · boucle · but=" + purpose);
       return false;

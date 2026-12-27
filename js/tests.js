@@ -5657,6 +5657,187 @@
                     return attendreRec();
                   }).then(function (res) {
                     expect("clic immédiat sur Commencer ouvre l'écoute", res.result && res.result.value, "pret");
+                    return new Promise(function (r) { setTimeout(r, 400); });
+                  }).then(function () {
+                    return send("Runtime.evaluate", { expression: "String(window.__recs ? window.__recs.length : 0)", returnByValue: true }, sid);
+                  }).then(function (compte) {
+                    expect("clic immédiat ouvre le micro une fois", compte.result && compte.result.value, "1");
+                    return send("Target.closeTarget", { targetId: created.targetId });
+                  });
+                });
+              });
+            });
+            chain = chain.then(function () {
+              return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
+                return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
+                  var sid = attached.sessionId;
+                  var bootDouble = "localStorage.clear();sessionStorage.clear();localStorage.setItem('rth-langue','fr');" +
+                    "localStorage.setItem('rth-ecoute-mode','navigateur');" +
+                    "window.__recs=[];" +
+                    "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){var self=this;window.__recs.push(self);setTimeout(function(){if(self.onstart)self.onstart();},20);};this.stop=function(){};this.abort=function(){};};" +
+                    "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onstart)u.onstart();if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};}";
+                  return send("Emulation.setDeviceMetricsOverride", { width: 1180, height: 650, deviceScaleFactor: 1, mobile: false }, sid).then(function () {
+                    return send("Page.enable", {}, sid);
+                  }).then(function () {
+                    return send("Page.addScriptToEvaluateOnNewDocument", { source: bootDouble }, sid);
+                  }).then(function () {
+                    return send("Page.navigate", { url: origin }, sid);
+                  }).then(function () {
+                    var prets = 0;
+                    function attendrePret() {
+                      return send("Runtime.evaluate", { expression: "document.getElementById('btn-essai-commencer') && document.getElementById('panel-essai') && !document.getElementById('panel-essai').hidden && ((document.getElementById('claudia-bubble')||{}).textContent||'').indexOf('Céline Dion') !== -1 ? 'pret' : 'attente'", returnByValue: true }, sid).then(function (etat) {
+                        if (etat.result && etat.result.value === "pret") return etat;
+                        prets += 1;
+                        if (prets > 40) return etat;
+                        return new Promise(function (r) { setTimeout(r, 100); }).then(attendrePret);
+                      });
+                    }
+                    return attendrePret();
+                  }).then(function (vu) {
+                    expect("essai prêt pour un double clic", vu.result && vu.result.value, "pret");
+                    return send("Runtime.evaluate", { expression: "var b=document.getElementById('btn-essai-commencer'); b.click(); b.click(); 'ok'", returnByValue: true }, sid);
+                  }).then(function () {
+                    var essais = 0;
+                    function attendreRec() {
+                      return send("Runtime.evaluate", { expression: "(window.__recs && window.__recs.length) ? 'pret' : 'attente'", returnByValue: true }, sid).then(function (etat) {
+                        if (etat.result && etat.result.value === "pret") return etat;
+                        essais += 1;
+                        if (essais > 40) return etat;
+                        return new Promise(function (r) { setTimeout(r, 100); }).then(attendreRec);
+                      });
+                    }
+                    return attendreRec();
+                  }).then(function () {
+                    return new Promise(function (r) { setTimeout(r, 500); });
+                  }).then(function () {
+                    return send("Runtime.evaluate", { expression: "String(window.__recs.length)", returnByValue: true }, sid);
+                  }).then(function (compte) {
+                    expect("double clic sur Commencer ouvre le micro une fois", compte.result && compte.result.value, "1");
+                    return send("Target.closeTarget", { targetId: created.targetId });
+                  });
+                });
+              });
+            });
+            chain = chain.then(function () {
+              return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
+                return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
+                  var sid = attached.sessionId;
+                  var profilAmis = JSON.stringify({ format: 1, anneeNaissance: 1990, accepte: true, consentementParent: false, enLigne: true, id: "invite-essai", secret: "bbbbbbbbbbbbbbbbbbbbbbbb", code: "AB3DEF", surnom: "Renard bleu", dernierEnvoi: "", montrerEnLigne: true });
+                  var bootAmis = "localStorage.clear();sessionStorage.clear();localStorage.setItem('rth-langue','fr');localStorage.setItem('rth-essai-vu','1');" +
+                    "localStorage.setItem('rth-ecoute-mode','navigateur');" +
+                    "localStorage.setItem('rth-amis-v1'," + JSON.stringify(profilAmis) + ");" +
+                    "window.__recs=[];window.__lecturesSalle=0;" +
+                    "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){var self=this;window.__recs.push(self);setTimeout(function(){if(self.onstart)self.onstart();},20);};this.stop=function(){};this.abort=function(){};};" +
+                    "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onstart)u.onstart();if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};};" +
+                    "window.WebSocket=function(){this.close=function(){};setTimeout(function(){if(this.onerror)this.onerror();}.bind(this),10);};" +
+                    "window.fetch=function(url){var u=String(url||'');var snap={salle:'salle-essai',seq:1,joueurs:[{id:'hote-essai',surnom:'Hote',profilId:'hote-essai'},{id:'invite-essai',surnom:'Renard bleu',profilId:'invite-essai'}],etat:{started:true,finished:false,turn:1,required:'D',typeId:'chaine',scores:{1:0,2:0},counts:{},history:[],players:[{id:1,name:'Hote',seat:'car',profilId:'hote-essai',connected:true},{id:2,name:'Renard bleu',seat:'ami',profilId:'invite-essai',clientId:'invite-essai',connected:true}]}};var data={amis:[],demandes:[]};" +
+                    "if(u.indexOf('/rejoindre')!==-1) data=snap; else if(u.indexOf('/ticket')!==-1) data={}; else if(u.indexOf('/v1/salle/')!==-1){window.__lecturesSalle++; data=snap;} else if(u.indexOf('/v1/amis')!==-1) data={amis:[{id:'hote-essai',surnom:'Hote',code:'CD4EFG',statut:'en-partie',salle:'salle-essai',ouverte:true,mode:'chaine'}]}; else if(u.indexOf('/v1/demandes')!==-1) data={demandes:[]}; else if(u.indexOf('/v1/classement')!==-1) data={classement:[]}; else if(u.indexOf('/v1/profil')!==-1) data={id:'invite-essai',code:'AB3DEF',surnom:'Renard bleu'}; else if(u.indexOf('/v1/sante')!==-1) data={ok:true}; else if(u.indexOf('/v1/auth')!==-1) data={liaisons:[]};" +
+                    "return Promise.resolve({ok:true,status:200,text:function(){return Promise.resolve(JSON.stringify(data));}});};";
+                  return send("Emulation.setDeviceMetricsOverride", { width: 1180, height: 650, deviceScaleFactor: 1, mobile: false }, sid).then(function () {
+                    return send("Page.enable", {}, sid);
+                  }).then(function () {
+                    return send("Page.addScriptToEvaluateOnNewDocument", { source: bootAmis }, sid);
+                  }).then(function () {
+                    return send("Page.navigate", { url: origin }, sid);
+                  }).then(function () {
+                    var prets = 0;
+                    function attendrePret() {
+                      return send("Runtime.evaluate", { expression: "document.getElementById('btn-amis') ? 'pret' : 'attente'", returnByValue: true }, sid).then(function (etat) {
+                        if (etat.result && etat.result.value === "pret") return etat;
+                        prets += 1;
+                        if (prets > 40) return etat;
+                        return new Promise(function (r) { setTimeout(r, 100); }).then(attendrePret);
+                      });
+                    }
+                    return attendrePret();
+                  }).then(function () {
+                    var essais = 0;
+                    function attendreJoin() {
+                      return send("Runtime.evaluate", { expression: "(function(){ if (document.querySelector('.btn-rejoindre')) return 'pret'; var panel=document.getElementById('panel-amis'); if (!panel || panel.hidden) { var menu=document.getElementById('btn-menu'); if (menu) menu.click(); var amis=document.getElementById('btn-amis'); if (amis) amis.click(); } return 'attente'; })()", returnByValue: true }, sid).then(function (etat) {
+                        if (etat.result && etat.result.value === "pret") return etat;
+                        essais += 1;
+                        if (essais > 50) return etat;
+                        return new Promise(function (r) { setTimeout(r, 100); }).then(attendreJoin);
+                      });
+                    }
+                    return attendreJoin();
+                  }).then(function (vu) {
+                    expect("bouton rejoindre visible", vu.result && vu.result.value, "pret");
+                    return send("Runtime.evaluate", { expression: "document.querySelector('.btn-rejoindre').click(); 'ok'", returnByValue: true }, sid);
+                  }).then(function () {
+                    var essais = 0;
+                    function attendreRec() {
+                      return send("Runtime.evaluate", { expression: "(window.__recs && window.__recs.length && window.__lecturesSalle >= 2) ? 'pret' : 'attente'", returnByValue: true }, sid).then(function (etat) {
+                        if (etat.result && etat.result.value === "pret") return etat;
+                        essais += 1;
+                        if (essais > 60) return etat;
+                        return new Promise(function (r) { setTimeout(r, 100); }).then(attendreRec);
+                      });
+                    }
+                    return attendreRec();
+                  }).then(function () {
+                    return new Promise(function (r) { setTimeout(r, 600); });
+                  }).then(function () {
+                    return send("Runtime.evaluate", { expression: "String(window.__recs.length) + '|' + String(window.__lecturesSalle)", returnByValue: true }, sid);
+                  }).then(function (compte) {
+                    var parts = String(compte.result && compte.result.value || "").split("|");
+                    expect("partie amis a reçu deux mises à jour", Number(parts[1]) >= 2, true);
+                    expect("double mise à jour amis ouvre le micro une fois", parts[0], "1");
+                    return send("Target.closeTarget", { targetId: created.targetId });
+                  });
+                });
+              });
+            });
+            chain = chain.then(function () {
+              return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
+                return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
+                  var sid = attached.sessionId;
+                  var bootTesla = "localStorage.clear();sessionStorage.clear();localStorage.setItem('rth-langue','fr');" +
+                    "localStorage.setItem('rth-ecoute-mode','grok');" +
+                    "window.__ouvertures=0;" +
+                    "navigator.mediaDevices.getUserMedia=function(){var ctx=new AudioContext(); var dest=ctx.createMediaStreamDestination(); var osc=ctx.createOscillator(); osc.connect(dest); osc.start(); return Promise.resolve(dest.stream);};" +
+                    "var envelopper=function(){if(!window.Enregistre||window.Enregistre.__compte) return; var vrai=window.Enregistre.demarrer; window.Enregistre.demarrer=function(opts){window.__ouvertures++; return vrai.call(window.Enregistre, opts);}; window.Enregistre.__compte=1;};" +
+                    "setInterval(envelopper, 20);" +
+                    "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onstart)u.onstart();if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};}";
+                  return send("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Tesla/2024 Chrome/120.0.0.0 Safari/537.36" }, sid).then(function () {
+                    return send("Emulation.setDeviceMetricsOverride", { width: 1180, height: 650, deviceScaleFactor: 1, mobile: false }, sid);
+                  }).then(function () {
+                    return send("Page.enable", {}, sid);
+                  }).then(function () {
+                    return send("Page.addScriptToEvaluateOnNewDocument", { source: bootTesla }, sid);
+                  }).then(function () {
+                    return send("Page.navigate", { url: origin }, sid);
+                  }).then(function () {
+                    var prets = 0;
+                    function attendrePret() {
+                      return send("Runtime.evaluate", { expression: "document.getElementById('btn-essai-commencer') && document.getElementById('panel-essai') && !document.getElementById('panel-essai').hidden ? 'pret' : 'attente'", returnByValue: true }, sid).then(function (etat) {
+                        if (etat.result && etat.result.value === "pret") return etat;
+                        prets += 1;
+                        if (prets > 40) return etat;
+                        return new Promise(function (r) { setTimeout(r, 100); }).then(attendrePret);
+                      });
+                    }
+                    return attendrePret();
+                  }).then(function (vu) {
+                    expect("essai Tesla prêt", vu.result && vu.result.value, "pret");
+                    return send("Runtime.evaluate", { expression: "var b=document.getElementById('btn-essai-commencer'); b.click(); b.click(); 'ok'", returnByValue: true }, sid);
+                  }).then(function () {
+                    var essais = 0;
+                    function attendreMic() {
+                      return send("Runtime.evaluate", { expression: "window.__ouvertures ? 'pret' : 'attente'", returnByValue: true }, sid).then(function (etat) {
+                        if (etat.result && etat.result.value === "pret") return etat;
+                        essais += 1;
+                        if (essais > 50) return etat;
+                        return new Promise(function (r) { setTimeout(r, 100); }).then(attendreMic);
+                      });
+                    }
+                    return attendreMic();
+                  }).then(function () {
+                    return new Promise(function (r) { setTimeout(r, 600); });
+                  }).then(function () {
+                    return send("Runtime.evaluate", { expression: "String(window.__ouvertures)", returnByValue: true }, sid);
+                  }).then(function (compte) {
+                    expect("chemin Tesla ouvre le micro une fois", compte.result && compte.result.value, "1");
                     return send("Target.closeTarget", { targetId: created.targetId });
                   });
                 });
