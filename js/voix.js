@@ -436,7 +436,7 @@
       return true;
     }
     if (/^(on )?(arreter|arrete|arretez|arretons) (partie|jeu|game)$/.test(sans)) return true;
-    if (/^(finir|finis|finissons|terminer|termine|quitter) (partie|jeu|game)$/.test(sans)) return true;
+    if (/^(finir|finis|fini|finissons|terminer|termine|quitter) (partie|jeu|game)$/.test(sans)) return true;
     return false;
   }
 
@@ -453,6 +453,9 @@
       var extrait = extraitDe();
       if (N && N.pasUnNom && N.pasUnNom(brut)) return { action: "refuser", raison: "pas un nom", nom: extrait };
       if (lettre && N && N.firstNameLetter && N.firstNameLetter(extrait) && !N.firstNameMatches(extrait, lettre)) {
+        if (String(extrait || "").replace(/\s+/g, " ").trim().indexOf(" ") === -1) {
+          return { action: "refuser", raison: "inconnu", nom: extrait };
+        }
         return { action: "refuser", raison: "lettre", nom: extrait };
       }
       if (N && N.alreadySaid && etat.counts && N.alreadySaid(etat.counts, extrait)) {
@@ -573,6 +576,16 @@
       verdict.raison = "commande exacte";
       return verdict;
     }
+    if (normalise === "on arete" || normalise === "on arrete") {
+      verdict.intention = "commande";
+      verdict.action = "commande";
+      verdict.id = "fin";
+      verdict.etiquette = "on arrête";
+      verdict.texte = "on arrête";
+      verdict.score = 1;
+      verdict.raison = "commande exacte";
+      return verdict;
+    }
     var nomConnu = !!(options.estConnu && (options.estConnu(normalise) || options.estConnu(brut)));
     if (nomConnu) {
       verdict.intention = "nom";
@@ -612,6 +625,9 @@
       verdict.raison = "fin proche";
       verdict.question = "Tu veux terminer la partie ?";
       return verdict;
+    }
+    if (premier.id === "fin" && premier.score < 0.99) {
+      premier = { id: "", score: 0, etiquette: "" };
     }
     if (premier.score >= 0.78 && premier.score - second.score >= 0.12 && premier.score >= nom.score) {
       verdict.intention = "commande";
@@ -668,6 +684,15 @@
       else if (lu.action === "nom") score += 0.35 + lu.score * 0.2;
       else score += Math.min(retirerRemplissage(texte).length, 40) / 200;
       if (i === 0) score += 0.02;
+      if (options.purpose === "tour" && i > 0 && liste[0]) {
+        var premierTexte = liste[0].transcript || liste[0].texte || liste[0] || "";
+        var motsPremier = String(premierTexte).replace(/\s+/g, " ").trim().split(" ").filter(Boolean).length;
+        var motsAlt = String(texte).replace(/\s+/g, " ").trim().split(" ").filter(Boolean).length;
+        if (motsPremier > 1 && motsAlt <= 1) score -= 1;
+      }
+      if (options.purpose === "tour" && retirerRemplissage(texte).indexOf(" ") !== -1) {
+        score += 0.25;
+      }
       item = {
         texte: lu.action === "aucun" ? texte : lu.texte,
         brut: texte,

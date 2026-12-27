@@ -976,6 +976,8 @@
     var second = liste.length > 1 ? liste[1] : null;
     var marge = arrondir(top.score - (second ? second.score : 0));
     if (!top.complet) {
+      var familleEssentiel = nomFamilleSeul(trouvaille);
+      if (familleEssentiel && familleEssentiel.action === "accepter") return familleEssentiel;
       return {
         action: "refuser",
         raison: "identite",

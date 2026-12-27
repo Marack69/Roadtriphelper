@@ -90,7 +90,41 @@
     if (mots.length !== 1) return false;
     if (options.connu) return false;
     if (options.commande) return false;
-    return true;
+    if (options.famille) return false;
+    if (options.prenomListe) return true;
+    if (options.pending) return true;
+    return false;
+  }
+
+  function planTourEcoute(etat) {
+    etat = etat || {};
+    var pending = String(etat.pending || "").replace(/\s+/g, " ").trim();
+    var essais = typeof etat.essais === "number" ? etat.essais : 0;
+    var texte = String(etat.texte || "").replace(/\s+/g, " ").trim();
+    var evenement = etat.evenement || "";
+    if (evenement === "vide" || evenement === "erreur" || evenement === "lent") {
+      essais += 1;
+      var plan = planRelanceTranscription({ essais: essais, langue: etat.langue });
+      if (plan.action === "arreter") {
+        return { action: "arreter", pending: pending, essais: essais, texte: "", phrase: plan.phrase, reprendre: false };
+      }
+      return { action: "reprendre", pending: pending, essais: essais, texte: "", phrase: "", reprendre: true };
+    }
+    if (evenement === "partiel" && texte) {
+      var tenu = pending ? (pending + " " + texte).replace(/\s+/g, " ").trim() : texte;
+      if (!etat.dejaTenu) {
+        return { action: "tenir", pending: tenu, essais: essais, texte: tenu, phrase: "", reprendre: true, partielTenu: true };
+      }
+      return { action: "decider", pending: "", essais: essais, texte: tenu, phrase: "", reprendre: false };
+    }
+    if (texte) {
+      var joint = pending ? (pending + " " + texte).replace(/\s+/g, " ").trim() : texte;
+      if (pending && texte && pending.toLowerCase() !== texte.toLowerCase() && joint.toLowerCase().indexOf(pending.toLowerCase()) !== 0) {
+        joint = (pending + " " + texte).replace(/\s+/g, " ").trim();
+      }
+      return { action: "decider", pending: "", essais: 0, texte: joint, phrase: "", reprendre: false };
+    }
+    return { action: "reprendre", pending: pending, essais: essais, texte: "", phrase: "", reprendre: true };
   }
 
   function raisonMode(options) {
@@ -797,6 +831,7 @@
     planEcouteApresVoix: planEcouteApresVoix,
     planRelanceTranscription: planRelanceTranscription,
     nomPartiel: nomPartiel,
+    planTourEcoute: planTourEcoute,
     DUREE_MIN_MS: DUREE_MIN_MS,
     NIVEAU_MIN: NIVEAU_MIN,
     NIVEAU_MIN_INSCRIPTION: NIVEAU_MIN_INSCRIPTION,

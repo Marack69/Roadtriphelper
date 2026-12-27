@@ -5869,7 +5869,7 @@
 
         var partiel = Enregistre.suiteApresReponse(200, { texte: "Jean", ms: 70 });
         expect("Tesla partiel, texte Jean", partiel.texte, "Jean");
-        expect("Tesla partiel, prénom tenu", Enregistre.nomPartiel(partiel.texte, { connu: false, commande: false }), true);
+        expect("Tesla partiel, prénom tenu", Enregistre.nomPartiel(partiel.texte, { connu: false, commande: false, prenomListe: Noms.debutDeNomConnu("Jean") }), true);
         var suitePartiel = Ecoute.joindreSuite("Jean", "Chrétien");
         expect("Tesla partiel recollé", suitePartiel, "Jean Chrétien");
         return decisionTourSolo(suitePartiel, "J");
@@ -5902,6 +5902,52 @@
     expect("icône 512", a512, true);
     expect("icône maskable", aMask, true);
     expect("index lie le manifeste", pageJeu.indexOf("manifest.webmanifest") !== -1, true);
+
+    var jeuRevue = require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8");
+    expect("écoute Tesla reprend le même tour", jeuRevue.indexOf("function reprendreMemeTour") !== -1 && jeuRevue.indexOf("ecouteTour.pending") !== -1, true);
+    expect("décision du son ignore un suivi d'un autre tour", jeuRevue.indexOf("suiviValider.tour === tourJeton") !== -1, true);
+
+    var tourJean = Enregistre.planTourEcoute({ pending: "", essais: 0, evenement: "partiel", texte: "Jean", dejaTenu: false });
+    expect("partie Tesla tient Jean", tourJean.action === "tenir" && tourJean.pending === "Jean" && tourJean.reprendre, true);
+    var tourJeanSuite = Enregistre.planTourEcoute({ pending: tourJean.pending, essais: 0, evenement: "texte", texte: "Chrétien" });
+    expect("partie Tesla recolle Jean Chrétien", tourJeanSuite.texte, "Jean Chrétien");
+    expect("Jean est un début de nom de la liste", Noms.debutDeNomConnu("Jean"), true);
+    expect("Aamir est un début de nom de la liste", Noms.debutDeNomConnu("Aamir"), true);
+
+    function serieEchecs(evenement) {
+      var etat = { pending: "Jean", essais: 0, evenement: evenement };
+      var dernier = null;
+      var n;
+      for (n = 0; n < 3; n++) dernier = Enregistre.planTourEcoute(etat), etat.essais = dernier.essais, etat.pending = dernier.pending;
+      return dernier;
+    }
+    expect("trois vides gardent Jean puis phrase courte", serieEchecs("vide").phrase, "Je n'ai pas saisi.");
+    expect("trois lents gardent le compteur", serieEchecs("lent").essais, 3);
+    expect("trois erreurs affichent la phrase courte", serieEchecs("erreur").action, "arreter");
+    var apresPartiel = Enregistre.planTourEcoute({ pending: "Jean", essais: 0, evenement: "vide" });
+    expect("vide après partiel garde Jean", apresPartiel.pending, "Jean");
+    expect("vide après partiel reprend", apresPartiel.reprendre, true);
+
+    var countsTour2 = {};
+    countsTour2[Noms.identityKey("Céline Dion")] = 1;
+    expect("Gretzky au tour 2 lettre W", Sons.jugerSouple(Sons.chercher(indexChaine, "Gretzky", { lettre: "W", counts: countsTour2, Noms: Noms, Voix: Voix })).nom, "Wayne Gretzky");
+    expect("Gretzky n'est plus refusé pour la lettre G", Voix.jugerValidation({ brut: "Gretzky", lettre: "W", counts: countsTour2, noms: Noms }).raison !== "lettre", true);
+    expect("repli essentiel accepte Gretzky", Sons.jugerEssentiel(Sons.chercher(indexChaine, "Gretzky", { lettre: "W", Noms: Noms, Voix: Voix })).nom, "Wayne Gretzky");
+    expect("DiCaprio repli local", Sons.jugerEssentiel(Sons.chercher(indexChaine, "DiCaprio", { lettre: "L", Noms: Noms, Voix: Voix })).nom, "Leonardo DiCaprio");
+
+    var choixChagall = Voix.choisir([
+      { transcript: "Marc Chagall", confidence: 0.7 },
+      { transcript: "Marc", confidence: 0.92 }
+    ], { noms: ["Eric"], purpose: "tour", estConnu: function (nom) { return !!Noms.knownLabel(nom); } });
+    expect("navigateur garde Marc Chagall", choixChagall.texte, "Marc Chagall");
+
+    expect("Stoker ne termine pas", Voix.comprendre("Stoker", connuTour).id !== "fin", true);
+    expect("Aretha ne termine pas", Voix.comprendre("Aretha", connuTour).id !== "fin", true);
+    expect("Gareth ne termine pas", Voix.comprendre("Gareth", connuTour).id !== "fin", true);
+    expect("Harriet ne termine pas", Voix.comprendre("Harriet", connuTour).id !== "fin", true);
+    expect("Kidder ne termine pas", Voix.comprendre("Kidder", connuTour).id !== "fin", true);
+    expect("arrête reste une fin exacte", Voix.comprendre("arrête").id, "fin");
+    expect("Hey Loïc intact après revue", Noms.precedeDeHey("Hey Loïc"), true);
   }
 
   pending.then(finishTests, function (error) {
