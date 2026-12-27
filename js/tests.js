@@ -772,6 +772,24 @@
     expect("fusion invite garde le surnom de B", fusionB.players[1] && fusionB.players[1].name, "Hibou doré");
     expect("fusion invite B connecté", fusionB.players[1] && fusionB.players[1].connected, true);
     expect("fusion invite B profil", fusionB.players[1] && fusionB.players[1].profilId, "invite-b");
+    var joueursSalle = [
+      { id: "hote-a", surnom: "TEST-VISION-A", role: "hote", connecte: true },
+      { id: "invite-b", surnom: "TEST-VISION-B", role: "invite", connecte: true }
+    ];
+    var vueHote = Amis.fusionnerJoueursPartie(
+      [{ id: 1, name: "Vision Testeur", seat: "car", profilId: "hote-a", connected: true }],
+      joueursSalle,
+      { scores: { 1: 0 }, nextId: 2, inclureHote: true }
+    );
+    var vueInvite = Amis.fusionnerJoueursPartie(
+      [{ id: 1, name: "Vision Testeur", seat: "car", profilId: "hote-a", connected: true }],
+      joueursSalle,
+      { scores: { 1: 0 }, nextId: 2, inclureHote: true }
+    );
+    expect("hote affiche le surnom serveur", vueHote.players[0] && vueHote.players[0].name, "TEST-VISION-A");
+    expect("invite affiche le surnom serveur de A", vueInvite.players[0] && vueInvite.players[0].name, "TEST-VISION-A");
+    expect("hote et invite memes noms", vueHote.players.map(function (p) { return p.name; }).join(","), vueInvite.players.map(function (p) { return p.name; }).join(","));
+    expect("noms salle TEST-VISION-A, TEST-VISION-B", vueHote.players.map(function (p) { return p.name; }).join(", "), "TEST-VISION-A, TEST-VISION-B");
     expect("snap erreur seule inutile", Amis.snapSalleUtile({ erreur: "pas dans la salle" }), false);
     expect("snap joueurs utile", Amis.snapSalleUtile(snapRejoin), true);
     expect("repli hors ligne statut 0", Amis.fonctionsEnLigneIndispo({ status: 0 }), true);
@@ -2523,6 +2541,21 @@
     expect("fin proche branchée", jeu.indexOf("suiteFinProche") !== -1 && jeu.indexOf("fin proche") !== -1, true);
     expect("validation en trois secondes", corpsValider.indexOf(", 3000)") !== -1, true);
     expect("terminer montre le classement", clicFinir.indexOf("endGame()") !== -1 && clicFinir.indexOf("montrerConfirmationFin") === -1, true);
+    expect("invite clique quitter pas endGame", clicFinir.indexOf("quitterPartieInvite()") !== -1 && clicFinir.indexOf('amisRole === "invite"') !== -1, true);
+    expect("hote garde Terminer", jeu.indexOf('finir.textContent = window.Phrases ? window.Phrases.t("boutonFin")') !== -1, true);
+    expect("invite voit Quitter la partie", jeu.indexOf("boutonQuitterPartie") !== -1 && Phrases.t("boutonQuitterPartie") === "Quitter la partie", true);
+    expect("invite anglais Leave the game", (function () {
+      var avant = Phrases.lang();
+      Phrases.setLang("en");
+      var texte = Phrases.t("boutonQuitterPartie");
+      Phrases.setLang(avant);
+      return texte;
+    })(), "Leave the game");
+    var corpsQuitter = jeu.slice(jeu.indexOf("function quitterPartieInvite"), jeu.indexOf("function renderEnroll"));
+    expect("quitter ferme le lien salle", corpsQuitter.indexOf("salleAmisLien.fermer()") !== -1, true);
+    expect("quitter remet amisRole a zero", corpsQuitter.indexOf('amisRole = ""') !== -1 && corpsQuitter.indexOf('salleAmisId = ""') !== -1, true);
+    expect("quitter sans classement", corpsQuitter.indexOf("endGame()") === -1 && corpsQuitter.indexOf("terminerPartie()") !== -1, true);
+    expect("finirOuQuitter invite ne classe pas", jeu.slice(jeu.indexOf("function finirOuQuitter"), jeu.indexOf("function terminerPartie")).indexOf("quitterPartieInvite()") !== -1, true);
     expect("bouton terminer sur l'écran", pageJeu.indexOf('id="btn-finir"') > pageJeu.indexOf('id="play"') && pageJeu.indexOf('id="btn-finir"') < pageJeu.indexOf('id="play-scores"'), true);
     var finJeu = jeu.slice(jeu.indexOf("function endGame"), jeu.indexOf("function replaySame"));
     expect("Claudia annonce le gagnant", finJeu.indexOf("annonceClassement") !== -1 && finJeu.indexOf('speak(speech') !== -1, true);
@@ -2580,6 +2613,8 @@
     expect("ouvrir aux amis", pageJeu.indexOf('id="amis-ouvrir-partie"') !== -1 && pageJeu.indexOf("Ouverte aux amis") !== -1, true);
     expect("invite cache la case ouverte aux amis", jeu.indexOf('labelOuvrir.hidden = amisRole === "invite"') !== -1, true);
     expect("invite fusionne joueurs du snapshot", jeu.indexOf("fusionnerJoueursPartie") !== -1 && jeu.indexOf("inclureHote: true") !== -1, true);
+    expect("hote fusionne aussi le surnom serveur", jeu.slice(jeu.indexOf("function fusionnerJoueursSalle"), jeu.indexOf("function peindreBarreAmis")).indexOf("inclureHote: true") !== -1, true);
+    expect("ouvrir salle garde le profil hote", jeu.slice(jeu.indexOf("function ouvrirPartieAuxAmis"), jeu.indexOf("function rejoindrePartieAmi")).indexOf("profilSalle") !== -1, true);
     expect("hote republie après nouvel arrivant", jeu.indexOf("game.players.length !== avantHote") !== -1, true);
     expect("arbitrage hote", pageJeu.indexOf('id="btn-amis-nom-ok"') !== -1 && pageJeu.indexOf('id="btn-amis-nom-non"') !== -1, true);
     expect("rejoindre 48 px", require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8").indexOf(".amis-ligne .btn-rejoindre") !== -1, true);
@@ -4215,7 +4250,7 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2026-12-26-25");
+    expect("version demandée", Version.VERSION, "2026-12-26-26");
     expect("question d'inscription mise à jour pendant l'écoute", jeu.indexOf("inscription · question mise à jour pendant l'écoute") !== -1, true);
     expect("cadres masqués pendant l'inscription courte", cssMenu.indexOf("body.setup-en-cours .frame-row { display: none; }") !== -1, true);
     expect("inscription courte en une colonne", cssMenu.indexOf("body.setup-en-cours:not(.partie-en-cours):not(.partie-terminee) .claudia-hero") !== -1, true);
