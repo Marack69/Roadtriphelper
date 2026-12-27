@@ -7,7 +7,8 @@ CREATE TABLE IF NOT EXISTS profils (
   secret_hash TEXT NOT NULL,
   code TEXT NOT NULL UNIQUE,
   surnom TEXT NOT NULL,
-  cree_le TEXT NOT NULL
+  cree_le TEXT NOT NULL,
+  age_ok INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS demandes (
@@ -85,3 +86,32 @@ CREATE INDEX IF NOT EXISTS idx_compteur_ip_jour ON compteur_ip (ip, jour);
 CREATE INDEX IF NOT EXISTS idx_liaisons_externe ON liaisons (fournisseur, externe_id);
 CREATE INDEX IF NOT EXISTS idx_oauth_tickets_profil ON oauth_tickets (profil_id);
 CREATE INDEX IF NOT EXISTS idx_oauth_etats_profil ON oauth_etats (profil_id);
+
+-- Présence : battement, visibilité, partie ouverte. Expire après ~2 min.
+-- Aucune voix, aucune position.
+CREATE TABLE IF NOT EXISTS presence (
+  profil_id TEXT PRIMARY KEY,
+  vu_ms INTEGER NOT NULL,
+  visible INTEGER NOT NULL DEFAULT 0,
+  salle_id TEXT,
+  ouverte INTEGER NOT NULL DEFAULT 0,
+  mode TEXT
+);
+
+CREATE TABLE IF NOT EXISTS tickets_salle (
+  ticket_hash TEXT PRIMARY KEY,
+  profil_id TEXT NOT NULL,
+  salle_id TEXT NOT NULL,
+  cree_ms INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS compteur_salles (
+  profil_id TEXT NOT NULL,
+  heure INTEGER NOT NULL,
+  n INTEGER NOT NULL,
+  PRIMARY KEY (profil_id, heure)
+);
+
+CREATE INDEX IF NOT EXISTS idx_presence_vu ON presence (vu_ms);
+CREATE INDEX IF NOT EXISTS idx_tickets_salle ON tickets_salle (salle_id);
+CREATE INDEX IF NOT EXISTS idx_compteur_salles_heure ON compteur_salles (profil_id, heure);

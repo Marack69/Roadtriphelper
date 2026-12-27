@@ -69,7 +69,8 @@
       secret: "",
       code: "",
       surnom: "",
-      dernierEnvoi: ""
+      dernierEnvoi: "",
+      montrerEnLigne: false
     };
   }
 
@@ -85,6 +86,7 @@
     out.code = codeAmiValide(src.code) ? String(src.code).toUpperCase() : "";
     out.surnom = nettoyerSurnom(src.surnom);
     out.dernierEnvoi = /^\d{4}-\d{2}-\d{2}$/.test(String(src.dernierEnvoi || "")) ? String(src.dernierEnvoi) : "";
+    out.montrerEnLigne = src.montrerEnLigne === true;
     return out;
   }
 
@@ -265,6 +267,11 @@
         memoire.enLigne = true;
         return sauver();
       },
+      montrerEnLigne: function (oui) {
+        charger();
+        memoire.montrerEnLigne = oui === true;
+        return sauver();
+      },
       desactiver: function () {
         charger();
         memoire.enLigne = false;
@@ -382,6 +389,18 @@
       chemin: "/v1/profil",
       methode: "POST",
       corps: {}
+    });
+  }
+
+  function confirmerAge(options) {
+    options = options || {};
+    return appeler({
+      fetch: options.fetch,
+      base: options.base,
+      etat: options.etat,
+      chemin: "/v1/profil/age",
+      methode: "POST",
+      corps: { ageOk: true }
     });
   }
 
@@ -581,6 +600,265 @@
     return fonctionsAutorisees(etat, maintenant);
   }
 
+  var PRESENCE_EXPIRE_MS = 120000;
+  var BATTEMENT_MS = 45000;
+  var POLL_MS = 2000;
+  var MODES_EN_LIGNE = ["chaine", "contre", "categorie", "coop", "equipes", "elimination"];
+  var MODES_HORS_LIGNE = ["defi", "solo", "vrai-faux", "defi-ami"];
+
+  function modeCompatible(mode) {
+    return MODES_EN_LIGNE.indexOf(String(mode || "")) !== -1;
+  }
+
+  function statutAmi(ami, maintenant) {
+    var vu, expire;
+    ami = ami || {};
+    if (ami.statut === "en-partie" || ami.statut === "en-ligne" || ami.statut === "hors-ligne") {
+      if (ami.statut === "en-partie" && ami.ouverte && ami.salle) return "en-partie";
+      if (ami.statut === "en-ligne") return "en-ligne";
+      return ami.statut === "en-partie" ? "en-ligne" : "hors-ligne";
+    }
+    if (ami.visible === false) return "hors-ligne";
+    vu = typeof ami.vu_ms === "number" ? ami.vu_ms : 0;
+    expire = (typeof maintenant === "number" ? maintenant : Date.now()) - PRESENCE_EXPIRE_MS;
+    if (!vu || vu < expire) return "hors-ligne";
+    if (ami.ouverte && ami.salle) return "en-partie";
+    return "en-ligne";
+  }
+
+  function libelleStatut(statut, lang) {
+    if (statut === "en-partie") return lang === "en" ? "In a game" : "En partie";
+    if (statut === "en-ligne") return lang === "en" ? "Online" : "En ligne";
+    return lang === "en" ? "Offline" : "Hors ligne";
+  }
+
+  function peutRejoindre(ami) {
+    return statutAmi(ami) === "en-partie" && !!(ami && ami.salle);
+  }
+
+  function battrePresence(options) {
+    options = options || {};
+    return appeler({
+      fetch: options.fetch,
+      base: options.base,
+      etat: options.etat,
+      chemin: "/v1/presence",
+      methode: "POST",
+      corps: {
+        visible: options.visible === true,
+        salle: options.salle || "",
+        ouverte: options.ouverte === true,
+        mode: options.mode || ""
+      }
+    });
+  }
+
+  function lirePresence(options) {
+    options = options || {};
+    return appeler({
+      fetch: options.fetch,
+      base: options.base,
+      etat: options.etat,
+      chemin: "/v1/presence",
+      methode: "GET"
+    });
+  }
+
+  function creerSalle(options) {
+    options = options || {};
+    return appeler({
+      fetch: options.fetch,
+      base: options.base,
+      etat: options.etat,
+      chemin: "/v1/salle",
+      methode: "POST",
+      corps: { mode: options.mode, ouverte: options.ouverte !== false }
+    });
+  }
+
+  function lireSalle(options) {
+    options = options || {};
+    var chemin = "/v1/salle/" + encodeURIComponent(String(options.salle || ""));
+    if (typeof options.depuis === "number") chemin += "/depuis?depuis=" + options.depuis;
+    return appeler({
+      fetch: options.fetch,
+      base: options.base,
+      etat: options.etat,
+      chemin: chemin,
+      methode: "GET"
+    });
+  }
+
+  function actionSalle(options, suffixe, corps) {
+    options = options || {};
+    return appeler({
+      fetch: options.fetch,
+      base: options.base,
+      etat: options.etat,
+      chemin: "/v1/salle/" + encodeURIComponent(String(options.salle || "")) + suffixe,
+      methode: "POST",
+      corps: corps || {}
+    });
+  }
+
+  function rejoindreSalle(options) {
+    return actionSalle(options, "/rejoindre", {});
+  }
+
+  function connecterSalle(options) {
+    return actionSalle(options, "/connecter", {});
+  }
+
+  function deconnecterSalle(options) {
+    return actionSalle(options, "/deconnecter", {});
+  }
+
+  function envoyerNomSalle(options) {
+    options = options || {};
+    return actionSalle(options, "/nom", {
+      nom: options.nom,
+      points: options.points,
+      accepteLocal: options.accepteLocal !== false
+    });
+  }
+
+  function publierEtatSalle(options) {
+    options = options || {};
+    return actionSalle(options, "/etat", { etat: options.etatJeu || options.partie || {} });
+  }
+
+  function arbitrerSalle(options) {
+    options = options || {};
+    return actionSalle(options, "/arbitrage", {
+      accepte: options.accepte === true,
+      nom: options.nom,
+      etat: options.etatJeu
+    });
+  }
+
+  function retirerJoueurSalle(options) {
+    options = options || {};
+    return actionSalle(options, "/retirer", { id: options.id });
+  }
+
+  function ouvrirSalleAmis(options) {
+    options = options || {};
+    return actionSalle(options, "/ouvrir", { ouverte: options.ouverte !== false });
+  }
+
+  function fermerSalle(options) {
+    return actionSalle(options, "/fermer", {});
+  }
+
+  function ticketSalle(options) {
+    return actionSalle(options, "/ticket", {});
+  }
+
+  function urlWs(base, salle, ticket) {
+    var racine = String(base || URL_BASE).replace(/^http/, "ws");
+    return racine + "/v1/salle/" + encodeURIComponent(salle) + "/ws?ticket=" + encodeURIComponent(ticket);
+  }
+
+  function ouvrirLienSalle(options) {
+    options = options || {};
+    var etat = options.etat;
+    var salle = options.salle;
+    var onEtat = typeof options.onEtat === "function" ? options.onEtat : function () {};
+    var onMode = typeof options.onMode === "function" ? options.onMode : function () {};
+    var ferme = false;
+    var ws = null;
+    var pollTimer = 0;
+    var seq = 0;
+    var mode = "attente";
+
+    function appliquer(data) {
+      if (!data) return;
+      if (typeof data.seq === "number") seq = data.seq;
+      onEtat(data);
+    }
+
+    function pollOnce() {
+      if (ferme) return;
+      lireSalle({ fetch: options.fetch, base: options.base, etat: etat, salle: salle, depuis: seq }).then(appliquer, function () {});
+    }
+
+    function demarrerPoll() {
+      if (ferme || pollTimer) return;
+      mode = "poll";
+      onMode(mode);
+      pollOnce();
+      pollTimer = setInterval(pollOnce, options.pollMs || POLL_MS);
+    }
+
+    function brancherWs(ticket) {
+      var WS = options.WebSocket || (typeof WebSocket === "function" ? WebSocket : null);
+      if (!WS) {
+        demarrerPoll();
+        return;
+      }
+      try {
+        ws = new WS(urlWs(options.base, salle, ticket));
+      } catch (error) {
+        demarrerPoll();
+        return;
+      }
+      ws.onopen = function () {
+        mode = "ws";
+        onMode(mode);
+        try {
+          ws.send(JSON.stringify({ type: "auth", id: etat && etat.id, surnom: etat && etat.surnom }));
+        } catch (error) { /* ignore */ }
+      };
+      ws.onmessage = function (ev) {
+        var data;
+        try { data = JSON.parse(ev.data); } catch (error) { return; }
+        if (data && data.salle) appliquer(data.salle);
+        else appliquer(data);
+      };
+      ws.onerror = function () {
+        try { ws.close(); } catch (error) { /* ignore */ }
+      };
+      ws.onclose = function () {
+        ws = null;
+        if (!ferme) demarrerPoll();
+      };
+    }
+
+    ticketSalle({ fetch: options.fetch, base: options.base, etat: etat, salle: salle }).then(function (rep) {
+      if (ferme) return;
+      if (!rep || !rep.ticket) {
+        demarrerPoll();
+        return;
+      }
+      brancherWs(rep.ticket);
+    }, function () {
+      demarrerPoll();
+    });
+
+    return {
+      mode: function () { return mode; },
+      envoyer: function (payload) {
+        if (ws && mode === "ws") {
+          try { ws.send(JSON.stringify(payload || {})); return Promise.resolve(); } catch (error) { /* repli */ }
+        }
+        return Promise.resolve();
+      },
+      fermer: function () {
+        ferme = true;
+        if (pollTimer) clearInterval(pollTimer);
+        pollTimer = 0;
+        if (ws) {
+          try { ws.close(); } catch (error) { /* ignore */ }
+          ws = null;
+        }
+      }
+    };
+  }
+
+  function fonctionsEnLigneIndispo(error) {
+    return !error || error.status === 0 || error.status === 503;
+  }
+
   function codeRecuperation(etat) {
     etat = copierEtat(etat);
     if (!etat.id || !etat.secret) return "";
@@ -610,6 +888,7 @@
     openLocal: openLocal,
     sante: sante,
     creerProfil: creerProfil,
+    confirmerAge: confirmerAge,
     lireProfil: lireProfil,
     lireRecuperation: lireRecuperation,
     changerSurnom: changerSurnom,
@@ -628,6 +907,31 @@
     preparerLiaison: preparerLiaison,
     delierCompte: delierCompte,
     lireRetourLiaison: lireRetourLiaison,
-    liaisonsAutorisees: liaisonsAutorisees
+    liaisonsAutorisees: liaisonsAutorisees,
+    PRESENCE_EXPIRE_MS: PRESENCE_EXPIRE_MS,
+    BATTEMENT_MS: BATTEMENT_MS,
+    POLL_MS: POLL_MS,
+    MODES_EN_LIGNE: MODES_EN_LIGNE,
+    MODES_HORS_LIGNE: MODES_HORS_LIGNE,
+    modeCompatible: modeCompatible,
+    statutAmi: statutAmi,
+    libelleStatut: libelleStatut,
+    peutRejoindre: peutRejoindre,
+    battrePresence: battrePresence,
+    lirePresence: lirePresence,
+    creerSalle: creerSalle,
+    lireSalle: lireSalle,
+    rejoindreSalle: rejoindreSalle,
+    connecterSalle: connecterSalle,
+    deconnecterSalle: deconnecterSalle,
+    envoyerNomSalle: envoyerNomSalle,
+    publierEtatSalle: publierEtatSalle,
+    arbitrerSalle: arbitrerSalle,
+    retirerJoueurSalle: retirerJoueurSalle,
+    ouvrirSalleAmis: ouvrirSalleAmis,
+    fermerSalle: fermerSalle,
+    ticketSalle: ticketSalle,
+    ouvrirLienSalle: ouvrirLienSalle,
+    fonctionsEnLigneIndispo: fonctionsEnLigneIndispo
   };
 });

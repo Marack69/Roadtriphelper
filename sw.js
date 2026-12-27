@@ -12,7 +12,7 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  var VERSION = "2026-12-26-17";
+  var VERSION = "2026-12-26-18";
   var PREFIXE = "jeu-des-noms-";
 
   var FICHIERS = [
@@ -108,8 +108,8 @@
 
   function estAuthAmis(url) {
     var chemin = cheminDe(url);
-    if (chemin.indexOf("/v1/auth") !== -1) return true;
-    if (String(url || "").indexOf("/v1/auth") !== -1) return true;
+    if (chemin.indexOf("/v1/") !== -1) return true;
+    if (String(url || "").indexOf("/v1/") !== -1) return true;
     return false;
   }
 

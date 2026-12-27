@@ -1534,10 +1534,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2026-12-26-17 */
+/* mur-pierre 2026-12-26-18 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-26-17");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2026-12-26-18");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;
@@ -2567,6 +2567,9 @@ a.btn {
   .amis-vue { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 8px 16px; align-items: start; }
   #amis-vue-amis .amis-haut, #amis-vue-amis .amis-ajout { grid-column: 1; }
   #amis-vue-amis .amis-liste-bloc { grid-column: 2; }
+  #amis-vue-amis > .switch,
+  #amis-vue-amis > #amis-presence-note { grid-column: 1 / -1; }
+  #amis-liste-haut { grid-row: 2 / span 5; }
   #amis-vue-rang { grid-template-columns: 1fr; }
   .amis-ajout .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-content: start; grid-auto-rows: max-content; }
   #amis-corps > .amis-liaisons { grid-column: 1 / -1; }
@@ -2613,6 +2616,42 @@ a.btn {
   align-items: center;
 }
 .amis-ligne .btn { min-height: 44px; font-size: 0.95rem; }
+.amis-ligne .btn-rejoindre {
+  min-height: 48px;
+  min-width: 48px;
+  font-size: 1rem;
+  font-weight: 800;
+}
+.amis-statut {
+  display: block;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #c5ced8;
+}
+.amis-statut.en-ligne { color: #8ef0b8; }
+.amis-statut.en-partie { color: var(--gold); }
+.amis-partie-barre {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 4px 0;
+}
+.amis-partie-barre .switch { margin: 0; }
+.amis-partie-barre .hint { margin: 0; }
+.amis-partie-barre .btn,
+.amis-arbitrage .btn,
+.amis-retirer-liste .btn {
+  min-height: 48px;
+}
+.amis-arbitrage {
+  display: grid;
+  gap: 6px;
+}
+.amis-retirer-liste {
+  display: grid;
+  gap: 6px;
+}
 .amis-rang {
   margin: 0;
   padding-left: 1.3rem;
@@ -2733,6 +2772,13 @@ body.page-amis #amis-parent {
 body.page-amis #amis-pied,
 body.page-amis #btn-amis-fermer { flex: none; }
 @media (max-width: 700px) {
+  body.page-amis #amis-liaisons-note,
+  body.page-amis .amis-liaisons-liens { display: none; }
+  body.page-amis .amis-liaisons .btn { min-height: 44px; }
+  body.page-amis .amis-qr { width: 48px; height: 48px; }
+  body.page-amis .amis-haut { grid-template-columns: minmax(0, 1fr) 48px; }
+  body.page-amis .amis-code { font-size: 1.2rem; }
+  body.page-amis #amis-surnom { display: none; }
   .amis-qr { width: 72px; height: 72px; }
   .amis-haut { grid-template-columns: minmax(0, 1fr) 72px; }
   .amis-code { font-size: 1.35rem; letter-spacing: 0.08em; }
@@ -2740,6 +2786,7 @@ body.page-amis #btn-amis-fermer { flex: none; }
   .panel-amis .btn { min-height: 44px; font-size: 0.92rem; }
   .amis-liaisons .btn, .amis-lie .btn { min-height: 48px; font-size: 0.95rem; }
   .amis-ligne .btn { min-height: 44px; font-size: 0.86rem; }
+  .amis-ligne .btn-rejoindre { min-height: 48px; font-size: 0.95rem; }
   #amis-code-saisie { min-height: 40px; font-size: 1.1rem; }
   .amis-corps, .amis-vue, .amis-pied { gap: 5px; }
   .amis-liaisons { gap: 6px; }
@@ -2756,6 +2803,7 @@ body.page-amis #btn-amis-fermer { flex: none; }
   .panel-amis .card { padding: 8px 12px; gap: 6px; }
   #amis-code-saisie { min-height: 44px; font-size: 1.15rem; }
   .amis-ligne .btn { min-height: 44px; }
+  .amis-ligne .btn-rejoindre { min-height: 48px; }
   .amis-corps, .amis-vue, .amis-pied { gap: 6px; }
 }
 @media (min-width: 701px) and (max-height: 680px) {
@@ -3195,9 +3243,40 @@ body.vrai-faux-mode.partie-en-cours #game-msg { display: none; }
   body.vrai-faux-mode.partie-en-cours #play-scores h2 { font-size: 1.05rem; margin: 0; }
 }
 @media (max-width: 700px) {
+  body.partie-amis.partie-en-cours .frame-row { display: none; }
+  body.partie-amis.partie-en-cours .claudia-hero { margin-bottom: 4px; }
+  body.partie-amis.partie-en-cours .letter { font-size: clamp(2.2rem, 10vw, 3.4rem); }
+  body.partie-amis.partie-en-cours #play .card { padding: 8px 10px; }
   body.vrai-faux-mode .vf-nom { font-size: clamp(1.4rem, 7vw, 2rem); }
   body.vrai-faux-mode.partie-en-cours .frame-row { display: none; }
   body.vrai-faux-mode.partie-en-cours .claudia-bubble { font-size: 0.95rem; padding: 8px 10px; }
   body.vrai-faux-mode.partie-en-cours #play-scores { padding: 8px 10px; }
   body.vrai-faux-mode.partie-en-cours .turn { font-size: 1.35rem; }
+}
+@media (min-width: 701px) and (max-height: 820px) {
+  body.partie-amis.partie-en-cours .wrap { padding: 4px 16px 4px; }
+  body.partie-amis.partie-en-cours header { margin-bottom: 2px; padding-bottom: 2px; }
+  body.partie-amis.partie-en-cours .claudia-hero {
+    grid-template-columns: minmax(160px, 280px) minmax(0, 1fr);
+    margin-bottom: 2px;
+    gap: 8px;
+  }
+  body.partie-amis.partie-en-cours .frame-row { width: min(100%, 280px); }
+  body.partie-amis.partie-en-cours .heard-line,
+  body.partie-amis.partie-en-cours .ai-note { display: none; }
+  body.partie-amis.partie-en-cours .letter { font-size: clamp(2.2rem, 8vh, 4.4rem); }
+  body.partie-amis.partie-en-cours #play .card { padding: 6px 10px; }
+  body.partie-amis.partie-en-cours #play .stack { gap: 2px; }
+  body.partie-amis.partie-en-cours #btn-finir { min-height: 40px; }
+  body.partie-amis.partie-en-cours .amis-retirer-liste .btn { min-height: 40px; }
+}
+@media (min-width: 701px) and (max-height: 700px) {
+  body.partie-amis.partie-en-cours .claudia-hero { grid-template-columns: minmax(120px, 200px) minmax(0, 1fr); }
+  body.partie-amis.partie-en-cours .frame-row { width: min(100%, 200px); }
+  body.partie-amis.partie-en-cours .letter { font-size: clamp(2rem, 7vh, 3.6rem); }
+}
+@media (min-width: 701px) and (max-height: 680px) {
+  body.page-amis #amis-liaisons-note { display: none; }
+  body.page-amis .amis-qr { width: 56px; height: 56px; }
+  body.page-amis #amis-demandes-bloc { display: none; }
 }
