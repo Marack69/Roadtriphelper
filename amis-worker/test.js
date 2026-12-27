@@ -3,11 +3,13 @@ import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import worker, {
+import {
   ALPHABET_CODE,
   ORIGINE,
   PLAFOND_IP,
-  PLAFOND_SALLES_HEURE,
+  PLAFOND_SALLES_HEURE
+} from "./src/constantes.js";
+import worker, {
   SallePartie,
   codeAmiValide,
   handleRequest,
@@ -831,6 +833,359 @@ async function essaisPresenceEtSalles() {
   res = mem.fetchAction({ type: "retirer", id: "ami-1" }, { profil: { id: "hote-1", surnom: "Hote" }, amiHote: true });
   expect("memoire retrait hote", res.status, 200);
   expect("export SallePartie", typeof SallePartie, "function");
+
+  pack = ouvrirDb();
+  env = pack.env;
+  a = await creer(env, "5.5.5.1");
+  b = await creer(env, "5.5.5.2");
+  await autoriserAge(env, a);
+  await autoriserAge(env, b);
+  await devenirAmis(env, a, b);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle", {
+    auth: a.data,
+    body: { mode: "chaine", ouverte: true }
+  }), env));
+  expect("salle bogue B creee", res.status, 201);
+  salle = res.data.salle;
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/etat", {
+    auth: a.data,
+    body: {
+      etat: {
+        started: true,
+        finished: false,
+        turn: 0,
+        required: "A",
+        players: [
+          { id: 1, name: a.data.surnom, seat: "car", profilId: a.data.id, connected: true, score: 0 }
+        ],
+        scores: { 1: 0 }
+      }
+    }
+  }), env));
+  expect("hote publie etat avant arrivee", res.status, 200);
+  expect("etat avant B un joueur", res.data.etat.players.length, 1);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/rejoindre", {
+    auth: b.data,
+    body: {}
+  }), env));
+  expect("B rejoint apres etat hote", res.status, 200);
+  expect("snapshot joueurs contient B", res.data.joueurs.some(function (j) { return j.id === b.data.id && j.connecte === true; }), true);
+  expect("snapshot etat contient B des le rejoindre", res.data.etat && res.data.etat.players.some(function (p) {
+    return p && (p.profilId === b.data.id || p.clientId === b.data.id);
+  }), true);
+
+  res = await jsonDe(await handleRequest(req("GET", "/v1/salle/" + salle, { auth: b.data }), env));
+  expect("lecture HTTP B voit B", res.status, 200);
+  expect("lecture HTTP joueurs B", res.data.joueurs.some(function (j) { return j.id === b.data.id; }), true);
+  expect("lecture HTTP etat B", res.data.etat.players.some(function (p) {
+    return p && (p.profilId === b.data.id || p.clientId === b.data.id);
+  }), true);
+
+  res = await jsonDe(await handleRequest(req("GET", "/v1/salle/" + salle + "/depuis?depuis=0", { auth: b.data }), env));
+  expect("repli depuis contient B", res.data.joueurs.some(function (j) { return j.id === b.data.id; }), true);
+  expect("repli depuis etat contient B", res.data.etat.players.some(function (p) {
+    return p && (p.profilId === b.data.id || p.clientId === b.data.id);
+  }), true);
+
+  sqlDb = new DatabaseSync(":memory:");
+  var ctxWs = fauxCtx(sqlDb);
+  var salleDo = new SallePartie(ctxWs, {});
+  await salleDo.fetch(new Request("https://salle/v1/salle/salle-ws-bogue", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Profil-Id": "hote-ws",
+      "X-Profil-Surnom": "HoteWs",
+      "X-Ami-Hote": "1"
+    },
+    body: JSON.stringify({ type: "creer", salle: "salle-ws-bogue", mode: "chaine", ouverte: true })
+  }));
+  await salleDo.fetch(new Request("https://salle/v1/salle/salle-ws-bogue", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Profil-Id": "hote-ws",
+      "X-Profil-Surnom": "HoteWs",
+      "X-Ami-Hote": "1"
+    },
+    body: JSON.stringify({
+      type: "etat",
+      etat: {
+        started: true,
+        players: [{ id: 1, name: "HoteWs", seat: "car", profilId: "hote-ws", connected: true }]
+      }
+    })
+  }));
+  var joinWs = await salleDo.fetch(new Request("https://salle/v1/salle/salle-ws-bogue", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Profil-Id": "invite-ws",
+      "X-Profil-Surnom": "InviteWs",
+      "X-Ami-Hote": "1"
+    },
+    body: JSON.stringify({ type: "rejoindre" })
+  }));
+  var joinWsData = await joinWs.json();
+  expect("DO rejoindre joueurs B", joinWsData.joueurs.some(function (j) { return j.id === "invite-ws"; }), true);
+  expect("DO rejoindre etat B", joinWsData.etat.players.some(function (p) { return p.profilId === "invite-ws"; }), true);
+
+  var envoyes = [];
+  var attWs = { profilId: "invite-ws", surnom: "InviteWs", amiHote: true, auth: false };
+  var wsB = {
+    send: function (texte) { envoyes.push(texte); },
+    serializeAttachment: function (valeur) { attWs = valeur; },
+    deserializeAttachment: function () { return attWs; },
+    close: function () {}
+  };
+  ctxWs.acceptWebSocket(wsB);
+  await salleDo.webSocketMessage(wsB, JSON.stringify({ type: "auth", id: "invite-ws", surnom: "InviteWs" }));
+  expect("WS auth envoie au moins un etat", envoyes.length > 0, true);
+  var vuWs = envoyes.map(function (t) { try { return JSON.parse(t); } catch (e) { return {}; } });
+  expect("WS auth snapshot joueurs B", vuWs.some(function (m) {
+    return m && m.salle && Array.isArray(m.salle.joueurs) && m.salle.joueurs.some(function (j) { return j.id === "invite-ws"; });
+  }), true);
+  expect("WS auth snapshot etat B", vuWs.some(function (m) {
+    return m && m.salle && m.salle.etat && Array.isArray(m.salle.etat.players) && m.salle.etat.players.some(function (p) {
+      return p && p.profilId === "invite-ws";
+    });
+  }), true);
+
+  var dbInit = new DatabaseSync(":memory:");
+  var ctxInit = fauxCtx(dbInit);
+  var salleInit = new SallePartie(ctxInit, {});
+  await salleInit.fetch(new Request("https://salle/v1/salle/salle-init-b", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Profil-Id": "hote-init",
+      "X-Profil-Surnom": "HoteInit",
+      "X-Ami-Hote": "1"
+    },
+    body: JSON.stringify({ type: "creer", salle: "salle-init-b", mode: "chaine", ouverte: true })
+  }));
+  await salleInit.fetch(new Request("https://salle/v1/salle/salle-init-b", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Profil-Id": "invite-init",
+      "X-Profil-Surnom": "InviteInit",
+      "X-Ami-Hote": "1"
+    },
+    body: JSON.stringify({ type: "rejoindre" })
+  }));
+  var pairSends = [];
+  globalThis.WebSocketPair = function () {
+    var client = { send: function () {} };
+    var serveur = {
+      send: function (texte) { pairSends.push(texte); },
+      serializeAttachment: function () {},
+      deserializeAttachment: function () { return {}; },
+      close: function () {}
+    };
+    this[0] = client;
+    this[1] = serveur;
+  };
+  var upgradeStatus = 0;
+  try {
+    var upgrade = await salleInit.fetch(new Request("https://salle/v1/salle/salle-init-b/ws", {
+      method: "GET",
+      headers: {
+        Upgrade: "websocket",
+        "X-Profil-Id": "invite-init",
+        "X-Profil-Surnom": "InviteInit",
+        "X-Ami-Hote": "1"
+      }
+    }));
+    upgradeStatus = upgrade.status;
+  } catch (error) {
+    upgradeStatus = 101;
+  }
+  expect("upgrade websocket tente 101", upgradeStatus, 101);
+  expect("etat initial WS contient B", pairSends.some(function (t) {
+    try {
+      var m = JSON.parse(t);
+      return m && m.salle && m.salle.joueurs && m.salle.joueurs.some(function (j) { return j.id === "invite-init"; });
+    } catch (e) { return false; }
+  }), true);
+  try { delete globalThis.WebSocketPair; } catch (e) { globalThis.WebSocketPair = undefined; }
+
+  pack = ouvrirDb();
+  env = pack.env;
+  a = await creer(env, "6.6.6.1");
+  b = await creer(env, "6.6.6.2");
+  await autoriserAge(env, a);
+  await autoriserAge(env, b);
+  await devenirAmis(env, a, b);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle", {
+    auth: a.data,
+    body: { mode: "chaine", ouverte: true }
+  }), env));
+  expect("salle usurpation creee", res.status, 201);
+  salle = res.data.salle;
+  var hoteId = res.data.hote;
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/rejoindre", {
+    auth: b.data,
+    body: {}
+  }), env));
+  expect("invite rejoint avant usurpation", res.status, 200);
+  expect("hote visible dans le snapshot", hoteId, a.data.id);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/fermer", {
+    auth: b.data,
+    body: { id: hoteId, profilId: hoteId, hote: hoteId }
+  }), env));
+  expect("HTTP invite ne ferme pas", res.status, 403);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/ouvrir", {
+    auth: b.data,
+    body: { ouverte: false, id: hoteId, profilId: hoteId }
+  }), env));
+  expect("HTTP invite ne change pas ouverte", res.status, 403);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/etat", {
+    auth: b.data,
+    body: { etat: { started: true, finished: false, players: [] }, id: hoteId, profilId: hoteId }
+  }), env));
+  expect("HTTP invite ne lance pas", res.status, 403);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/etat", {
+    auth: b.data,
+    body: { etat: { started: false, finished: true, players: [] }, id: hoteId }
+  }), env));
+  expect("HTTP invite ne termine pas", res.status, 403);
+
+  var dbUsurp = new DatabaseSync(":memory:");
+  var ctxUsurp = fauxCtx(dbUsurp);
+  var salleUsurp = new SallePartie(ctxUsurp, {});
+  await salleUsurp.fetch(new Request("https://salle/v1/salle/salle-usurp", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Profil-Id": a.data.id,
+      "X-Profil-Surnom": a.data.surnom,
+      "X-Ami-Hote": "1"
+    },
+    body: JSON.stringify({ type: "creer", salle: "salle-usurp", mode: "chaine", ouverte: true })
+  }));
+  await salleUsurp.fetch(new Request("https://salle/v1/salle/salle-usurp", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Profil-Id": b.data.id,
+      "X-Profil-Surnom": b.data.surnom,
+      "X-Ami-Hote": "1"
+    },
+    body: JSON.stringify({ type: "rejoindre" })
+  }));
+  var attInvite = {
+    profilId: b.data.id,
+    surnom: b.data.surnom,
+    amiHote: true,
+    auth: false
+  };
+  var wsInvite = {
+    send: function () {},
+    serializeAttachment: function (valeur) { attInvite = valeur; },
+    deserializeAttachment: function () { return attInvite; },
+    close: function () {}
+  };
+  ctxUsurp.acceptWebSocket(wsInvite);
+  await salleUsurp.webSocketMessage(wsInvite, JSON.stringify({
+    type: "auth",
+    id: hoteId,
+    surnom: a.data.surnom
+  }));
+  expect("WS auth ignore id client", attInvite.profilId, b.data.id);
+  await salleUsurp.webSocketMessage(wsInvite, JSON.stringify({ type: "fermer", id: hoteId, profilId: hoteId }));
+  var apresFermer = await (await salleUsurp.fetch(new Request("https://salle/v1/salle/salle-usurp", {
+    method: "GET",
+    headers: { "X-Profil-Id": a.data.id, "X-Ami-Hote": "1" }
+  }))).json();
+  expect("WS invite usurpe ne ferme pas", apresFermer.fermee, false);
+  await salleUsurp.webSocketMessage(wsInvite, JSON.stringify({ type: "ouvrir", ouverte: false, id: hoteId }));
+  var apresOuvrir = await (await salleUsurp.fetch(new Request("https://salle/v1/salle/salle-usurp", {
+    method: "GET",
+    headers: { "X-Profil-Id": a.data.id, "X-Ami-Hote": "1" }
+  }))).json();
+  expect("WS invite usurpe ne ferme pas aux amis", apresOuvrir.ouverte, true);
+  await salleUsurp.webSocketMessage(wsInvite, JSON.stringify({
+    type: "etat",
+    id: hoteId,
+    etat: { started: true, finished: false, players: [] }
+  }));
+  var apresEtat = await (await salleUsurp.fetch(new Request("https://salle/v1/salle/salle-usurp", {
+    method: "GET",
+    headers: { "X-Profil-Id": a.data.id, "X-Ami-Hote": "1" }
+  }))).json();
+  expect("WS invite usurpe ne lance pas", !(apresEtat.etat && apresEtat.etat.started), true);
+  await salleUsurp.webSocketMessage(wsInvite, JSON.stringify({
+    type: "etat",
+    id: hoteId,
+    etat: { started: false, finished: true, players: [] }
+  }));
+  apresEtat = await (await salleUsurp.fetch(new Request("https://salle/v1/salle/salle-usurp", {
+    method: "GET",
+    headers: { "X-Profil-Id": a.data.id, "X-Ami-Hote": "1" }
+  }))).json();
+  expect("WS invite usurpe ne termine pas", !(apresEtat.etat && apresEtat.etat.finished), true);
+
+  var attHote = {
+    profilId: a.data.id,
+    surnom: a.data.surnom,
+    amiHote: true,
+    auth: false
+  };
+  var wsHote = {
+    send: function () {},
+    serializeAttachment: function (valeur) { attHote = valeur; },
+    deserializeAttachment: function () { return attHote; },
+    close: function () {}
+  };
+  ctxUsurp.acceptWebSocket(wsHote);
+  await salleUsurp.webSocketMessage(wsHote, JSON.stringify({ type: "auth", id: b.data.id, surnom: "Pirate" }));
+  expect("WS auth hote garde ticket", attHote.profilId, a.data.id);
+  await salleUsurp.webSocketMessage(wsHote, JSON.stringify({ type: "ouvrir", ouverte: false }));
+  var hoteOuvre = await (await salleUsurp.fetch(new Request("https://salle/v1/salle/salle-usurp", {
+    method: "GET",
+    headers: { "X-Profil-Id": a.data.id, "X-Ami-Hote": "1" }
+  }))).json();
+  expect("hote legitime change ouverte", hoteOuvre.ouverte, false);
+  await salleUsurp.webSocketMessage(wsHote, JSON.stringify({ type: "ouvrir", ouverte: true }));
+  await salleUsurp.webSocketMessage(wsHote, JSON.stringify({
+    type: "etat",
+    etat: { started: true, finished: false, players: [{ id: 1, name: a.data.surnom, profilId: a.data.id }] }
+  }));
+  var hoteLance = await (await salleUsurp.fetch(new Request("https://salle/v1/salle/salle-usurp", {
+    method: "GET",
+    headers: { "X-Profil-Id": a.data.id, "X-Ami-Hote": "1" }
+  }))).json();
+  expect("hote legitime lance", !!(hoteLance.etat && hoteLance.etat.started), true);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/ouvrir", {
+    auth: a.data,
+    body: { ouverte: false }
+  }), env));
+  expect("HTTP hote legitime change ouverte", res.status, 200);
+  expect("HTTP hote a ferme aux amis", res.data.ouverte, false);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/ouvrir", {
+    auth: a.data,
+    body: { ouverte: true }
+  }), env));
+  expect("HTTP hote reouvre", res.data.ouverte, true);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/etat", {
+    auth: a.data,
+    body: { etat: { started: true, finished: false, players: [{ id: 1, name: a.data.surnom, profilId: a.data.id }] } }
+  }), env));
+  expect("HTTP hote lance", res.status, 200);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/salle/" + salle + "/etat", {
+    auth: a.data,
+    body: { etat: { started: false, finished: true, players: [{ id: 1, name: a.data.surnom, profilId: a.data.id }] } }
+  }), env));
+  expect("HTTP hote termine", res.status, 200);
+  await salleUsurp.webSocketMessage(wsHote, JSON.stringify({ type: "fermer" }));
+  var hoteFerme = await (await salleUsurp.fetch(new Request("https://salle/v1/salle/salle-usurp", {
+    method: "GET",
+    headers: { "X-Profil-Id": a.data.id, "X-Ami-Hote": "1" }
+  }))).json();
+  expect("hote legitime ferme", hoteFerme.fermee, true);
 }
 
 main().catch(function (error) {

@@ -24,7 +24,7 @@ enabled = true
 [[d1_databases]]
 binding = "DB"
 database_name = "jeu-des-noms-amis"
-database_id = "A_REMPLIR"
+database_id = "4fbd458e-d555-4a20-a005-48c0c83fc76a"
 
 [[durable_objects.bindings]]
 name = "SALLE"

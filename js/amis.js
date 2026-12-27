@@ -636,6 +636,88 @@
     return statutAmi(ami) === "en-partie" && !!(ami && ami.salle);
   }
 
+  function joueurDansListe(liste, id) {
+    var i, row;
+    liste = Array.isArray(liste) ? liste : [];
+    for (i = 0; i < liste.length; i++) {
+      row = liste[i];
+      if (row && (row.id === id || row.profilId === id || row.clientId === id)) return row;
+    }
+    return null;
+  }
+
+  function moiPresentDansSalle(snap, moiId) {
+    var joueur, players, p;
+    if (!snap || !moiId) return false;
+    joueur = joueurDansListe(snap.joueurs, moiId);
+    if (joueur) return joueur.connecte !== false;
+    players = snap.etat && Array.isArray(snap.etat.players) ? snap.etat.players : [];
+    p = joueurDansListe(players, moiId);
+    return !!(p && p.connected !== false);
+  }
+
+  function fusionnerJoueursPartie(players, joueurs, options) {
+    options = options || {};
+    var out = [];
+    var scores = options.scores && typeof options.scores === "object" ? options.scores : {};
+    var nextId = typeof options.nextId === "number" ? options.nextId : 1;
+    var inclureHote = options.inclureHote === true;
+    var i, j, trouve, src, copie;
+    players = Array.isArray(players) ? players : [];
+    joueurs = Array.isArray(joueurs) ? joueurs : [];
+    for (i = 0; i < players.length; i++) {
+      src = players[i] || {};
+      copie = {};
+      for (j in src) {
+        if (Object.prototype.hasOwnProperty.call(src, j)) copie[j] = src[j];
+      }
+      out.push(copie);
+      if (typeof copie.id === "number" && copie.id >= nextId) nextId = copie.id + 1;
+    }
+    for (i = 0; i < joueurs.length; i++) {
+      if (!joueurs[i] || !joueurs[i].id) continue;
+      if (!inclureHote && joueurs[i].role === "hote") continue;
+      trouve = false;
+      for (j = 0; j < out.length; j++) {
+        if (out[j].profilId === joueurs[i].id || out[j].clientId === joueurs[i].id) {
+          out[j].connected = joueurs[i].connecte !== false;
+          out[j].name = joueurs[i].surnom || out[j].name;
+          out[j].profilId = joueurs[i].id;
+          if (joueurs[i].role !== "hote") {
+            out[j].seat = out[j].seat || "ami";
+            out[j].clientId = out[j].clientId || joueurs[i].id;
+          }
+          trouve = true;
+        }
+      }
+      if (!trouve && joueurs[i].role === "hote" && out.length && !out[0].profilId) {
+        out[0].profilId = joueurs[i].id;
+        out[0].name = joueurs[i].surnom || out[0].name;
+        out[0].connected = joueurs[i].connecte !== false;
+        trouve = true;
+      }
+      if (!trouve && out.length < 8) {
+        out.push({
+          id: nextId,
+          name: joueurs[i].surnom || (joueurs[i].role === "hote" ? "Hôte" : "Ami"),
+          seat: joueurs[i].role === "hote" ? "car" : "ami",
+          clientId: joueurs[i].role === "hote" ? "" : joueurs[i].id,
+          profilId: joueurs[i].id,
+          connected: joueurs[i].connecte !== false
+        });
+        scores[nextId] = scores[nextId] || 0;
+        nextId += 1;
+      }
+    }
+    return { players: out, scores: scores, nextId: nextId };
+  }
+
+  function snapSalleUtile(data) {
+    if (!data || typeof data !== "object") return false;
+    if (data.erreur && !data.joueurs && !data.salle) return false;
+    return !!(data.joueurs || data.salle || data.etat || typeof data.seq === "number");
+  }
+
   function battrePresence(options) {
     options = options || {};
     return appeler({
@@ -772,9 +854,14 @@
     var mode = "attente";
 
     function appliquer(data) {
-      if (!data) return;
+      if (!snapSalleUtile(data)) return;
       if (typeof data.seq === "number") seq = data.seq;
       onEtat(data);
+    }
+
+    function lireMaintenant() {
+      if (ferme) return;
+      lireSalle({ fetch: options.fetch, base: options.base, etat: etat, salle: salle }).then(appliquer, function () {});
     }
 
     function pollOnce() {
@@ -808,6 +895,7 @@
         try {
           ws.send(JSON.stringify({ type: "auth", id: etat && etat.id, surnom: etat && etat.surnom }));
         } catch (error) { /* ignore */ }
+        lireMaintenant();
       };
       ws.onmessage = function (ev) {
         var data;
@@ -823,6 +911,8 @@
         if (!ferme) demarrerPoll();
       };
     }
+
+    lireMaintenant();
 
     ticketSalle({ fetch: options.fetch, base: options.base, etat: etat, salle: salle }).then(function (rep) {
       if (ferme) return;
@@ -917,6 +1007,10 @@
     statutAmi: statutAmi,
     libelleStatut: libelleStatut,
     peutRejoindre: peutRejoindre,
+    joueurDansListe: joueurDansListe,
+    moiPresentDansSalle: moiPresentDansSalle,
+    fusionnerJoueursPartie: fusionnerJoueursPartie,
+    snapSalleUtile: snapSalleUtile,
     battrePresence: battrePresence,
     lirePresence: lirePresence,
     creerSalle: creerSalle,

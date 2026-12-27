@@ -3512,6 +3512,7 @@
     if (typeof snap.seq === "number") amisSeq = snap.seq;
     amisProposition = snap.proposition || null;
     if (amisRole === "hote") {
+      var avantHote = game.players.length;
       if (snap.joueurs) fusionnerJoueursSalle(snap.joueurs);
       if (amisProposition && amisProposition.nom) peindreArbitrageAmis();
       else if ($("amis-arbitrage")) $("amis-arbitrage").hidden = true;
@@ -3524,31 +3525,44 @@
         }
       }
       peindreBarreAmis();
+      if (snap.joueurs && game.players.length !== avantHote) publierSalleAmis();
       return;
     }
     if (amisRole !== "invite") return;
     etatJeu = snap.etat;
-    if (!etatJeu) {
+    if (etatJeu) {
+      people = [];
+      scores = etatJeu.scores || {};
+      for (i = 0; i < (etatJeu.players || []).length; i++) {
+        people.push(etatJeu.players[i]);
+        if (etatJeu.players[i] && etatJeu.players[i].id != null && scores[etatJeu.players[i].id] == null) {
+          scores[etatJeu.players[i].id] = etatJeu.players[i].score || 0;
+        }
+      }
+      game.players = people;
+      game.scores = scores;
+      game.turn = etatJeu.turn || 0;
+      game.required = etatJeu.required || null;
+      game.history = sanitizeHistory(etatJeu.history || []);
+      game.counts = etatJeu.counts || {};
+      game.started = !!etatJeu.started;
+      game.finished = !!etatJeu.finished;
+      if (etatJeu.typeId) game.typeId = etatJeu.typeId;
+    }
+    if (snap.joueurs && window.Amis && window.Amis.fusionnerJoueursPartie) {
+      var fusionInvite = window.Amis.fusionnerJoueursPartie(game.players, snap.joueurs, {
+        scores: game.scores,
+        nextId: game.nextId,
+        inclureHote: true
+      });
+      game.players = fusionInvite.players;
+      game.scores = fusionInvite.scores;
+      game.nextId = fusionInvite.nextId;
+    }
+    if (!etatJeu && !(snap.joueurs && snap.joueurs.length)) {
       peindreBarreAmis();
       return;
     }
-    people = [];
-    scores = etatJeu.scores || {};
-    for (i = 0; i < (etatJeu.players || []).length; i++) {
-      people.push(etatJeu.players[i]);
-      if (etatJeu.players[i] && etatJeu.players[i].id != null && scores[etatJeu.players[i].id] == null) {
-        scores[etatJeu.players[i].id] = etatJeu.players[i].score || 0;
-      }
-    }
-    game.players = people;
-    game.scores = scores;
-    game.turn = etatJeu.turn || 0;
-    game.required = etatJeu.required || null;
-    game.history = sanitizeHistory(etatJeu.history || []);
-    game.counts = etatJeu.counts || {};
-    game.started = !!etatJeu.started;
-    game.finished = !!etatJeu.finished;
-    if (etatJeu.typeId) game.typeId = etatJeu.typeId;
     if (game.started || game.finished) {
       $("play").hidden = false;
       if ($("setup")) $("setup").hidden = true;
@@ -3611,17 +3625,20 @@
       barre.hidden = false;
     } else {
       barre.hidden = !(game.started && compatible && serveurAmisOk && etat && window.Amis && window.Amis.fonctionsAutorisees(etat));
-      if (amisRole === "invite") barre.hidden = !game.started;
+      if (salleAmisId && amisRole) barre.hidden = false;
+      else if (amisRole === "invite") barre.hidden = !game.started;
     }
     document.body.classList.toggle("partie-amis", !barre.hidden);
     if ($("amis-ouvrir-partie")) {
+      var labelOuvrir = $("amis-ouvrir-partie").closest ? $("amis-ouvrir-partie").closest("label") : $("amis-ouvrir-partie").parentNode;
+      if (labelOuvrir) labelOuvrir.hidden = amisRole === "invite";
       $("amis-ouvrir-partie").disabled = amisRole === "invite" || !compatible;
       $("amis-ouvrir-partie").checked = !!salleAmisId && amisRole === "hote";
     }
     if ($("amis-ouvrir-label")) $("amis-ouvrir-label").textContent = texteAmis("friendsOpenGame", "Ouverte aux amis");
     for (i = 0; i < game.players.length; i++) {
       player = game.players[i];
-      if (player.seat === "ami" || (amisRole && i === 0)) {
+      if (player.seat === "ami" || (amisRole && (i === 0 || player.profilId || player.clientId))) {
         noms.push((player.name || "") + (player.connected === false ? " (parti)" : ""));
       }
     }
