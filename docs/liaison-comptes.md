@@ -6,7 +6,7 @@ Le jeu n'embarque aucun SDK Facebook. La liaison se fait par redirection, côté
 
 Les liens de partage X et Facebook déjà en ligne ne changent pas.
 
-Le bouton **Lier mon compte X** est caché par défaut (`LIAISON_X_ACTIVE = false` dans `js/config.js`). Les routes X du Worker restent en place.
+Les boutons **Lier mon compte Facebook** et **Lier mon compte X** sont cachés par défaut (`LIAISON_FACEBOOK_ACTIVE = false` et `LIAISON_X_ACTIVE = false` dans `js/config.js`) tant que la liaison n'est pas configurée. Les routes Facebook et X du Worker restent en place.
 
 ## Adresses exactes
 

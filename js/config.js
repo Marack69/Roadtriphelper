@@ -10,6 +10,7 @@
     RAPPORT_URL: "https://ntfy.sh/rth-c55f69109864b479",
     NTFY: false,
     LIAISON_X_ACTIVE: false,
+    LIAISON_FACEBOOK_ACTIVE: false,
     DELAIS: {
       graceUnMot: 420,
       gracePlusieurs: 160,

@@ -2535,11 +2535,14 @@
     expect("restaurer un profil", pageJeu.indexOf('id="btn-amis-restaurer-ok"') !== -1 && pageJeu.indexOf('id="amis-restaurer-saisie"') !== -1, true);
     expect("boutons lier facebook et x", pageJeu.indexOf('id="btn-lier-facebook"') !== -1 && pageJeu.indexOf("Lier mon compte Facebook") !== -1 && pageJeu.indexOf('id="btn-lier-x"') !== -1 && pageJeu.indexOf("Lier mon compte X") !== -1, true);
     expect("drapeau liaison X inactif", Config.LIAISON_X_ACTIVE, false);
+    expect("drapeau liaison Facebook inactif", Config.LIAISON_FACEBOOK_ACTIVE, false);
     expect("bouton X caché par défaut", /id="amis-liaison-x"[^>]*\bhidden\b/.test(pageJeu), true);
-    expect("bouton Facebook visible", pageJeu.indexOf('id="btn-lier-facebook"') !== -1 && !/id="btn-lier-facebook"[^>]*\bhidden\b/.test(pageJeu), true);
+    expect("bouton Facebook caché par défaut", /id="amis-liaison-facebook"[^>]*\bhidden\b/.test(pageJeu), true);
+    expect("liaison Facebook retour hâtif", jeu.indexOf('fournisseur === "facebook" && !liaisonFacebookActive()') !== -1, true);
     expect("liaison seule en pleine largeur", require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8").indexOf(".amis-liaisons.liaison-x-active") !== -1 && require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8").indexOf(".amis-liaisons:not(.liaison-x-active) .amis-liaison-ligne") !== -1, true);
-    expect("liens confidentialité visibles sur téléphone", require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8").indexOf("body.page-amis .amis-liaisons-liens { display: none; }") === -1 && require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8").indexOf("body.page-amis .amis-liaisons-liens { display: block; }") !== -1, true);
-    expect("ordre amis code avant liste", pageJeu.indexOf('class="amis-haut"') !== -1 && pageJeu.indexOf('class="amis-haut"') < pageJeu.indexOf('id="amis-liste-haut"'), true);
+    expect("boutons du bas Amis sans fond marine", require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8").indexOf("rgba(12, 18, 28, 0.96)") === -1 && require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8").indexOf("body.page-amis #btn-amis-fermer { color: #1c1506; }") !== -1, true);
+    expect("champ ajout ami borné", jeu.indexOf("function bornerChampAjoutAmis") !== -1, true);
+    expect("ordre amis code avant liste", pageJeu.indexOf('class="amis-haut"') !== -1 && pageJeu.indexOf('class="amis-haut"') < pageJeu.indexOf('class="amis-ajout"') && pageJeu.indexOf('class="amis-ajout"') < pageJeu.indexOf('id="amis-liste-haut"'), true);
     expect("langue avant écran Amis", jeu.indexOf("bootLang();\n    if (liaisonApercu) ouvrirAmis();") !== -1, true);
     expect("changement de langue repeint Amis", jeu.indexOf('if ($("panel-amis") && !$("panel-amis").hidden) peindreAmis();') !== -1, true);
     expect("boutons delier", pageJeu.indexOf('id="btn-delier-facebook"') !== -1 && pageJeu.indexOf('id="btn-delier-x"') !== -1, true);
@@ -4106,7 +4109,7 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2026-12-26-22");
+    expect("version demandée", Version.VERSION, "2026-12-26-23");
     expect("question d'inscription mise à jour pendant l'écoute", jeu.indexOf("inscription · question mise à jour pendant l'écoute") !== -1, true);
     expect("cadres masqués pendant l'inscription courte", cssMenu.indexOf("body.setup-en-cours .frame-row { display: none; }") !== -1, true);
     expect("inscription courte en une colonne", cssMenu.indexOf("body.setup-en-cours:not(.partie-en-cours):not(.partie-terminee) .claudia-hero") !== -1, true);
