@@ -4263,6 +4263,8 @@
     expect("lien collé extrait le code", Amis.codeDepuisTexte("https://marack69.github.io/Roadtriphelper/?ami=ab3def"), "AB3DEF");
     expect("message code sans O I L 0 1", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf("Un code ne contient jamais O, I, L, 0 ni 1.") !== -1, true);
     expect("champ accepte le lien", pageJeu.indexOf('id="amis-code-saisie"') !== -1 && pageJeu.indexOf('maxlength="120"') !== -1, true);
+    expect("creation de profil partagee", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf("if (creationProfilAmis) return creationProfilAmis;") !== -1, true);
+    expect("activation lien sans double peinture", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf("if (codeAmiEnAttente) ouvrirAmis();\n      else peindreAmis();") !== -1, true);
     expect("question d'inscription mise à jour pendant l'écoute", jeu.indexOf("inscription · question mise à jour pendant l'écoute") !== -1, true);
     expect("cadres masqués pendant l'inscription courte", cssMenu.indexOf("body.setup-en-cours .frame-row { display: none; }") !== -1, true);
     expect("inscription courte en une colonne", cssMenu.indexOf("body.setup-en-cours:not(.partie-en-cours):not(.partie-terminee) .claudia-hero") !== -1, true);

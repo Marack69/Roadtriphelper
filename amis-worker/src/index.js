@@ -28,6 +28,7 @@ import {
   LIMITE_CODE,
   PLAFOND_IP,
   PLAFOND_DEMANDES,
+  PLAFOND_DEMANDES_IP,
   PLAFOND_SALLES_HEURE,
   POINTS_MAX,
   ANIMAUX,
@@ -243,33 +244,55 @@ async function codeLibre(env) {
   return null;
 }
 
+function selIpPresent(env) {
+  return !!(env && typeof env.SEL_IP === "string" && env.SEL_IP.length > 0);
+}
+
+function refusSel(origin) {
+  return json({ erreur: "compteur indisponible" }, 503, origin);
+}
+
+async function hacherCompteur(env, jour, cle) {
+  return sha256Hex(String(env.SEL_IP) + "\n" + String(jour) + "\n" + String(cle));
+}
+
+function jourMoins(jour, jours) {
+  var parts = String(jour || "").split("-");
+  var utc = Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  return isoJourUtc(utc - jours * 86400000);
+}
+
+async function purgerCompteurs(env, jour) {
+  var limite = jourMoins(jour, 2);
+  await env.DB.prepare("DELETE FROM compteur_ip WHERE jour < ?").bind(limite).run();
+  await env.DB.prepare("DELETE FROM compteur_ip WHERE length(ip) <> 64").run();
+}
+
 async function plafondCle(env, cle, jour, plafond) {
-  var row = await env.DB.prepare("SELECT n FROM compteur_ip WHERE ip = ? AND jour = ?").bind(cle, jour).first();
+  var row = await env.DB.prepare(
+    "INSERT INTO compteur_ip (ip, jour, n) VALUES (?, ?, 1) ON CONFLICT(ip, jour) DO UPDATE SET n = n + 1 RETURNING n"
+  ).bind(cle, jour).first();
   var n = row && typeof row.n === "number" ? row.n : 0;
-  if (n >= plafond) return false;
-  if (row) {
-    await env.DB.prepare("UPDATE compteur_ip SET n = n + 1 WHERE ip = ? AND jour = ?").bind(cle, jour).run();
-  } else {
-    await env.DB.prepare("INSERT INTO compteur_ip (ip, jour, n) VALUES (?, ?, 1)").bind(cle, jour).run();
-  }
-  return true;
+  return n > 0 && n <= plafond;
 }
 
 async function plafondIp(env, ip, jour) {
-  return plafondCle(env, ip, jour, PLAFOND_IP);
+  var cle;
+  if (!selIpPresent(env)) return null;
+  await purgerCompteurs(env, jour);
+  cle = await hacherCompteur(env, jour, "creation:" + ip);
+  return plafondCle(env, cle, jour, PLAFOND_IP);
 }
 
 async function plafondDemandes(env, profilId, ip, jour) {
-  var cleIp = "demande-ip:" + ip;
-  var cleProfil = "demande-profil:" + profilId;
-  var rowIp = await env.DB.prepare("SELECT n FROM compteur_ip WHERE ip = ? AND jour = ?").bind(cleIp, jour).first();
-  var rowProfil = await env.DB.prepare("SELECT n FROM compteur_ip WHERE ip = ? AND jour = ?").bind(cleProfil, jour).first();
-  var nIp = rowIp && typeof rowIp.n === "number" ? rowIp.n : 0;
-  var nProfil = rowProfil && typeof rowProfil.n === "number" ? rowProfil.n : 0;
-  if (nIp >= PLAFOND_DEMANDES || nProfil >= PLAFOND_DEMANDES) return false;
-  await plafondCle(env, cleIp, jour, PLAFOND_DEMANDES + 1);
-  await plafondCle(env, cleProfil, jour, PLAFOND_DEMANDES + 1);
-  return true;
+  var cleIp, cleProfil, okIp, okProfil;
+  if (!selIpPresent(env)) return null;
+  await purgerCompteurs(env, jour);
+  cleIp = await hacherCompteur(env, jour, "demande-ip:" + ip);
+  cleProfil = await hacherCompteur(env, jour, "demande-profil:" + profilId);
+  okIp = await plafondCle(env, cleIp, jour, PLAFOND_DEMANDES_IP);
+  okProfil = await plafondCle(env, cleProfil, jour, PLAFOND_DEMANDES);
+  return okIp && okProfil;
 }
 
 function ageAutorise(profil) {
@@ -329,6 +352,7 @@ async function creerProfil(request, env, origin) {
     return json({ erreur: "champ refuse" }, 400, origin);
   }
   ok = await plafondIp(env, ip, jour);
+  if (ok == null) return refusSel(origin);
   if (!ok) return json({ erreur: "plafond atteint" }, 429, origin);
   code = await codeLibre(env);
   if (!code) return json({ erreur: "code indisponible" }, 503, origin);
@@ -374,7 +398,9 @@ async function demanderAmi(request, env, origin) {
   if (corps.trop) return json({ erreur: "corps trop grand" }, 413, origin);
   if (corps.invalide) return json({ erreur: "json invalide" }, 400, origin);
   jour = jourEst();
-  if (!(await plafondDemandes(env, moi.id, ipDe(request), jour))) return json({ erreur: "plafond demandes" }, 429, origin);
+  var plafondOk = await plafondDemandes(env, moi.id, ipDe(request), jour);
+  if (plafondOk == null) return refusSel(origin);
+  if (!plafondOk) return json({ erreur: "plafond demandes" }, 429, origin);
   code = normaliserCodeAmi(corps.code);
   if (!codeAmiValide(code)) return json({ erreur: "code invalide" }, 400, origin);
   cible = await env.DB.prepare("SELECT id, surnom, code, age_ok FROM profils WHERE code = ?").bind(code).first();

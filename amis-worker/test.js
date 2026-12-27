@@ -8,6 +8,7 @@ import {
   ORIGINE,
   PLAFOND_IP,
   PLAFOND_DEMANDES,
+  PLAFOND_DEMANDES_IP,
   PLAFOND_SALLES_HEURE
 } from "./src/constantes.js";
 import worker, {
@@ -118,7 +119,7 @@ function salleNamespace() {
 function ouvrirDb() {
   var db = new DatabaseSync(":memory:");
   db.exec(schema);
-  return { db: db, env: { DB: d1FromSqlite(db), SALLE: salleNamespace() } };
+  return { db: db, env: { DB: d1FromSqlite(db), SALLE: salleNamespace(), SEL_IP: "sel-test-amis" } };
 }
 
 function req(method, pathName, options) {
@@ -1273,21 +1274,59 @@ async function essaisAgeEtPlafondDemandes() {
   b = await creer(env, "6.6.6.7");
   await autoriserAge(env, a);
   await autoriserAge(env, b);
-  for (i = 0; i < PLAFOND_DEMANDES; i++) {
-    await handleRequest(req("POST", "/v1/demandes", {
+  var paralleles = [];
+  for (i = 0; i < 20; i++) {
+    paralleles.push(handleRequest(req("POST", "/v1/demandes", {
       auth: a.data,
       ip: "6.6.6.6",
       body: { code: b.data.code }
-    }), env);
+    }), env));
   }
-  c = await creer(env, "6.6.6.6");
-  await autoriserAge(env, c);
-  res = await jsonDe(await handleRequest(req("POST", "/v1/demandes", {
-    auth: c.data,
-    ip: "6.6.6.6",
-    body: { code: b.data.code }
-  }), env));
-  expect("plafond demandes ip", res.status, 429);
+  var reponses = await Promise.all(paralleles);
+  var trop = reponses.filter(function (item) { return item.status === 429; }).length;
+  expect("20 demandes simultanees 429", trop, 20 - PLAFOND_DEMANDES);
+
+  pack = ouvrirDb();
+  env = pack.env;
+  b = await creer(env, "7.7.7.1");
+  await autoriserAge(env, b);
+  var envoyeurs = [];
+  for (i = 0; i < 70; i++) {
+    c = await creer(env, "10.0.0." + (i + 1));
+    await autoriserAge(env, c);
+    envoyeurs.push(c);
+  }
+  paralleles = [];
+  for (i = 0; i < envoyeurs.length; i++) {
+    paralleles.push(handleRequest(req("POST", "/v1/demandes", {
+      auth: envoyeurs[i].data,
+      ip: "8.8.8.8",
+      body: { code: b.data.code }
+    }), env));
+  }
+  reponses = await Promise.all(paralleles);
+  trop = reponses.filter(function (item) { return item.status === 429; }).length;
+  expect("70 demandes simultanees 429", trop, 70 - PLAFOND_DEMANDES_IP);
+
+  pack = ouvrirDb();
+  env = pack.env;
+  delete env.SEL_IP;
+  res = await jsonDe(await handleRequest(req("POST", "/v1/profil", { ip: "1.2.3.4", body: {} }), env));
+  expect("creation sans sel", res.status, 503);
+  expect("aucune ip en clair sans sel", pack.db.prepare("SELECT ip FROM compteur_ip").all().length, 0);
+
+  pack = ouvrirDb();
+  env = pack.env;
+  a = await creer(env, "4.4.4.4");
+  var lignes = pack.db.prepare("SELECT ip, jour FROM compteur_ip").all();
+  expect("compteur hache", lignes.length, 1);
+  expect("pas d ip en clair", lignes[0].ip.indexOf("4.4.4.4"), -1);
+  expect("hash 64", /^[a-f0-9]{64}$/.test(lignes[0].ip), true);
+  pack.db.prepare("INSERT INTO compteur_ip (ip, jour, n) VALUES (?, ?, 1)").run("4.4.4.4", "2020-01-01");
+  pack.db.prepare("INSERT INTO compteur_ip (ip, jour, n) VALUES (?, ?, 1)").run("9.9.9.9", lignes[0].jour);
+  await creer(env, "4.4.4.5");
+  expect("anciennes lignes en clair purgees", pack.db.prepare("SELECT ip FROM compteur_ip WHERE ip = ? OR ip = ?").get("4.4.4.4", "9.9.9.9"), undefined);
+  expect("compteur vieux purge", pack.db.prepare("SELECT ip FROM compteur_ip WHERE jour = ?").get("2020-01-01"), undefined);
 }
 
 main().catch(function (error) {

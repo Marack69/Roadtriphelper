@@ -3268,6 +3268,8 @@
     montrerMsgAmis(messageRetourLiaison(retour));
   }
 
+  var creationProfilAmis = null;
+
   function assurerProfilAmis() {
     var store = magasinAmisLocal();
     var etat = store ? store.lire() : null;
@@ -3278,9 +3280,17 @@
       return window.Amis.confirmerAge({ etat: profil }).then(function () { return profil; });
     }
     if (etat.id && etat.secret) return confirmerSiAutorise(etat);
-    return window.Amis.creerProfil({}).then(function (profil) {
+    if (creationProfilAmis) return creationProfilAmis;
+    creationProfilAmis = window.Amis.creerProfil({}).then(function (profil) {
       return store.garderProfil(profil);
-    }).then(confirmerSiAutorise);
+    }).then(confirmerSiAutorise).then(function (profil) {
+      creationProfilAmis = null;
+      return profil;
+    }, function (error) {
+      creationProfilAmis = null;
+      throw error;
+    });
+    return creationProfilAmis;
   }
 
   function chargerAmisReseau() {
@@ -12153,8 +12163,8 @@
       }
       store.accepter(true);
       store.activer();
-      peindreAmis();
       if (codeAmiEnAttente) ouvrirAmis();
+      else peindreAmis();
     });
     if ($("btn-amis-parent-ok")) $("btn-amis-parent-ok").addEventListener("click", function () {
       var store = magasinAmisLocal();
@@ -12166,8 +12176,8 @@
       }
       store.consentirParent(true);
       store.activer();
-      peindreAmis();
       if (codeAmiEnAttente) ouvrirAmis();
+      else peindreAmis();
     });
     if ($("btn-amis-creer")) $("btn-amis-creer").addEventListener("click", function () {
       amisCreationOuverte = true;
