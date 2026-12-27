@@ -7,11 +7,14 @@ import {
   ALPHABET_CODE,
   ORIGINE,
   PLAFOND_IP,
+  PLAFOND_DEMANDES,
+  PLAFOND_DEMANDES_IP,
   PLAFOND_SALLES_HEURE
 } from "./src/constantes.js";
 import worker, {
   SallePartie,
   codeAmiValide,
+  normaliserCodeAmi,
   handleRequest,
   jourEst,
   nettoyerSurnom
@@ -116,7 +119,7 @@ function salleNamespace() {
 function ouvrirDb() {
   var db = new DatabaseSync(":memory:");
   db.exec(schema);
-  return { db: db, env: { DB: d1FromSqlite(db), SALLE: salleNamespace() } };
+  return { db: db, env: { DB: d1FromSqlite(db), SALLE: salleNamespace(), SEL_IP: "sel-test-amis" } };
 }
 
 function req(method, pathName, options) {
@@ -157,6 +160,10 @@ async function main() {
   expect("code 6 ok", codeAmiValide("AB3DEF"), true);
   expect("code trop court", codeAmiValide("ABCDE"), false);
   expect("code ambigu O", codeAmiValide("ABCDEO"), false);
+  expect("code minuscules et espaces", normaliserCodeAmi(" ab3-def "), "AB3DEF");
+  expect("code minuscules valide", codeAmiValide("ab3 def"), true);
+  expect("O devient 0", normaliserCodeAmi("ABCDEO"), "ABCDE0");
+  expect("I devient 1", normaliserCodeAmi("ABCDEI"), "ABCDE1");
   expect("surnom coupe", nettoyerSurnom("ABCDEFGHIJKLMNOPQRSTUVWXYZ").length, 20);
   expect("surnom html", nettoyerSurnom("<b>Anne</b>"), "Anne");
 
@@ -214,10 +221,13 @@ async function main() {
 
   b = await creer(env, "8.8.8.8");
   c = await creer(env, "8.8.8.8");
+  await autoriserAge(env, a);
+  await autoriserAge(env, b);
+  await autoriserAge(env, c);
 
   res = await jsonDe(await handleRequest(req("POST", "/v1/demandes", {
     auth: a.data,
-    body: { code: b.data.code }
+    body: { code: (" " + b.data.code.toLowerCase() + " ").replace(/(.{3})/, "$1-") }
   }), env));
   expect("demande envoyee", res.status, 201);
 
@@ -334,6 +344,7 @@ async function main() {
 
   await essaisLiaison();
   await essaisPresenceEtSalles();
+  await essaisAgeEtPlafondDemandes();
 
   if (failed) {
     console.error(failed + " echec(s) / " + total);
@@ -400,6 +411,12 @@ async function essaisLiaison() {
   res = await jsonDe(await handleRequest(req("POST", "/v1/auth/x/debut", { auth: a.data, body: {} }), env));
   expect("secrets absents x", res.status, 503);
   expect("message liaison non configurée", res.data.erreur, "liaison non configurée");
+
+  res = await handleRequest(req("GET", "/v1/auth/facebook/retour?code=x&state=y", { origin: "" }), env);
+  expect("retour facebook sans secrets pas 500", res.status, 503);
+  texte = await res.text();
+  expect("retour facebook message", texte.indexOf("liaison non configurée") !== -1, true);
+  expect("retour facebook sans json manquant", texte.indexOf("json is not defined") === -1, true);
 
   res = await handleRequest(req("GET", "/v1/auth/facebook/debut?ticket=abcdefghijklmnop", { origin: "" }), env);
   expect("secrets absents facebook get", res.status, 503);
@@ -531,7 +548,6 @@ async function essaisPresenceEtSalles() {
   a = await creer(env, "1.2.3.4");
   b = await creer(env, "1.2.3.5");
   c = await creer(env, "1.2.3.6");
-  await devenirAmis(env, a, b);
 
   res = await jsonDe(await handleRequest(req("POST", "/v1/presence", { body: { visible: true } }), env));
   expect("presence sans auth", res.status, 401);
@@ -551,12 +567,14 @@ async function essaisPresenceEtSalles() {
   await autoriserAge(env, a);
   await autoriserAge(env, b);
   await autoriserAge(env, c);
+  await devenirAmis(env, a, b);
 
   res = await jsonDe(await handleRequest(req("POST", "/v1/presence", {
     auth: a.data,
     body: { visible: true }
   }), env));
   expect("battement presence", res.status, 200);
+  expect("battement rend les demandes", Array.isArray(res.data.demandes), true);
 
   res = await jsonDe(await handleRequest(req("POST", "/v1/presence", {
     auth: a.data,
@@ -717,7 +735,9 @@ async function essaisPresenceEtSalles() {
   a = await creer(env, "2.2.2.1");
   b = await creer(env, "2.2.2.2");
   await autoriserAge(env, a);
+  await autoriserAge(env, b);
   await devenirAmis(env, a, b);
+  pack.db.prepare("UPDATE profils SET age_ok = 0 WHERE id = ?").run(b.data.id);
   res = await jsonDe(await handleRequest(req("POST", "/v1/presence", {
     auth: a.data,
     body: { visible: true }
@@ -1186,6 +1206,127 @@ async function essaisPresenceEtSalles() {
     headers: { "X-Profil-Id": a.data.id, "X-Ami-Hote": "1" }
   }))).json();
   expect("hote legitime ferme", hoteFerme.fermee, true);
+}
+
+async function essaisAgeEtPlafondDemandes() {
+  var pack, env, a, b, c, res, i, demandeId;
+
+  pack = ouvrirDb();
+  env = pack.env;
+  a = await creer(env, "3.3.3.3");
+  b = await creer(env, "3.3.3.4");
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/demandes", {
+    auth: a.data,
+    body: { code: b.data.code }
+  }), env));
+  expect("demande refusee sans age expediteur", res.status, 403);
+  expect("age expediteur", res.data.erreur, "age");
+
+  await autoriserAge(env, a);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/demandes", {
+    auth: a.data,
+    body: { code: b.data.code }
+  }), env));
+  expect("demande refusee sans age destinataire", res.status, 403);
+
+  await autoriserAge(env, b);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/demandes", {
+    auth: a.data,
+    body: { code: b.data.code }
+  }), env));
+  expect("demande apres ages", res.status, 201);
+  demandeId = res.data.id;
+  pack.db.prepare("UPDATE profils SET age_ok = 0 WHERE id = ?").run(b.data.id);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/demandes/accepter", {
+    auth: b.data,
+    body: { id: demandeId }
+  }), env));
+  expect("acceptation refusee sans age", res.status, 403);
+
+  pack = ouvrirDb();
+  env = pack.env;
+  a = await creer(env, "5.5.5.5");
+  b = await creer(env, "5.5.5.6");
+  c = await creer(env, "5.5.5.5");
+  await autoriserAge(env, a);
+  await autoriserAge(env, b);
+  await autoriserAge(env, c);
+  for (i = 0; i < PLAFOND_DEMANDES; i++) {
+    res = await jsonDe(await handleRequest(req("POST", "/v1/demandes", {
+      auth: a.data,
+      ip: "5.5.5.5",
+      body: { code: b.data.code }
+    }), env));
+  }
+  expect("plafond demandes pas encore", res.status === 201 || res.status === 200, true);
+  res = await jsonDe(await handleRequest(req("POST", "/v1/demandes", {
+    auth: a.data,
+    ip: "5.5.5.5",
+    body: { code: b.data.code }
+  }), env));
+  expect("plafond demandes utilisateur", res.status, 429);
+  expect("message plafond demandes", res.data.erreur, "plafond demandes");
+
+  pack = ouvrirDb();
+  env = pack.env;
+  a = await creer(env, "6.6.6.6");
+  b = await creer(env, "6.6.6.7");
+  await autoriserAge(env, a);
+  await autoriserAge(env, b);
+  var paralleles = [];
+  for (i = 0; i < 20; i++) {
+    paralleles.push(handleRequest(req("POST", "/v1/demandes", {
+      auth: a.data,
+      ip: "6.6.6.6",
+      body: { code: b.data.code }
+    }), env));
+  }
+  var reponses = await Promise.all(paralleles);
+  var trop = reponses.filter(function (item) { return item.status === 429; }).length;
+  expect("20 demandes simultanees 429", trop, 20 - PLAFOND_DEMANDES);
+
+  pack = ouvrirDb();
+  env = pack.env;
+  b = await creer(env, "7.7.7.1");
+  await autoriserAge(env, b);
+  var envoyeurs = [];
+  for (i = 0; i < 70; i++) {
+    c = await creer(env, "10.0.0." + (i + 1));
+    await autoriserAge(env, c);
+    envoyeurs.push(c);
+  }
+  paralleles = [];
+  for (i = 0; i < envoyeurs.length; i++) {
+    paralleles.push(handleRequest(req("POST", "/v1/demandes", {
+      auth: envoyeurs[i].data,
+      ip: "8.8.8.8",
+      body: { code: b.data.code }
+    }), env));
+  }
+  reponses = await Promise.all(paralleles);
+  trop = reponses.filter(function (item) { return item.status === 429; }).length;
+  expect("70 demandes simultanees 429", trop, 70 - PLAFOND_DEMANDES_IP);
+
+  pack = ouvrirDb();
+  env = pack.env;
+  delete env.SEL_IP;
+  res = await jsonDe(await handleRequest(req("POST", "/v1/profil", { ip: "1.2.3.4", body: {} }), env));
+  expect("creation sans sel", res.status, 503);
+  expect("aucune ip en clair sans sel", pack.db.prepare("SELECT ip FROM compteur_ip").all().length, 0);
+
+  pack = ouvrirDb();
+  env = pack.env;
+  a = await creer(env, "4.4.4.4");
+  var lignes = pack.db.prepare("SELECT ip, jour FROM compteur_ip").all();
+  expect("compteur hache", lignes.length, 1);
+  expect("pas d ip en clair", lignes[0].ip.indexOf("4.4.4.4"), -1);
+  expect("hash 64", /^[a-f0-9]{64}$/.test(lignes[0].ip), true);
+  pack.db.prepare("INSERT INTO compteur_ip (ip, jour, n) VALUES (?, ?, 1)").run("4.4.4.4", "2020-01-01");
+  pack.db.prepare("INSERT INTO compteur_ip (ip, jour, n) VALUES (?, ?, 1)").run("9.9.9.9", lignes[0].jour);
+  await creer(env, "4.4.4.5");
+  expect("anciennes lignes en clair purgees", pack.db.prepare("SELECT ip FROM compteur_ip WHERE ip = ? OR ip = ?").get("4.4.4.4", "9.9.9.9"), undefined);
+  expect("compteur vieux purge", pack.db.prepare("SELECT ip FROM compteur_ip WHERE jour = ?").get("2020-01-01"), undefined);
 }
 
 main().catch(function (error) {

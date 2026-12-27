@@ -13,7 +13,7 @@
   <meta property="og:type" content="website">
   <meta name="apple-mobile-web-app-title" content="Le jeu des noms">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%23f0b429' width='16' height='16' rx='3'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="css/styles.css?v=2026-12-26-26">
+  <link rel="stylesheet" href="css/styles.css?v=2026-12-26-28">
 </head>
 <body>
   <div class="lueurs" aria-hidden="true">
@@ -22,11 +22,11 @@
   </div>
   <div class="torches" aria-hidden="true">
     <div class="torche torche-gauche">
-      <img src="assets/decor/torche_gauche.png?v=2026-12-26-26" alt="">
+      <img src="assets/decor/torche_gauche.png?v=2026-12-26-28" alt="">
       <span class="flamme"></span>
     </div>
     <div class="torche torche-droite">
-      <img src="assets/decor/torche_droite.png?v=2026-12-26-26" alt="">
+      <img src="assets/decor/torche_droite.png?v=2026-12-26-28" alt="">
       <span class="flamme"></span>
     </div>
   </div>
@@ -167,6 +167,10 @@
       <section class="card stack glass">
         <h2 id="amis-titre">Amis</h2>
         <p id="amis-msg" class="msg" role="status" hidden></p>
+        <div id="amis-creer" class="amis-ecran" hidden>
+          <p id="amis-creer-texte" class="hint">Crée ton profil pour ajouter des amis. L'année de naissance reste dans cet appareil.</p>
+          <button type="button" class="btn block" id="btn-amis-creer">Créer mon profil</button>
+        </div>
         <div id="amis-annee" class="amis-ecran" hidden>
           <label id="amis-annee-label" for="amis-annee-choix">Année de naissance</label>
           <p id="amis-annee-note" class="hint">Seulement l'année. Elle reste dans cet appareil et n'est pas envoyée.</p>
@@ -206,7 +210,7 @@
                 <button type="button" class="btn secondary" id="btn-delier-x">Délier</button>
               </div>
             </div>
-            <p class="hint amis-liaisons-liens"><a id="lien-confidentialite" href="confidentialite.html?v=2026-12-26-26">Confidentialité</a> · <a id="lien-suppression" href="suppression-donnees.html?v=2026-12-26-26">Suppression des données</a></p>
+            <p class="hint amis-liaisons-liens"><a id="lien-confidentialite" href="confidentialite.html?v=2026-12-26-28">Confidentialité</a> · <a id="lien-suppression" href="suppression-donnees.html?v=2026-12-26-28">Suppression des données</a></p>
           </div>
           <div id="amis-vue-amis" class="amis-vue">
           <label class="switch" for="amis-montrer-en-ligne"><input type="checkbox" id="amis-montrer-en-ligne"> <span id="amis-montrer-label">Me montrer en ligne</span></label>
@@ -215,6 +219,7 @@
             <div class="amis-code-bloc">
               <p class="eyebrow" id="amis-code-label">Mon code d'ami</p>
               <p id="amis-code" class="amis-code" aria-labelledby="amis-code-label">——————</p>
+              <button type="button" class="btn secondary" id="btn-amis-partager">Copier / Partager</button>
               <button type="button" class="amis-surnom-btn" id="amis-surnom" aria-label="Changer le surnom"></button>
               <div id="amis-surnom-edit" hidden>
                 <label for="amis-surnom-saisie" id="amis-surnom-saisie-label">Surnom</label>
@@ -226,7 +231,7 @@
           </div>
           <div class="amis-ajout">
             <label for="amis-code-saisie" id="amis-code-saisie-label">Ajouter un ami</label>
-            <input id="amis-code-saisie" type="text" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" inputmode="text">
+            <input id="amis-code-saisie" type="text" maxlength="120" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="send" inputmode="text">
             <div class="btn-row">
               <button type="button" class="btn" id="btn-amis-ajouter">Demander</button>
               <button type="button" class="btn secondary" id="btn-amis-dire">Dire le code</button>
@@ -283,11 +288,11 @@
           <div class="cadre">
             <div class="cadre-ouverture">
               <div id="portrait" class="portrait">
-                <video id="portrait-video" playsinline preload="metadata" poster="assets/claudia/portrait.jpg?v=2026-12-26-26"></video>
+                <video id="portrait-video" playsinline preload="metadata" poster="assets/claudia/portrait.jpg?v=2026-12-26-28"></video>
                 <div class="portrait-empty" hidden></div>
               </div>
             </div>
-            <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-26-26" alt="">
+            <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-26-28" alt="">
           </div>
           <svg viewBox="0 0 220 280" class="claudia-svg">
             <defs>
@@ -350,7 +355,7 @@
               </figcaption>
             </figure>
           </div>
-          <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-26-26" alt="">
+          <img class="cadre-png" src="assets/decor/cadre.png?v=2026-12-26-28" alt="">
         </div>
         </div>
         <div class="claudia-side stack">
@@ -693,41 +698,41 @@
     </div>
 
   </div>
-  <script src="js/version.js?v=2026-12-26-26" defer></script>
-  <script src="js/config.js?v=2026-12-26-26" defer></script>
-  <script src="js/rapport.js?v=2026-12-26-26" defer></script>
-  <script src="js/phrases.js?v=2026-12-26-26" defer></script>
-  <script src="js/portrait.js?v=2026-12-26-26" defer></script>
-  <script src="js/relais.js?v=2026-12-26-26" defer></script>
-  <script src="js/claudia.js?v=2026-12-26-26" defer></script>
-  <script src="js/noms.js?v=2026-12-26-26" defer></script>
-  <script src="js/personnes.js?v=2026-12-26-26" defer></script>
-  <script src="js/ecoute.js?v=2026-12-26-26" defer></script>
-  <script src="js/enregistre.js?v=2026-12-26-26" defer></script>
-  <script src="js/voix.js?v=2026-12-26-26" defer></script>
-  <script src="js/sons.js?v=2026-12-26-26" defer></script>
-  <script src="js/locuteur.js?v=2026-12-26-26" defer></script>
-  <script src="js/salon.js?v=2026-12-26-26" defer></script>
-  <script src="js/transport.js?v=2026-12-26-26" defer></script>
-  <script src="js/memoire.js?v=2026-12-26-26" defer></script>
-  <script src="js/musique.js?v=2026-12-26-26" defer></script>
-  <script src="js/rejeu.js?v=2026-12-26-26" defer></script>
-  <script src="js/vendor/qrcode.js?v=2026-12-26-26" defer></script>
-  <script src="js/partage.js?v=2026-12-26-26" defer></script>
-  <script src="js/defi.js?v=2026-12-26-26" defer></script>
-  <script src="js/defi-ami.js?v=2026-12-26-26" defer></script>
-  <script src="js/categorie.js?v=2026-12-26-26" defer></script>
-  <script src="js/solo.js?v=2026-12-26-26" defer></script>
-  <script src="js/elimination.js?v=2026-12-26-26" defer></script>
-  <script src="js/coop.js?v=2026-12-26-26" defer></script>
-  <script src="js/equipes.js?v=2026-12-26-26" defer></script>
-  <script src="js/vote.js?v=2026-12-26-26" defer></script>
-  <script src="js/vrai-faux.js?v=2026-12-26-26" defer></script>
-  <script src="js/modes.js?v=2026-12-26-26" defer></script>
-  <script src="js/profil.js?v=2026-12-26-26" defer></script>
-  <script src="js/amis.js?v=2026-12-26-26" defer></script>
-  <script src="js/chrono.js?v=2026-12-26-26" defer></script>
-  <script src="js/panne-relais.js?v=2026-12-26-26" defer></script>
-  <script src="js/app.js?v=2026-12-26-26" defer></script>
+  <script src="js/version.js?v=2026-12-26-28" defer></script>
+  <script src="js/config.js?v=2026-12-26-28" defer></script>
+  <script src="js/rapport.js?v=2026-12-26-28" defer></script>
+  <script src="js/phrases.js?v=2026-12-26-28" defer></script>
+  <script src="js/portrait.js?v=2026-12-26-28" defer></script>
+  <script src="js/relais.js?v=2026-12-26-28" defer></script>
+  <script src="js/claudia.js?v=2026-12-26-28" defer></script>
+  <script src="js/noms.js?v=2026-12-26-28" defer></script>
+  <script src="js/personnes.js?v=2026-12-26-28" defer></script>
+  <script src="js/ecoute.js?v=2026-12-26-28" defer></script>
+  <script src="js/enregistre.js?v=2026-12-26-28" defer></script>
+  <script src="js/voix.js?v=2026-12-26-28" defer></script>
+  <script src="js/sons.js?v=2026-12-26-28" defer></script>
+  <script src="js/locuteur.js?v=2026-12-26-28" defer></script>
+  <script src="js/salon.js?v=2026-12-26-28" defer></script>
+  <script src="js/transport.js?v=2026-12-26-28" defer></script>
+  <script src="js/memoire.js?v=2026-12-26-28" defer></script>
+  <script src="js/musique.js?v=2026-12-26-28" defer></script>
+  <script src="js/rejeu.js?v=2026-12-26-28" defer></script>
+  <script src="js/vendor/qrcode.js?v=2026-12-26-28" defer></script>
+  <script src="js/partage.js?v=2026-12-26-28" defer></script>
+  <script src="js/defi.js?v=2026-12-26-28" defer></script>
+  <script src="js/defi-ami.js?v=2026-12-26-28" defer></script>
+  <script src="js/categorie.js?v=2026-12-26-28" defer></script>
+  <script src="js/solo.js?v=2026-12-26-28" defer></script>
+  <script src="js/elimination.js?v=2026-12-26-28" defer></script>
+  <script src="js/coop.js?v=2026-12-26-28" defer></script>
+  <script src="js/equipes.js?v=2026-12-26-28" defer></script>
+  <script src="js/vote.js?v=2026-12-26-28" defer></script>
+  <script src="js/vrai-faux.js?v=2026-12-26-28" defer></script>
+  <script src="js/modes.js?v=2026-12-26-28" defer></script>
+  <script src="js/profil.js?v=2026-12-26-28" defer></script>
+  <script src="js/amis.js?v=2026-12-26-28" defer></script>
+  <script src="js/chrono.js?v=2026-12-26-28" defer></script>
+  <script src="js/panne-relais.js?v=2026-12-26-28" defer></script>
+  <script src="js/app.js?v=2026-12-26-28" defer></script>
 </body>
 </html>

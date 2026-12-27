@@ -90,14 +90,29 @@
     return out;
   }
 
+  function normaliserCodeAmi(code) {
+    var text = String(code || "").toUpperCase().replace(/[\s-]+/g, "");
+    if (ALPHABET_CODE.indexOf("O") === -1) text = text.replace(/O/g, "0");
+    if (ALPHABET_CODE.indexOf("I") === -1) text = text.replace(/I/g, "1");
+    return text;
+  }
+
   function codeAmiValide(code) {
-    var text = String(code || "").toUpperCase();
+    var text = normaliserCodeAmi(code);
     var i;
     if (text.length !== LIMITE_CODE) return false;
     for (i = 0; i < text.length; i++) {
       if (ALPHABET_CODE.indexOf(text.charAt(i)) === -1) return false;
     }
     return true;
+  }
+
+  function codeDepuisTexte(texte) {
+    var brut = String(texte || "");
+    var lien = brut.match(/[?&]ami=([A-Za-z0-9]+)/);
+    if (lien && codeAmiValide(lien[1])) return normaliserCodeAmi(lien[1]);
+    if (codeAmiValide(brut)) return normaliserCodeAmi(brut);
+    return extraireCode(brut);
   }
 
   function extraireCode(texte) {
@@ -447,7 +462,7 @@
       etat: options.etat,
       chemin: "/v1/demandes",
       methode: "POST",
-      corps: { code: String(options.code || "").toUpperCase() }
+      corps: { code: normaliserCodeAmi(options.code) }
     });
   }
 
@@ -967,8 +982,10 @@
     moinsDe14Possible: moinsDe14Possible,
     etatVide: etatVide,
     copierEtat: copierEtat,
+    normaliserCodeAmi: normaliserCodeAmi,
     codeAmiValide: codeAmiValide,
     extraireCode: extraireCode,
+    codeDepuisTexte: codeDepuisTexte,
     nettoyerSurnom: nettoyerSurnom,
     fonctionsAutorisees: fonctionsAutorisees,
     ecranSuivant: ecranSuivant,

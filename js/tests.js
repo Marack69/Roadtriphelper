@@ -717,6 +717,10 @@
     expect("code ami sans I", Amis.codeAmiValide("ABCDEI"), false);
     expect("code ami sans L", Amis.codeAmiValide("ABCDEL"), false);
     expect("code entendu", Amis.extraireCode("A B 3 D E F"), "AB3DEF");
+    expect("code normalisé espaces", Amis.normaliserCodeAmi(" ab3-def "), "AB3DEF");
+    expect("code minuscules valide", Amis.codeAmiValide("ab3 def"), true);
+    expect("O devient 0", Amis.normaliserCodeAmi("ABCDEO"), "ABCDE0");
+    expect("I devient 1", Amis.normaliserCodeAmi("ABCDEI"), "ABCDE1");
     expect("phrase deuxième", Amis.phraseRang([{ surnom: "Anne", moi: false }, { surnom: "Renard bleu", moi: true }], "fr"), "Tu es deuxième derrière Anne.");
     expect("url amis", Amis.URL_BASE, "https://jeu-des-noms-amis.marack.workers.dev");
     expect("récupération lue", Amis.lireRecuperation("moi-1234.bbbbbbbbbbbbbbbb").id, "moi-1234");
@@ -4250,7 +4254,17 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2026-12-26-26");
+    expect("version demandée", Version.VERSION, "2026-12-26-28");
+    expect("bouton créer profil", pageJeu.indexOf('id="btn-amis-creer"') !== -1 && pageJeu.indexOf("Créer mon profil") !== -1, true);
+    expect("bouton partager code", pageJeu.indexOf('id="btn-amis-partager"') !== -1, true);
+    expect("entrée envoie la demande", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf('event.key !== "Enter"') !== -1, true);
+    expect("qr lien ami", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf("https://marack69.github.io/Roadtriphelper/?ami=") !== -1, true);
+    expect("demandes jamais masquées", require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8").indexOf("#amis-demandes-bloc { display: none; }") === -1, true);
+    expect("lien collé extrait le code", Amis.codeDepuisTexte("https://marack69.github.io/Roadtriphelper/?ami=ab3def"), "AB3DEF");
+    expect("message code sans O I L 0 1", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf("Un code ne contient jamais O, I, L, 0 ni 1.") !== -1, true);
+    expect("champ accepte le lien", pageJeu.indexOf('id="amis-code-saisie"') !== -1 && pageJeu.indexOf('maxlength="120"') !== -1, true);
+    expect("creation de profil partagee", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf("if (creationProfilAmis) return creationProfilAmis;") !== -1, true);
+    expect("activation lien sans double peinture", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf("if (codeAmiEnAttente) ouvrirAmis();\n      else peindreAmis();") !== -1, true);
     expect("question d'inscription mise à jour pendant l'écoute", jeu.indexOf("inscription · question mise à jour pendant l'écoute") !== -1, true);
     expect("cadres masqués pendant l'inscription courte", cssMenu.indexOf("body.setup-en-cours .frame-row { display: none; }") !== -1, true);
     expect("inscription courte en une colonne", cssMenu.indexOf("body.setup-en-cours:not(.partie-en-cours):not(.partie-terminee) .claudia-hero") !== -1, true);
@@ -5448,6 +5462,42 @@
                     return send("Runtime.evaluate", { expression: "document.getElementById('sens-inverse').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); document.getElementById('btn-mic-game').innerText", returnByValue: true }, sid);
                   }).then(function (res) {
                     expect("clic d'option ferme l'écoute d'accueil", res.result && res.result.value, "Je parle");
+                    return send("Target.closeTarget", { targetId: created.targetId });
+                  });
+                });
+              });
+            });
+            chain = chain.then(function () {
+              return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
+                return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
+                  var sid = attached.sessionId;
+                  var bootAmis = "localStorage.setItem('rth-langue','fr');";
+                  var voir = "(function(){document.body.classList.add('page-amis');" +
+                    "var panel=document.getElementById('panel-amis'); if(panel) panel.hidden=false;" +
+                    "var corps=document.getElementById('amis-corps'); if(corps) corps.hidden=false;" +
+                    "var vue=document.getElementById('amis-vue-amis'); if(vue) vue.hidden=false;" +
+                    "var bloc=document.getElementById('amis-demandes-bloc'); if(bloc) bloc.hidden=false;" +
+                    "var liste=document.getElementById('amis-demandes');" +
+                    "if(liste){liste.innerHTML='<li class=\"amis-ligne\"><span>Test</span><button type=\"button\" class=\"btn\" id=\"btn-demande-visible\">Accepter</button></li>';}" +
+                    "var btn=document.getElementById('btn-demande-visible');" +
+                    "if(!bloc||!btn) return 'absent';" +
+                    "var style=getComputedStyle(bloc); var rect=btn.getBoundingClientRect();" +
+                    "if(style.display==='none'||style.visibility==='hidden') return 'masque';" +
+                    "if(rect.width<8||rect.height<8) return 'vide';" +
+                    "if(rect.bottom<0||rect.top>window.innerHeight||rect.right<0||rect.left>window.innerWidth) return 'hors';" +
+                    "return 'visible';})()";
+                  return send("Emulation.setDeviceMetricsOverride", { width: 1180, height: 650, deviceScaleFactor: 1, mobile: false }, sid).then(function () {
+                    return send("Page.enable", {}, sid);
+                  }).then(function () {
+                    return send("Page.addScriptToEvaluateOnNewDocument", { source: bootAmis }, sid);
+                  }).then(function () {
+                    return send("Page.navigate", { url: origin }, sid);
+                  }).then(function () {
+                    return new Promise(function (r) { setTimeout(r, 900); });
+                  }).then(function () {
+                    return send("Runtime.evaluate", { expression: voir, returnByValue: true }, sid);
+                  }).then(function (res) {
+                    expect("demande reçue visible à 1180x650", res.result && res.result.value, "visible");
                     return send("Target.closeTarget", { targetId: created.targetId });
                   });
                 });
