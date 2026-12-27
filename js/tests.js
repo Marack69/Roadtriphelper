@@ -4136,6 +4136,55 @@
   expect("silence à l'accueil lance le classique", Modes.suiteAccueil("").action, "classique");
   expect("silence à l'accueil sans boucle", Modes.suiteAccueil("").boucle, false);
   expect("silence blanc à l'accueil sans boucle", Modes.suiteAccueil("   ").boucle, false);
+  if (typeof window === "undefined") {
+    var listeAccueil = require("./../data/celebrites.json");
+    var iaListe, ibListe;
+    for (iaListe = 0; iaListe < listeAccueil.length; iaListe++) {
+      if (!listeAccueil[iaListe] || !listeAccueil[iaListe].nom) continue;
+      Noms.rememberName(listeAccueil[iaListe].nom);
+      if (Array.isArray(listeAccueil[iaListe].alias)) {
+        for (ibListe = 0; ibListe < listeAccueil[iaListe].alias.length; ibListe++) {
+          Noms.rememberName(listeAccueil[iaListe].alias[ibListe]);
+        }
+      }
+    }
+  }
+  var connuAccueil = { estConnu: function (nom) { return !!Noms.knownLabel(nom); } };
+  expect("Han Solo reste un nom", Modes.suiteAccueil("Han Solo", connuAccueil).action, "classique");
+  expect("Yan Solo reste un nom", Modes.suiteAccueil("Yan Solo", connuAccueil).action, "classique");
+  expect("Leia Organa Solo reste un nom", Modes.suiteAccueil("Leia Organa Solo", connuAccueil).action, "classique");
+  expect("Michel Équipes reste un nom", Modes.suiteAccueil("Michel Équipes", connuAccueil).action, "classique");
+  expect("Catherine Vote reste un nom", Modes.suiteAccueil("Catherine Vote", connuAccueil).action, "classique");
+  expect("nom avec défi reste un nom", Modes.suiteAccueil("Marie Défi", connuAccueil).action, "classique");
+  expect("nom avec contre reste un nom", Modes.suiteAccueil("Jean Contre", connuAccueil).action, "classique");
+  expect("Han Solo connu passe avant le mode", Modes.suiteAccueil("Han Solo", connuAccueil).raison, "nom");
+  expect("mode classique seul", Modes.suiteAccueil("classique").id, "chaine");
+  expect("mode contre-la-montre seul", Modes.suiteAccueil("contre-la-montre").id, "contre");
+  expect("mode défi du jour seul", Modes.suiteAccueil("défi du jour").id, "defi");
+  expect("mode catégorie seul", Modes.suiteAccueil("catégorie").id, "categorie");
+  expect("mode contre Claudia seul", Modes.suiteAccueil("contre Claudia").id, "solo");
+  expect("mode élimination seul", Modes.suiteAccueil("élimination").id, "elimination");
+  expect("mode coopératif seul", Modes.suiteAccueil("coopératif").id, "coop");
+  expect("mode équipes seul", Modes.suiteAccueil("équipes").id, "equipes");
+  expect("mode vrai ou faux seul", Modes.suiteAccueil("vrai ou faux").id, "vrai-faux");
+  expect("mode défi d'un ami seul", Modes.suiteAccueil("défi d'un ami").id, "defi-ami");
+  expect("mode solo seul", Modes.suiteAccueil("solo").id, "solo");
+  expect("préfixe mode classique", Modes.depuisVoix("mode classique"), "chaine");
+  var relanceAccueil = 0;
+  var planSilence;
+  var nSpeech;
+  for (nSpeech = 0; nSpeech < 14; nSpeech++) {
+    planSilence = Ecoute.planListenResume({ code: "no-speech", attempt: relanceAccueil, accueil: true, elapsed: 1200 });
+    if (planSilence.action === "again") relanceAccueil = planSilence.attempt;
+    else break;
+  }
+  expect("no-speech accueil plafonne les relances", planSilence.action, "classique");
+  expect("no-speech accueil après deux relances", relanceAccueil, 2);
+  expect("session muette lance le classique", Ecoute.planSilenceAccueil({ muetMs: 8000 }).action, "classique");
+  expect("session encore courte ne lance pas", Ecoute.planSilenceAccueil({ muetMs: 7999 }).action, "again");
+  expect("clic annule la minuterie d'accueil", Ecoute.planSilenceAccueil({ clic: true, muetMs: 9000 }).action, "annuler");
+  expect("nom entendu annule la minuterie d'accueil", Ecoute.planSilenceAccueil({ entendu: true }).action, "annuler");
+  expect("silence de partie toujours relancé", Ecoute.planListenResume({ code: "no-speech", attempt: 5 }).attempt, 0);
   expect("Hey Loïc toujours refusé après menu", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
   if (typeof window === "undefined") {
     var pageMenu = require("fs").readFileSync(require("path").join(__dirname, "../index.html"), "utf8");
@@ -4175,9 +4224,13 @@
     expect("petite Claudia à l'accueil téléphone", cssMenu.indexOf("body.accueil-modes .frame-row { display: none; }") === -1 && cssMenu.indexOf("body.accueil-modes:not(.partie-en-cours):not(.partie-terminee) .frame-row {\n    display: grid;\n    width: 68px;") !== -1, true);
     expect("écoute d'un mode à l'accueil", jeuMenu.indexOf("function ecouterAccueil") !== -1 && jeuMenu.indexOf('listen("accueil", onAccueilHeard)') !== -1 && jeuMenu.indexOf("Modes.suiteAccueil") !== -1, true);
     var corpsAccueil = jeuMenu.slice(jeuMenu.indexOf("function onAccueilHeard"), jeuMenu.indexOf("function ecouterAccueil"));
-    expect("nom à l'accueil lance le classique", corpsAccueil.indexOf("beginNewGame()") !== -1, true);
+    var corpsClassique = jeuMenu.slice(jeuMenu.indexOf("function lancerClassiqueDepuisAccueil"), jeuMenu.indexOf("function armerMinuteurAccueil"));
+    expect("nom à l'accueil lance le classique", corpsClassique.indexOf("beginNewGame()") !== -1 && corpsAccueil.indexOf("lancerClassiqueDepuisAccueil") !== -1, true);
     expect("accueil sans relance d'écoute", corpsAccueil.indexOf("listen(") === -1, true);
     expect("bulle d'accueil nom ou mode", pageMenu.indexOf("Dis un nom, ou un mode.") !== -1 && jeuMenu.indexOf("Say a name, or a mode.") !== -1, true);
+    expect("bulle mise à jour après un nom", corpsClassique.indexOf("setBubble(setup.prompt)") !== -1, true);
+    expect("minuterie d'accueil 8 s", jeuMenu.indexOf("function armerMinuteurAccueil") !== -1 && jeuMenu.indexOf("ACCUEIL_SILENCE_MS") !== -1, true);
+    expect("plafond de relances à l'accueil", jeuMenu.indexOf('accueil: purpose === "accueil"') !== -1 && jeuMenu.indexOf('plan.action === "classique"') !== -1, true);
     expect("partie téléphone sans débordement horizontal", cssMenu.indexOf("html, body.partie-en-cours { overflow-x: hidden; }") !== -1, true);
     expect("légende du cadre masquée si le relais tombe", cssMenu.indexOf("body.relais-panne.partie-en-cours .found-frame figcaption { display: none; }") !== -1, true);
     var journal24 = require("fs").readFileSync(require("path").join(__dirname, "../docs/journal-24h.md"), "utf8");

@@ -216,36 +216,40 @@
     { id: "chaine", alias: ["chaine des noms celebres", "chain of famous names", "noms celebres", "classique", "classic", "chaine", "chain"] }
   ];
 
+  function nettoyerMode(folded) {
+    var avant = "";
+    var texte = String(folded || "");
+    while (texte && texte !== avant) {
+      avant = texte;
+      texte = texte.replace(/^(dis|dit|le mode|la mode|mode|partie|jouer|joue a|joue|on joue|lance|lancer|je veux|on fait|play|le|la|les|the|a|un|une)\s+/, "");
+    }
+    return texte;
+  }
+
   function depuisVoix(phrase) {
-    var folded = plierVoix(phrase);
-    var compact, i, j, alias, aliasCompact, best, bestLen;
+    var folded = nettoyerMode(plierVoix(phrase));
+    var compact, i, j, alias, aliasCompact;
     if (!folded) return "";
-    folded = folded.replace(/^(dis|dit|le mode|la mode|mode|on joue|joue a|joue|lance|lancer|je veux|on fait|play)\s+/g, "");
-    folded = folded.replace(/^(le|la|les|the|a|un|une)\s+/, "");
     compact = folded.replace(/ /g, "");
-    best = "";
-    bestLen = 0;
     for (i = 0; i < ALIAS_VOIX.length; i++) {
       for (j = 0; j < ALIAS_VOIX[i].alias.length; j++) {
         alias = ALIAS_VOIX[i].alias[j];
         aliasCompact = alias.replace(/ /g, "");
-        if (folded === alias || compact === aliasCompact ||
-            (" " + folded + " ").indexOf(" " + alias + " ") !== -1) {
-          if (alias.length > bestLen) {
-            best = ALIAS_VOIX[i].id;
-            bestLen = alias.length;
-          }
-        }
+        if (folded === alias || compact === aliasCompact) return ALIAS_VOIX[i].id;
       }
     }
-    if (!best && (folded === "contre" || compact === "contre")) return "contre";
-    return best;
+    if (folded === "contre" || compact === "contre") return "contre";
+    return "";
   }
 
-  function suiteAccueil(phrase) {
+  function suiteAccueil(phrase, options) {
     var brut = String(phrase || "").replace(/\s+/g, " ").trim();
     var id;
+    options = options || {};
     if (!brut) return { action: "classique", id: "chaine", raison: "silence", boucle: false };
+    if (typeof options.estConnu === "function" && options.estConnu(brut)) {
+      return { action: "classique", id: "chaine", raison: "nom", texte: brut, boucle: false };
+    }
     id = depuisVoix(brut);
     if (id) return { action: "mode", id: id, raison: "mode", boucle: false };
     return { action: "classique", id: "chaine", raison: "nom", texte: brut, boucle: false };
