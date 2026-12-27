@@ -2491,7 +2491,7 @@
     expect("plus de gros bouton fixe", decor.indexOf("padding-bottom: 120px") === -1 && decor.indexOf("body.partie-en-cours #btn-new-game") === -1, true);
     var bootMusique = jeu.slice(jeu.indexOf("function boot("), jeu.indexOf("function applyLang"));
     expect("pas d'écoute automatique à l'accueil", jeu.indexOf("function armHomeListen") === -1 && bootMusique.indexOf("ecouterAccueil") === -1 && bootMusique.indexOf('listen("accueil"') === -1, true);
-    expect("Je parle à l'accueil écoute un mode", jeu.indexOf("function ecouterAccueil") !== -1 && jeu.indexOf('listen("accueil", onAccueilHeard)') !== -1 && jeu.indexOf("Modes.depuisVoix") !== -1, true);
+    expect("Je parle à l'accueil écoute un mode", jeu.indexOf("function ecouterAccueil") !== -1 && jeu.indexOf('listen("accueil", onAccueilHeard)') !== -1 && jeu.indexOf("Modes.suiteAccueil") !== -1, true);
     var commencerMusique = jeu.slice(jeu.indexOf("function commencer("), jeu.indexOf("function beginNewGame"));
     var finMusique = jeu.slice(jeu.indexOf("function terminerPartie"), jeu.indexOf("function backToSetup"));
     var prepMusique = jeu.slice(jeu.indexOf("function preparerMusique"), jeu.indexOf("function couperMusique"));
@@ -4128,6 +4128,14 @@
   expect("voix défi du jour", Modes.depuisVoix("défi du jour"), "defi");
   expect("voix équipes", Modes.depuisVoix("équipes"), "equipes");
   expect("un nom n'est pas un mode", Modes.depuisVoix("Céline Dion"), "");
+  expect("nom entendu à l'accueil lance le classique", Modes.suiteAccueil("Céline Dion").action, "classique");
+  expect("nom entendu à l'accueil sans boucle", Modes.suiteAccueil("Céline Dion").boucle, false);
+  expect("mode entendu à l'accueil ouvre ce mode", Modes.suiteAccueil("contre-la-montre").id, "contre");
+  expect("mode entendu à l'accueil", Modes.suiteAccueil("contre-la-montre").action, "mode");
+  expect("classique entendu à l'accueil", Modes.suiteAccueil("classique").id, "chaine");
+  expect("silence à l'accueil lance le classique", Modes.suiteAccueil("").action, "classique");
+  expect("silence à l'accueil sans boucle", Modes.suiteAccueil("").boucle, false);
+  expect("silence blanc à l'accueil sans boucle", Modes.suiteAccueil("   ").boucle, false);
   expect("Hey Loïc toujours refusé après menu", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
   if (typeof window === "undefined") {
     var pageMenu = require("fs").readFileSync(require("path").join(__dirname, "../index.html"), "utf8");
@@ -4165,7 +4173,11 @@
     expect("option téléphone sur une ligne", cssMenu.indexOf("body.accueil-modes .mode-option-label .mode-carte-nom { white-space: nowrap; font-size: 0.92rem; }") !== -1, true);
     expect("Je parle visible à l'accueil sous 700 px", cssMenu.indexOf("body.accueil-modes .btn-mic { display: none; }") === -1 && cssMenu.indexOf("body.accueil-modes:not(.partie-en-cours):not(.partie-terminee) .btn-mic {\n    display: inline-flex;\n    width: 100%;\n    min-height: 48px;") !== -1, true);
     expect("petite Claudia à l'accueil téléphone", cssMenu.indexOf("body.accueil-modes .frame-row { display: none; }") === -1 && cssMenu.indexOf("body.accueil-modes:not(.partie-en-cours):not(.partie-terminee) .frame-row {\n    display: grid;\n    width: 68px;") !== -1, true);
-    expect("écoute d'un mode à l'accueil", jeuMenu.indexOf("function ecouterAccueil") !== -1 && jeuMenu.indexOf('listen("accueil", onAccueilHeard)') !== -1 && jeuMenu.indexOf("Modes.depuisVoix") !== -1, true);
+    expect("écoute d'un mode à l'accueil", jeuMenu.indexOf("function ecouterAccueil") !== -1 && jeuMenu.indexOf('listen("accueil", onAccueilHeard)') !== -1 && jeuMenu.indexOf("Modes.suiteAccueil") !== -1, true);
+    var corpsAccueil = jeuMenu.slice(jeuMenu.indexOf("function onAccueilHeard"), jeuMenu.indexOf("function ecouterAccueil"));
+    expect("nom à l'accueil lance le classique", corpsAccueil.indexOf("beginNewGame()") !== -1, true);
+    expect("accueil sans relance d'écoute", corpsAccueil.indexOf("listen(") === -1, true);
+    expect("bulle d'accueil nom ou mode", pageMenu.indexOf("Dis un nom, ou un mode.") !== -1 && jeuMenu.indexOf("Say a name, or a mode.") !== -1, true);
     expect("partie téléphone sans débordement horizontal", cssMenu.indexOf("html, body.partie-en-cours { overflow-x: hidden; }") !== -1, true);
     expect("légende du cadre masquée si le relais tombe", cssMenu.indexOf("body.relais-panne.partie-en-cours .found-frame figcaption { display: none; }") !== -1, true);
     var journal24 = require("fs").readFileSync(require("path").join(__dirname, "../docs/journal-24h.md"), "utf8");

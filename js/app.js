@@ -6150,7 +6150,7 @@
     try { sessionStorage.removeItem(DEFI_AMI_KEY); } catch (error) {}
     setGameMsg("", "");
     showTranscript("", false);
-    setBubble("Dis un nom. Je m'occupe du reste.");
+    setBubble(texteBulleAccueil());
     personToken += 1;
     clearWho();
     hidePerson();
@@ -8596,22 +8596,29 @@
     ouvrirMode(id, lancer);
   }
 
+  function texteBulleAccueil() {
+    return langUi() === "en" ? "Say a name, or a mode." : "Dis un nom, ou un mode.";
+  }
+
   function onAccueilHeard(heard) {
-    var id;
+    var suite;
     if (!atHome()) return;
-    id = window.Modes && window.Modes.depuisVoix ? window.Modes.depuisVoix(heard) : "";
-    if (id) {
-      debug("accueil · mode · " + id + " · " + String(heard || "").slice(0, 80));
-      lancerDepuisVoix(id);
+    suite = window.Modes && window.Modes.suiteAccueil
+      ? window.Modes.suiteAccueil(heard)
+      : { action: "classique", id: "chaine", raison: "repli", boucle: false };
+    if (suite.action === "mode" && suite.id) {
+      debug("accueil · mode · " + suite.id + " · " + String(heard || "").slice(0, 80));
+      lancerDepuisVoix(suite.id);
       return;
     }
-    debug("accueil · pas un mode · " + String(heard || "").slice(0, 80));
-    listen("accueil", onAccueilHeard);
+    debug("accueil · classique · " + (suite.raison || "") + " · " + String(heard || "").slice(0, 80));
+    stopListening();
+    beginNewGame();
   }
 
   function ecouterAccueil() {
     if (!atHome()) return;
-    setBubble(langUi() === "en" ? "Say a mode." : "Dis un mode.");
+    setBubble(texteBulleAccueil());
     listen("accueil", onAccueilHeard);
   }
 
@@ -12674,6 +12681,7 @@
     pickVoice();
     if (game) renderGame();
     else peindreMenuModes();
+    if (atHome()) setBubble(texteBulleAccueil());
     if ($("panel-amis") && !$("panel-amis").hidden) peindreAmis();
   }
 

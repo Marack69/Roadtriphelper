@@ -242,6 +242,15 @@
     return best;
   }
 
+  function suiteAccueil(phrase) {
+    var brut = String(phrase || "").replace(/\s+/g, " ").trim();
+    var id;
+    if (!brut) return { action: "classique", id: "chaine", raison: "silence", boucle: false };
+    id = depuisVoix(brut);
+    if (id) return { action: "mode", id: id, raison: "mode", boucle: false };
+    return { action: "classique", id: "chaine", raison: "nom", texte: brut, boucle: false };
+  }
+
   return {
     liste: liste,
     parId: parId,
@@ -251,6 +260,7 @@
     phrasesFiche: phrasesFiche,
     ficheValide: ficheValide,
     ids: ids,
-    depuisVoix: depuisVoix
+    depuisVoix: depuisVoix,
+    suiteAccueil: suiteAccueil
   };
 });
