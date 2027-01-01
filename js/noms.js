@@ -1627,7 +1627,8 @@
     var bits = [];
     var i, place;
     for (i = 0; i < ranked.length; i++) {
-      place = i < places.length ? places[i] : String(i + 1);
+      var rangDit = typeof ranked[i].place === "number" ? ranked[i].place : (i + 1);
+      place = rangDit >= 1 && rangDit <= places.length ? places[rangDit - 1] : String(rangDit);
       bits.push(place + ", " + ranked[i].name + ", " + formatPoints(ranked[i].points) + ".");
     }
     return bits.join(" ");

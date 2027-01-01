@@ -134,7 +134,16 @@
       return 0;
     });
     rows = encore.concat(partis);
-    for (i = 0; i < rows.length; i++) rows[i].place = i + 1;
+    var place = 1;
+    for (i = 0; i < rows.length; i++) {
+      if (i > 0) {
+        var avant = rows[i - 1];
+        var ici = rows[i];
+        var meme = avant.elimine === ici.elimine && (ici.elimine ? avant.ordre === ici.ordre : avant.points === ici.points);
+        if (!meme) place = i + 1;
+      }
+      rows[i].place = place;
+    }
     return rows;
   }
 

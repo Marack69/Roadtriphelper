@@ -3726,6 +3726,16 @@
   expect("place du survivant", rangsElim[0].place, 1);
   expect("dernier éliminé ensuite", rangsElim[1].name, "Léa");
   expect("premier éliminé dernier", rangsElim[2].name, "Marc");
+  expect("places élimination 1 2 3", rangsElim[0].place + "," + rangsElim[1].place + "," + rangsElim[2].place, "1,2,3");
+  var rangsEgaux = Elimination.rangs([
+    { id: 1, name: "Anne", elimine: false },
+    { id: 2, name: "Marc", elimine: false },
+    { id: 3, name: "Léa", elimine: true }
+  ], { 1: 10, 2: 10, 3: 4 }, [3]);
+  expect("survivants ex aequo même place", rangsEgaux[0].place === 1 && rangsEgaux[1].place === 1 && rangsEgaux[2].place === 3, true);
+  var egaliteFin = Noms.rankPlayers([{ name: "Sam", points: 4 }, { name: "Alex", points: 4 }, { name: "Zoé", points: 1 }]);
+  expect("ex aequo classique 1 1 3", egaliteFin[0].place + "," + egaliteFin[1].place + "," + egaliteFin[2].place, "1,1,3");
+  expect("annonce parlée ex aequo", Noms.rankingSpeech([{ name: "Sam", points: 4 }, { name: "Alex", points: 4 }, { name: "Zoé", points: 1 }]), "Premier, Alex, 4 points. Premier, Sam, 4 points. Troisième, Zoé, 1 point.");
   expect("points départagent après l'ordre", rangsElim[1].points, 8);
 
   var survieSeul = [{ id: 1, name: "Anne", elimine: false }];
@@ -4269,7 +4279,7 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2027-01-01-8");
+    expect("version demandée", Version.VERSION, "2027-01-01-9");
     expect("bouton créer profil", pageJeu.indexOf('id="btn-amis-creer"') !== -1 && pageJeu.indexOf("Créer mon profil") !== -1, true);
     expect("bouton partager code", pageJeu.indexOf('id="btn-amis-partager"') !== -1, true);
     expect("entrée envoie la demande", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf('event.key !== "Enter"') !== -1, true);
