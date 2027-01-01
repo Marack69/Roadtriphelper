@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="fr-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0c1016">
+  <meta name="referrer" content="no-referrer">
+  <title>Kekun — jeu en développement</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0c1016;
+      --ink: #f4efe4;
+      --muted: #c9bba3;
+      --gold: #e4b15a;
+      --line: rgba(228, 177, 90, 0.35);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 32px 20px;
+      background:
+        radial-gradient(1200px 600px at 50% -10%, rgba(228, 177, 90, 0.16), transparent 55%),
+        radial-gradient(800px 400px at 80% 110%, rgba(80, 120, 140, 0.18), transparent 50%),
+        var(--bg);
+      color: var(--ink);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+    main {
+      width: min(640px, 100%);
+      text-align: center;
+    }
+    .marque {
+      margin: 0;
+      font-size: clamp(3.4rem, 14vw, 6.4rem);
+      font-weight: 650;
+      letter-spacing: 0.08em;
+      line-height: 0.95;
+      color: var(--gold);
+    }
+    .trait {
+      width: 72px;
+      height: 2px;
+      margin: 22px auto 20px;
+      background: var(--line);
+    }
+    h1 {
+      margin: 0 0 12px;
+      font-size: clamp(1.05rem, 3.4vw, 1.35rem);
+      font-weight: 550;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+    p {
+      margin: 0;
+      font-size: clamp(1.15rem, 3.8vw, 1.45rem);
+      line-height: 1.45;
+    }
+    @media (max-width: 400px) {
+      body { padding: 28px 16px; }
+      .trait { margin: 18px auto 16px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="marque">Kekun</p>
+    <div class="trait" aria-hidden="true"></div>
+    <h1>Kekun — jeu en développement</h1>
+    <p>Deviens quelqu'un. Le jeu arrive bientôt.</p>
+  </main>
+</body>
+</html>

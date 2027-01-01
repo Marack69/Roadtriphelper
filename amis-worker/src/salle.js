@@ -2,6 +2,8 @@
    WebSocket Hibernation (acceptWebSocket). Aucune voix, aucune position :
    seulement le texte des noms proposés, les scores et l'état de la partie. */
 
+import { ORIGINES } from "./constantes.js";
+
 export var MAX_JOUEURS = 8;
 export var MODES_SALLE = ["chaine", "contre", "categorie", "coop", "equipes", "elimination"];
 export var PRESENCE_EXPIRE_MS = 120000;
@@ -482,7 +484,7 @@ export class SallePartie {
   async fetch(request) {
     var url = new URL(request.url);
     var origin = request.headers.get("Origin") || "";
-    var origineOk = origin === "https://marack69.github.io" || !origin;
+    var origineOk = ORIGINES.indexOf(origin) !== -1 || !origin;
     var action, corps, resultat, pair, client, serveur, profil;
 
     initSchemaSalle(this.sql);

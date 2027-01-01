@@ -117,13 +117,13 @@
     if (estRelaisOuAmis(url)) return true;
     var hote = hoteDe(url);
     if (!hote) return false;
-    if (hote === "marack69.github.io" || hote === "localhost" || hote === "127.0.0.1") return false;
+    if (hote === "marack69.github.io" || hote === "kekun.ca" || hote === "localhost" || hote === "127.0.0.1") return false;
     return true;
   }
 
   function estReseauDabord(url) {
     var chemin = cheminDe(url);
-    if (!chemin || chemin === "/" || /\/Roadtriphelper\/?$/.test(chemin)) return true;
+    if (!chemin || chemin === "/" || /\/Roadtriphelper\/?$/.test(chemin) || /\/alpha\/?$/.test(chemin)) return true;
     if (/\/index\.html$/.test(chemin) || chemin === "index.html") return true;
     if (/\/js\/version\.js$/.test(chemin) || chemin === "js/version.js") return true;
     if (/\/sw\.js$/.test(chemin)) return true;

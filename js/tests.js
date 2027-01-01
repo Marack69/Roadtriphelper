@@ -2647,8 +2647,8 @@
     var pageSuppr = require("fs").readFileSync(require("path").join(__dirname, "../suppression-donnees.html"), "utf8");
     expect("confidentialite presente", pageConf.indexOf("Politique de confidentialité") !== -1 && pageConf.indexOf("À COMPLÉTER") !== -1, true);
     expect("suppression presente", pageSuppr.indexOf("Suppression des données") !== -1 && pageSuppr.indexOf("À COMPLÉTER") !== -1, true);
-    expect("noindex confidentialite tant que contact à compléter", pageConf.indexOf("À COMPLÉTER") === -1 || pageConf.indexOf('<meta name="robots" content="noindex">') !== -1, true);
-    expect("noindex suppression tant que contact à compléter", pageSuppr.indexOf("À COMPLÉTER") === -1 || pageSuppr.indexOf('<meta name="robots" content="noindex">') !== -1, true);
+    expect("noindex confidentialite tant que contact à compléter", pageConf.indexOf("À COMPLÉTER") === -1 || pageConf.indexOf('<meta name="robots" content="noindex, nofollow">') !== -1, true);
+    expect("noindex suppression tant que contact à compléter", pageSuppr.indexOf("À COMPLÉTER") === -1 || pageSuppr.indexOf('<meta name="robots" content="noindex, nofollow">') !== -1, true);
     expect("pages légales sans courriel", pageConf.indexOf("mailto:") === -1 && pageSuppr.indexOf("mailto:") === -1 && !/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(pageConf) && !/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(pageSuppr), true);
     expect("docs liaison", require("fs").existsSync(require("path").join(__dirname, "../docs/liaison-comptes.md")), true);
     var docsLiaison = require("fs").readFileSync(require("path").join(__dirname, "../docs/liaison-comptes.md"), "utf8");
@@ -4258,7 +4258,8 @@
     expect("bouton créer profil", pageJeu.indexOf('id="btn-amis-creer"') !== -1 && pageJeu.indexOf("Créer mon profil") !== -1, true);
     expect("bouton partager code", pageJeu.indexOf('id="btn-amis-partager"') !== -1, true);
     expect("entrée envoie la demande", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf('event.key !== "Enter"') !== -1, true);
-    expect("qr lien ami", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf("https://marack69.github.io/Roadtriphelper/?ami=") !== -1, true);
+    expect("qr lien ami", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf('"ami="') !== -1 && require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf("pageDuJeu()") !== -1, true);
+    expect("lien collé kekun extrait le code", Amis.codeDepuisTexte("https://kekun.ca/alpha/?ami=ab3def"), "AB3DEF");
     expect("demandes jamais masquées", require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8").indexOf("#amis-demandes-bloc { display: none; }") === -1, true);
     expect("lien collé extrait le code", Amis.codeDepuisTexte("https://marack69.github.io/Roadtriphelper/?ami=ab3def"), "AB3DEF");
     expect("message code sans O I L 0 1", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf("Un code ne contient jamais O, I, L, 0 ni 1.") !== -1, true);

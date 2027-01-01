@@ -8,6 +8,7 @@ var MODELE = "grok-voice-transcribe-2.0";
 
 function autoriserOrigine(origin) {
   if (origin === "https://marack69.github.io") return true;
+  if (origin === "https://kekun.ca") return true;
   if (/^http:\/\/localhost(:\d+)?$/.test(origin)) return true;
   if (/^http:\/\/127\.0\.0\.1(:\d+)?$/.test(origin)) return true;
   return false;

@@ -20,7 +20,7 @@ import {
   PRESENCE_EXPIRE_MS
 } from "./salle.js";
 import {
-  ORIGINE,
+  ORIGINES,
   FUSEAU,
   ALPHABET_CODE,
   LIMITE_CORPS,
@@ -38,7 +38,7 @@ import {
 export { SallePartie };
 
 export function autoriserOrigine(origin) {
-  return origin === ORIGINE;
+  return ORIGINES.indexOf(origin) !== -1;
 }
 
 export function jourEst(instant) {

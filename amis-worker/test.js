@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   ALPHABET_CODE,
   ORIGINE,
+  ORIGINES,
   PLAFOND_IP,
   PLAFOND_DEMANDES,
   PLAFOND_DEMANDES_IP,
@@ -174,6 +175,15 @@ async function main() {
   res = await jsonDe(await handleRequest(req("OPTIONS", "/v1/profil"), env));
   expect("preflight ok", res.status, 204);
   expect("cors origine pages", res.origin, ORIGINE);
+
+  res = await jsonDe(await handleRequest(req("OPTIONS", "/v1/profil", { origin: "https://kekun.ca" }), env));
+  expect("preflight origine kekun", res.status, 204);
+  expect("cors origine kekun", res.origin, "https://kekun.ca");
+  expect("origines permises", ORIGINES.indexOf("https://kekun.ca") !== -1 && ORIGINES.indexOf(ORIGINE) !== -1, true);
+
+  res = await jsonDe(await handleRequest(req("POST", "/v1/profil", { origin: "https://kekun.ca", ip: "9.9.9.9", body: {} }), env));
+  expect("post origine kekun", res.status, 201);
+  expect("cors post kekun", res.origin, "https://kekun.ca");
 
   res = await jsonDe(await handleRequest(req("OPTIONS", "/v1/profil", { origin: "https://evil.example" }), env));
   expect("preflight autre origine", res.status, 403);
