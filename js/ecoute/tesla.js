@@ -24,7 +24,13 @@
     var suiteSilenceInscription = J.suiteSilenceInscription;
 
     var gen = J.enregGeneration();
-    var garde = { pending: "", fini: false };
+    var cleTour = String(purpose || "") + "|" + String(game && game.turn) + "|" + String(game && game.required || "");
+    var tenu = Kekun.ecouteTour.nomTenu;
+    if (!tenu || tenu.cle !== cleTour) {
+      tenu = { texte: "", relance: false, cle: cleTour, essais: 0 };
+      Kekun.ecouteTour.nomTenu = tenu;
+    }
+    var garde = { pending: tenu.texte || "", fini: false, essais: tenu.essais || 0 };
     var ticket = 0;
     var prochain = 0;
     var fileSuite = [];
@@ -54,11 +60,29 @@
       marquerSon();
       if (game.started) armNudges();
     }
+    function sauverTenu() {
+      tenu.texte = garde.pending || "";
+      tenu.essais = garde.essais || 0;
+      tenu.cle = cleTour;
+      Kekun.ecouteTour.nomTenu = tenu;
+    }
+    function textePartiel(texte) {
+      var propre = String(texte || "").replace(/\s+/g, " ").trim();
+      if (!propre || purpose !== "tour") return false;
+      if (window.Noms && window.Noms.commandOf && window.Noms.commandOf(propre)) return false;
+      return !!(window.Enregistre && window.Enregistre.nomPartiel && window.Enregistre.nomPartiel(propre, {
+        prenomListe: !!(window.Noms && window.Noms.debutDeNomConnu && window.Noms.debutDeNomConnu(propre)),
+        commande: false
+      }));
+    }
     function validerTexte(texte) {
       var propre = String(texte || "").replace(/\s+/g, " ").trim();
       if (!propre || garde.fini) return;
       garde.fini = true;
       garde.pending = "";
+      tenu.texte = "";
+      tenu.relance = false;
+      tenu.essais = 0;
       J.setHesitationJusqua(0);
       J.setVidesSuite(0);
       if (!J.enregistrement() && gen === J.enregGeneration()) J.setSpeechListening(false);
@@ -148,13 +172,26 @@
         return;
       }
       if ((plan && plan.action === "accepter") || (!plan && decision.action === "entendre")) {
+        var entendu = window.Ecoute && window.Ecoute.joindreSuite
+          ? window.Ecoute.joindreSuite(garde.pending, plan ? plan.texte : decision.texte)
+          : decision.texte;
+        if (textePartiel(entendu) && !tenu.partiel) {
+          debug(decision.journal + " · " + ms + " ms · morceau tenu · " + entendu);
+          garde.pending = entendu;
+          tenu.partiel = true;
+          sauverTenu();
+          noterHesitation();
+          setVoiceState("j-ecoute");
+          showTranscript(garde.pending, true);
+          couperSuite(suiteSession);
+          listen(purpose, onFinal, 1, lang, 0, false, false);
+          return;
+        }
         debug(decision.journal + " · " + ms + " ms");
         noterRelaisOk();
         J.setCreditsEchecs(0);
         couperSuite(suiteSession);
-        validerTexte(window.Ecoute && window.Ecoute.joindreSuite
-          ? window.Ecoute.joindreSuite(garde.pending, plan ? plan.texte : decision.texte)
-          : decision.texte);
+        validerTexte(entendu);
         return;
       }
       var resume = window.Ecoute && window.Ecoute.resumeCorps ? window.Ecoute.resumeCorps(rep.corps) : "";
@@ -233,10 +270,11 @@
           } else {
             debug("enreg · fin · " + (prise && prise.ms ? prise.ms : 0) + " ms · 0 Ko · niveau " + (prise && prise.niveauMax ? prise.niveauMax : 0));
           }
-          if (garde.pending) {
+          if (garde.pending && !textePartiel(garde.pending)) {
             validerTexte(garde.pending);
             return;
           }
+          if (garde.pending) sauverTenu();
           if ((purpose === "nombre" || purpose === "joueur" || purpose === "memes") && prise && (prise.pourquoi === "trop court" || prise.pourquoi === "silencieux")) {
             retourPriseFaible(purpose);
             return;

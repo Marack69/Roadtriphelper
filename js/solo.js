@@ -308,12 +308,7 @@
     var L = String(lettre || "").slice(0, 1).toUpperCase();
     var who = String(prenom || "").replace(/\s+/g, " ").trim();
     var dit = String(nom || "").replace(/\s+/g, " ").trim();
-    if (langOf(lang) === "en") {
-      if (!L) return dit + ".";
-      return dit + ". Your turn, " + who + ", a name starting with " + L + ".";
-    }
-    if (!L) return dit + ".";
-    return dit + ". À toi, " + who + ", un nom qui commence par " + L + ".";
+    return dit ? dit + "." : "";
   }
 
   function texteFin(niveauId, categorieId, lang, Categorie) {

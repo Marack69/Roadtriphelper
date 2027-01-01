@@ -166,6 +166,30 @@
     var speak = J.speak;
 
     debug("relance · voix · " + kind);
+    var tenuRelance = Kekun.ecouteTour.nomTenu;
+    if (kind === "relance" && tenuRelance && tenuRelance.texte && window.Enregistre && window.Enregistre.planNomTenu) {
+      var prefixeRelance = !!(window.Noms && window.Noms.debutDeNomConnu && window.Noms.debutDeNomConnu(tenuRelance.texte));
+      var planTenu = window.Enregistre.planNomTenu({
+        texte: tenuRelance.texte,
+        prefixe: prefixeRelance,
+        relanceDeja: !!tenuRelance.relance
+      });
+      if (planTenu.action === "garder") {
+        tenuRelance.relance = true;
+        debug("relance · prénom encore tenu · " + tenuRelance.texte);
+      } else if (planTenu.action === "valider") {
+        var nomAValider = planTenu.texte;
+        tenuRelance.texte = "";
+        tenuRelance.relance = false;
+        debug("relance · nom tenu validé · " + nomAValider);
+        if (J.lettreRefusee && J.lettreRefusee(nomAValider)) {
+          J.refuserLettre();
+          return;
+        }
+        J.takeTurnUtterance(nomAValider);
+        return;
+      }
+    }
     var player = game.players[game.turn];
     if (!player || !claudiaOn()) return;
     if (player.seat === "phone" && player.connected === false) return;

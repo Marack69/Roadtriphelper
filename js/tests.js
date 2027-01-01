@@ -4269,7 +4269,7 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2027-01-01-7");
+    expect("version demandée", Version.VERSION, "2027-01-01-8");
     expect("bouton créer profil", pageJeu.indexOf('id="btn-amis-creer"') !== -1 && pageJeu.indexOf("Créer mon profil") !== -1, true);
     expect("bouton partager code", pageJeu.indexOf('id="btn-amis-partager"') !== -1, true);
     expect("entrée envoie la demande", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf('event.key !== "Enter"') !== -1, true);
@@ -5099,6 +5099,16 @@
   expect("révélation vrai", VraiFaux.revelation({ vrai: true, nom: "Céline Dion", desc: "chanteuse" }, "fr").indexOf("Céline Dion") !== -1, true);
   expect("fiche vrai ou faux", Modes.ficheValide(Modes.fiche("vrai-faux", "fr")), true);
   expect("Hey Loïc toujours refusé après vrai-faux", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
+  expect("Madonna hors lettre refusée", Voix.jugerValidation({ brut: "Madonna", lettre: "A", noms: Noms }).raison, "lettre");
+  expect("Madonna hors lettre ne commence pas par A", Noms.firstNameMatches("Madonna", "A"), false);
+  expect("relance valide un mononyme avec la lettre", Enregistre.planNomTenu({ texte: "Madonna", prefixe: false, relanceDeja: false }).verifierLettre, true);
+  expect("Jean reste tenu à la première relance", Enregistre.planNomTenu({ texte: "Jean", prefixe: true, relanceDeja: false }).action, "garder");
+  expect("Jean puis Chrétien reste un seul nom", Ecoute.joindreSuite("Jean", "Chrétien"), "Jean Chrétien");
+  expect("Jean est un début de nom connu", Noms.debutDeNomConnu("Jean"), true);
+  expect("Claudia ne répète pas la consigne", Solo.phraseNom("Leonardo DiCaprio", "L", "Eric", "fr"), "Leonardo DiCaprio.");
+  if (typeof window === "undefined") {
+    expect("Gretzky accepté par le nom de famille", Sons.jugerSouple(Sons.chercher(Sons.preparer(require("./../data/celebrites.json"), { Noms: Noms, Voix: Voix }), "Gretzky", { lettre: "W", Noms: Noms, Voix: Voix, limite: 5 })).nom, "Wayne Gretzky");
+  }
   if (typeof window === "undefined") {
     var vfSrc = require("fs").readFileSync(require("path").join(__dirname, "vrai-faux.js"), "utf8");
     expect("vrai-faux.js sans fetch", vfSrc.indexOf("fetch(") === -1 && vfSrc.indexOf("XMLHttpRequest") === -1, true);
@@ -5174,8 +5184,25 @@
           var ws = new WebSocket(wsUrl);
           var seq = 0;
           var pendingCdp = {};
+          var externesChrome = 0;
+          var origineLocale = "";
           ws.addEventListener("message", function (ev) {
             var msg = JSON.parse(ev.data);
+            if (msg.method === "Fetch.requestPaused" && msg.params) {
+              var urlReq = msg.params.request && msg.params.request.url ? msg.params.request.url : "";
+              var local = (origineLocale && urlReq.indexOf(origineLocale) === 0) || urlReq.indexOf("data:") === 0 || urlReq.indexOf("blob:") === 0;
+              if (!local && /^https?:/i.test(urlReq)) externesChrome += 1;
+              seq += 1;
+              ws.send(JSON.stringify({
+                id: seq,
+                method: local || !/^https?:/i.test(urlReq) ? "Fetch.continueRequest" : "Fetch.failRequest",
+                params: local || !/^https?:/i.test(urlReq)
+                  ? { requestId: msg.params.requestId }
+                  : { requestId: msg.params.requestId, errorReason: "BlockedByClient" },
+                sessionId: msg.sessionId
+              }));
+              return;
+            }
             if (msg.id && pendingCdp[msg.id]) {
               pendingCdp[msg.id](msg);
               delete pendingCdp[msg.id];
@@ -5536,7 +5563,7 @@
                     };
                     var fetchMock =
                       "(function(){var orig=window.fetch.bind(window);window.fetch=function(url,init){var u=String(url||'');" +
-                      "if(u.indexOf('/ecouter')!==-1){return Promise.resolve({ok:true,status:200,json:function(){return Promise.resolve({texte:window.__nomInjecte||''});}});}" +
+                      "if(u.indexOf('/ecouter')!==-1){window.__ecouter=(window.__ecouter||0)+1;return Promise.resolve({ok:true,status:200,json:function(){return Promise.resolve({texte:window.__nomInjecte||''});}});}" +
                       "if(u.indexOf('/valider')!==-1){var nom=window.__nomInjecte||'Céline Dion';return Promise.resolve({ok:true,status:200,json:function(){return Promise.resolve({connu:true,nom_officiel:nom,description:'chanteuse canadienne',confiance:0.99});}});}" +
                       "if(u.indexOf('/noms')!==-1){return Promise.resolve({ok:true,status:200,json:function(){return Promise.resolve({noms:[]});}});}" +
                       "if(u.indexOf('/parler')!==-1||u.indexOf('/journal')!==-1||u.indexOf('/comprendre')!==-1||u.indexOf('/phrase')!==-1){return Promise.resolve({ok:false,status:503,json:function(){return Promise.resolve({});},blob:function(){return Promise.resolve(new Blob());}});}" +
@@ -5551,7 +5578,7 @@
                       "localStorage.setItem('rth-derniers-joueurs', JSON.stringify(['Éric']));" +
                       "localStorage.setItem('rth-ecoute-mode','" + (cheminEcoute === "tesla" ? "grok" : "navigateur") + "');" +
                       "localStorage.setItem('rth-recherche-mode','essentiel');" +
-                      "window.__nomInjecte='';" + speechMock + fetchMock + teslaMedia;
+                      "window.__nomInjecte='';window.__ecouter=0;" + speechMock + fetchMock + teslaMedia;
                     function pauseEcoute(ms) {
                       return new Promise(function (r) { setTimeout(r, ms); });
                     }
@@ -5572,8 +5599,11 @@
                       }
                       return tick();
                     }
+                    origineLocale = origin;
                     return send("Emulation.setDeviceMetricsOverride", { width: 1180, height: 650, deviceScaleFactor: 1, mobile: false }, sid).then(function () {
                       return send("Page.enable", {}, sid);
+                    }).then(function () {
+                      return cheminEcoute === "chrome" ? send("Fetch.enable", { patterns: [{ urlPattern: "*" }] }, sid) : null;
                     }).then(function () {
                       return send("Page.addScriptToEvaluateOnNewDocument", { source: bootEcoute }, sid);
                     }).then(function () {
@@ -5634,7 +5664,22 @@
                         var compte = hist > 0 || /[1-9]/.test(scores) || (lettreApres && lettreApres !== "—" && lettreApres !== parts[0]);
                         expect("Solo " + cheminEcoute + " entend " + nom, entendu, true);
                         expect("Solo " + cheminEcoute + " compte " + nom, compte, true);
-                        return send("Target.closeTarget", { targetId: created.targetId });
+                        if (cheminEcoute === "tesla") {
+                          return lireEcoute("(window.__prises||0)+'|'+(window.__ecouter||0)+'|'+((window.__recs&&window.__recs.length)||0)").then(function (preuve) {
+                            var bits = String(preuve || "").split("|");
+                            expect("Solo Tesla passe par l'enregistrement", Number(bits[0]) > 0, true);
+                            expect("Solo Tesla passe par le relais d'écoute", Number(bits[1]) > 0, true);
+                            expect("Solo Tesla n'utilise pas la reconnaissance Chrome", Number(bits[2]), 0);
+                            return send("Target.closeTarget", { targetId: created.targetId });
+                          });
+                        }
+                        expect("Solo Chrome sans requête externe", externesChrome, 0);
+                        return lireEcoute("fetch('https://example.invalid/kekun-compteur').then(function(){return 'ok';},function(){return 'bloque';})").then(function () {
+                          return pauseEcoute(200);
+                        }).then(function () {
+                          expect("compteur Chrome voit une requête externe", externesChrome > 0, true);
+                          return send("Target.closeTarget", { targetId: created.targetId });
+                        });
                       });
                     });
                   });

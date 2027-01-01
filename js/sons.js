@@ -573,7 +573,8 @@
     if (q.length === 1) {
       var preSeul = tokenSim(q[0], c[0]);
       var surSeul = tokenSim(q[0], famille(c));
-      return { score: arrondir(Math.max(preSeul, surSeul * 0.72)), surnom: surSeul, exact: false };
+      var scoreFam = surSeul >= 0.95 ? surSeul : surSeul * 0.72;
+      return { score: arrondir(Math.max(preSeul, scoreFam)), surnom: surSeul, exact: false };
     }
     if (c.length === 1) {
       /* Un seul mot (« Claude ») ne gagne pas contre un nom complet
@@ -893,10 +894,47 @@
     return (b.poids || 0) - (a.poids || 0);
   }
 
+  function nomFamilleSeul(trouvaille) {
+    if (!trouvaille || trouvaille.tokens !== 1) return null;
+    var liste = trouvaille.candidats || [];
+    var q = String(trouvaille.normalise || "").replace(/\s+/g, " ").trim();
+    if (!q || !liste.length) return null;
+    var i, item, toks, fam, sim, hits, mono;
+    mono = false;
+    hits = [];
+    for (i = 0; i < liste.length; i++) {
+      item = liste[i];
+      toks = String(item.nom || "").replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+      if (toks.length === 1 && plierNom(item.nom, null) === q) mono = true;
+      if (toks.length < 2) continue;
+      fam = toks[toks.length - 1];
+      sim = simTexte(q, plierNom(fam, null));
+      if (sim >= 0.95) hits.push({ item: item, sim: sim });
+    }
+    if (mono) return { action: "refuser", raison: "mononyme" };
+    if (hits.length !== 1) return hits.length > 1 ? { action: "refuser", raison: "ambigu" } : null;
+    return {
+      action: "accepter",
+      raison: "famille",
+      nom: hits[0].item.nom,
+      description: hits[0].item.desc || "",
+      score: hits[0].sim,
+      marge: hits[0].sim
+    };
+  }
+
   function jugerSouple(trouvaille) {
     if (!trouvaille || trouvaille.vide) return { action: "refuser", raison: "vide", score: 0, marge: 0, nom: "", description: "" };
     var liste = trouvaille.candidats || [];
     if (!liste.length) return { action: "refuser", raison: "aucun", score: 0, marge: 0, nom: "", description: "" };
+    var topExact = liste[0];
+    if (!(topExact && topExact.exact && topExact.score >= 0.99)) {
+      var famille = nomFamilleSeul(trouvaille);
+      if (famille && famille.action === "accepter") return famille;
+      if (famille && famille.action === "refuser" && (famille.raison === "ambigu" || famille.raison === "mononyme")) {
+        return { action: "refuser", raison: famille.raison, nom: "", description: "", score: liste[0].score, marge: 0 };
+      }
+    }
     var top = liste[0];
     var second = liste.length > 1 ? liste[1].score : 0;
     var marge = arrondir(top.score - second);
@@ -930,6 +968,8 @@
     var second = liste.length > 1 ? liste[1] : null;
     var marge = arrondir(top.score - (second ? second.score : 0));
     if (!top.complet) {
+      var familleEssentiel = nomFamilleSeul(trouvaille);
+      if (familleEssentiel && familleEssentiel.action === "accepter") return familleEssentiel;
       return {
         action: "refuser",
         raison: "identite",
@@ -1304,6 +1344,7 @@
     preparer: preparer,
     chercher: chercher,
     jugerEssentiel: jugerEssentiel,
+    jugerSouple: jugerSouple,
     jugerPro: jugerPro,
     corpsValider: corpsValider,
     chercherStrict: chercherStrict,

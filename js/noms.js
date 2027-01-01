@@ -1144,6 +1144,29 @@
     return typeof label === "string" ? label : "";
   }
 
+  function debutDeNomConnu(mot) {
+    var cle = normalizeName(mot);
+    var nom, parts;
+    if (!cle || cle.indexOf(" ") !== -1) return false;
+    for (nom in KNOWN) {
+      if (!Object.prototype.hasOwnProperty.call(KNOWN, nom)) continue;
+      parts = String(nom).split(" ");
+      if (parts.length > 1 && parts[0] === cle) return true;
+    }
+    for (nom in EXTRA) {
+      if (!Object.prototype.hasOwnProperty.call(EXTRA, nom)) continue;
+      parts = String(EXTRA[nom] || nom).split(" ");
+      if (parts.length > 1 && normalizeName(parts[0]) === cle) return true;
+    }
+    return false;
+  }
+
+  function mononymeConnu(mot) {
+    var label = knownLabel(mot);
+    if (!label) return false;
+    return normalizeName(label).indexOf(" ") === -1;
+  }
+
   function rememberName(fullName) {
     var label = String(fullName || "").replace(/\s+/g, " ").trim().slice(0, 80);
     var key = normalizeName(label);
@@ -1671,6 +1694,8 @@
     setupSequence: setupSequence,
     playerTurnOrder: playerTurnOrder,
     knownLabel: knownLabel,
+    debutDeNomConnu: debutDeNomConnu,
+    mononymeConnu: mononymeConnu,
     notorietyPoints: notorietyPoints,
     SCRABBLE: SCRABBLE,
     scrabbleValue: scrabbleValue,
