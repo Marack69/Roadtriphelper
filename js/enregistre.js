@@ -46,6 +46,46 @@
     return SILENCE_MS;
   }
 
+  function planEcouteApresVoix(etat) {
+    etat = etat || {};
+    if (etat.mode === "grok") return { anticiper: false, attendreFin: true };
+    return { anticiper: true, attendreFin: false };
+  }
+
+  function planRelanceTranscription(etat) {
+    etat = etat || {};
+    var essais = typeof etat.essais === "number" ? etat.essais : 0;
+    var max = typeof etat.max === "number" ? etat.max : 3;
+    if (essais >= max) {
+      return {
+        action: "arreter",
+        phrase: etat.langue === "en" ? "I didn't catch that." : "Je n'ai pas saisi.",
+        redireConsigne: false
+      };
+    }
+    return { action: "relancer", phrase: "", redireConsigne: false };
+  }
+
+  function nomPartiel(texte, options) {
+    options = options || {};
+    var brut = String(texte || "").replace(/\s+/g, " ").trim();
+    var mots;
+    if (!brut) return false;
+    mots = brut.split(" ").filter(Boolean);
+    if (mots.length !== 1) return false;
+    if (options.commande) return false;
+    if (options.prenomListe) return true;
+    return false;
+  }
+
+  function planNomTenu(etat) {
+    etat = etat || {};
+    var texte = String(etat.texte || "").replace(/\s+/g, " ").trim();
+    if (!texte) return { action: "rien", texte: "" };
+    if (etat.prefixe && !etat.relanceDeja) return { action: "garder", texte: texte };
+    return { action: "valider", texte: texte, verifierLettre: true };
+  }
+
   function raisonMode(options) {
     options = options || {};
     if (options.reglage === "navigateur" || options.reglage === "grok") return "réglage";
@@ -751,6 +791,10 @@
     choisirMode: choisirMode,
     silencePour: silencePour,
     raisonMode: raisonMode,
+    planEcouteApresVoix: planEcouteApresVoix,
+    planRelanceTranscription: planRelanceTranscription,
+    nomPartiel: nomPartiel,
+    planNomTenu: planNomTenu,
     peutEnregistrer: peutEnregistrer,
     avancer: avancer,
     decouper: decouper,

@@ -122,6 +122,21 @@
     showTranscript(J.answerState().text, !isFinal);
     if (purpose === "tour") speculerNom(J.answerState().text);
     if (isFinal && purpose === "tour") {
+      var ditTour = J.answerState() && J.answerState().text ? J.answerState().text : text;
+      var tenuTour = Kekun.ecouteTour.nomTenu;
+      if (tenuTour && tenuTour.texte && window.Ecoute && window.Ecoute.joindreSuite) {
+        ditTour = window.Ecoute.joindreSuite(tenuTour.texte, ditTour);
+        J.answerState().text = ditTour;
+      }
+      var prefixeTour = !!(window.Noms && window.Noms.debutDeNomConnu && window.Noms.debutDeNomConnu(ditTour));
+      var commandeTour = !!(window.Noms && window.Noms.commandOf && window.Noms.commandOf(ditTour));
+      if (window.Enregistre && window.Enregistre.nomPartiel && window.Enregistre.nomPartiel(ditTour, { prenomListe: prefixeTour, commande: commandeTour }) && !(tenuTour && tenuTour.texte)) {
+        Kekun.ecouteTour.nomTenu = { texte: ditTour, relance: false, cle: "tour|" + String(game.turn) + "|" + String(game.required || ""), partiel: true };
+        showTranscript(ditTour, true);
+        debug("écoute · prénom tenu · " + ditTour);
+        return;
+      }
+      if (Kekun.ecouteTour.nomTenu) Kekun.ecouteTour.nomTenu.texte = "";
       setTimeout(function () {
         if (!J.answerState() || !sinkAlive()) return;
         J.answerState().at = Date.now() - 100000;

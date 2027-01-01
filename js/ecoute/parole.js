@@ -175,6 +175,10 @@
         if (anticipe || token !== J.speakToken() || !audio.duration || !isFinite(audio.duration)) return;
         var reste = Math.round((audio.duration - audio.currentTime) * 1000);
         if (reste > 180 || reste < 40) return;
+        var planVoix = window.Enregistre && window.Enregistre.planEcouteApresVoix
+          ? window.Enregistre.planEcouteApresVoix({ mode: J.modeEffectif ? J.modeEffectif() : "" })
+          : { anticiper: true };
+        if (!planVoix.anticiper) return;
         anticipe = true;
         rate = true;
         J.setSpeechTail(true);

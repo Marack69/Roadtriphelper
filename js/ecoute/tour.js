@@ -210,6 +210,10 @@
       addCarPlayer(window.Noms.extractSpokenName(raw) || raw);
       return;
     }
+    if (game.required && J.lettreRefusee && J.lettreRefusee(raw)) {
+      J.refuserLettre();
+      return;
+    }
     if (J.pendingChoices()) {
       onChoiceHeard(raw);
       return;
