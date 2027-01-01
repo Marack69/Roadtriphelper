@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="fr-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta http-equiv="refresh" content="0; url=https://kekun.ca/alpha/">
+  <title>Le jeu des noms a déménagé</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: #0b0d11;
+      color: #f3f5f7;
+      font: 18px/1.45 "Segoe UI", system-ui, sans-serif;
+    }
+    a { color: #ffd78a; }
+  </style>
+</head>
+<body>
+  <p>Le jeu a déménagé. <a id="lien-kekun" href="https://kekun.ca/alpha/">Continuer vers Kekun</a>.</p>
+  <script>
+    (function () {
+      var cible = "https://kekun.ca/alpha/";
+      var chemin = String(location.pathname || "/");
+      var prefixes = ["/Roadtriphelper/", "/roadtriphelper/", "/Roadtriphelper", "/roadtriphelper"];
+      var i, relatif = chemin;
+      for (i = 0; i < prefixes.length; i++) {
+        if (chemin === prefixes[i] || chemin.indexOf(prefixes[i]) === 0) {
+          relatif = chemin.slice(prefixes[i].length);
+          break;
+        }
+      }
+      if (relatif.charAt(0) === "/") relatif = relatif.slice(1);
+      if (relatif === "index.html") relatif = "";
+      var url = cible + relatif + (location.search || "") + (location.hash || "");
+      var lien = document.getElementById("lien-kekun");
+      if (lien) lien.href = url;
+      location.replace(url);
+    })();
+  </script>
+</body>
+</html>
