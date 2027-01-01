@@ -1401,17 +1401,15 @@
   }
 
   function votePassagersOn() {
-    var box = $("vote-passagers-opt");
-    if (box) return !!box.checked;
-    return Stockage.souvenirVote(window.Vote);
+    return window.Kekun.reseau.vote.votePassagersOn();
   }
 
   function voteOuvert() {
-    return !!(window.Vote && game.vote && game.vote.ouvert && game.finished && !game.started);
+    return window.Kekun.reseau.vote.voteOuvert();
   }
 
   function langVote() {
-    return window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr";
+    return window.Kekun.reseau.vote.langVote();
   }
 
   function joueurEnJeu(player) {
@@ -1745,42 +1743,7 @@
   }
 
   function peindreFinDefi() {
-    var ligne = $("ranking-defi");
-    var serieEl = $("ranking-serie");
-    var rejeu = $("ranking-rejeu");
-    var show = defiActif() && game.finished && !game.started;
-    var noms = game.history ? game.history.length : 0;
-    var erreurs = game.defiErreurs || 0;
-    var points = totalPointsDefi();
-    var lang = window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr";
-    if (ligne) ligne.hidden = !show;
-    if (serieEl) serieEl.hidden = !show;
-    if (rejeu) rejeu.hidden = !show;
-    peindreEnvoiAmis(show);
-    if (!show) return;
-    if (ligne) {
-      if (window.Partage && window.Partage.texteDefi) {
-        ligne.textContent = window.Partage.texteDefi({
-          lang: lang,
-          numero: game.defiNumero,
-          points: points,
-          noms: noms,
-          erreurs: erreurs,
-          sansPrenoms: true
-        });
-      } else {
-        ligne.textContent = "Défi du jour nº " + game.defiNumero + " : " + points + " points, " + noms + " noms, " + erreurs + " erreur";
-      }
-    }
-    if (serieEl) serieEl.textContent = texteSerieDefi(game.defiSerie);
-    if (rejeu) {
-      if (game.defiRejeu || !game.defiCompte) {
-        rejeu.textContent = window.Phrases ? window.Phrases.t("dailyReplay") : "Tu peux rejouer pour le plaisir. Le résultat du jour reste le même.";
-      } else {
-        rejeu.textContent = window.Phrases ? window.Phrases.t("dailyCounted") : "Résultat du jour gardé.";
-      }
-    }
-    if (ligne && ligne.textContent) setBubble(ligne.textContent + " · " + texteSerieDefi(game.defiSerie));
+    return window.Kekun.reseau.amisUi.peindreFinDefi();
   }
 
   function peindreDefiParties() {
@@ -1936,105 +1899,23 @@
   }
 
   function renderVote() {
-    var box = $("vote-passagers");
-    var liste = $("vote-liste");
-    var titre = $("vote-titre");
-    var kicker = $("vote-kicker");
-    var consigne = $("vote-consigne");
-    var compte = $("vote-compte");
-    var resultat = $("vote-resultat");
-    var attente = $("vote-attente");
-    var clore = $("btn-vote-clore");
-    var i;
-    var guest = roomRole === "guest" || voteApercu === "telephone";
-    if (!box || !liste) return;
-    if (!voteOuvert() || !window.Vote) {
-      box.hidden = true;
-      return;
-    }
-    box.hidden = false;
-    if (kicker) kicker.textContent = window.Phrases ? window.Phrases.t("voteKicker") : "Vote des passagers";
-    if (titre) titre.textContent = window.Phrases ? window.Phrases.t("voteTitle") : "Meilleur nom de la partie";
-    if (consigne) {
-      consigne.textContent = guest
-        ? (window.Phrases ? window.Phrases.t("voteHintGuest") : "Touche le nom que tu préfères.")
-        : (window.Phrases ? window.Phrases.t("voteHintHost") : "Les cellulaires votent. La majorité tranche.");
-    }
-    clearNode(liste);
-    var bulletin = window.Vote.bulletin(game.vote, game.players);
-    var totaux = bulletin.totaux || {};
-    for (i = 0; i < bulletin.candidats.length; i++) {
-      var nom = bulletin.candidats[i];
-      var btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "btn secondary vote-choix" + (guest && guestVote === nom ? " vote-mien" : "");
-      btn.setAttribute("data-nom", nom);
-      if (!guest) btn.disabled = true;
-      addText(btn, "span", "vote-nom", nom);
-      if (!guest) addText(btn, "span", "vote-n", String(totaux[nom] || 0));
-      liste.appendChild(btn);
-    }
-    if (compte) compte.textContent = window.Vote.texteCompte(bulletin.recus, bulletin.attendus, langVote());
-    if (resultat) {
-      resultat.hidden = true;
-      resultat.textContent = "";
-    }
-    if (attente) {
-      attente.hidden = !(guest && guestVote);
-      attente.textContent = window.Phrases ? window.Phrases.t("voteSent") : "Vote envoyé. En attente des autres.";
-    }
-    if (clore) {
-      clore.hidden = guest;
-      clore.textContent = window.Phrases ? window.Phrases.t("voteClose") : "Clore le vote";
-    }
+    return window.Kekun.reseau.vote.renderVote();
   }
 
   function ouvrirVoteFin() {
-    if (!window.Vote) return;
-    game.vote = window.Vote.etatVide();
-    guestVote = "";
-    if (!window.Vote.doitOuvrir(votePassagersOn(), game.players, game.history, true)) return;
-    if (roomRole !== "host" && voteApercu !== "voiture") return;
-    game.vote = window.Vote.ouvrir(game.history);
+    return window.Kekun.reseau.vote.ouvrirVoteFin();
   }
 
   function cloreVote() {
-    if (!window.Vote || !voteOuvert()) return;
-    if (roomRole === "guest" || voteApercu === "telephone") return;
-    game.vote = window.Vote.clore(game.vote);
-    saveGame();
-    renderGame();
-    publishRoom();
-    var dit = window.Vote.texteResultat(game.vote, langVote());
-    if (dit) {
-      setBubble(dit);
-      if (claudiaOn()) speak(dit, function () {}, "vote");
-    }
+    return window.Kekun.reseau.vote.cloreVote();
   }
 
   function recevoirVote(message) {
-    if (roomRole !== "host" || !window.Vote) return;
-    if (!window.Vote.accepterMessage(game, message, game.vote)) return;
-    game.vote = window.Vote.enregistrer(game.vote, message.from, message.nom, game.players);
-    if (window.Vote.tousOntVote(game.vote, game.players)) {
-      game.vote = window.Vote.clore(game.vote);
-    }
-    saveGame();
-    renderGame();
-    publishRoom();
+    return window.Kekun.reseau.vote.recevoirVote(message);
   }
 
   function envoyerVote(nom) {
-    if (!voteOuvert() || !window.Vote) return;
-    var choisi = nom;
-    guestVote = choisi;
-    if (voteApercu === "telephone") {
-      renderGame();
-      return;
-    }
-    if (roomRole !== "guest" || !roomLink || !guestId) return;
-    roomLink.publish(window.Vote.messageVote(guestId, choisi, roomCode));
-    renderGame();
+    return window.Kekun.reseau.vote.envoyerVote(nom);
   }
 
   function dessinerQr(host, texte) {
@@ -2196,1099 +2077,233 @@
   }
 
   function magasinAmisLocal() {
-    if (magasinAmis) return magasinAmis;
-    try {
-      magasinAmis = window.Amis && window.Amis.openLocal ? window.Amis.openLocal() : null;
-    } catch (error) {
-      magasinAmis = null;
-    }
-    return magasinAmis;
+    return window.Kekun.reseau.amisUi.magasinAmisLocal();
   }
 
   function texteAmis(key, fallback) {
-    return window.Phrases ? window.Phrases.t(key) : fallback;
+    return window.Kekun.reseau.amisUi.texteAmis(key, fallback);
   }
 
   function montrerMsgAmis(texte) {
-    var node = $("amis-msg");
-    if (!node) return;
-    node.hidden = !texte;
-    node.textContent = texte || "";
+    return window.Kekun.reseau.amisUi.montrerMsgAmis(texte);
   }
 
   function dessinerQrAmis(host, texte) {
-    if (!host) return;
-    dessinerQr(host, texte);
+    return window.Kekun.reseau.amisUi.dessinerQrAmis(host, texte);
   }
 
   function lienCodeAmi(code) {
-    var propre = window.Amis && window.Amis.codeAmiValide(code) ? window.Amis.normaliserCodeAmi(code) : "";
-    var page = pageDuJeu();
-    return page + (page.indexOf("?") === -1 ? "?" : "&") + "ami=" + propre;
+    return window.Kekun.reseau.amisUi.lienCodeAmi(code);
   }
 
   function profilAmisPret() {
-    var store = magasinAmisLocal();
-    var etat = store ? store.lire() : null;
-    return !!(window.Amis && etat && window.Amis.fonctionsAutorisees(etat));
+    return window.Kekun.reseau.amisUi.profilAmisPret();
   }
 
   function remplirCodeAmiEnAttente() {
-    if (!codeAmiEnAttente || !profilAmisPret()) return;
-    if ($("amis-code-saisie") && !$("amis-code-saisie").value) $("amis-code-saisie").value = codeAmiEnAttente;
+    return window.Kekun.reseau.amisUi.remplirCodeAmiEnAttente();
   }
 
   function lireLienAmi() {
-    var params, brut, code;
-    try { params = new URLSearchParams(location.search); } catch (error) { return; }
-    brut = params.get("ami");
-    if (brut == null) return;
-    code = window.Amis && window.Amis.codeAmiValide(brut) ? window.Amis.normaliserCodeAmi(brut) : "";
-    if (code) {
-      codeAmiEnAttente = code;
-      Stockage.ecrireAmiCode(code);
-    }
-    params.delete("ami");
-    try {
-      history.replaceState(null, "", location.pathname + (params.toString() ? "?" + params.toString() : "") + location.hash);
-    } catch (error) {}
-    remplirCodeAmiEnAttente();
+    return window.Kekun.reseau.amisUi.lireLienAmi();
   }
 
   function partagerCodeAmi() {
-    var store = magasinAmisLocal();
-    var etat = store ? store.lire() : null;
-    var code = etat && etat.code ? etat.code : "";
-    var lien = lienCodeAmi(code);
-    var texte = (langUi() === "en" ? "My friend code: " : "Mon code d'ami : ") + code + " " + lien;
-    if (!code) return;
-    if (navigator.share) {
-      navigator.share({ title: langUi() === "en" ? "Friend code" : "Code d'ami", text: texte, url: lien }).catch(function () {});
-      return;
-    }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(lien).then(function () {
-        montrerMsgAmis(langUi() === "en" ? "Link copied" : "Lien copié");
-      }).catch(function () {
-        montrerMsgAmis(lien);
-      });
-      return;
-    }
-    montrerMsgAmis(lien);
+    return window.Kekun.reseau.amisUi.partagerCodeAmi();
   }
 
   function remplirAnneesAmis() {
-    var select = $("amis-annee-choix");
-    var now = window.Amis && window.Amis.anneeCourante ? window.Amis.anneeCourante() : new Date().getFullYear();
-    var y, opt, vide;
-    if (!select) return;
-    while (select.firstChild) select.removeChild(select.firstChild);
-    vide = document.createElement("option");
-    vide.value = "";
-    vide.textContent = langUi() === "en" ? "Year" : "Année";
-    select.appendChild(vide);
-    for (y = now; y >= now - 100; y--) {
-      opt = document.createElement("option");
-      opt.value = String(y);
-      opt.textContent = String(y);
-      select.appendChild(opt);
-    }
+    return window.Kekun.reseau.amisUi.remplirAnneesAmis();
   }
 
   function peindreEnvoiAmis(showDefi) {
-    var box = $("amis-envoi");
-    var btn = $("btn-amis-envoyer");
-    var store = magasinAmisLocal();
-    var etat = store ? store.lire() : null;
-    var pret = !!(showDefi && etat && window.Amis && window.Amis.fonctionsAutorisees(etat) && etat.id && etat.secret);
-    if (box) box.hidden = !pret;
-    if (btn) btn.textContent = texteAmis("friendsSend", "Envoyer mon résultat à mes amis");
+    return window.Kekun.reseau.amisUi.peindreEnvoiAmis(showDefi);
   }
 
   function cacherEcransAmis() {
-    if ($("amis-creer")) $("amis-creer").hidden = true;
-    if ($("amis-annee")) $("amis-annee").hidden = true;
-    if ($("amis-accepte")) $("amis-accepte").hidden = true;
-    if ($("amis-parent")) $("amis-parent").hidden = true;
-    if ($("amis-corps")) $("amis-corps").hidden = true;
-    if ($("amis-pied")) $("amis-pied").hidden = true;
-    if ($("amis-surnom-edit")) $("amis-surnom-edit").hidden = true;
-    if ($("amis-liaisons")) $("amis-liaisons").hidden = true;
+    return window.Kekun.reseau.amisUi.cacherEcransAmis();
   }
 
   function peindreListeAmis(host, rows, actions) {
-    var i, row, ligne, nom, btn;
-    if (!host) return;
-    clearNode(host);
-    rows = rows || [];
-    for (i = 0; i < rows.length; i++) {
-      row = rows[i];
-      ligne = document.createElement("li");
-      ligne.className = "amis-ligne";
-      nom = document.createElement("span");
-      nom.textContent = (row.surnom || "") + (row.code ? " · " + row.code : "");
-      if (actions === "amis") {
-        var statut = window.Amis && window.Amis.statutAmi ? window.Amis.statutAmi(row) : (row.statut || "hors-ligne");
-        var badge = document.createElement("span");
-        badge.className = "amis-statut " + statut;
-        badge.textContent = window.Amis && window.Amis.libelleStatut
-          ? window.Amis.libelleStatut(statut, langUi())
-          : (statut === "en-partie" ? "En partie" : (statut === "en-ligne" ? "En ligne" : "Hors ligne"));
-        nom.appendChild(document.createElement("br"));
-        nom.appendChild(badge);
-      }
-      ligne.appendChild(nom);
-      if (actions === "amis" && window.Amis && window.Amis.peutRejoindre && window.Amis.peutRejoindre(row)) {
-        btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "btn btn-rejoindre";
-        btn.textContent = texteAmis("friendsJoin", "Rejoindre");
-        btn.setAttribute("aria-label", (langUi() === "en" ? "Join " : "Rejoindre ") + (row.surnom || ""));
-        btn.setAttribute("data-salle", row.salle || "");
-        btn.addEventListener("click", function (event) {
-          rejoindrePartieAmi(event.currentTarget.getAttribute("data-salle"));
-        });
-        ligne.appendChild(btn);
-      }
-      if (actions === "demandes") {
-        btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "btn";
-        btn.textContent = langUi() === "en" ? "Accept" : "Accepter";
-        btn.setAttribute("aria-label", (langUi() === "en" ? "Accept " : "Accepter ") + (row.surnom || ""));
-        btn.setAttribute("data-id", row.id);
-        btn.addEventListener("click", function (event) {
-          repondreDemandeAmi(event.currentTarget.getAttribute("data-id"), true);
-        });
-        ligne.appendChild(btn);
-        btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "btn secondary";
-        btn.textContent = langUi() === "en" ? "Decline" : "Refuser";
-        btn.setAttribute("aria-label", (langUi() === "en" ? "Decline " : "Refuser ") + (row.surnom || ""));
-        btn.setAttribute("data-id", row.id);
-        btn.addEventListener("click", function (event) {
-          repondreDemandeAmi(event.currentTarget.getAttribute("data-id"), false);
-        });
-        ligne.appendChild(btn);
-      } else if (actions === "amis") {
-        btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "btn secondary";
-        btn.textContent = langUi() === "en" ? "Remove" : "Retirer";
-        btn.setAttribute("data-id", row.id);
-        btn.addEventListener("click", function (event) {
-          retirerAmiListe(event.currentTarget.getAttribute("data-id"));
-        });
-        ligne.appendChild(btn);
-      }
-      host.appendChild(ligne);
-    }
+    return window.Kekun.reseau.amisUi.peindreListeAmis(host, rows, actions);
   }
 
   function messageErreurAmis(error) {
-    if (error && error.status === 503 && error.erreur === "liaison non configurée") {
-      return texteAmis("friendsLinkOff", "La liaison des comptes n'est pas encore configurée.");
-    }
-    if (error && error.erreur === "code invalide") {
-      return langUi() === "en" ? "That friend code is not valid." : "Ce code d'ami n'est pas valide.";
-    }
-    if (error && error.erreur === "code inconnu") {
-      return langUi() === "en" ? "No profile has that friend code." : "Aucun profil n'a ce code d'ami.";
-    }
-    if (error && error.erreur === "soi-meme") {
-      return langUi() === "en" ? "That is your own friend code." : "C'est ton propre code d'ami.";
-    }
-    if (error && error.erreur === "deja amis") {
-      return langUi() === "en" ? "You are already friends." : "Vous êtes déjà amis.";
-    }
-    if (error && (error.status === 429 || error.erreur === "plafond demandes")) {
-      return langUi() === "en" ? "Too many friend requests. Try again later." : "Trop de demandes d'ami. Réessaie plus tard.";
-    }
-    if (error && error.erreur === "age") {
-      return langUi() === "en" ? "Online friends need the age confirmation." : "Les amis en ligne demandent la confirmation d'âge.";
-    }
-    if (!error || error.status === 0) return texteAmis("friendsUndeployed", "Le serveur des amis n'est pas encore en ligne. Le jeu continue.");
-    return texteAmis("friendsOffline", "Le serveur des amis ne répond pas. Le jeu continue.");
+    return window.Kekun.reseau.amisUi.messageErreurAmis(error);
   }
 
   function liaisonDe(fournisseur) {
-    var i;
-    for (i = 0; i < liaisonsCache.length; i++) {
-      if (liaisonsCache[i] && liaisonsCache[i].fournisseur === fournisseur) return liaisonsCache[i];
-    }
-    return null;
+    return window.Kekun.reseau.amisUi.liaisonDe(fournisseur);
   }
 
   function liaisonXActive() {
-    return !!(window.Config && window.Config.LIAISON_X_ACTIVE === true);
+    return window.Kekun.reseau.amisUi.liaisonXActive();
   }
 
   function liaisonFacebookActive() {
-    return !!(window.Config && window.Config.LIAISON_FACEBOOK_ACTIVE === true);
+    return window.Kekun.reseau.amisUi.liaisonFacebookActive();
   }
 
   function liaisonXVisible() {
-    return liaisonXActive() || !!liaisonDe("x");
+    return window.Kekun.reseau.amisUi.liaisonXVisible();
   }
 
   function liaisonFacebookVisible() {
-    return liaisonFacebookActive() || !!liaisonDe("facebook");
+    return window.Kekun.reseau.amisUi.liaisonFacebookVisible();
   }
 
   function peindreUneLiaison(fournisseur) {
-    var lien = liaisonDe(fournisseur);
-    var btn = $("btn-lier-" + fournisseur);
-    var box = $("amis-lie-" + fournisseur);
-    var nom = $("amis-lie-" + fournisseur + "-nom");
-    var delier = $("btn-delier-" + fournisseur);
-    if (btn) btn.hidden = !!lien;
-    if (box) box.hidden = !lien;
-    if (nom) nom.textContent = lien ? (lien.nom || "") : "";
-    if (delier) delier.textContent = texteAmis("friendsUnlink", "Délier");
-    if (btn) {
-      btn.textContent = fournisseur === "facebook"
-        ? texteAmis("friendsLinkFacebook", "Lier mon compte Facebook")
-        : texteAmis("friendsLinkX", "Lier mon compte X");
-    }
+    return window.Kekun.reseau.amisUi.peindreUneLiaison(fournisseur);
   }
 
   function peindreLiaisons() {
-    var store = magasinAmisLocal();
-    var etat = store ? store.lire() : null;
-    var ok = !!(window.Amis && window.Amis.liaisonsAutorisees && window.Amis.liaisonsAutorisees(etat));
-    if (liaisonApercu) ok = true;
-    if ($("amis-liaisons")) $("amis-liaisons").hidden = !ok;
-    if (!ok) return;
-    if ($("amis-liaisons-label")) $("amis-liaisons-label").textContent = texteAmis("friendsLinkTitle", "Comptes liés");
-    if ($("lien-confidentialite")) $("lien-confidentialite").textContent = texteAmis("friendsPrivacy", "Confidentialité");
-    if ($("lien-suppression")) $("lien-suppression").textContent = texteAmis("friendsDeleteData", "Suppression des données");
-    if (liaisonApercu === "lie") {
-      liaisonsCache = [
-        { fournisseur: "facebook", nom: "Camille Facebook" },
-        { fournisseur: "x", nom: "@anne_x" }
-      ];
-    } else if (liaisonApercu === "lier") {
-      liaisonsCache = [];
-    }
-    var xVisible = liaisonXVisible();
-    var facebookVisible = liaisonFacebookVisible();
-    if ($("amis-liaisons-label")) $("amis-liaisons-label").hidden = !(facebookVisible || xVisible);
-    if ($("amis-liaison-facebook")) $("amis-liaison-facebook").hidden = !facebookVisible;
-    if ($("amis-liaison-x")) $("amis-liaison-x").hidden = !xVisible;
-    if ($("amis-liaisons")) $("amis-liaisons").classList.toggle("liaison-x-active", xVisible && facebookVisible);
-    if ($("amis-liaisons-note")) {
-      $("amis-liaisons-note").hidden = !(facebookVisible || xVisible);
-      $("amis-liaisons-note").textContent = xVisible
-        ? texteAmis("friendsLinkNote", "")
-        : texteAmis("friendsLinkNoteFacebook", "");
-    }
-    peindreUneLiaison("facebook");
-    peindreUneLiaison("x");
-    if (!liaisonFacebookActive() && $("btn-lier-facebook")) $("btn-lier-facebook").hidden = true;
-    if (!liaisonXActive() && $("btn-lier-x")) $("btn-lier-x").hidden = true;
+    return window.Kekun.reseau.amisUi.peindreLiaisons();
   }
 
   function messageRetourLiaison(retour) {
-    if (!retour) return "";
-    if (retour.liaison === "ok") return texteAmis("friendsLinkOk", "Compte lié.");
-    if (retour.liaison === "refus") return texteAmis("friendsLinkRefuse", "La liaison a été annulée.");
-    if (retour.liaison === "deja-lie") return texteAmis("friendsLinkTaken", "Ce compte est déjà lié à un autre profil.");
-    if (retour.liaison === "non-configuree") return texteAmis("friendsLinkOff", "La liaison des comptes n'est pas encore configurée.");
-    return texteAmis("friendsLinkError", "La liaison n'a pas fonctionné. Réessaie.");
+    return window.Kekun.reseau.amisUi.messageRetourLiaison(retour);
   }
 
   function lireApercuLiaison() {
-    var hote = "";
-    var mode = "";
-    try { hote = String(location.hostname || ""); } catch (error) { hote = ""; }
-    if (hote !== "localhost" && hote !== "127.0.0.1") return "";
-    try { mode = new URLSearchParams(location.search).get("apercu-liaison") || ""; } catch (error) { mode = ""; }
-    if (mode === "lier" || mode === "lie") return mode;
-    return "";
+    return window.Kekun.reseau.amisUi.lireApercuLiaison();
   }
 
   function preparerApercuLiaison() {
-    var store = magasinAmisLocal();
-    liaisonApercu = lireApercuLiaison();
-    if (!liaisonApercu || !store) return;
-    store.definirAnnee(1990);
-    store.accepter(true);
-    store.activer();
-    store.garderProfil({
-      id: "apercu-profil-liaison",
-      secret: "aaaaaaaaaaaaaaaaaaaaaaaa",
-      code: "AB3DEF",
-      surnom: "Renard bleu"
-    });
+    return window.Kekun.reseau.amisUi.preparerApercuLiaison();
   }
 
   function lancerLiaison(fournisseur) {
-    var store = magasinAmisLocal();
-    var etat = store ? store.lire() : null;
-    if (fournisseur === "x" && !liaisonXActive()) return;
-    if (fournisseur === "facebook" && !liaisonFacebookActive()) return;
-    if (liaisonApercu) {
-      montrerMsgAmis(texteAmis("friendsLinkOff", "La liaison des comptes n'est pas encore configurée."));
-      return;
-    }
-    if (!window.Amis || !window.Amis.liaisonsAutorisees(etat)) {
-      montrerMsgAmis(texteAmis("friendsDisabled", "Les fonctions en ligne sont désactivées."));
-      return;
-    }
-    assurerProfilAmis().then(function (profil) {
-      return window.Amis.preparerLiaison({ etat: profil, fournisseur: fournisseur });
-    }).then(function (rep) {
-      if (!rep || !rep.url) throw { status: 0 };
-      location.href = rep.url;
-    }).catch(function (error) {
-      montrerMsgAmis(messageErreurAmis(error));
-    });
+    return window.Kekun.reseau.amisUi.lancerLiaison(fournisseur);
   }
 
   function delierLiaison(fournisseur) {
-    var store = magasinAmisLocal();
-    var etat = store ? store.lire() : null;
-    if (liaisonApercu) {
-      liaisonsCache = liaisonsCache.filter(function (row) { return row.fournisseur !== fournisseur; });
-      liaisonApercu = "lier";
-      peindreLiaisons();
-      montrerMsgAmis(texteAmis("friendsUnlinked", "Compte délié."));
-      return;
-    }
-    if (!window.Amis || !etat) return;
-    window.Amis.delierCompte({ etat: etat, fournisseur: fournisseur }).then(function () {
-      montrerMsgAmis(texteAmis("friendsUnlinked", "Compte délié."));
-      return chargerAmisReseau();
-    }).catch(function (error) {
-      montrerMsgAmis(messageErreurAmis(error));
-    });
+    return window.Kekun.reseau.amisUi.delierLiaison(fournisseur);
   }
 
   function appliquerRetourLiaison() {
-    var retour = window.Amis && window.Amis.lireRetourLiaison ? window.Amis.lireRetourLiaison(location.search) : null;
-    var propre;
-    if (!retour) return;
-    try {
-      propre = location.pathname + (location.hash || "");
-      history.replaceState(null, "", propre);
-    } catch (error) { /* ignore */ }
-    ouvrirAmis();
-    montrerMsgAmis(messageRetourLiaison(retour));
+    return window.Kekun.reseau.amisUi.appliquerRetourLiaison();
   }
 
   var creationProfilAmis = null;
 
   function assurerProfilAmis() {
-    var store = magasinAmisLocal();
-    var etat = store ? store.lire() : null;
-    if (!store || !window.Amis) return Promise.reject({ status: 0 });
-    if (!window.Amis.fonctionsAutorisees(etat)) return Promise.reject({ status: 0, erreur: "desactive" });
-    function confirmerSiAutorise(profil) {
-      if (!window.Amis.fonctionsAutorisees(store.lire())) return Promise.resolve(profil);
-      return window.Amis.confirmerAge({ etat: profil }).then(function () { return profil; });
-    }
-    if (etat.id && etat.secret) return confirmerSiAutorise(etat);
-    if (creationProfilAmis) return creationProfilAmis;
-    creationProfilAmis = window.Amis.creerProfil({}).then(function (profil) {
-      return store.garderProfil(profil);
-    }).then(confirmerSiAutorise).then(function (profil) {
-      creationProfilAmis = null;
-      return profil;
-    }, function (error) {
-      creationProfilAmis = null;
-      throw error;
-    });
-    return creationProfilAmis;
+    return window.Kekun.reseau.amisUi.assurerProfilAmis();
   }
 
   function chargerAmisReseau() {
-    var store = magasinAmisLocal();
-    montrerMsgAmis("");
-    return window.Amis.sante({}).catch(function () {
-      throw { status: 0, erreur: "hors-ligne" };
-    }).then(function () {
-      serveurAmisOk = true;
-      demarrerPresence();
-      return assurerProfilAmis();
-    }).then(function (etat) {
-      return window.Amis.lireProfil({ etat: etat }).then(function (profil) {
-        var store = magasinAmisLocal();
-        if (store && profil) {
-          store.garderProfil({
-            id: etat.id,
-            secret: etat.secret,
-            code: profil.code || etat.code,
-            surnom: profil.surnom || etat.surnom
-          });
-        }
-        return store ? store.lire() : etat;
-      }).catch(function () { return etat; });
-    }).then(function (etat) {
-      if ($("amis-code")) $("amis-code").textContent = etat.code || "——————";
-      if ($("amis-surnom")) {
-      $("amis-surnom").textContent = etat.surnom || "";
-      $("amis-surnom").setAttribute("aria-label", (langUi() === "en" ? "Change nickname, " : "Changer le surnom, ") + (etat.surnom || ""));
-    }
-      dessinerQrAmis($("amis-qr"), lienCodeAmi(etat.code || ""));
-      return Promise.all([
-        window.Amis.listerDemandes({ etat: etat }),
-        window.Amis.listerAmis({ etat: etat }),
-        window.Amis.classement({ etat: etat, periode: amisPeriode }),
-        window.Amis.lireLiaisons({ etat: etat }).catch(function () { return { liaisons: [] }; })
-      ]);
-    }).then(function (paquets) {
-      var voix;
-      peindreListeAmis($("amis-demandes"), paquets[0] && paquets[0].demandes, "demandes");
-      if ($("amis-demandes-bloc")) $("amis-demandes-bloc").hidden = !(paquets[0] && paquets[0].demandes && paquets[0].demandes.length);
-      peindreListeAmis($("amis-liste"), paquets[1] && paquets[1].amis, "amis");
-      bornerChampAjoutAmis();
-      peindreRangAmis(paquets[2] && paquets[2].classement);
-      voix = window.Amis.phraseRang(paquets[2] && paquets[2].classement, langUi());
-      if ($("amis-rang-voix")) $("amis-rang-voix").textContent = voix;
-      liaisonsCache = paquets[3] && Array.isArray(paquets[3].liaisons) ? paquets[3].liaisons : [];
-      peindreLiaisons();
-    }).catch(function (error) {
-      serveurAmisOk = false;
-      montrerMsgAmis(messageErreurAmis(error) || texteAmis("friendsOnlineOff", "Fonctions en ligne indisponibles"));
-      if ($("amis-presence-note")) {
-        $("amis-presence-note").hidden = false;
-        $("amis-presence-note").textContent = texteAmis("friendsOnlineOff", "Fonctions en ligne indisponibles");
-      }
-      peindreLiaisons();
-    });
+    return window.Kekun.reseau.amisUi.chargerAmisReseau();
   }
 
   function peindreRangAmis(rows) {
-    var host = $("amis-rang");
-    var i, li;
-    if (!host) return;
-    clearNode(host);
-    rows = rows || [];
-    for (i = 0; i < rows.length; i++) {
-      li = document.createElement("li");
-      li.textContent = (rows[i].surnom || "") + " · " + (rows[i].points || 0);
-      host.appendChild(li);
-    }
+    return window.Kekun.reseau.amisUi.peindreRangAmis(rows);
   }
 
   function peindreAmis() {
-    var store = magasinAmisLocal();
-    var etat = store ? store.lire() : (window.Amis ? window.Amis.etatVide() : {});
-    var ecran = window.Amis ? window.Amis.ecranSuivant(etat) : "annee";
-    if ($("amis-titre")) $("amis-titre").textContent = texteAmis("friendsTitle", "Amis");
-    if ($("amis-annee-label")) $("amis-annee-label").textContent = texteAmis("friendsYear", "Année de naissance");
-    if ($("amis-annee-note")) $("amis-annee-note").textContent = texteAmis("friendsYearNote", "Seulement l'année. Elle reste dans cet appareil et n'est pas envoyée.");
-    if ($("btn-amis-annee-ok")) $("btn-amis-annee-ok").textContent = texteAmis("friendsYearOk", "Continuer");
-    if ($("amis-accepte-texte")) $("amis-accepte-texte").textContent = texteAmis("friendsAcceptText", "");
-    if ($("amis-accepte-label")) $("amis-accepte-label").textContent = texteAmis("friendsAccept", "J'accepte");
-    if ($("btn-amis-accepte-ok")) $("btn-amis-accepte-ok").textContent = texteAmis("friendsActivate", "Activer les amis en ligne");
-    if ($("amis-parent-titre")) $("amis-parent-titre").textContent = texteAmis("friendsParentTitle", "Demande à un parent");
-    if ($("amis-parent-texte")) $("amis-parent-texte").textContent = texteAmis("friendsParentText", "");
-    if ($("amis-parent-label")) $("amis-parent-label").textContent = texteAmis("friendsParentAccept", "Un parent accepte les fonctions en ligne");
-    if ($("btn-amis-parent-ok")) $("btn-amis-parent-ok").textContent = texteAmis("friendsYearOk", "Continuer");
-    if ($("amis-code-label")) $("amis-code-label").textContent = texteAmis("friendsMyCode", "Mon code d'ami");
-    if ($("btn-amis-partager")) $("btn-amis-partager").textContent = langUi() === "en" ? "Copy / Share" : "Copier / Partager";
-    if ($("amis-code-saisie-label")) $("amis-code-saisie-label").textContent = texteAmis("friendsAdd", "Ajouter un ami");
-    if ($("btn-amis-ajouter")) $("btn-amis-ajouter").textContent = texteAmis("friendsAsk", "Demander");
-    if ($("btn-amis-dire")) $("btn-amis-dire").textContent = texteAmis("friendsSayCode", "Dire le code");
-    if ($("amis-demandes-label")) $("amis-demandes-label").textContent = texteAmis("friendsRequests", "Demandes reçues");
-    if ($("amis-liste-label")) $("amis-liste-label").textContent = texteAmis("friendsList", "Mes amis");
-    if ($("btn-amis-jour")) $("btn-amis-jour").textContent = texteAmis("friendsDay", "Classement du jour");
-    if ($("btn-amis-semaine")) $("btn-amis-semaine").textContent = texteAmis("friendsWeek", "Classement de la semaine");
-    if ($("btn-amis-recup")) $("btn-amis-recup").textContent = texteAmis("friendsRecover", "Code de récupération");
-    if ($("amis-recup-hint")) $("amis-recup-hint").textContent = texteAmis("friendsRecoverHint", "");
-    if ($("btn-amis-restaurer-ok")) $("btn-amis-restaurer-ok").textContent = texteAmis("friendsRestoreOk", "Restaurer");
-    if ($("btn-amis-surnom-ok")) $("btn-amis-surnom-ok").textContent = texteAmis("friendsSaveNick", "Enregistrer");
-    if ($("btn-amis-supprimer")) $("btn-amis-supprimer").textContent = texteAmis("friendsDelete", "Supprimer mon profil en ligne");
-    if ($("amis-suppr-question")) $("amis-suppr-question").textContent = texteAmis("friendsDeleteAsk", "Supprimer mon profil en ligne ?");
-    if ($("btn-amis-fermer")) $("btn-amis-fermer").textContent = texteAmis("backToGame", "Retour au jeu");
-    if ($("amis-montrer-label")) $("amis-montrer-label").textContent = texteAmis("friendsShowOnline", "Me montrer en ligne");
-    if ($("amis-montrer-en-ligne")) $("amis-montrer-en-ligne").checked = etat.montrerEnLigne === true;
-    if ($("btn-amis-vue-amis")) $("btn-amis-vue-amis").textContent = texteAmis("friendsTitle", "Amis");
-    if ($("btn-amis-vue-rang")) $("btn-amis-vue-rang").textContent = langUi() === "en" ? "Ranking" : "Classement";
-    cacherEcransAmis();
-    montrerMsgAmis("");
-    if (ecran === "annee" && !amisCreationOuverte) {
-      if ($("amis-creer")) $("amis-creer").hidden = false;
-      if ($("amis-creer-texte")) $("amis-creer-texte").textContent = langUi() === "en"
-        ? "Create your profile to add friends. Your birth year stays on this device."
-        : "Crée ton profil pour ajouter des amis. L'année de naissance reste dans cet appareil.";
-      if ($("btn-amis-creer")) $("btn-amis-creer").textContent = langUi() === "en" ? "Create my profile" : "Créer mon profil";
-      return;
-    }
-    if (ecran === "annee") {
-      remplirAnneesAmis();
-      if ($("amis-annee")) $("amis-annee").hidden = false;
-      return;
-    }
-    if (ecran === "parent") {
-      if ($("amis-parent")) $("amis-parent").hidden = false;
-      if ($("amis-parent-case")) $("amis-parent-case").checked = !!etat.consentementParent;
-      return;
-    }
-    if (ecran === "accepte" || ecran === "active") {
-      if ($("amis-accepte")) $("amis-accepte").hidden = false;
-      if ($("amis-accepte-case")) $("amis-accepte-case").checked = !!etat.accepte;
-      return;
-    }
-    if ($("amis-corps")) $("amis-corps").hidden = false;
-    if ($("amis-pied")) $("amis-pied").hidden = false;
-    remplirCodeAmiEnAttente();
-    peindreVueAmis();
-    peindreLiaisons();
-    if (liaisonApercu) {
-      if ($("amis-code")) $("amis-code").textContent = etat.code || "AB3DEF";
-      if ($("amis-surnom")) {
-        $("amis-surnom").textContent = etat.surnom || "Renard bleu";
-        $("amis-surnom").setAttribute("aria-label", "Changer le surnom, " + ($("amis-surnom").textContent || ""));
-      }
-      dessinerQrAmis($("amis-qr"), lienCodeAmi(etat.code || "AB3DEF"));
-      peindreListeAmis($("amis-liste"), [], "amis");
-      peindreListeAmis($("amis-demandes"), [], "demandes");
-      if ($("amis-demandes-bloc")) $("amis-demandes-bloc").hidden = true;
-      return;
-    }
-    if (presenceApercu === "amis") {
-      peindreApercuPresence();
-      return;
-    }
-    chargerAmisReseau();
+    return window.Kekun.reseau.amisUi.peindreAmis();
   }
 
   function peindreVueAmis() {
-    if ($("amis-vue-amis")) $("amis-vue-amis").hidden = amisVue !== "amis";
-    if ($("amis-vue-rang")) $("amis-vue-rang").hidden = amisVue !== "rang";
-    if ($("btn-amis-vue-amis")) {
-      $("btn-amis-vue-amis").classList.toggle("secondary", amisVue !== "amis");
-      $("btn-amis-vue-amis").setAttribute("aria-pressed", amisVue === "amis" ? "true" : "false");
-    }
-    if ($("btn-amis-vue-rang")) {
-      $("btn-amis-vue-rang").classList.toggle("secondary", amisVue !== "rang");
-      $("btn-amis-vue-rang").setAttribute("aria-pressed", amisVue === "rang" ? "true" : "false");
-    }
+    return window.Kekun.reseau.amisUi.peindreVueAmis();
   }
 
   function bornerChampAjoutAmis() {
-    var corps = $("amis-corps");
-    var nodes, i, el, fr, cr, cutTop, cutBottom;
-    if (!corps) return;
-    cr = corps.getBoundingClientRect();
-    nodes = corps.querySelectorAll("input, button, .amis-ligne, .amis-code, .amis-qr");
-    for (i = 0; i < nodes.length; i++) {
-      el = nodes[i];
-      fr = el.getBoundingClientRect();
-      cutTop = Math.max(0, Math.round(cr.top - fr.top));
-      cutBottom = Math.max(0, Math.round(fr.bottom - cr.bottom));
-      el.style.clipPath = (cutTop || cutBottom) ? ("inset(" + cutTop + "px 0 " + cutBottom + "px 0)") : "";
-      el.style.visibility = (cutTop > 1 || cutBottom > 1) ? "hidden" : "";
-    }
+    return window.Kekun.reseau.amisUi.bornerChampAjoutAmis();
   }
 
   function brancherBornesAjoutAmis() {
-    var corps = $("amis-corps");
-    if (!corps || corps.getAttribute("data-bornes-ajout") === "1") return;
-    corps.setAttribute("data-bornes-ajout", "1");
-    corps.addEventListener("scroll", bornerChampAjoutAmis);
-    window.addEventListener("resize", bornerChampAjoutAmis);
+    return window.Kekun.reseau.amisUi.brancherBornesAjoutAmis();
   }
 
   function ouvrirAmis() {
-    amisOuverts = true;
-    partiesOuvertes = false;
-    pageResultat = false;
-    document.body.classList.add("page-amis");
-    document.body.classList.remove("page-parties", "page-resultat");
-    if ($("panel-amis")) $("panel-amis").hidden = false;
-    if ($("panel-parties")) $("panel-parties").hidden = true;
-    if ($("panel-resultat")) $("panel-resultat").hidden = true;
-    if ($("panel-jeu")) $("panel-jeu").hidden = true;
-    if ($("panel-propos")) $("panel-propos").hidden = true;
-    if ($("btn-back-game")) $("btn-back-game").hidden = false;
-    closeGameMenu();
-    peindreAmis();
-    brancherBornesAjoutAmis();
-    bornerChampAjoutAmis();
-    if (window.requestAnimationFrame) window.requestAnimationFrame(bornerChampAjoutAmis);
+    return window.Kekun.reseau.amisUi.ouvrirAmis();
   }
 
   function fermerAmis() {
-    amisOuverts = false;
-    amisEcouteCode = false;
-    document.body.classList.remove("page-amis");
-    if ($("panel-amis")) $("panel-amis").hidden = true;
-    if ($("amis-suppr-confirm")) $("amis-suppr-confirm").hidden = true;
-    if ($("amis-recup-box")) $("amis-recup-box").hidden = true;
-    if ($("panel-jeu")) $("panel-jeu").hidden = false;
-    if ($("btn-back-game")) $("btn-back-game").hidden = currentTab !== "propos";
-    renderGame();
+    return window.Kekun.reseau.amisUi.fermerAmis();
   }
 
   function ajouterAmiSaisi(codeBrut) {
-    var store = magasinAmisLocal();
-    var etat = store ? store.lire() : null;
-    var code = window.Amis && window.Amis.codeDepuisTexte ? window.Amis.codeDepuisTexte(codeBrut) : "";
-    var amitieImmediate = false;
-    if (!code) {
-      montrerMsgAmis(langUi() === "en"
-        ? "That friend code is not valid. A code never contains O, I, L, 0 or 1."
-        : "Ce code d'ami n'est pas valide. Un code ne contient jamais O, I, L, 0 ni 1.");
-      return;
-    }
-    assurerProfilAmis().then(function (profil) {
-      return window.Amis.demanderAmi({ etat: profil, code: code });
-    }).then(function (reponse) {
-      amitieImmediate = !!(reponse && reponse.accepte);
-      if ($("amis-code-saisie")) $("amis-code-saisie").value = "";
-      codeAmiEnAttente = "";
-      Stockage.oublierAmiCode();
-      return chargerAmisReseau();
-    }).then(function () {
-      montrerMsgAmis(amitieImmediate
-        ? (langUi() === "en" ? "You are now friends" : "Vous êtes maintenant amis")
-        : (langUi() === "en" ? "Request sent" : "Demande envoyée"));
-    }).catch(function (error) {
-      montrerMsgAmis(messageErreurAmis(error));
-    });
+    return window.Kekun.reseau.amisUi.ajouterAmiSaisi(codeBrut);
   }
 
   function repondreDemandeAmi(id, accepter) {
-    var store = magasinAmisLocal();
-    var etat = store ? store.lire() : null;
-    var appel = accepter ? window.Amis.accepterDemande : window.Amis.refuserDemande;
-    appel({ etat: etat, id: id }).then(function () {
-      return chargerAmisReseau();
-    }).catch(function (error) {
-      montrerMsgAmis(messageErreurAmis(error));
-    });
+    return window.Kekun.reseau.amisUi.repondreDemandeAmi(id, accepter);
   }
 
   function retirerAmiListe(id) {
-    var store = magasinAmisLocal();
-    var etat = store ? store.lire() : null;
-    window.Amis.retirerAmi({ etat: etat, id: id }).then(function () {
-      return chargerAmisReseau();
-    }).catch(function (error) {
-      montrerMsgAmis(messageErreurAmis(error));
-    });
+    return window.Kekun.reseau.amisUi.retirerAmiListe(id);
   }
 
   function siegeDistant(player) {
-    return !!(player && (player.seat === "phone" || player.seat === "ami"));
+    return window.Kekun.reseau.salles.siegeDistant(player);
   }
 
   function inviteAmiPossedeTour() {
-    var store = magasinAmisLocal();
-    var etat = store ? store.lire() : null;
-    var current = game.players[game.turn];
-    if (amisRole !== "invite" || !current || !etat) return false;
-    return current.connected !== false && (current.profilId === etat.id || current.clientId === etat.id);
+    return window.Kekun.reseau.salles.inviteAmiPossedeTour();
   }
 
   function etatPartiePourSalle() {
-    var people = [];
-    var i;
-    for (i = 0; i < game.players.length; i++) {
-      people.push({
-        id: game.players[i].id,
-        name: game.players[i].name,
-        seat: game.players[i].seat || "car",
-        clientId: game.players[i].clientId || "",
-        profilId: game.players[i].profilId || "",
-        connected: game.players[i].connected !== false,
-        score: game.scores[game.players[i].id] || 0,
-        elimine: !!game.players[i].elimine,
-        equipe: game.players[i].equipe === 1 ? 1 : 0
-      });
-    }
-    return {
-      players: people,
-      scores: game.scores,
-      turn: game.turn,
-      required: game.required,
-      history: (game.history || []).slice(-12),
-      counts: game.counts,
-      started: !!game.started,
-      finished: !!game.finished,
-      typeId: game.typeId || "",
-      mode: game.mode || "strict"
-    };
+    return window.Kekun.reseau.salles.etatPartiePourSalle();
   }
 
   function publierSalleAmis() {
-    var store = magasinAmisLocal();
-    var etat = store ? store.lire() : null;
-    if (amisRole !== "hote" || !salleAmisId || !window.Amis || !etat) return;
-    window.Amis.publierEtatSalle({ etat: etat, salle: salleAmisId, etatJeu: etatPartiePourSalle() }).catch(function () {});
-    peindreBarreAmis();
+    return window.Kekun.reseau.salles.publierSalleAmis();
   }
 
   function appliquerSalleAmis(snap) {
-    var etatJeu, i, people, scores;
-    if (!snap) return;
-    if (typeof snap.seq === "number") amisSeq = snap.seq;
-    amisProposition = snap.proposition || null;
-    if (amisRole === "hote") {
-      var avantHote = game.players.length;
-      if (snap.joueurs) fusionnerJoueursSalle(snap.joueurs);
-      if (amisProposition && amisProposition.nom) peindreArbitrageAmis();
-      else if ($("amis-arbitrage")) $("amis-arbitrage").hidden = true;
-      if (snap.joueurs) {
-        for (i = 0; i < game.players.length; i++) {
-          if (game.players[i].seat === "ami" && game.players[i].connected === false && game.started && game.turn === i) {
-            passTurn();
-            break;
-          }
-        }
-      }
-      peindreBarreAmis();
-      if (snap.joueurs && game.players.length !== avantHote) publierSalleAmis();
-      return;
-    }
-    if (amisRole !== "invite") return;
-    etatJeu = snap.etat;
-    if (etatJeu) {
-      people = [];
-      scores = etatJeu.scores || {};
-      for (i = 0; i < (etatJeu.players || []).length; i++) {
-        people.push(etatJeu.players[i]);
-        if (etatJeu.players[i] && etatJeu.players[i].id != null && scores[etatJeu.players[i].id] == null) {
-          scores[etatJeu.players[i].id] = etatJeu.players[i].score || 0;
-        }
-      }
-      game.players = people;
-      game.scores = scores;
-      game.turn = etatJeu.turn || 0;
-      game.required = etatJeu.required || null;
-      game.history = sanitizeHistory(etatJeu.history || []);
-      game.counts = etatJeu.counts || {};
-      game.started = !!etatJeu.started;
-      game.finished = !!etatJeu.finished;
-      if (etatJeu.typeId) game.typeId = etatJeu.typeId;
-    }
-    if (snap.joueurs && window.Amis && window.Amis.fusionnerJoueursPartie) {
-      var fusionInvite = window.Amis.fusionnerJoueursPartie(game.players, snap.joueurs, {
-        scores: game.scores,
-        nextId: game.nextId,
-        inclureHote: true
-      });
-      game.players = fusionInvite.players;
-      game.scores = fusionInvite.scores;
-      game.nextId = fusionInvite.nextId;
-    }
-    if (!etatJeu && !(snap.joueurs && snap.joueurs.length)) {
-      peindreBarreAmis();
-      return;
-    }
-    if (game.started || game.finished) {
-      $("play").hidden = false;
-      if ($("setup")) $("setup").hidden = true;
-      selectTab("jeu");
-    }
-    renderGame();
-    peindreBarreAmis();
-    if (inviteAmiPossedeTour() && game.started && !game.finished) {
-      speak(window.Noms.turnCue(game.players[game.turn].name, game.required) || "À toi.", function () {
-        if (inviteAmiPossedeTour()) listenTurn();
-      }, "ami-tour");
-    }
+    return window.Kekun.reseau.salles.appliquerSalleAmis(snap);
   }
 
   function fusionnerJoueursSalle(joueurs) {
-    var fusion, moi, j;
-    var store = magasinAmisLocal();
-    moi = store ? store.lire() : null;
-    joueurs = joueurs || [];
-    if (window.Amis && window.Amis.fusionnerJoueursPartie) {
-      fusion = window.Amis.fusionnerJoueursPartie(game.players, joueurs, {
-        scores: game.scores,
-        nextId: game.nextId,
-        inclureHote: true
-      });
-      game.players = fusion.players;
-      game.scores = fusion.scores;
-      game.nextId = fusion.nextId;
-    }
-    if (moi) {
-      for (j = 0; j < game.players.length; j++) {
-        if (!game.players[j].profilId && j === 0) game.players[j].profilId = moi.id;
-      }
-      if (game.players[0] && moi.surnom && game.players[0].profilId === moi.id) {
-        game.players[0].name = moi.surnom;
-      }
-    }
-    saveGame();
-    renderGame();
+    return window.Kekun.reseau.salles.fusionnerJoueursSalle(joueurs);
   }
 
   function peindreBarreAmis() {
-    var barre = $("amis-partie-barre");
-    var noms = [];
-    var i, player, btn, store, etat, compatible;
-    store = magasinAmisLocal();
-    etat = store ? store.lire() : null;
-    compatible = !!(window.Amis && window.Amis.modeCompatible && window.Amis.modeCompatible(game.typeId || "chaine"));
-    if (!barre) return;
-    if (presenceApercu === "partie") {
-      barre.hidden = false;
-    } else {
-      barre.hidden = !(game.started && compatible && serveurAmisOk && etat && window.Amis && window.Amis.fonctionsAutorisees(etat));
-      if (salleAmisId && amisRole) barre.hidden = false;
-      else if (amisRole === "invite") barre.hidden = !game.started;
-    }
-    document.body.classList.toggle("partie-amis", !barre.hidden);
-    if ($("amis-ouvrir-partie")) {
-      var labelOuvrir = $("amis-ouvrir-partie").closest ? $("amis-ouvrir-partie").closest("label") : $("amis-ouvrir-partie").parentNode;
-      if (labelOuvrir) labelOuvrir.hidden = amisRole === "invite";
-      $("amis-ouvrir-partie").disabled = amisRole === "invite" || !compatible;
-      $("amis-ouvrir-partie").checked = !!salleAmisId && amisRole === "hote";
-    }
-    if ($("amis-ouvrir-label")) $("amis-ouvrir-label").textContent = texteAmis("friendsOpenGame", "Ouverte aux amis");
-    for (i = 0; i < game.players.length; i++) {
-      player = game.players[i];
-      if (player.seat === "ami" || (amisRole && (i === 0 || player.profilId || player.clientId))) {
-        noms.push((player.name || "") + (player.connected === false ? " (parti)" : ""));
-      }
-    }
-    if ($("amis-connectes")) {
-      $("amis-connectes").textContent = noms.length
-        ? (texteAmis("friendsConnected", "Connectés") + " : " + noms.join(", "))
-        : "";
-    }
-    if ($("amis-retirer-liste")) {
-      clearNode($("amis-retirer-liste"));
-      if (amisRole === "hote") {
-        for (i = 0; i < game.players.length; i++) {
-          player = game.players[i];
-          if (player.seat !== "ami") continue;
-          btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "btn secondary";
-          btn.textContent = texteAmis("friendsKick", "Retirer") + " " + player.name;
-          btn.setAttribute("data-id", player.profilId || player.clientId || "");
-          btn.addEventListener("click", function (event) {
-            retirerJoueurDistant(event.currentTarget.getAttribute("data-id"));
-          });
-          $("amis-retirer-liste").appendChild(btn);
-        }
-      }
-    }
-    peindreArbitrageAmis();
+    return window.Kekun.reseau.salles.peindreBarreAmis();
   }
 
   function peindreArbitrageAmis() {
-    var box = $("amis-arbitrage");
-    if (!box) return;
-    if (amisRole !== "hote" || !amisProposition || !amisProposition.nom) {
-      box.hidden = true;
-      return;
-    }
-    box.hidden = false;
-    if ($("amis-arbitrage-texte")) {
-      $("amis-arbitrage-texte").textContent = texteAmis("friendsProposed", "Nom proposé") + " : " + amisProposition.nom;
-    }
-    if ($("btn-amis-nom-ok")) $("btn-amis-nom-ok").textContent = texteAmis("friendsAcceptName", "Accepter");
-    if ($("btn-amis-nom-non")) $("btn-amis-nom-non").textContent = texteAmis("friendsRefuseName", "Refuser");
+    return window.Kekun.reseau.salles.peindreArbitrageAmis();
   }
 
   function brancherSalleAmis(salle, role) {
-    var store = magasinAmisLocal();
-    var etat = store ? store.lire() : null;
-    salleAmisId = salle;
-    amisRole = role;
-    if (salleAmisLien) {
-      try { salleAmisLien.fermer(); } catch (error) { /* ignore */ }
-    }
-    if (!window.Amis || !etat) return;
-    salleAmisLien = window.Amis.ouvrirLienSalle({
-      etat: etat,
-      salle: salle,
-      onEtat: appliquerSalleAmis
-    });
+    return window.Kekun.reseau.salles.brancherSalleAmis(salle, role);
   }
 
   function battrePresenceMaintenant() {
-    var store = magasinAmisLocal();
-    var etat = store ? store.lire() : null;
-    if (!window.Amis || !etat || !window.Amis.fonctionsAutorisees(etat) || !etat.id) return;
-    window.Amis.battrePresence({
-      etat: etat,
-      visible: etat.montrerEnLigne === true,
-      salle: salleAmisId,
-      ouverte: !!(salleAmisId && amisRole === "hote"),
-      mode: game.typeId || ""
-    }).then(function (reponse) {
-      serveurAmisOk = true;
-      if (amisOuverts && reponse && Array.isArray(reponse.demandes)) {
-        peindreListeAmis($("amis-demandes"), reponse.demandes, "demandes");
-        if ($("amis-demandes-bloc")) $("amis-demandes-bloc").hidden = !reponse.demandes.length;
-      }
-      if (amisOuverts && reponse && Array.isArray(reponse.amis)) {
-        peindreListeAmis($("amis-liste"), reponse.amis, "amis");
-      }
-    }, function () {
-      serveurAmisOk = false;
-    });
+    return window.Kekun.reseau.salles.battrePresenceMaintenant();
   }
 
   function demarrerPresence() {
-    if (presenceTimer) return;
-    battrePresenceMaintenant();
-    presenceTimer = setInterval(battrePresenceMaintenant, window.Amis && window.Amis.BATTEMENT_MS ? window.Amis.BATTEMENT_MS : 45000);
+    return window.Kekun.reseau.salles.demarrerPresence();
   }
 
   function ouvrirPartieAuxAmis() {
-    var store = magasinAmisLocal();
-    var etat = store ? store.lire() : null;
-    if (!window.Amis || !etat || !window.Amis.fonctionsAutorisees(etat)) {
-      montrerMsgAmis(texteAmis("friendsDisabled", "Les fonctions en ligne sont désactivées."));
-      return;
-    }
-    if (!window.Amis.modeCompatible(game.typeId || "chaine")) return;
-    var profilSalle = null;
-    assurerProfilAmis().then(function (profil) {
-      profilSalle = profil;
-      return window.Amis.creerSalle({ etat: profil, mode: game.typeId || "chaine", ouverte: true });
-    }).then(function (snap) {
-      serveurAmisOk = true;
-      amisRole = "hote";
-      salleAmisId = snap.salle;
-      if (game.players[0]) {
-        game.players[0].profilId = (profilSalle && profilSalle.id) || etat.id;
-        game.players[0].seat = game.players[0].seat || "car";
-        if ((profilSalle && profilSalle.surnom) || etat.surnom) {
-          game.players[0].name = (profilSalle && profilSalle.surnom) || etat.surnom;
-        }
-      }
-      if (snap.joueurs) fusionnerJoueursSalle(snap.joueurs);
-      brancherSalleAmis(snap.salle, "hote");
-      publierSalleAmis();
-      battrePresenceMaintenant();
-      peindreBarreAmis();
-    }).catch(function () {
-      serveurAmisOk = false;
-      if ($("amis-ouvrir-partie")) $("amis-ouvrir-partie").checked = false;
-      setGameMsg(texteAmis("friendsOnlineOff", "Fonctions en ligne indisponibles"), "bad");
-      peindreBarreAmis();
-    });
+    return window.Kekun.reseau.salles.ouvrirPartieAuxAmis();
   }
 
   function rejoindrePartieAmi(salle) {
-    var store = magasinAmisLocal();
-    if (!salle) return;
-    if (!serveurAmisOk && !presenceApercu) {
-      montrerMsgAmis(texteAmis("friendsOnlineOff", "Fonctions en ligne indisponibles"));
-      return;
-    }
-    assurerProfilAmis().then(function (profil) {
-      return window.Amis.rejoindreSalle({ etat: profil, salle: salle });
-    }).then(function (snap) {
-      fermerAmis();
-      amisRole = "invite";
-      salleAmisId = salle;
-      brancherSalleAmis(salle, "invite");
-      appliquerSalleAmis(snap);
-    }).catch(function (error) {
-      montrerMsgAmis(error && error.status === 403
-        ? (langUi() === "en" ? "You cannot join this game." : "Tu ne peux pas rejoindre cette partie.")
-        : texteAmis("friendsOnlineOff", "Fonctions en ligne indisponibles"));
-    });
+    return window.Kekun.reseau.salles.rejoindrePartieAmi(salle);
   }
 
   function retirerJoueurDistant(id) {
-    var store = magasinAmisLocal();
-    var etat = store ? store.lire() : null;
-    var i;
-    if (!id || !salleAmisId || !window.Amis) return;
-    window.Amis.retirerJoueurSalle({ etat: etat, salle: salleAmisId, id: id }).then(function (snap) {
-      game.players = game.players.filter(function (p) { return p.profilId !== id && p.clientId !== id; });
-      if (game.turn >= game.players.length) game.turn = 0;
-      saveGame();
-      renderGame();
-      appliquerSalleAmis(snap);
-      publierSalleAmis();
-    }).catch(function () {});
+    return window.Kekun.reseau.salles.retirerJoueurDistant(id);
   }
 
   function arbitrerNomAmi(accepte) {
-    var store = magasinAmisLocal();
-    var etat = store ? store.lire() : null;
-    var nom = amisProposition && amisProposition.nom;
-    if (!nom) return;
-    if (accepte) takeTurnUtterance(nom);
-    else retryTurn(langUi() === "en" ? "The host refused that name." : "L'hôte a refusé ce nom.");
-    window.Amis.arbitrerSalle({
-      etat: etat,
-      salle: salleAmisId,
-      accepte: !!accepte,
-      nom: nom,
-      etatJeu: etatPartiePourSalle()
-    }).catch(function () {});
-    amisProposition = null;
-    peindreArbitrageAmis();
-    publierSalleAmis();
+    return window.Kekun.reseau.salles.arbitrerNomAmi(accepte);
   }
 
   function lireApercuPresence() {
-    var hote = "";
-    var mode = "";
-    try { hote = String(location.hostname || ""); } catch (error) { hote = ""; }
-    if (hote !== "localhost" && hote !== "127.0.0.1") return "";
-    try { mode = new URLSearchParams(location.search).get("apercu-presence") || ""; } catch (error) { mode = ""; }
-    if (mode === "amis" || mode === "partie") return mode;
-    return "";
+    return window.Kekun.reseau.salles.lireApercuPresence();
   }
 
   function preparerApercuPresence() {
-    var store = magasinAmisLocal();
-    presenceApercu = lireApercuPresence();
-    if (!presenceApercu || !store) return;
-    store.definirAnnee(1990);
-    store.accepter(true);
-    store.activer();
-    store.garderProfil({
-      id: "apercu-profil-presence",
-      secret: "aaaaaaaaaaaaaaaaaaaaaaaa",
-      code: "AB3DEF",
-      surnom: "Renard bleu"
-    });
-    serveurAmisOk = true;
+    return window.Kekun.reseau.salles.preparerApercuPresence();
   }
 
   function peindreApercuPresence() {
-    if (presenceApercu === "amis") {
-      if ($("amis-demandes-bloc")) $("amis-demandes-bloc").hidden = true;
-      dessinerQrAmis($("amis-qr"), "AB3DEF");
-      peindreListeAmis($("amis-liste"), [
-        { id: "a1", surnom: "Loutre verte", code: "CD4EFG", statut: "en-ligne" },
-        { id: "a2", surnom: "Hibou doré", code: "HJ5KMN", statut: "en-partie", salle: "salle-apercu-1", ouverte: true, mode: "chaine" },
-        { id: "a3", surnom: "Castor gris", code: "PQ6RST", statut: "hors-ligne" }
-      ], "amis");
-      bornerChampAjoutAmis();
-      if ($("amis-code")) $("amis-code").textContent = "AB3DEF";
-      if ($("amis-surnom")) $("amis-surnom").textContent = "Renard bleu";
-      if ($("amis-presence-note")) $("amis-presence-note").hidden = true;
-      return;
-    }
-    if (presenceApercu === "partie") {
-      amisRole = "hote";
-      salleAmisId = "salle-apercu-1";
-      game.players = [
-        { id: 1, name: "Renard bleu", seat: "car", connected: true, profilId: "hote" },
-        { id: 2, name: "Hibou doré", seat: "ami", connected: true, profilId: "invite", clientId: "invite" }
-      ];
-      game.scores = { 1: 12, 2: 8 };
-      game.started = true;
-      game.finished = false;
-      game.turn = 1;
-      game.required = "D";
-      game.typeId = "chaine";
-      setup = null;
-      if ($("setup")) $("setup").hidden = true;
-      if ($("play")) $("play").hidden = false;
-      renderGame();
-      peindreBarreAmis();
-    }
+    return window.Kekun.reseau.salles.peindreApercuPresence();
   }
 
   function magasin() {
@@ -5182,275 +4197,87 @@
   }
 
   function compteSerieDefiAmi() {
-    if (!defiAmiPartie) return true;
-    if (window.DefiAmi && window.DefiAmi.compteSerie) return window.DefiAmi.compteSerie(defiAmiPartie);
-    return defiAmiPartie.m !== "defi";
+    return window.Kekun.reseau.defiAmi.compteSerieDefiAmi();
   }
 
   function appliquerLettreDefiAmi() {
-    if (!defiAmiPartie || !defiAmiPartie.l) return;
-    game.required = defiAmiPartie.l;
-    if (defiActif()) game.defiLettre = defiAmiPartie.l;
+    return window.Kekun.reseau.defiAmi.appliquerLettreDefiAmi();
   }
 
   function restaurerDefiAmiPartie() {
-    var brut, charge;
-    brut = Stockage.lireDefiAmi();
-    if (!brut || !window.DefiAmi) return;
-    try { charge = window.DefiAmi.validerCharge(JSON.parse(brut)); } catch (error) { charge = null; }
-    defiAmiPartie = charge;
+    return window.Kekun.reseau.defiAmi.restaurerDefiAmiPartie();
   }
 
   function lirePageDefiAmi() {
-    if (!window.DefiAmi || !window.DefiAmi.lireHash) return { present: false, ok: false, charge: null };
-    try {
-      return window.DefiAmi.lireHash(location.hash || "");
-    } catch (error) {
-      return { present: String(location.hash || "").indexOf("defi=") !== -1, ok: false, charge: null };
-    }
+    return window.Kekun.reseau.defiAmi.lirePageDefiAmi();
   }
 
   function pageDuJeu() {
-    try {
-      return (location.origin || "") + (location.pathname || "/");
-    } catch (error) {
-      return window.DefiAmi ? window.DefiAmi.PAGE : "https://marack69.github.io/Roadtriphelper/";
-    }
+    return window.Kekun.reseau.defiAmi.pageDuJeu();
   }
 
   function optionsDefiAmi(rows) {
-    var champ = $("defi-ami-surnom");
-    var prenom = game.players && game.players[0] ? game.players[0].name : "";
-    var points = 0;
-    if (defiActif()) points = totalPointsDefi();
-    else if (soloActif()) points = (joueurHumainSolo() && game.scores[joueurHumainSolo().id]) || 0;
-    else if (coopActif() && window.Coop) points = window.Coop.totalEquipe(game.scores, game.players);
-    return {
-      mode: game.typeId || "chaine",
-      typeId: game.typeId || "chaine",
-      history: game.history,
-      lettreDefi: game.defiLettre || "",
-      lettre: window.DefiAmi ? window.DefiAmi.lettreDepuisHistorique(game.history, defiActif() ? game.defiLettre : "") : "",
-      joueurs: rows || [],
-      points: points,
-      chrono: game.chronoSec,
-      categorie: game.categorieId || "",
-      niveau: game.niveauId || "",
-      inclureSurnom: !!defiAmiInclureSurnom,
-      surnom: champ ? champ.value : "",
-      prenom: prenom,
-      page: pageDuJeu()
-    };
+    return window.Kekun.reseau.defiAmi.optionsDefiAmi(rows);
   }
 
   function urlDefiAmiCourant(rows) {
-    if (!window.DefiAmi) return "";
-    return window.DefiAmi.urlDefi(optionsDefiAmi(rows));
+    return window.Kekun.reseau.defiAmi.urlDefiAmiCourant(rows);
   }
 
   function peindreChampSurnomDefiAmi() {
-    var champ = $("defi-ami-surnom");
-    var check = $("defi-ami-inclure-surnom");
-    var prenom;
-    if (check) check.checked = !!defiAmiInclureSurnom;
-    if (!champ) return;
-    champ.hidden = !defiAmiInclureSurnom;
-    if (defiAmiInclureSurnom && !champ.value) {
-      prenom = game.players && game.players[0] ? game.players[0].name : "";
-      champ.value = window.DefiAmi ? window.DefiAmi.prenomCourt(prenom) : "";
-    }
+    return window.Kekun.reseau.defiAmi.peindreChampSurnomDefiAmi();
   }
 
   function peindreDefiAmiFin(rows) {
-    var box = $("defi-ami-fin");
-    var btn = $("btn-defi-ami");
-    var label = $("defi-ami-surnom-label");
-    var montrer = !!(game.finished && !game.started && window.DefiAmi && window.DefiAmi.pertinent(game.typeId || "chaine"));
-    if (box) box.hidden = !montrer;
-    if (btn) btn.textContent = window.Phrases ? window.Phrases.t("challengeFriend") : "Défier un ami";
-    if (label) label.textContent = window.Phrases ? window.Phrases.t("challengeNickname") : "Inclure mon surnom";
-    peindreChampSurnomDefiAmi();
-    if (btn) btn.classList.toggle("secondary", qrMode !== "ami");
+    return window.Kekun.reseau.defiAmi.peindreDefiAmiFin(rows);
   }
 
   function lancerDefiAmi() {
-    qrMode = "ami";
-    renderRanking();
+    return window.Kekun.reseau.defiAmi.lancerDefiAmi();
   }
 
   function scoreAmiCourant(rows) {
-    if (defiActif()) return totalPointsDefi();
-    if (soloActif()) return (joueurHumainSolo() && game.scores[joueurHumainSolo().id]) || 0;
-    if (coopActif() && window.Coop) return window.Coop.totalEquipe(game.scores, game.players);
-    return window.DefiAmi ? window.DefiAmi.scoreDepuisPartie({ joueurs: rows || [] }) : 0;
+    return window.Kekun.reseau.defiAmi.scoreAmiCourant(rows);
   }
 
   function peindreResultatDefiAmi(rows) {
-    var node = $("ranking-defi-ami");
-    var score, texte;
-    if (!node) return;
-    if (!defiAmiPartie || !game.finished || game.started || !window.DefiAmi) {
-      node.hidden = true;
-      node.textContent = "";
-      return;
-    }
-    score = scoreAmiCourant(rows);
-    texte = window.DefiAmi.texteResultat(score, defiAmiPartie.s, langUi());
-    node.hidden = false;
-    node.textContent = texte;
-    if (texte) setBubble(texte);
+    return window.Kekun.reseau.defiAmi.peindreResultatDefiAmi(rows);
   }
 
   function cacherAccueilDefiAmi() {
-    pageDefiAmi = false;
-    document.body.classList.remove("page-defi-ami");
-    if ($("panel-defi-ami")) $("panel-defi-ami").hidden = true;
-    if ($("panel-jeu")) $("panel-jeu").hidden = false;
+    return window.Kekun.reseau.defiAmi.cacherAccueilDefiAmi();
   }
 
   function peindreAccueilDefiAmi() {
-    var titre = $("defi-ami-titre");
-    var texte = $("defi-ami-texte");
-    var relever = $("btn-defi-ami-relever");
-    var accueil = $("btn-defi-ami-accueil");
-    if (titre) titre.textContent = window.Phrases ? window.Phrases.t("challengeTitle") : "Défi d'un ami";
-    if (texte && window.DefiAmi) texte.textContent = window.DefiAmi.texteAccueil(defiAmiCharge, langUi());
-    if (relever) relever.textContent = window.Phrases ? window.Phrases.t("challengeAccept") : "Relever le défi";
-    if (accueil) accueil.textContent = window.Phrases ? window.Phrases.t("goHome") : "Accueil";
+    return window.Kekun.reseau.defiAmi.peindreAccueilDefiAmi();
   }
 
   function montrerAccueilDefiAmi(charge) {
-    defiAmiCharge = charge;
-    pageDefiAmi = true;
-    pageResultat = false;
-    partiesOuvertes = false;
-    document.body.classList.add("page-defi-ami");
-    document.body.classList.remove("page-resultat", "page-parties", "partie-terminee", "partie-en-cours");
-    if ($("panel-defi-ami")) $("panel-defi-ami").hidden = false;
-    if ($("panel-resultat")) $("panel-resultat").hidden = true;
-    if ($("panel-parties")) $("panel-parties").hidden = true;
-    if ($("panel-jeu")) $("panel-jeu").hidden = true;
-    if ($("panel-propos")) $("panel-propos").hidden = true;
-    peindreAccueilDefiAmi();
+    return window.Kekun.reseau.defiAmi.montrerAccueilDefiAmi(charge);
   }
 
   function ignorerDefiAmiInvalide() {
-    var message = window.DefiAmi ? window.DefiAmi.texteInvalide(langUi()) : "Ce lien de défi n'est pas valide.";
-    try { history.replaceState(null, "", location.pathname + location.search); } catch (error) {
-      location.hash = "";
-    }
-    cacherAccueilDefiAmi();
-    setSetupMsg(message);
-    renderGame();
+    return window.Kekun.reseau.defiAmi.ignorerDefiAmiInvalide();
   }
 
   function quitterAccueilDefiAmi() {
-    try { history.replaceState(null, "", location.pathname + location.search); } catch (error) {
-      location.hash = "";
-    }
-    defiAmiCharge = null;
-    cacherAccueilDefiAmi();
-    renderGame();
+    return window.Kekun.reseau.defiAmi.quitterAccueilDefiAmi();
   }
 
   function appliquerDefiAmiAuSetup(etat) {
-    var type;
-    if (!etat || !defiAmiCharge || !window.Noms) return false;
-    type = window.Noms.partyType(defiAmiCharge.m);
-    if (!type) return false;
-    etat.typeId = defiAmiCharge.m;
-    etat.pendingTypeId = defiAmiCharge.m;
-    etat.chronoSec = defiAmiCharge.t || etat.chronoSec || 15;
-    etat.categorieId = defiAmiCharge.c || "";
-    etat.niveauId = defiAmiCharge.k || "";
-    etat.defi = defiAmiCharge.m === "defi";
-    etat.solo = defiAmiCharge.m === "solo";
-    etat.elimination = defiAmiCharge.m === "elimination";
-    etat.coop = defiAmiCharge.m === "coop";
-    if (etat.coop && !etat.objectifCoop) etat.objectifCoop = "points";
-    etat.soloCatFaite = true;
-    if (etat.solo && etat.names && etat.names.length > 1) {
-      etat.names = [etat.names[0]];
-      etat.count = 1;
-    }
-    etat.phase = "done";
-    etat.prompt = "";
-    return true;
+    return window.Kekun.reseau.defiAmi.appliquerDefiAmiAuSetup(etat);
   }
 
   function releverDefiAmi() {
-    if (!defiAmiCharge) return;
-    unlockAudio();
-    planMusique("commencer");
-    cacherAccueilDefiAmi();
-    try { history.replaceState(null, "", location.pathname + location.search); } catch (error) {
-      location.hash = "";
-    }
-    if (game.started) {
-      hush();
-      game.started = false;
-      game.finished = false;
-    }
-    chargerSons();
-    inscription = { voixFinie: 0, ecouteDepuis: 0, ecouteMs: 0, relances: 0, silence: false, niveau: 0 };
-    var anciens = lireJoueursSauves();
-    if (defiAmiCharge.m === "solo" && anciens.length) anciens = [anciens[0]];
-    if (anciens.length) {
-      setup = {
-        phase: "ask-same",
-        names: anciens,
-        prompt: window.Noms.questionMemesJoueurs(anciens, window.Phrases && window.Phrases.lang() === "en")
-      };
-    } else {
-      setup = window.Noms.blankSetup();
-      if (defiAmiCharge.m === "solo") {
-        setup.solo = true;
-        setup.count = 1;
-      }
-    }
-    preparerParole(setup.prompt);
-    setSetupMsg("");
-    buildNumpad();
-    renderGame();
-    speakStep();
+    return window.Kekun.reseau.defiAmi.releverDefiAmi();
   }
 
   function quitterSalon() {
-    oublierExtraits();
-    if (idleSweep) {
-      clearInterval(idleSweep);
-      idleSweep = 0;
-    }
-    if (guestPulse) {
-      clearInterval(guestPulse);
-      guestPulse = 0;
-    }
-    if (roomLink) {
-      try { roomLink.publish({ type: "bye", from: roomRole === "guest" ? guestId : "host", code: roomCode }); } catch (error) {}
-      try { roomLink.close(); } catch (error) {}
-      roomLink = null;
-    }
-    roomRole = "solo";
-    roomCode = "";
-    roomBroker = "";
-    pendingJoin = false;
-    Stockage.oublierSalon();
-    if ($("room-card")) $("room-card").hidden = true;
-    if ($("guest-join")) $("guest-join").hidden = true;
-    if ($("room-status")) $("room-status").hidden = true;
-    renderRoom();
+    return window.Kekun.reseau.rejoindre.quitterSalon();
   }
 
   function finirOuQuitter() {
-    if (amisRole === "invite") {
-      quitterPartieInvite();
-      return;
-    }
-    if (game.started && game.players && game.players.length) {
-      endGame();
-      return;
-    }
-    terminerPartie();
+    return window.Kekun.reseau.salles.finirOuQuitter();
   }
 
   function terminerPartie() {
@@ -9832,21 +8659,7 @@
   }
 
   function quitterPartieInvite() {
-    var store = magasinAmisLocal();
-    var etat = store ? store.lire() : null;
-    var salle = salleAmisId;
-    if (salleAmisLien) {
-      try { salleAmisLien.fermer(); } catch (error) { /* ignore */ }
-      salleAmisLien = null;
-    }
-    if (salle && window.Amis && etat && window.Amis.deconnecterSalle) {
-      window.Amis.deconnecterSalle({ etat: etat, salle: salle }).catch(function () {});
-    }
-    amisRole = "";
-    salleAmisId = "";
-    amisSeq = 0;
-    amisProposition = null;
-    terminerPartie();
+    return window.Kekun.reseau.salles.quitterPartieInvite();
   }
 
   function renderEnroll() {
@@ -10114,9 +8927,7 @@
   }
 
   function oublierDefiAmiLance() {
-    defiAmiCharge = null;
-    defiAmiPartie = null;
-    Stockage.oublierDefiAmi();
+    return window.Kekun.reseau.defiAmi.oublierDefiAmiLance();
   }
 
   function lancerContre() {
@@ -11803,6 +10614,129 @@
     });
   }
 
+  function brancherReseau() {
+    var api = window.Kekun && window.Kekun.jeu;
+    if (!api) return;
+    api.Stockage = Stockage;
+    api.stopListening = stopListening;
+    api.announceTurn = announceTurn;
+    api.applyLang = applyLang;
+    api.assurerProfilAmis = assurerProfilAmis;
+    api.bornerChampAjoutAmis = bornerChampAjoutAmis;
+    api.buildNumpad = buildNumpad;
+    api.chargerSons = chargerSons;
+    api.claudiaOn = claudiaOn;
+    api.clearNudges = clearNudges;
+    api.copyText = copyText;
+    api.demarrerPresence = demarrerPresence;
+    api.dessinerQr = dessinerQr;
+    api.dessinerQrAmis = dessinerQrAmis;
+    api.endGame = endGame;
+    api.fermerAmis = fermerAmis;
+    api.holdHostMic = holdHostMic;
+    api.hush = hush;
+    api.joueurHumainSolo = joueurHumainSolo;
+    api.journalVoix = journalVoix;
+    api.lireJoueursSauves = lireJoueursSauves;
+    api.listenTurn = listenTurn;
+    api.magasinAmisLocal = magasinAmisLocal;
+    api.montrerEchecConnexion = montrerEchecConnexion;
+    api.montrerMsgAmis = montrerMsgAmis;
+    api.onQuiHeard = onQuiHeard;
+    api.oublierExtraits = oublierExtraits;
+    api.pageDuJeu = pageDuJeu;
+    api.passTurn = passTurn;
+    api.peindreApercuPresence = peindreApercuPresence;
+    api.peindreListeAmis = peindreListeAmis;
+    api.planMusique = planMusique;
+    api.preparerParole = preparerParole;
+    api.publishRoom = publishRoom;
+    api.recevoirVoix = recevoirVoix;
+    api.recevoirVote = recevoirVote;
+    api.rejoindrePartieAmi = rejoindrePartieAmi;
+    api.remoteTurn = remoteTurn;
+    api.renderRanking = renderRanking;
+    api.retryTurn = retryTurn;
+    api.sanitizeHistory = sanitizeHistory;
+    api.selectTab = selectTab;
+    api.setGameMsg = setGameMsg;
+    api.setSetupMsg = setSetupMsg;
+    api.setVoiceState = setVoiceState;
+    api.speak = speak;
+    api.speakStep = speakStep;
+    api.takeTurnUtterance = takeTurnUtterance;
+    api.terminerPartie = terminerPartie;
+    api.texteAmis = texteAmis;
+    api.unlockAudio = unlockAudio;
+    api.amisCreationOuverte = function () { return amisCreationOuverte; };
+    api.amisOuverts = function () { return amisOuverts; };
+    api.amisPeriode = function () { return amisPeriode; };
+    api.amisProposition = function () { return amisProposition; };
+    api.amisVue = function () { return amisVue; };
+    api.codeAmiEnAttente = function () { return codeAmiEnAttente; };
+    api.creationProfilAmis = function () { return creationProfilAmis; };
+    api.defiAmiCharge = function () { return defiAmiCharge; };
+    api.defiAmiInclureSurnom = function () { return defiAmiInclureSurnom; };
+    api.defiAmiPartie = function () { return defiAmiPartie; };
+    api.guestId = function () { return guestId; };
+    api.guestPulse = function () { return guestPulse; };
+    api.guestSpokenTurn = function () { return guestSpokenTurn; };
+    api.guestVote = function () { return guestVote; };
+    api.hearToken = function () { return hearToken; };
+    api.idleSweep = function () { return idleSweep; };
+    api.langPinned = function () { return langPinned; };
+    api.liaisonApercu = function () { return liaisonApercu; };
+    api.liaisonsCache = function () { return liaisonsCache; };
+    api.magasinAmis = function () { return magasinAmis; };
+    api.micDenied = function () { return micDenied; };
+    api.micEmbedded = function () { return micEmbedded; };
+    api.pendingQui = function () { return pendingQui; };
+    api.presenceApercu = function () { return presenceApercu; };
+    api.presenceTimer = function () { return presenceTimer; };
+    api.qrMode = function () { return qrMode; };
+    api.resumeToken = function () { return resumeToken; };
+    api.roomBroker = function () { return roomBroker; };
+    api.roomCode = function () { return roomCode; };
+    api.roomLink = function () { return roomLink; };
+    api.salleAmisId = function () { return salleAmisId; };
+    api.salleAmisLien = function () { return salleAmisLien; };
+    api.serveurAmisOk = function () { return serveurAmisOk; };
+    api.voteApercu = function () { return voteApercu; };
+    api.setAmisEcouteCode = function (v) { amisEcouteCode = v; };
+    api.setAmisProposition = function (v) { amisProposition = v; };
+    api.setAmisRole = function (v) { amisRole = v; };
+    api.setAmisSeq = function (v) { amisSeq = v; };
+    api.setCodeAmiEnAttente = function (v) { codeAmiEnAttente = v; };
+    api.setCreationProfilAmis = function (v) { creationProfilAmis = v; };
+    api.setDefiAmiCharge = function (v) { defiAmiCharge = v; };
+    api.setDefiAmiPartie = function (v) { defiAmiPartie = v; };
+    api.setGuestId = function (v) { guestId = v; };
+    api.setGuestPulse = function (v) { guestPulse = v; };
+    api.setGuestSpokenTurn = function (v) { guestSpokenTurn = v; };
+    api.setGuestVote = function (v) { guestVote = v; };
+    api.setHearToken = function (v) { hearToken = v; };
+    api.setIdleSweep = function (v) { idleSweep = v; };
+    api.setInscription = function (v) { inscription = v; };
+    api.setLiaisonApercu = function (v) { liaisonApercu = v; };
+    api.setLiaisonsCache = function (v) { liaisonsCache = v; };
+    api.setMagasinAmis = function (v) { magasinAmis = v; };
+    api.setPageDefiAmi = function (v) { pageDefiAmi = !!v; };
+    api.setPendingJoin = function (v) { pendingJoin = v; };
+    api.setPresenceApercu = function (v) { presenceApercu = v; };
+    api.setPresenceTimer = function (v) { presenceTimer = v; };
+    api.setQrMode = function (v) { qrMode = v; };
+    api.setResumeToken = function (v) { resumeToken = v; };
+    api.setRoomBroker = function (v) { roomBroker = v; };
+    api.setRoomCode = function (v) { roomCode = v; };
+    api.setRoomLang = function (v) { roomLang = v; };
+    api.setRoomLink = function (v) { roomLink = v; };
+    api.setRoomRole = function (v) { roomRole = v; };
+    api.setSalleAmisId = function (v) { salleAmisId = v; };
+    api.setSalleAmisLien = function (v) { salleAmisLien = v; };
+    api.setServeurAmisOk = function (v) { serveurAmisOk = v; };
+    api.setSetup = function (v) { setup = v; };
+  }
+
   function boot() {
     if (!window.Noms || typeof window.Noms.chainLetter !== "function" ||
         !window.Personnes || typeof window.Personnes.lookup !== "function" ||
@@ -11821,13 +10755,16 @@
         !window.Defi || typeof window.Defi.duJour !== "function" ||
         !Stockage || typeof Stockage.lireSession !== "function" ||
         !window.Kekun || !window.Kekun.ecrans || !window.Kekun.ecrans.accueil || !window.Kekun.ecrans.fin ||
-        !window.Kekun.modes || !window.Kekun.modes.commun || !window.Kekun.modes.solo) {
+        !window.Kekun.modes || !window.Kekun.modes.commun || !window.Kekun.modes.solo ||
+        !window.Kekun.reseau || !window.Kekun.reseau.amisUi || !window.Kekun.reseau.salles ||
+        !window.Kekun.reseau.rejoindre || !window.Kekun.reseau.defiAmi || !window.Kekun.reseau.vote) {
       var bootError = $("boot-error");
       bootError.hidden = false;
       bootError.textContent = "Un fichier du jeu n'a pas chargé. Vérifie que les fichiers sont au complet.";
       return;
     }
     brancherEcrans();
+    brancherReseau();
     try {
       var reglageTraces = Stockage.lireTracesCompletes();
       if (reglageTraces === "0") tracesCompletes = false;
@@ -12083,70 +11020,11 @@
   }
 
   function publishRoom() {
-    if (roomRole !== "host" || !roomLink || !window.Salon) return;
-    var people = [];
-    var i;
-    for (i = 0; i < game.players.length; i++) {
-      var player = game.players[i];
-      people.push({
-        id: player.id,
-        name: player.name,
-        seat: player.seat || "car",
-        clientId: player.clientId || "",
-        connected: player.connected !== false,
-        score: game.scores[player.id] || 0
-      });
-    }
-    var recent = game.history.slice(-12);
-    roomLink.publish({
-      type: "state",
-      from: "host",
-      code: roomCode,
-      players: people,
-      turn: game.turn,
-      required: game.required,
-      scores: game.scores,
-      history: recent,
-      counts: game.counts,
-      started: game.started,
-      finished: game.finished,
-      ask: pendingQui ? "qui:" + pendingQui.spoken : "",
-      langue: window.Phrases ? window.Phrases.lang() : "fr",
-      courtier: roomBroker,
-      notice: $("game-msg") ? $("game-msg").textContent : "",
-      vote: window.Vote ? window.Vote.bulletin(game.vote, game.players) : null
-    });
-    renderRoom();
+    return window.Kekun.reseau.rejoindre.publishRoom();
   }
 
   function renderRoom() {
-    var code = $("room-code");
-    var link = $("room-link");
-    var people = $("room-people");
-    var status = $("room-status");
-    var card = $("room-card");
-    if (card) card.hidden = roomRole !== "host" || !roomCode;
-    if (code && roomRole === "host") code.textContent = roomCode;
-    if (link && roomRole === "host") {
-      link.textContent = window.Salon.roomUrl(location.href, roomCode, roomBroker);
-      link.href = link.textContent;
-    }
-    if (people && roomRole === "host") {
-      var names = [];
-      var i;
-      for (i = 0; i < game.players.length; i++) {
-        var player = game.players[i];
-        if (player.seat === "phone") {
-          names.push(player.name + (player.connected === false ? " (parti)" : ""));
-        }
-      }
-      people.textContent = names.length ? "Cellulaires : " + names.join(", ") : "En attente d'un cellulaire.";
-    }
-    if (status) {
-      status.hidden = roomRole === "solo";
-      if (roomRole === "host") status.textContent = "Partie " + roomCode + " · l'écran de l'auto est l'arbitre.";
-      if (roomRole === "guest") status.textContent = guestOwnsTurn() ? "À toi." : "Tu suis la partie " + roomCode + ".";
-    }
+    return window.Kekun.reseau.rejoindre.renderRoom();
   }
 
   function claudiaOccupe() {
@@ -12437,320 +11315,39 @@
   }
 
   function hostReceive(message) {
-    if (!message || message.from === "host" || roomRole !== "host") return;
-    if (message.type === "voix") {
-      recevoirVoix(message);
-      return;
-    }
-    if (message.type === "join") {
-      var before = game.players.length;
-      var added = window.Salon.upsertPhone(game.players, game.nextId, message.from, message.name);
-      game.nextId = added.nextId;
-      if (added.joined && game.scores) game.scores[game.players[game.players.length - 1].id] = 0;
-      if (added.joined) {
-        var last = game.players[game.players.length - 1];
-        if (last) last.seen = Date.now();
-        var line = window.Salon.welcomeLine(message.name);
-        if (line) {
-          setBubble(line);
-          if (claudiaOn()) speak(line, function () {
-            if (setup) speakStep("salon");
-            else if (game.started) listenTurn();
-          }, "salon");
-        }
-      }
-      if (added.joined || game.players.length !== before) {
-        saveGame();
-        renderGame();
-      }
-      publishRoom();
-      return;
-    }
-    if (message.type === "hi") {
-      var known = false;
-      var i;
-      for (i = 0; i < game.players.length; i++) {
-        if (game.players[i].clientId === message.from && game.players[i].connected) known = true;
-      }
-      window.Salon.markHi(game.players, message.from, Date.now());
-      if (!known) publishRoom();
-      renderRoom();
-      return;
-    }
-    if (message.type === "bye") {
-      window.Salon.markBye(game.players, message.from, Date.now());
-      clearNudges();
-      renderGame();
-      publishRoom();
-      if (remoteTurn()) holdHostMic(game.players[game.turn]);
-      return;
-    }
-    if (message.type === "vote") {
-      recevoirVote(message);
-      return;
-    }
-    if (message.type === "play" || message.type === "context") {
-      if (!window.Salon.acceptRemotePlay(game, message.from)) return;
-      if (pendingQui) {
-        onQuiHeard(message.text || "");
-        return;
-      }
-      takeTurnUtterance(message.text || "");
-    }
+    return window.Kekun.reseau.rejoindre.hostReceive(message);
   }
 
   function invitePhones() {
-    if (roomRole === "guest") return;
-    var code = roomCode || window.Salon.makeCode();
-    if ($("invite-code")) $("invite-code").textContent = code;
-    openHost(code).then(function () {
-      var url = window.Salon.roomUrl(location.href, code, roomBroker);
-      if ($("room-link")) {
-        $("room-link").textContent = url;
-        $("room-link").href = url;
-      }
-      if (navigator.share) {
-        navigator.share({ title: "Le jeu des noms", text: "Rejoins la partie " + code, url: url }).then(function () {}, function () {
-          copyText(url);
-        });
-      } else {
-        copyText(url);
-      }
-    });
+    return window.Kekun.reseau.rejoindre.invitePhones();
   }
 
   function openHost(code) {
-    roomRole = "host";
-    roomCode = code;
-    Stockage.ecrireHote(code);
-    var card = $("room-card");
-    if (card) card.hidden = false;
-    renderRoom();
-    if (roomLink) {
-      try { roomLink.close(); } catch (error) { /* déjà fermé */ }
-      roomLink = null;
-    }
-    return window.Transport.chooseBroker(window.Salon.topicFor(code), {
-      prefer: Stockage.lireCourtier(),
-      timeout: 6000,
-      onEvent: function (ev) {
-        journalVoix("mqtt", [ev.broker || "", ev.step || "", ev.url || "", ev.code ? "code=" + ev.code : "", ev.raison || "", typeof ev.readyState === "number" ? "readyState=" + ev.readyState : "", ev.ms ? ev.ms + " ms" : ""].join(" ").replace(/\s+/g, " ").trim());
-      }
-    }).then(function (result) {
-      var link = result.link;
-      if (roomRole !== "host" || roomCode !== code) {
-        link.close();
-        return;
-      }
-      roomBroker = result.broker.id;
-      Stockage.ecrireCourtier(roomBroker);
-      journalVoix("mqtt", "retenu " + result.broker.id + " " + result.broker.url);
-      roomLink = link;
-      link.subscribe(hostReceive);
-      if ($("room-hint")) $("room-hint").textContent = "Un ami ouvre le lien et entre son prénom.";
-      if (idleSweep) clearInterval(idleSweep);
-      idleSweep = setInterval(function () {
-        if (roomRole !== "host") return;
-        var current = game.players[game.turn];
-        var swept = window.Salon.dropIdle(game.players, game.turn, Date.now(), 30000);
-        if (!swept.removed) return;
-        var gone = current && swept.players.indexOf(current) === -1;
-        game.players = swept.players;
-        game.turn = swept.turn;
-        if (voteOuvert() && window.Vote && window.Vote.tousOntVote(game.vote, game.players)) {
-          game.vote = window.Vote.clore(game.vote);
-        }
-        saveGame();
-        renderGame();
-        publishRoom();
-        if (gone && game.started && !game.finished) announceTurn();
-      }, 5000);
-      publishRoom();
-      renderRoom();
-    }).catch(function (error) {
-      roomRole = "solo";
-      roomLink = null;
-      roomBroker = "";
-      if ($("room-card")) $("room-card").hidden = true;
-      if ($("room-hint")) $("room-hint").textContent = "";
-      var cause = error && error.message ? error.message : "Courtier injoignable";
-      journalVoix("mqtt", "multijoueur indisponible. Le jeu solo et le relais continuent. " + cause);
-      montrerEchecConnexion(cause + ". Le jeu continue en solo.");
-      renderRoom();
-    });
+    return window.Kekun.reseau.rejoindre.openHost(code);
   }
 
   function guestOwnsTurn() {
-    var current = game.players[game.turn];
-    return !!(current && current.clientId === guestId && current.connected !== false);
+    return window.Kekun.reseau.rejoindre.guestOwnsTurn();
   }
 
   function applyGuestSnapshot(message) {
-    if (!message || message.type !== "state") return;
-    var etaitFinie = !!game.finished;
-    var people = [];
-    var scores = {};
-    var i;
-    for (i = 0; i < message.players.length; i++) {
-      var player = message.players[i];
-      people.push({
-        id: player.id,
-        name: player.name,
-        seat: player.seat,
-        clientId: player.clientId,
-        connected: player.connected
-      });
-      scores[player.id] = player.score || 0;
-    }
-    game.players = people;
-    game.scores = message.scores || scores;
-    game.turn = message.turn || 0;
-    game.required = message.required || null;
-    game.history = sanitizeHistory(message.history || []);
-    game.counts = message.counts || {};
-    game.started = !!message.started;
-    game.finished = !!message.finished;
-    game.remoteAsk = message.ask || "";
-    if (window.Vote) {
-      game.vote = window.Vote.lireEtat(message.vote);
-      if (message.vote && message.vote.totaux) game.vote.totaux = message.vote.totaux;
-      if (message.vote && typeof message.vote.recus === "number") game.vote.recus = message.vote.recus;
-      if (message.vote && typeof message.vote.attendus === "number") game.vote.attendus = message.vote.attendus;
-    }
-    if (message.langue === "en" || message.langue === "fr") {
-      roomLang = message.langue;
-      if (!langPinned && window.Phrases && window.Phrases.lang() !== message.langue) applyLang(message.langue, false);
-    }
-    if (message.notice) setGameMsg(message.notice, "ok");
-    if (game.started || game.finished) {
-      $("play").hidden = false;
-      if ($("guest-join")) $("guest-join").hidden = true;
-      selectTab("jeu");
-    }
-    renderGame();
-    if (!etaitFinie && game.finished && roomRole === "guest") {
-      var dit = $("ranking-winner") ? $("ranking-winner").textContent : "";
-      if (dit && claudiaOn()) speak(dit, function () {}, "fin");
-    }
-    if (guestOwnsTurn() && guestSpokenTurn !== game.turn && !game.finished) {
-      guestSpokenTurn = game.turn;
-      var guestPlayer = game.players[game.turn];
-      var guestCue = guestPlayer ? window.Noms.turnCue(guestPlayer.name, game.required) : "À toi.";
-      speak(guestCue || "À toi.", function () {
-        if (micEmbedded || micDenied) {
-          setVoiceState("");
-          renderGame();
-          return;
-        }
-        listenTurn();
-      }, "invite");
-    }
+    return window.Kekun.reseau.rejoindre.applyGuestSnapshot(message);
   }
 
   function submitGuestJoin(event) {
-    event.preventDefault();
-    var name = $("guest-name").value.replace(/\s+/g, " ").trim();
-    if (!name) {
-      $("guest-error").hidden = false;
-      $("guest-error").textContent = "Écris ton prénom.";
-      return;
-    }
-    $("guest-error").hidden = true;
-    window.Salon.writeGuestName(Stockage.magasinLocal(), name);
-    joinGuest(roomCode, name);
+    return window.Kekun.reseau.rejoindre.submitGuestJoin(event);
   }
 
   function joinGuest(code, name) {
-    roomRole = "guest";
-    roomCode = code;
-    if (!guestId) guestId = "p" + Math.random().toString(36).slice(2, 10);
-    try {
-      Stockage.ecrireInvite(code, guestId, name);
-    } catch (error) { /* privé */ }
-    $("guest-join").hidden = false;
-    $("guest-wait").hidden = false;
-    $("guest-wait").textContent = "Connexion à la partie " + code + "…";
-    var courtier = window.Salon.readBroker(location.search);
-    window.Transport.chooseBroker(window.Salon.topicFor(code), {
-      only: courtier,
-      timeout: 6000,
-      onEvent: function (ev) {
-        journalVoix("mqtt", [ev.broker || "", ev.step || "", ev.url || "", ev.code ? "code=" + ev.code : "", typeof ev.readyState === "number" ? "readyState=" + ev.readyState : "", ev.ms ? ev.ms + " ms" : ""].join(" ").replace(/\s+/g, " ").trim());
-      }
-    }).then(function (result) {
-      var link = result.link;
-      roomBroker = result.broker.id;
-      journalVoix("mqtt", "retenu " + result.broker.id + " " + result.broker.url);
-      roomLink = link;
-      link.subscribe(function (message) {
-        if (!message || message.from === guestId) return;
-        if (message.type === "voix") {
-          recevoirVoix(message);
-          return;
-        }
-        if (message.type === "relance") {
-          if (!guestOwnsTurn() || message.turn !== game.turn || !claudiaOn()) return;
-          setBubble(message.text || "");
-          speak(message.text || "", function () {
-            if (guestOwnsTurn() && !remoteTurn()) listenTurn();
-          }, "relance-invite");
-          return;
-        }
-        if (message.type === "state") applyGuestSnapshot(message);
-      });
-      function hello(type) {
-        link.publish({ type: type, from: guestId, name: name, code: code });
-      }
-      hello("join");
-      guestPulse = setInterval(function () { hello("hi"); }, 8000);
-      $("guest-wait").textContent = "Tu es dans la partie.";
-    if ($("guest-form")) $("guest-form").hidden = true;
-      window.addEventListener("pagehide", function () {
-        try { link.publish({ type: "bye", from: guestId }); } catch (error) { /* parti */ }
-      });
-    }).catch(function (error) {
-      var cause = error && error.message ? error.message : "Courtier injoignable";
-      journalVoix("mqtt", "invitation impossible. Le jeu solo et le relais continuent. " + cause);
-      montrerEchecConnexion(cause + ". Réessaie avec le lien de l'hôte.");
-    });
+    return window.Kekun.reseau.rejoindre.joinGuest(code, name);
   }
 
   function showGuestJoin(code) {
-    pendingJoin = true;
-    roomCode = code;
-    hearToken += 1;
-    resumeToken += 1;
-    stopListening();
-    setVoiceState("");
-    $("guest-join").hidden = false;
-    $("guest-code").textContent = code;
-    $("setup").hidden = true;
-    var saved = window.Salon.readGuestName(Stockage.magasinLocal());
-    if (saved && $("guest-name") && !$("guest-name").value) $("guest-name").value = saved;
-    selectTab("jeu");
+    return window.Kekun.reseau.rejoindre.showGuestJoin(code);
   }
 
   function bootRoom() {
-    var code = window.Salon.readCode(location.search);
-    var hostRaw = "";
-    var guestRaw = "";
-    hostRaw = Stockage.lireHoteBrut();
-    guestRaw = Stockage.lireInviteBrut();
-    var hostSaved = null;
-    var guestSaved = null;
-    try { hostSaved = hostRaw ? JSON.parse(hostRaw) : null; } catch (error) { hostSaved = null; }
-    try { guestSaved = guestRaw ? JSON.parse(guestRaw) : null; } catch (error) { guestSaved = null; }
-    if (hostSaved && hostSaved.code && (!code || code === hostSaved.code)) {
-      openHost(hostSaved.code);
-      return;
-    }
-    if (code) {
-      showGuestJoin(code);
-      if (guestSaved && guestSaved.code === code && guestSaved.name) {
-        guestId = guestSaved.id || "";
-        joinGuest(code, guestSaved.name);
-      }
-    }
+    return window.Kekun.reseau.rejoindre.bootRoom();
   }
 
   if (document.readyState === "loading") {
