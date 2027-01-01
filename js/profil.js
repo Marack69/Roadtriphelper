@@ -55,6 +55,180 @@
     };
   }
 
+  var MAX_NOMS_PARTIE = 100;
+  var MAX_NOMS_PROFIL = 200;
+  var MAX_MODES = 40;
+
+  function objet(value) {
+    return !!value && typeof value === "object" && !Array.isArray(value);
+  }
+
+  function compte(value) {
+    return typeof value === "number" && isFinite(value) && value > 0 ? Math.floor(value) : 0;
+  }
+
+  function score(value) {
+    return typeof value === "number" && isFinite(value) ? value : 0;
+  }
+
+  function propreCelebrite(value) {
+    return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, 120) : "";
+  }
+
+  function cleCelebrite(value) {
+    var text = propreCelebrite(value);
+    if (typeof text.normalize === "function") text = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return text.toLowerCase();
+  }
+
+  function listeCelebrites(list) {
+    var out = [];
+    if (!Array.isArray(list)) return out;
+    for (var i = 0; i < list.length && out.length < MAX_NOMS_PARTIE; i++) {
+      var nom = propreCelebrite(list[i]);
+      if (nom) out.push(nom);
+    }
+    return out;
+  }
+
+  function modeBase(mode) {
+    return String(mode || "").split(" · ")[0].replace(/\s+/g, " ").trim().slice(0, 80);
+  }
+
+  function soloHistorique(mode, contreClaudia) {
+    if (typeof contreClaudia === "boolean") return contreClaudia;
+    var base = modeBase(mode).toLowerCase();
+    return base === "solo contre claudia" || base === "solo vs claudia" || base === "solo";
+  }
+
+  function ajouterMode(stats, ligne) {
+    var mode = modeBase(ligne.mode);
+    var key = mode.toLowerCase();
+    var contreClaudia = soloHistorique(ligne.mode, ligne.contreClaudia);
+    var cible = null;
+    var i;
+    for (i = 0; i < stats.length; i++) {
+      if (stats[i].mode.toLowerCase() === key && stats[i].contreClaudia === contreClaudia) {
+        cible = stats[i];
+        break;
+      }
+    }
+    if (!cible) {
+      if (stats.length >= MAX_MODES) {
+        mode = "";
+        key = "";
+        for (i = 0; i < stats.length; i++) {
+          if (stats[i].mode === "" && stats[i].contreClaudia === contreClaudia) cible = stats[i];
+        }
+      }
+      if (!cible) {
+        cible = { mode: mode, contreClaudia: contreClaudia, parties: 0, victoires: 0, victoiresClaudia: 0, resultatsInconnus: 0, meilleurScore: score(ligne.meilleurScore !== undefined ? ligne.meilleurScore : ligne.points) };
+        stats.push(cible);
+      }
+    }
+    var gagne = ligne.gagne === true;
+    cible.parties += ligne.cumul ? compte(ligne.parties) : 1;
+    cible.victoires += ligne.cumul ? compte(ligne.victoires) : (gagne ? 1 : 0);
+    cible.victoiresClaudia += ligne.cumul ? compte(ligne.victoiresClaudia) : (gagne && contreClaudia ? 1 : 0);
+    cible.resultatsInconnus += ligne.cumul ? compte(ligne.resultatsInconnus) : (typeof ligne.gagne === "boolean" ? 0 : 1);
+    var meilleur = score(ligne.meilleurScore !== undefined ? ligne.meilleurScore : ligne.points);
+    if (meilleur > cible.meilleurScore) cible.meilleurScore = meilleur;
+  }
+
+  function ajouterCelebrites(cumul, list) {
+    var index = Object.create(null);
+    var i, nom, key, nombre;
+    for (i = 0; i < cumul.length; i++) index[cleCelebrite(cumul[i].nom)] = cumul[i];
+    for (i = 0; i < list.length; i++) {
+      nom = propreCelebrite(typeof list[i] === "string" ? list[i] : (objet(list[i]) ? list[i].nom : ""));
+      if (!nom) continue;
+      nombre = typeof list[i] === "string" ? 1 : compte(list[i].nombre);
+      if (!nombre) continue;
+      key = cleCelebrite(nom);
+      if (index[key]) index[key].nombre += nombre;
+      else {
+        index[key] = { nom: nom, nombre: nombre };
+        cumul.push(index[key]);
+      }
+    }
+    if (cumul.length > MAX_NOMS_PROFIL) {
+      var ordre = cumul.map(function (item, position) { return { item: item, position: position }; });
+      ordre.sort(function (a, b) { return b.item.nombre - a.item.nombre || a.position - b.position; });
+      cumul.length = 0;
+      for (i = 0; i < MAX_NOMS_PROFIL; i++) cumul.push(ordre[i].item);
+    }
+  }
+
+  function statsDesDernieres(hist) {
+    var out = { statsModes: [], nomsNommes: [] };
+    var i;
+    for (i = hist.length - 1; i >= 0; i--) {
+      ajouterMode(out.statsModes, hist[i]);
+      ajouterCelebrites(out.nomsNommes, listeCelebrites(hist[i].noms));
+    }
+    return out;
+  }
+
+  function jeuTermine(partie) {
+    var jeu = null;
+    try {
+      if (typeof globalThis !== "undefined") {
+        if (globalThis.Kekun && globalThis.Kekun.jeu) jeu = globalThis.Kekun.jeu.game;
+        if (!jeu || jeu.finished !== true) {
+          var stockage = globalThis.Kekun && globalThis.Kekun.stockage;
+          if (stockage && stockage.lireSession && stockage.CLES) jeu = stockage.lireSession(stockage.CLES.jeu);
+        }
+      }
+    } catch (error) { return null; }
+    if (!objet(jeu) || jeu.finished !== true || !Array.isArray(jeu.players) || !Array.isArray(jeu.history)) return null;
+    var joueurs = Array.isArray(partie.joueurs) ? partie.joueurs : [];
+    if (!joueurs.length) return null;
+    /* Ne pas reprendre les noms d'une autre partie gardée dans l'onglet. */
+    for (var i = 0; i < joueurs.length; i++) {
+      var row = joueurs[i];
+      if (!row || !propreNom(row.name)) continue;
+      var trouve = false;
+      for (var j = 0; j < jeu.players.length; j++) {
+        var joueur = jeu.players[j];
+        if (joueur && cleNom(joueur.name) === cleNom(row.name)) {
+          var points = jeu.scores && jeu.scores[joueur.id] ? jeu.scores[joueur.id] : 0;
+          if (score(points) === score(row.points)) trouve = true;
+        }
+      }
+      if (!trouve) return null;
+    }
+    return jeu;
+  }
+
+  function nomsDuJeu(jeu, prenom) {
+    var out = [];
+    if (!jeu || jeu.typeId === "vrai-faux" || !Array.isArray(jeu.history)) return out;
+    for (var i = 0; i < jeu.history.length; i++) {
+      var item = jeu.history[i];
+      if (!objet(item) || item.kind === "faux") continue;
+      var auteur = item.playerName;
+      if (item.playerId != null && Array.isArray(jeu.players)) {
+        for (var j = 0; j < jeu.players.length; j++) {
+          if (jeu.players[j] && jeu.players[j].id === item.playerId) {
+            auteur = jeu.players[j].name;
+            break;
+          }
+        }
+      }
+      if (cleNom(auteur) === cleNom(prenom) && propreCelebrite(item.name)) out.push(propreCelebrite(item.name));
+    }
+    return listeCelebrites(out);
+  }
+
+  function jourLocalDe(date) {
+    try {
+      var maintenant = new Date();
+      if (date !== maintenant.toISOString().slice(0, 10)) return "";
+      var api = (typeof Defi !== "undefined" && Defi) || (typeof globalThis !== "undefined" ? globalThis.Defi : null);
+      return api && api.jourEst ? api.jourEst(maintenant) : "";
+    } catch (error) { return ""; }
+  }
+
   function copierProfil(src) {
     var hist = [];
     var i, item;
@@ -63,16 +237,21 @@
       for (i = 0; i < src.historique.length && hist.length < MAX_PARTIES; i++) {
         item = src.historique[i];
         if (!item || typeof item !== "object") continue;
-        hist.push({
+        var copie = {
           date: String(item.date || ""),
           mode: String(item.mode || ""),
           categorie: item.categorie == null || item.categorie === "" ? "" : String(item.categorie).slice(0, 40),
           joueurs: Array.isArray(item.joueurs) ? item.joueurs.map(function (n) { return propreNom(n); }).filter(Boolean) : [],
           points: typeof item.points === "number" && isFinite(item.points) ? item.points : 0
-        });
+        };
+        if (typeof item.gagne === "boolean") copie.gagne = item.gagne;
+        if (typeof item.contreClaudia === "boolean") copie.contreClaudia = item.contreClaudia;
+        if (Array.isArray(item.noms)) copie.noms = listeCelebrites(item.noms);
+        if (typeof item.jourLocal === "string" && /^\d{4}-\d{2}-\d{2}$/.test(item.jourLocal)) copie.jourLocal = item.jourLocal;
+        hist.push(copie);
       }
     }
-    return {
+    var resultat = {
       prenom: propreNom(src.prenom),
       anneeNaissance: anneeValide(src.anneeNaissance),
       consentementParent: src.consentementParent === true,
@@ -82,6 +261,28 @@
       meilleurScore: typeof src.meilleurScore === "number" && isFinite(src.meilleurScore) ? src.meilleurScore : 0,
       historique: hist
     };
+    if (Array.isArray(src.statsModes)) {
+      resultat.statsModes = [];
+      for (i = 0; i < src.statsModes.length && i < MAX_MODES + 2; i++) {
+        item = src.statsModes[i];
+        if (!objet(item) || !compte(item.parties)) continue;
+        ajouterMode(resultat.statsModes, {
+          cumul: true,
+          mode: item.mode,
+          contreClaudia: typeof item.contreClaudia === "boolean" ? item.contreClaudia : undefined,
+          parties: item.parties,
+          victoires: item.victoires,
+          victoiresClaudia: item.victoiresClaudia,
+          resultatsInconnus: item.resultatsInconnus,
+          meilleurScore: score(item.meilleurScore)
+        });
+      }
+    }
+    if (Array.isArray(src.nomsNommes)) {
+      resultat.nomsNommes = [];
+      ajouterCelebrites(resultat.nomsNommes, src.nomsNommes.slice(0, MAX_NOMS_PROFIL));
+    }
+    return resultat;
   }
 
   function defiVide() {
@@ -157,7 +358,7 @@
     return noms;
   }
 
-  function creerMagasin(storage) {
+  function creerMagasin(storage, depuisNavigateur) {
     var memoire = etatVide();
 
     function lireBrut() {
@@ -290,6 +491,8 @@
       var nouveaux = [];
       var solo = partie.solo === true;
       var humains = [];
+      var jeu = depuisNavigateur === true ? jeuTermine(partie) : null;
+      var jourLocal = jourLocalDe(date);
       charger();
       for (i = 0; i < joueurs.length; i++) {
         row = joueurs[i];
@@ -331,13 +534,26 @@
           got.profil.victoires += 1;
           if (solo) got.profil.victoiresClaudia = (got.profil.victoiresClaudia || 0) + 1;
         }
-        got.profil.historique.unshift({
+        var precedent;
+        if (!Array.isArray(got.profil.statsModes) || !Array.isArray(got.profil.nomsNommes)) {
+          precedent = statsDesDernieres(got.profil.historique);
+          if (!Array.isArray(got.profil.statsModes)) got.profil.statsModes = precedent.statsModes;
+          if (!Array.isArray(got.profil.nomsNommes)) got.profil.nomsNommes = precedent.nomsNommes;
+        }
+        var entree = {
           date: date,
           mode: mode,
           categorie: categorie,
           joueurs: noms.slice(),
-          points: pts
-        });
+          points: pts,
+          gagne: gagne,
+          contreClaudia: solo,
+          noms: Array.isArray(row.noms) ? listeCelebrites(row.noms) : nomsDuJeu(jeu, got.profil.prenom)
+        };
+        if (jourLocal) entree.jourLocal = jourLocal;
+        ajouterMode(got.profil.statsModes, entree);
+        ajouterCelebrites(got.profil.nomsNommes, entree.noms);
+        got.profil.historique.unshift(entree);
         if (got.profil.historique.length > MAX_PARTIES) {
           got.profil.historique = got.profil.historique.slice(0, MAX_PARTIES);
         }
@@ -374,6 +590,7 @@
     var store = storage;
     if (!store) {
       try { store = typeof localStorage !== "undefined" ? localStorage : null; } catch (error) { store = null; }
+      return creerMagasin(store, true);
     }
     return creerMagasin(store);
   }
