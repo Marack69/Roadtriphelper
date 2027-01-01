@@ -2829,7 +2829,8 @@
       }) : "",
       numero: game.defiNumero || 0,
       points: defiActif() ? totalPointsDefi() : 0,
-      erreurs: game.defiErreurs || 0
+      erreurs: game.defiErreurs || 0,
+      page: pageDuJeu()
     };
   }
 
@@ -2915,7 +2916,8 @@
 
   function lienCodeAmi(code) {
     var propre = window.Amis && window.Amis.codeAmiValide(code) ? window.Amis.normaliserCodeAmi(code) : "";
-    return "https://marack69.github.io/Roadtriphelper/?ami=" + propre;
+    var page = pageDuJeu();
+    return page + (page.indexOf("?") === -1 ? "?" : "&") + "ami=" + propre;
   }
 
   function profilAmisPret() {
@@ -4188,7 +4190,7 @@
     var texte = lu && lu.texte ? String(lu.texte).slice(0, 300) : "";
     var lienX = $("btn-resultat-x");
     var lienFb = $("btn-resultat-facebook");
-    var page = window.Partage ? window.Partage.PAGE : "https://marack69.github.io/Roadtriphelper/";
+    var page = pageDuJeu();
     pageResultat = true;
     partiesOuvertes = false;
     document.body.classList.add("page-resultat");
@@ -6439,7 +6441,7 @@
     if (intent && window.Ecoute) {
       var android = window.Ecoute.isAndroid(navigator.userAgent || "");
       intent.hidden = !hint || !android;
-      if (android) intent.href = "intent://marack69.github.io/Roadtriphelper/#Intent;scheme=https;package=com.android.chrome;end";
+      if (android) intent.href = window.Ecoute.chromeIntent(location.href);
     }
   }
 

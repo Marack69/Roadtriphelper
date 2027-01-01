@@ -1,6 +1,7 @@
 /* Constantes du Worker amis. Hors de index.js : wrangler refuse
    les exports de valeurs depuis le module d'entrée. */
 export var ORIGINE = "https://marack69.github.io";
+export var ORIGINES = [ORIGINE, "https://kekun.ca"];
 export var FUSEAU = "America/Toronto";
 export var ALPHABET_CODE = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 export var LIMITE_CORPS = 2048;
