@@ -552,22 +552,22 @@
       joueurs: [{ name: "Eric", points: 12 }, { name: "Mario", points: 9 }],
       noms: 21,
       sansPrenoms: false
-    }), "Le jeu des noms 🎤 Eric 12 · Mario 9 — 21 noms !");
+    }), "KeKun 🎤 Eric 12 · Mario 9 — 21 noms !");
     expect("texte de partage EN", Partage.texteResultat({
       lang: "en",
       joueurs: [{ name: "Eric", points: 12 }, { name: "Mario", points: 9 }],
       noms: 21,
       sansPrenoms: false
-    }), "The Name Game 🎤 Eric 12 · Mario 9 — 21 names!");
+    }), "KeKun 🎤 Eric 12 · Mario 9 — 21 names!");
     expect("un seul nom en français", Partage.texteResultat({
       lang: "fr", joueurs: [{ name: "Zoé", points: 4 }], noms: 1, sansPrenoms: false
-    }), "Le jeu des noms 🎤 Zoé 4 — 1 nom !");
+    }), "KeKun 🎤 Zoé 4 — 1 nom !");
     expect("un seul nom en anglais", Partage.texteResultat({
       lang: "en", joueurs: [{ name: "Zoé", points: 4 }], noms: 1, sansPrenoms: false
-    }), "The Name Game 🎤 Zoé 4 — 1 name!");
+    }), "KeKun 🎤 Zoé 4 — 1 name!");
     expect("accents gardés dans le texte", Partage.texteResultat({
       lang: "fr", joueurs: [{ name: "Éric", points: 8 }, { name: "Léa", points: 3 }], noms: 5, sansPrenoms: false
-    }), "Le jeu des noms 🎤 Éric 8 · Léa 3 — 5 noms !");
+    }), "KeKun 🎤 Éric 8 · Léa 3 — 5 noms !");
     var paquetFr = Partage.paquet({
       lang: "fr",
       joueurs: [{ name: "Éric", points: 12 }, { name: "Mario", points: 9 }],
@@ -2308,7 +2308,7 @@
   Phrases.setLang("fr");
   expect("retour au français", Noms.turnCue("Zoé", "M"), "Zoé, en M !");
   Phrases.setLang("fr");
-  expect("titre français", Phrases.t("appTitle"), "Le jeu des noms");
+  expect("titre français", Phrases.t("appTitle"), "KeKun");
   expect("dernier nom en français", Phrases.t("lastFound"), "Dernier nom trouvé");
   expect("conditions en français", Phrases.t("terms"), "Conditions d'utilisation");
   expect("fermer en français", Phrases.t("termsClose"), "Fermer");
@@ -2316,7 +2316,7 @@
   expect("voix des conditions", Phrases.t("termsVoice").indexOf("vumètre") !== -1 && Phrases.t("termsVoice").indexOf("relais") !== -1, true);
   expect("passager des conditions", Phrases.t("termsPassenger").indexOf("passagers") !== -1 && Phrases.t("termsPassenger").indexOf("conducteur") !== -1, true);
   Phrases.setLang("en");
-  expect("titre anglais", Phrases.t("appTitle"), "The Name Game");
+  expect("titre anglais", Phrases.t("appTitle"), "KeKun");
   expect("conditions en anglais", Phrases.t("terms"), "Terms of use");
   expect("fermer en anglais", Phrases.t("termsClose"), "Close");
   expect("droits en anglais", Phrases.t("termsRights"), "© 2026 Eric Massicotte. All rights reserved.");
@@ -2450,6 +2450,8 @@
     expect("cadres ornés", pageJeu.indexOf("cadre.png?v=" + Version.VERSION) !== -1 && pageJeu.split("cadre-ouverture").length >= 3, true);
     expect("torches posées", pageJeu.indexOf("torche_gauche.png?v=" + Version.VERSION) !== -1 && pageJeu.indexOf("torche_droite.png?v=" + Version.VERSION) !== -1 && pageJeu.indexOf('aria-hidden="true"') !== -1, true);
     expect("affiche sans ancien cadre", pageJeu.indexOf("portrait.jpg?v=" + Version.VERSION) !== -1 && pageJeu.indexOf("idle.jpg") === -1, true);
+    expect("titre KeKun", pageJeu.indexOf("<title>KeKun</title>") !== -1 && pageJeu.indexOf('id="site-name">KeKun</h1>') !== -1, true);
+    expect("mention Marack's Studios", pageJeu.indexOf("Un jeu de Marack's Studios") !== -1 && require("fs").readFileSync(require("path").join(__dirname, "../kekun/index.html"), "utf8").indexOf("Un jeu de Marack's Studios") !== -1, true);
     expect("flamme immobile si demandé", decor.indexOf("prefers-reduced-motion") !== -1 && decor.indexOf(".flamme, .flamme::before { animation: none; }") !== -1 && decor.indexOf(".lueur { animation: none; }") !== -1, true);
     expect("lueur chaude des torches", decor.indexOf("mix-blend-mode: screen") !== -1 && decor.indexOf("lueur-gauche") !== -1 && decor.indexOf("lueur-droite") !== -1, true);
     var fichiers = [
@@ -4267,7 +4269,7 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2027-01-01-6");
+    expect("version demandée", Version.VERSION, "2027-01-01-7");
     expect("bouton créer profil", pageJeu.indexOf('id="btn-amis-creer"') !== -1 && pageJeu.indexOf("Créer mon profil") !== -1, true);
     expect("bouton partager code", pageJeu.indexOf('id="btn-amis-partager"') !== -1, true);
     expect("entrée envoie la demande", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf('event.key !== "Enter"') !== -1, true);

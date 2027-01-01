@@ -129,7 +129,7 @@
   function texteDeBase(options) {
     options = options || {};
     var lang = langOf(options.lang);
-    var titre = lang === "en" ? "The Name Game" : "Le jeu des noms";
+    var titre = "KeKun";
     var publics = joueursPublics(options.joueurs, lang, options.sansPrenoms);
     var scores = ligneJoueurs(publics);
     var noms = compteNoms(options.noms, lang);
@@ -281,7 +281,7 @@
   function texteCharge(charge) {
     charge = charge || {};
     var lang = langOf(charge.l);
-    var titre = lang === "en" ? "The Name Game" : "Le jeu des noms";
+    var titre = "KeKun";
     var noms = compteNoms(charge.n, lang);
     var scores = String(charge.j || "").replace(/\s+/g, " ").trim();
     var details = ligneDetails({ lang: lang, doubles: charge.d, meilleur: charge.m, categorie: charge.c });

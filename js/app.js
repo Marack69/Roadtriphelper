@@ -527,7 +527,7 @@
 
   function buildReport() {
     var lines = [];
-    lines.push((window.Phrases ? window.Phrases.t("appTitle") : "Le jeu des noms") + " — rapport");
+    lines.push((window.Phrases ? window.Phrases.t("appTitle") : "KeKun") + " — rapport");
     lines.push("Date : " + stamp());
     lines.push("URL : " + location.href);
     lines.push("Contexte sécurisé : " + (window.isSecureContext ? "oui" : "non"));
@@ -1588,11 +1588,11 @@
   function updateTitle() {
     if (currentTab !== "jeu") return;
     if (game.started && game.required) {
-      document.title = window.Phrases ? window.Phrases.t("letterTitle", { lettre: game.required }) : "Lettre " + game.required + " — Le jeu des noms";
+      document.title = window.Phrases ? window.Phrases.t("letterTitle", { lettre: game.required }) : "Lettre " + game.required + " — KeKun";
     } else if (game.started) {
-      document.title = window.Phrases ? window.Phrases.t("firstRound") : "Première manche — Le jeu des noms";
+      document.title = window.Phrases ? window.Phrases.t("firstRound") : "Première manche — KeKun";
     } else {
-      document.title = window.Phrases ? window.Phrases.t("appTitle") : "Le jeu des noms";
+      document.title = window.Phrases ? window.Phrases.t("appTitle") : "KeKun";
     }
   }
 
@@ -4879,7 +4879,7 @@
     var lede = document.querySelector(".lede");
     if (lede) lede.hidden = name === "jeu";
     writeStore(TAB_KEY, name);
-    if (name === "micro") document.title = window.Phrases ? window.Phrases.t("appTitle") : "Le jeu des noms";
+    if (name === "micro") document.title = window.Phrases ? window.Phrases.t("appTitle") : "KeKun";
     else updateTitle();
     if (name === "jeu") return;
     if (leavingGame && !game.started && !setup) {

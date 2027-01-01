@@ -205,7 +205,7 @@
         $("room-link").href = url;
       }
       if (navigator.share) {
-        navigator.share({ title: "Le jeu des noms", text: "Rejoins la partie " + code, url: url }).then(function () {}, function () {
+        navigator.share({ title: "KeKun", text: "Rejoins la partie " + code, url: url }).then(function () {}, function () {
           copyText(url);
         });
       } else {
