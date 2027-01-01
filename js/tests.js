@@ -4254,7 +4254,7 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2026-12-26-28");
+    expect("version demandée", Version.VERSION, "2027-01-01-1");
     expect("bouton créer profil", pageJeu.indexOf('id="btn-amis-creer"') !== -1 && pageJeu.indexOf("Créer mon profil") !== -1, true);
     expect("bouton partager code", pageJeu.indexOf('id="btn-amis-partager"') !== -1, true);
     expect("entrée envoie la demande", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf('event.key !== "Enter"') !== -1, true);
@@ -5500,6 +5500,127 @@
                   }).then(function (res) {
                     expect("demande reçue visible à 1180x650", res.result && res.result.value, "visible");
                     return send("Target.closeTarget", { targetId: created.targetId });
+                  });
+                });
+              });
+            });
+            ["tesla", "chrome"].forEach(function (cheminEcoute) {
+              chain = chain.then(function () {
+                return send("Target.createTarget", { url: "about:blank" }).then(function (created) {
+                  return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
+                    var sid = attached.sessionId;
+                    var nomsLettre = {
+                      A: "Céline Dion", B: "Brigitte Bardot", C: "Céline Dion", D: "Daniel Auteuil",
+                      E: "Édith Piaf", F: "François Hollande", G: "Gérard Depardieu", H: "Harrison Ford",
+                      I: "Isabelle Adjani", J: "Jean Reno", K: "Keanu Reeves", L: "Leonardo DiCaprio",
+                      M: "Madonna", N: "Napoléon Ier", O: "Omar Sy", P: "Pablo Picasso",
+                      Q: "Quentin Tarantino", R: "Rihanna", S: "Shakira", T: "Tina Turner",
+                      U: "Uma Thurman", V: "Vanessa Paradis", W: "Walt Disney", X: "Xavier Dolan",
+                      Y: "Youri Gagarine", Z: "Zinedine Zidane", "É": "Édith Piaf"
+                    };
+                    var fetchMock =
+                      "(function(){var orig=window.fetch.bind(window);window.fetch=function(url,init){var u=String(url||'');" +
+                      "if(u.indexOf('/ecouter')!==-1){return Promise.resolve({ok:true,status:200,json:function(){return Promise.resolve({texte:window.__nomInjecte||''});}});}" +
+                      "if(u.indexOf('/valider')!==-1){var nom=window.__nomInjecte||'Céline Dion';return Promise.resolve({ok:true,status:200,json:function(){return Promise.resolve({connu:true,nom_officiel:nom,description:'chanteuse canadienne',confiance:0.99});}});}" +
+                      "if(u.indexOf('/noms')!==-1){return Promise.resolve({ok:true,status:200,json:function(){return Promise.resolve({noms:[]});}});}" +
+                      "if(u.indexOf('/parler')!==-1||u.indexOf('/journal')!==-1||u.indexOf('/comprendre')!==-1||u.indexOf('/phrase')!==-1){return Promise.resolve({ok:false,status:503,json:function(){return Promise.resolve({});},blob:function(){return Promise.resolve(new Blob());}});}" +
+                      "return orig(url,init);};})();";
+                    var speechMock =
+                      "window.__recs=[];window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){var self=this;window.__recs.push(self);setTimeout(function(){if(self.onstart)self.onstart();},20);};this.stop=function(){this._stopped=true;};this.abort=function(){};};" +
+                      "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};}";
+                    var teslaMedia = cheminEcoute === "tesla"
+                      ? "(function(){window.__paroleDebut=0;window.__prises=0;var piste={muted:false,readyState:'live',label:'fake',enabled:true,stop:function(){}};var stream={getAudioTracks:function(){return [piste];},getTracks:function(){return [piste];}};if(!navigator.mediaDevices)navigator.mediaDevices={};navigator.mediaDevices.getUserMedia=function(){return Promise.resolve(stream);};function FakeAC(){this.state='running';this.resume=function(){return Promise.resolve();};this.close=function(){return Promise.resolve();};this.createMediaStreamSource=function(){return {connect:function(){}};};this.createAnalyser=function(){return {fftSize:1024,getByteTimeDomainData:function(arr){var parler=window.__paroleDebut&&Date.now()-window.__paroleDebut<700;var v=parler?40:128;for(var i=0;i<arr.length;i++)arr[i]=v;}};};}window.AudioContext=FakeAC;window.webkitAudioContext=FakeAC;window.MediaRecorder=function(){this.state='inactive';this.mimeType='audio/webm';this.start=function(){var self=this;this.state='recording';window.__paroleDebut=Date.now();window.__prises=(window.__prises||0)+1;setTimeout(function(){if(self.ondataavailable)self.ondataavailable({data:new Blob(['xxxxaudioxxxx'],{type:'audio/webm'})});},40);};this.stop=function(){var self=this;this.state='inactive';setTimeout(function(){if(self.onstop)self.onstop();},10);};};window.MediaRecorder.isTypeSupported=function(){return true;};})();"
+                      : "";
+                    var bootEcoute = "localStorage.setItem('rth-langue','fr');" +
+                      "localStorage.setItem('rth-derniers-joueurs', JSON.stringify(['Éric']));" +
+                      "localStorage.setItem('rth-ecoute-mode','" + (cheminEcoute === "tesla" ? "grok" : "navigateur") + "');" +
+                      "localStorage.setItem('rth-recherche-mode','essentiel');" +
+                      "window.__nomInjecte='';" + speechMock + fetchMock + teslaMedia;
+                    function pauseEcoute(ms) {
+                      return new Promise(function (r) { setTimeout(r, ms); });
+                    }
+                    function lireEcoute(expr) {
+                      return send("Runtime.evaluate", { expression: expr, returnByValue: true }, sid).then(function (res) {
+                        return res.result ? res.result.value : undefined;
+                      });
+                    }
+                    function attendreEcoute(expr, max) {
+                      var n = 0;
+                      function tick() {
+                        return lireEcoute(expr).then(function (v) {
+                          if (v) return v;
+                          n += 1;
+                          if (n > (max || 40)) return v;
+                          return pauseEcoute(150).then(tick);
+                        });
+                      }
+                      return tick();
+                    }
+                    return send("Emulation.setDeviceMetricsOverride", { width: 1180, height: 650, deviceScaleFactor: 1, mobile: false }, sid).then(function () {
+                      return send("Page.enable", {}, sid);
+                    }).then(function () {
+                      return send("Page.addScriptToEvaluateOnNewDocument", { source: bootEcoute }, sid);
+                    }).then(function () {
+                      return send("Page.navigate", { url: origin }, sid);
+                    }).then(function () {
+                      return pauseEcoute(900);
+                    }).then(function () {
+                      return lireEcoute("document.getElementById('btn-solo-claudia').click(); 'ok'");
+                    }).then(function () {
+                      return pauseEcoute(200);
+                    }).then(function () {
+                      return lireEcoute("var p=document.getElementById('btn-comment-passer'); if(p) p.click(); 'ok'");
+                    }).then(function () {
+                      return attendreEcoute("!!document.getElementById('btn-memes-joueurs')");
+                    }).then(function () {
+                      return lireEcoute("document.getElementById('btn-memes-joueurs').click(); 'ok'");
+                    }).then(function () {
+                      return attendreEcoute("(function(){var b=document.querySelectorAll('#enroll-choices button'); for(var i=0;i<b.length;i++){if(b[i].textContent==='Facile') return true;} return false;})()");
+                    }).then(function () {
+                      return lireEcoute("(function(){var b=document.querySelectorAll('#enroll-choices button'); for(var i=0;i<b.length;i++){if(b[i].textContent==='Facile'){b[i].click(); return true;}} return false;})()");
+                    }).then(function () {
+                      return attendreEcoute("(function(){var b=document.querySelectorAll('#enroll-choices button'); for(var i=0;i<b.length;i++){if(b[i].textContent==='Aucune') return true;} return false;})()");
+                    }).then(function () {
+                      return lireEcoute("(function(){var b=document.querySelectorAll('#enroll-choices button'); for(var i=0;i<b.length;i++){if(b[i].textContent==='Aucune'){b[i].click(); return true;}} return false;})()");
+                    }).then(function () {
+                      return attendreEcoute("(function(){var t=document.getElementById('turn-name'); var play=document.getElementById('play'); return !!(play && !play.hidden && t && t.textContent && t.textContent !== '—');})()", 50);
+                    }).then(function (partie) {
+                      expect("solo prêt écoute " + cheminEcoute, !!partie, true);
+                      return lireEcoute("(function(){var l=(document.getElementById('letter')||{}).textContent||''; var s=(document.getElementById('score-list')||{}).textContent||''; return l+'|'+s;})()");
+                    }).then(function (avant) {
+                      var parts = String(avant || "").split("|");
+                      var lettre = String(parts[0] || "").replace(/[^A-Za-zÉéÀà]/g, "").charAt(0).toUpperCase();
+                      var nom = nomsLettre[lettre] || "Céline Dion";
+                      return lireEcoute("window.__nomInjecte=" + JSON.stringify(nom) + "; " + JSON.stringify(nom)).then(function () {
+                        if (cheminEcoute === "chrome") {
+                          return attendreEcoute("(window.__recs && window.__recs.length && window.__recs[window.__recs.length-1].onresult) ? 'pret' : ''", 40).then(function (pret) {
+                            expect("écoute Chrome prête en Solo", pret, "pret");
+                            var fire = "(function(){var rec=window.__recs[window.__recs.length-1]; if(!rec||!rec.onresult) return 'no-rec'; var alt={transcript:" + JSON.stringify(nom) + ", confidence:0.95}; var row=[alt]; row.isFinal=true; row.length=1; rec.onresult({resultIndex:0, results:[row]}); return 'fired';})()";
+                            return lireEcoute(fire);
+                          }).then(function (fired) {
+                            expect("réponse Chrome injectée en Solo", fired, "fired");
+                          });
+                        }
+                        return attendreEcoute("(window.__prises||0) > 0 ? 'prise' : ''", 50).then(function (prise) {
+                          expect("écoute Tesla prête en Solo", prise, "prise");
+                        });
+                      }).then(function () {
+                        return pauseEcoute(cheminEcoute === "tesla" ? 4500 : 2800);
+                      }).then(function () {
+                        return lireEcoute("(function(){var traces=''; try{traces=sessionStorage.getItem('rth-traces-v1')||localStorage.getItem('rth-traces-v1')||'';}catch(e){} var entendu=(document.getElementById('heard-line')||{}).textContent||''; var scores=(document.getElementById('score-list')||{}).textContent||''; var lettre=(document.getElementById('letter')||{}).textContent||''; var tour=(document.getElementById('turn-name')||{}).textContent||''; var hist=''; try{var jeu=JSON.parse(sessionStorage.getItem('banc-tesla-jeu-v1')||'null'); hist=jeu&&jeu.history?String(jeu.history.length):'0';}catch(e){hist='0';} return [entendu, scores, lettre, tour, hist, traces].join('\\n');})()");
+                      }).then(function (apres) {
+                        var texte = String(apres || "");
+                        var lignes = texte.split("\n");
+                        var scores = lignes[1] || "";
+                        var lettreApres = lignes[2] || "";
+                        var hist = Number(lignes[4] || 0);
+                        var entendu = texte.indexOf(nom) !== -1;
+                        var compte = hist > 0 || /[1-9]/.test(scores) || (lettreApres && lettreApres !== "—" && lettreApres !== parts[0]);
+                        expect("Solo " + cheminEcoute + " entend " + nom, entendu, true);
+                        expect("Solo " + cheminEcoute + " compte " + nom, compte, true);
+                        return send("Target.closeTarget", { targetId: created.targetId });
+                      });
+                    });
                   });
                 });
               });
