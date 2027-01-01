@@ -4,10 +4,10 @@
 (function () {
   "use strict";
 
-  var JOURNAL_KEY = "banc-tesla-journal-v1";
-  var GAME_KEY = "banc-tesla-jeu-v1";
-  var TAB_KEY = "banc-tesla-onglet";
-  var PERSON_KEY = "banc-tesla-personnes-v1";
+  var Stockage = window.Kekun && window.Kekun.stockage;
+  var JOURNAL_KEY = Stockage.CLES.journal;
+  var GAME_KEY = Stockage.CLES.jeu;
+  var TAB_KEY = Stockage.CLES.onglet;
   var LOG_CAP = 4000;
   var BENCH_N = 4000000;
 
@@ -177,7 +177,6 @@
   var defiAmiCharge = null;
   var defiAmiPartie = null;
   var defiAmiInclureSurnom = false;
-  var DEFI_AMI_KEY = "rth-defi-ami";
   var magasinProfil = null;
   var profilActif = "";
   var partiesOuvertes = false;
@@ -216,7 +215,6 @@
   var sonsIndex = null;
   var sonsChargement = null;
   var stageTimer = 0;
-  var personMemory = {};
   var homeNeedsGesture = false;
   var explicationDite = false;
   var explicationJusqua = 0;
@@ -313,64 +311,13 @@
   }
 
   function readStore(key) {
-    try {
-      var raw = sessionStorage.getItem(key);
-      if (!raw) return null;
-      return JSON.parse(raw);
-    } catch (error) {
-      return null;
-    }
+    return Stockage.lireSession(key);
   }
 
-  function personCacheStore() {
-    var cap = 160;
-    function read() {
-      try {
-        var raw = localStorage.getItem(PERSON_KEY);
-        if (!raw) return personMemory;
-        var data = JSON.parse(raw);
-        if (!data || typeof data !== "object") return personMemory;
-        return data;
-      } catch (error) {
-        return personMemory;
-      }
-    }
-    function write(data) {
-      personMemory = data;
-      try {
-        localStorage.setItem(PERSON_KEY, JSON.stringify(data));
-      } catch (error) {}
-    }
-    return {
-      get: function (key) {
-        var data = read();
-        return data[key] || null;
-      },
-      set: function (key, value) {
-        var data = read();
-        data[key] = value;
-        var keys = [];
-        var name;
-        for (name in data) {
-          if (Object.prototype.hasOwnProperty.call(data, name)) keys.push(name);
-        }
-        if (keys.length > cap) {
-          keys.sort(function (a, b) { return (data[a].until || 0) - (data[b].until || 0); });
-          var drop = keys.length - cap;
-          var i;
-          for (i = 0; i < drop; i++) delete data[keys[i]];
-        }
-        write(data);
-      }
-    };
-  }
-
-  var personCache = personCacheStore();
+  var personCache = Stockage.cachePersonnes();
 
   function writeStore(key, value) {
-    try {
-      sessionStorage.setItem(key, JSON.stringify(value));
-    } catch (error) {}
+    Stockage.ecrireSession(key, value);
   }
 
   function persistJournal() {
@@ -1501,7 +1448,7 @@
   function votePassagersOn() {
     var box = $("vote-passagers-opt");
     if (box) return !!box.checked;
-    try { return window.Vote && window.Vote.souvenir(localStorage.getItem(window.Vote.CLE)); } catch (error) { return false; }
+    return Stockage.souvenirVote(window.Vote);
   }
 
   function voteOuvert() {
@@ -2939,7 +2886,7 @@
     code = window.Amis && window.Amis.codeAmiValide(brut) ? window.Amis.normaliserCodeAmi(brut) : "";
     if (code) {
       codeAmiEnAttente = code;
-      try { localStorage.setItem("rth-ami-code", code); } catch (error) {}
+      Stockage.ecrireAmiCode(code);
     }
     params.delete("ami");
     try {
@@ -3534,7 +3481,7 @@
       amitieImmediate = !!(reponse && reponse.accepte);
       if ($("amis-code-saisie")) $("amis-code-saisie").value = "";
       codeAmiEnAttente = "";
-      try { localStorage.removeItem("rth-ami-code"); } catch (error) {}
+      Stockage.oublierAmiCode();
       return chargerAmisReseau();
     }).then(function () {
       montrerMsgAmis(amitieImmediate
@@ -4919,7 +4866,7 @@
 
   function modeRecherche() {
     try {
-      if (localStorage.getItem("rth-recherche-mode") === "essentiel") return "essentiel";
+      if (Stockage.rechercheEssentiel()) return "essentiel";
     } catch (error) {}
     return "pro";
   }
@@ -5998,7 +5945,7 @@
 
   function restaurerDefiAmiPartie() {
     var brut, charge;
-    try { brut = sessionStorage.getItem(DEFI_AMI_KEY); } catch (error) { brut = ""; }
+    brut = Stockage.lireDefiAmi();
     if (!brut || !window.DefiAmi) return;
     try { charge = window.DefiAmi.validerCharge(JSON.parse(brut)); } catch (error) { charge = null; }
     defiAmiPartie = charge;
@@ -6237,8 +6184,7 @@
     roomCode = "";
     roomBroker = "";
     pendingJoin = false;
-    try { sessionStorage.removeItem("rth-host"); } catch (error) {}
-    try { sessionStorage.removeItem("rth-guest"); } catch (error) {}
+    Stockage.oublierSalon();
     if ($("room-card")) $("room-card").hidden = true;
     if ($("guest-join")) $("guest-join").hidden = true;
     if ($("room-status")) $("room-status").hidden = true;
@@ -6275,7 +6221,7 @@
     game.last = null;
     game.turn = 0;
     defiAmiPartie = null;
-    try { sessionStorage.removeItem(DEFI_AMI_KEY); } catch (error) {}
+    Stockage.oublierDefiAmi();
     setGameMsg("", "");
     showTranscript("", false);
     setBubble(texteBulleAccueil());
@@ -6301,7 +6247,7 @@
     game.started = false;
     game.finished = false;
     defiAmiPartie = null;
-    try { sessionStorage.removeItem(DEFI_AMI_KEY); } catch (error) {}
+    Stockage.oublierDefiAmi();
     setGameMsg("", "");
     showTranscript("", false);
     personToken += 1;
@@ -6446,7 +6392,6 @@
   }
 
   var TRACE_CAP = 1500;
-  var TRACE_KEY = "rth-traces-v1";
   var tracesCompletes = true;
   var traceFiltre = "tout";
   var traceSession = "";
@@ -6473,14 +6418,12 @@
 
   function garderTraces() {
     var payload = JSON.stringify(debugLines);
-    try { sessionStorage.setItem(TRACE_KEY, payload); } catch (error) {}
-    try { localStorage.setItem(TRACE_KEY, payload); } catch (error) {}
+    Stockage.garderTraces(payload);
   }
 
   function restaurerTraces() {
     debugLines = [];
-    try { sessionStorage.removeItem(TRACE_KEY); } catch (error) {}
-    try { localStorage.removeItem(TRACE_KEY); } catch (error) {}
+    Stockage.oublierTraces();
   }
 
   function ligneVisible(line) {
@@ -7895,11 +7838,7 @@
   }
 
   function reglageEcoute() {
-    try {
-      var valeur = localStorage.getItem("rth-ecoute-mode");
-      if (valeur === "navigateur" || valeur === "grok" || valeur === "auto") return valeur;
-    } catch (error) {}
-    return "auto";
+    return Stockage.lireEcoute();
   }
 
   function peindreModeEcoute() {
@@ -7910,17 +7849,13 @@
 
   function memoriserBascule(pourquoi) {
     if (reglageEcoute() === "grok") return;
-    try { localStorage.setItem("rth-ecoute-mode", "grok"); } catch (error) {}
+    Stockage.ecrireEcoute("grok");
     peindreModeEcoute();
     debug("enreg · bascule · " + pourquoi);
   }
 
   function reglageMicro() {
-    try {
-      var valeur = localStorage.getItem("rth-micro-flux");
-      if (valeur === "rouvrir") return "rouvrir";
-    } catch (error) {}
-    return "garder";
+    return Stockage.lireMicroFlux();
   }
 
   function peindreMicroFlux() {
@@ -11026,7 +10961,7 @@
     sauverJoueurs(game.players);
     if (defiAmiCharge) {
       defiAmiPartie = defiAmiCharge;
-      try { sessionStorage.setItem(DEFI_AMI_KEY, JSON.stringify(defiAmiPartie)); } catch (error) {}
+      Stockage.ecrireDefiAmi(defiAmiPartie);
     }
     startGame();
     publishRoom();
@@ -11035,7 +10970,7 @@
   function oublierDefiAmiLance() {
     defiAmiCharge = null;
     defiAmiPartie = null;
-    try { sessionStorage.removeItem(DEFI_AMI_KEY); } catch (error) {}
+    Stockage.oublierDefiAmi();
   }
 
   function lancerContre() {
@@ -11420,7 +11355,7 @@
       return;
     }
     explicationDite = true;
-    try { sessionStorage.setItem("rth-explication", "1"); } catch (error) {}
+    Stockage.ecrireExplication();
     var courte = window.Phrases ? window.Phrases.t("cestParti") : "C'est parti !";
     speak(courte, function () {
       beginNewGame();
@@ -11447,7 +11382,7 @@
     }
     defiAmiCharge = null;
     defiAmiPartie = null;
-    try { sessionStorage.removeItem(DEFI_AMI_KEY); } catch (error) {}
+    Stockage.oublierDefiAmi();
     preparerParole(setup.prompt);
     envoyerRapportImportant();
     setSetupMsg("");
@@ -11455,19 +11390,9 @@
     speakStep();
   }
 
-  var JOUEURS_KEY = "rth-derniers-joueurs";
-
   function lireJoueursSauves() {
-    var noms = [];
+    var noms = Stockage.lireJoueurs();
     var i;
-    try {
-      var brut = JSON.parse(localStorage.getItem(JOUEURS_KEY) || "[]");
-      if (Array.isArray(brut)) {
-        for (i = 0; i < brut.length; i++) {
-          if (typeof brut[i] === "string" && brut[i].replace(/\s+/g, " ").trim()) noms.push(brut[i].replace(/\s+/g, " ").trim().slice(0, 40));
-        }
-      }
-    } catch (error) {}
     if (!noms.length && game.players && game.players.length) {
       for (i = 0; i < game.players.length; i++) {
         if (game.players[i] && game.players[i].name && !joueurClaudia(game.players[i])) noms.push(game.players[i].name);
@@ -11482,7 +11407,7 @@
     for (i = 0; i < (players || []).length; i++) {
       if (players[i] && players[i].name && !joueurClaudia(players[i])) noms.push(players[i].name);
     }
-    try { localStorage.setItem(JOUEURS_KEY, JSON.stringify(noms)); } catch (error) {}
+    Stockage.ecrireJoueurs(noms);
   }
 
   function accepterMemesJoueurs() {
@@ -12050,11 +11975,11 @@
       direAide();
     });
     if ($("sens-inverse")) $("sens-inverse").addEventListener("change", function () {
-      try { localStorage.setItem("rth-sens-inverse", $("sens-inverse").checked ? "1" : "0"); } catch (error) {}
+      Stockage.ecrireSensInverse($("sens-inverse").checked);
       peindreEtatOption("sens-inverse", "sens-inverse-etat");
     });
     if ($("vote-passagers-opt")) $("vote-passagers-opt").addEventListener("change", function () {
-      try { localStorage.setItem(window.Vote.CLE, window.Vote.memoriser($("vote-passagers-opt").checked)); } catch (error) {}
+      Stockage.ecrireVote(window.Vote, $("vote-passagers-opt").checked);
       peindreEtatOption("vote-passagers-opt", "vote-passagers-etat");
     });
     if ($("btn-vote-clore")) $("btn-vote-clore").addEventListener("click", function () {
@@ -12511,13 +12436,13 @@
       posterRapport([]);
     });
     try {
-      if (localStorage.getItem("rth-bip") === "0") bipActif = false;
+      if (Stockage.bipCoupe()) bipActif = false;
     } catch (error) {}
     if ($("bip-micro")) {
       $("bip-micro").checked = bipActif;
       $("bip-micro").addEventListener("change", function () {
         bipActif = !!$("bip-micro").checked;
-        try { localStorage.setItem("rth-bip", bipActif ? "1" : "0"); } catch (error) {}
+        Stockage.ecrireBip(bipActif);
       });
     }
     preparerParole("Combien de joueurs?");
@@ -12527,7 +12452,7 @@
       peindreRecherche();
       $("recherche-mode").addEventListener("change", function () {
         var choix = $("recherche-mode").value === "essentiel" ? "essentiel" : "pro";
-        try { localStorage.setItem("rth-recherche-mode", choix); } catch (error) {}
+        Stockage.ecrireRecherche(choix);
         debug("démarrage · mode · " + choix);
         debug("son · mode · " + choix);
       });
@@ -12537,7 +12462,7 @@
       $("ecoute-mode").addEventListener("change", function () {
         var choix = $("ecoute-mode").value;
         if (choix !== "auto" && choix !== "navigateur" && choix !== "grok") choix = "auto";
-        try { localStorage.setItem("rth-ecoute-mode", choix); } catch (error) {}
+        Stockage.ecrireEcoute(choix);
         reseauSuite = 0;
         debug("enreg · mode · " + choix);
       });
@@ -12546,7 +12471,7 @@
       peindreMicroFlux();
       $("micro-flux").addEventListener("change", function () {
         var choix = $("micro-flux").value === "rouvrir" ? "rouvrir" : "garder";
-        try { localStorage.setItem("rth-micro-flux", choix); } catch (error) {}
+        Stockage.ecrireMicroFlux(choix);
         debug("enreg · micro · " + (choix === "rouvrir" ? "rouvrir à chaque écoute" : "garder ouvert"));
         if (choix === "rouvrir" && window.Enregistre && window.Enregistre.relacher && window.Enregistre.relacher()) {
           debug("enreg · micro · fermé · reglage");
@@ -12557,7 +12482,7 @@
       $("traces-completes").checked = tracesCompletes;
       $("traces-completes").addEventListener("change", function () {
         tracesCompletes = !!this.checked;
-        try { localStorage.setItem("rth-traces-completes", tracesCompletes ? "1" : "0"); } catch (error) {}
+        Stockage.ecrireTracesCompletes(tracesCompletes);
         debug("reseau · traces complètes · " + (tracesCompletes ? "activées" : "désactivées"));
       });
     }
@@ -12660,21 +12585,22 @@
         !window.Sons || typeof window.Sons.chercher !== "function" ||
         !window.Chrono || typeof window.Chrono.creer !== "function" ||
         !window.Vote || typeof window.Vote.ouvrir !== "function" ||
-        !window.Defi || typeof window.Defi.duJour !== "function") {
+        !window.Defi || typeof window.Defi.duJour !== "function" ||
+        !Stockage || typeof Stockage.lireSession !== "function") {
       var bootError = $("boot-error");
       bootError.hidden = false;
       bootError.textContent = "Un fichier du jeu n'a pas chargé. Vérifie que les fichiers sont au complet.";
       return;
     }
     try {
-      var reglageTraces = localStorage.getItem("rth-traces-completes");
+      var reglageTraces = Stockage.lireTracesCompletes();
       if (reglageTraces === "0") tracesCompletes = false;
     } catch (error) {}
     try {
-      traceSession = sessionStorage.getItem("rth-session-traces") || "";
+      traceSession = Stockage.lireSessionTraces();
       if (!traceSession) {
         traceSession = String(Date.now()).slice(-6) + Math.random().toString(36).slice(2, 6);
-        sessionStorage.setItem("rth-session-traces", traceSession);
+        Stockage.ecrireSessionTraces(traceSession);
       }
     } catch (error) {
       traceSession = "local";
@@ -12749,7 +12675,7 @@
     magasin();
     preparerApercuLiaison();
     preparerApercuPresence();
-    try { codeAmiEnAttente = localStorage.getItem("rth-ami-code") || ""; } catch (error) { codeAmiEnAttente = ""; }
+    codeAmiEnAttente = Stockage.lireAmiCode();
     lireLienAmi();
     if (appliquerHash()) {
       if ($("btn-categorie-oui")) $("btn-categorie-oui").addEventListener("click", function () { onCategorieConfirmHeard("oui"); });
@@ -12807,7 +12733,7 @@
     var nomNav = window.Ecoute.nomIntegre ? window.Ecoute.nomIntegre(navigator.userAgent || "") : "";
     if (nomNav) debug("navigateur intégré · détecté · " + nomNav);
     posterJournal(false, false);
-    try { explicationDite = sessionStorage.getItem("rth-explication") === "1"; } catch (error) { explicationDite = false; }
+    explicationDite = Stockage.explicationDite();
     if (window.Memoire) {
       nameStore = window.Memoire.openLocal();
       var stored = nameStore.read();
@@ -12816,13 +12742,13 @@
       if (stored.length) debug("noms ajoutés rechargés · " + stored.length);
     }
     try {
-      claudiaPref = localStorage.getItem("rth-claudia-parle") !== "0";
+      claudiaPref = Stockage.claudiaParle();
     } catch (error) { claudiaPref = true; }
     if ($("claudia-parle")) {
       $("claudia-parle").checked = claudiaPref;
       $("claudia-parle").addEventListener("change", function () {
         claudiaPref = $("claudia-parle").checked;
-        try { localStorage.setItem("rth-claudia-parle", claudiaPref ? "1" : "0"); } catch (error) { /* privé */ }
+        Stockage.ecrireClaudiaParle(claudiaPref);
       });
     }
     if (window.Relais && window.Config) {
@@ -12849,32 +12775,32 @@
         noterRelaisKo("/noms");
       });
     }
-    try { portraitSound = localStorage.getItem("rth-claudia-son") !== "0"; } catch (error) { portraitSound = true; }
+    portraitSound = Stockage.claudiaSon();
     if ($("claudia-son")) {
       $("claudia-son").checked = portraitSound;
       $("claudia-son").addEventListener("change", function () {
         portraitSound = $("claudia-son").checked;
-        try { localStorage.setItem("rth-claudia-son", portraitSound ? "1" : "0"); } catch (error) { /* privé */ }
+        Stockage.ecrireClaudiaSon(portraitSound);
       });
     }
     try {
-      musiqueActive = window.Musique.souvenir(localStorage.getItem(window.Musique.CLE));
+      musiqueActive = Stockage.souvenirMusique(window.Musique);
     } catch (error) { musiqueActive = true; }
     if ($("sens-inverse")) {
       var sensSauve = "";
-      try { sensSauve = localStorage.getItem("rth-sens-inverse") || ""; } catch (error) { sensSauve = ""; }
+      sensSauve = Stockage.lireSensInverse();
       $("sens-inverse").checked = sensSauve === "1";
     }
     if ($("vote-passagers-opt")) {
       var voteSauve = "";
-      try { voteSauve = localStorage.getItem(window.Vote.CLE) || ""; } catch (error) { voteSauve = ""; }
+      voteSauve = Stockage.lireVote(window.Vote);
       $("vote-passagers-opt").checked = window.Vote.souvenir(voteSauve);
     }
     if ($("musique-fond")) {
       $("musique-fond").checked = musiqueActive;
       $("musique-fond").addEventListener("change", function () {
         musiqueActive = !!$("musique-fond").checked;
-        try { localStorage.setItem(window.Musique.CLE, window.Musique.memoriser(musiqueActive)); } catch (error) { /* privé */ }
+        Stockage.ecrireMusique(window.Musique, musiqueActive);
         if (musiqueActive) unlockAudio();
         planMusique("interrupteur");
       });
@@ -12891,7 +12817,7 @@
     if (fromUser) langPinned = true;
     if (!fromUser && langPinned && roomRole === "guest") return;
     if (window.Phrases) window.Phrases.setLang(code === "en" ? "en" : "fr");
-    try { localStorage.setItem("rth-langue", window.Phrases ? window.Phrases.lang() : "fr"); } catch (error) { /* privé */ }
+    Stockage.ecrireLangue(window.Phrases ? window.Phrases.lang() : "fr");
     applyChrome();
     if (panneRelais) panneRelais.setLangue(code === "en" ? "en" : "fr");
     if ($("relais-panne") && !$("relais-panne").hidden) montrerPanneRelais(true);
@@ -12911,7 +12837,7 @@
 
   function bootLang() {
     var saved = "";
-    try { saved = localStorage.getItem("rth-langue") || ""; } catch (error) { saved = ""; }
+    saved = Stockage.lireLangue();
     var code = saved === "en" || saved === "fr" ? saved : (window.Phrases ? window.Phrases.detect(navigator.language || "") : "fr");
     applyLang(code, false);
   }
@@ -13431,7 +13357,7 @@
   function openHost(code) {
     roomRole = "host";
     roomCode = code;
-    try { sessionStorage.setItem("rth-host", JSON.stringify({ code: code })); } catch (error) { /* privé */ }
+    Stockage.ecrireHote(code);
     var card = $("room-card");
     if (card) card.hidden = false;
     renderRoom();
@@ -13440,7 +13366,7 @@
       roomLink = null;
     }
     return window.Transport.chooseBroker(window.Salon.topicFor(code), {
-      prefer: (function () { try { return localStorage.getItem("rth-courtier") || ""; } catch (error) { return ""; } })(),
+      prefer: Stockage.lireCourtier(),
       timeout: 6000,
       onEvent: function (ev) {
         journalVoix("mqtt", [ev.broker || "", ev.step || "", ev.url || "", ev.code ? "code=" + ev.code : "", ev.raison || "", typeof ev.readyState === "number" ? "readyState=" + ev.readyState : "", ev.ms ? ev.ms + " ms" : ""].join(" ").replace(/\s+/g, " ").trim());
@@ -13452,7 +13378,7 @@
         return;
       }
       roomBroker = result.broker.id;
-      try { localStorage.setItem("rth-courtier", roomBroker); } catch (error) { /* privé */ }
+      Stockage.ecrireCourtier(roomBroker);
       journalVoix("mqtt", "retenu " + result.broker.id + " " + result.broker.url);
       roomLink = link;
       link.subscribe(hostReceive);
@@ -13565,7 +13491,7 @@
       return;
     }
     $("guest-error").hidden = true;
-    window.Salon.writeGuestName(window.localStorage, name);
+    window.Salon.writeGuestName(Stockage.magasinLocal(), name);
     joinGuest(roomCode, name);
   }
 
@@ -13574,7 +13500,7 @@
     roomCode = code;
     if (!guestId) guestId = "p" + Math.random().toString(36).slice(2, 10);
     try {
-      sessionStorage.setItem("rth-guest", JSON.stringify({ code: code, id: guestId, name: name }));
+      Stockage.ecrireInvite(code, guestId, name);
     } catch (error) { /* privé */ }
     $("guest-join").hidden = false;
     $("guest-wait").hidden = false;
@@ -13634,7 +13560,7 @@
     $("guest-join").hidden = false;
     $("guest-code").textContent = code;
     $("setup").hidden = true;
-    var saved = window.Salon.readGuestName(window.localStorage);
+    var saved = window.Salon.readGuestName(Stockage.magasinLocal());
     if (saved && $("guest-name") && !$("guest-name").value) $("guest-name").value = saved;
     selectTab("jeu");
   }
@@ -13643,8 +13569,8 @@
     var code = window.Salon.readCode(location.search);
     var hostRaw = "";
     var guestRaw = "";
-    try { hostRaw = sessionStorage.getItem("rth-host") || ""; } catch (error) { hostRaw = ""; }
-    try { guestRaw = sessionStorage.getItem("rth-guest") || ""; } catch (error) { guestRaw = ""; }
+    hostRaw = Stockage.lireHoteBrut();
+    guestRaw = Stockage.lireInviteBrut();
     var hostSaved = null;
     var guestSaved = null;
     try { hostSaved = hostRaw ? JSON.parse(hostRaw) : null; } catch (error) { hostSaved = null; }
