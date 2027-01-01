@@ -3242,12 +3242,14 @@
   expect("cinq secondes en français", Phrases.t("chronoLeft"), "Il te reste cinq secondes.");
   if (typeof window === "undefined") {
     var jeuChrono = require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8");
-    expect("classique n'arme pas le chrono", jeuChrono.indexOf("if (!chronoActif())") !== -1, true);
-    expect("chrono seulement si le mode l'a", jeuChrono.indexOf("function chronoActif()") !== -1 && jeuChrono.indexOf("window.Chrono.actif(game.typeId)") !== -1, true);
+    var modesChrono = require("fs").readFileSync(require("path").join(__dirname, "modes/chrono.js"), "utf8");
+    var modesCommun = require("fs").readFileSync(require("path").join(__dirname, "modes/commun.js"), "utf8");
+    expect("classique n'arme pas le chrono", (jeuChrono + modesChrono).indexOf("if (!chronoActif())") !== -1, true);
+    expect("chrono seulement si le mode l'a", jeuChrono.indexOf("function chronoActif()") !== -1 && modesCommun.indexOf("window.Chrono.actif(game.typeId)") !== -1, true);
     expect("chrono contre-la-montre inchangé", Chrono.actif("contre") && !Chrono.actif("chaine") && !Chrono.actif("elimination"), true);
     expect("gel à l'écoute du nom", jeuChrono.indexOf("gelerChronoParole()") !== -1, true);
     expect("pause pendant la recherche", jeuChrono.indexOf("pauseChrono()") !== -1, true);
-    expect("classique inchangé sans défi", jeuChrono.indexOf("window.Defi.actif(game.typeId)") !== -1, true);
+    expect("classique inchangé sans défi", (jeuChrono + modesCommun).indexOf("window.Defi.actif(game.typeId)") !== -1, true);
   }
 
   expect("même défi pour une date", Defi.duJour(new Date("2026-12-26T15:00:00Z")).lettre, Defi.duJour(new Date("2026-12-26T20:00:00Z")).lettre);
@@ -4255,7 +4257,7 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2027-01-01-2");
+    expect("version demandée", Version.VERSION, "2027-01-01-3");
     expect("bouton créer profil", pageJeu.indexOf('id="btn-amis-creer"') !== -1 && pageJeu.indexOf("Créer mon profil") !== -1, true);
     expect("bouton partager code", pageJeu.indexOf('id="btn-amis-partager"') !== -1, true);
     expect("entrée envoie la demande", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf('event.key !== "Enter"') !== -1, true);

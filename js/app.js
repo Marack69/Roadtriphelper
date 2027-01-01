@@ -209,9 +209,9 @@
   var chronoGeleMs = null;
 
   function avancerTour(motif) {
-    tourJeton += 1;
-    tourMotif = motif || "tour";
+    window.Kekun.modes.commun.avancerTour(motif);
   }
+
   var sonsIndex = null;
   var sonsChargement = null;
   var stageTimer = 0;
@@ -1273,100 +1273,55 @@
   }
 
   function chronoActif() {
-    if (!game.started) return false;
-    if (window.Chrono && window.Chrono.actif(game.typeId)) return true;
-    return eliminationActif();
+    return window.Kekun.modes.commun.chronoActif();
   }
 
   function defiActif() {
-    return !!(window.Defi && window.Defi.actif(game.typeId));
+    return window.Kekun.modes.commun.defiActif();
   }
 
   function categorieActif() {
-    return !!(window.Categorie && window.Categorie.actif(game.typeId) && game.categorieId);
+    return window.Kekun.modes.commun.categorieActif();
   }
 
   function soloActif() {
-    return !!(window.Solo && window.Solo.actif(game.typeId));
+    return window.Kekun.modes.commun.soloActif();
   }
 
   function eliminationActif() {
-    return !!(window.Elimination && window.Elimination.actif(game.typeId));
+    return window.Kekun.modes.commun.eliminationActif();
   }
 
   function coopActif() {
-    return !!(window.Coop && window.Coop.actif(game.typeId));
+    return window.Kekun.modes.commun.coopActif();
   }
 
   function equipesActif() {
-    return !!(window.Equipes && window.Equipes.actif(game.typeId));
+    return window.Kekun.modes.commun.equipesActif();
   }
 
   function vraiFauxActif() {
-    return !!(window.VraiFaux && window.VraiFaux.actif(game.typeId));
+    return window.Kekun.modes.commun.vraiFauxActif();
   }
 
   function listeVraiFaux() {
-    return sonsIndex && sonsIndex.items ? sonsIndex.items : [];
+    return window.Kekun.modes.vraiFaux.listeVraiFaux();
   }
 
   function optionsVraiFaux() {
-    return { index: sonsIndex, Sons: window.Sons, Noms: window.Noms, Voix: window.Voix };
+    return window.Kekun.modes.vraiFaux.optionsVraiFaux();
   }
 
   function etatVf() {
-    if (!game.vf) game.vf = window.VraiFaux ? window.VraiFaux.etatVide() : { question: null, phase: "question", toursFaits: 0, revelation: "" };
-    return game.vf;
+    return window.Kekun.modes.vraiFaux.etatVf();
   }
 
   function preparerQuestionVf() {
-    var vf = etatVf();
-    if (!window.VraiFaux) return;
-    if (vf.question && vf.phase === "question") return;
-    vf.question = window.VraiFaux.tirerQuestion(listeVraiFaux(), optionsVraiFaux());
-    vf.phase = "question";
-    vf.revelation = "";
-    vf.saisiePiege = false;
+    window.Kekun.modes.vraiFaux.preparerQuestionVf();
   }
 
   function peindreVraiFaux() {
-    var box = $("vf-box");
-    var montrer = !!(vraiFauxActif() && game.started);
-    var vf = etatVf();
-    var q = vf.question;
-    var lang = langUi();
-    var n = game.players.length || 1;
-    var total = window.VraiFaux ? window.VraiFaux.TOURS_CHACUN * n : 3;
-    if (!box) return;
-    box.hidden = !montrer;
-    if (!montrer) return;
-    if ($("vf-caption")) $("vf-caption").textContent = lang === "en" ? "True or false name" : "Vrai ou faux nom";
-    if ($("vf-progres")) $("vf-progres").textContent = (vf.toursFaits || 0) + " / " + total;
-    if ($("vf-nom")) $("vf-nom").textContent = q && q.nom ? q.nom : "—";
-    if ($("vf-revelation")) {
-      $("vf-revelation").hidden = vf.phase !== "revele";
-      $("vf-revelation").textContent = vf.revelation || "";
-    }
-    if ($("vf-actions")) $("vf-actions").hidden = vf.phase !== "question";
-    if ($("btn-vf-vrai")) {
-      $("btn-vf-vrai").textContent = lang === "en" ? "True" : "Vrai";
-      $("btn-vf-vrai").setAttribute("aria-label", lang === "en" ? "True, this name is known" : "Vrai, ce nom est connu");
-    }
-    if ($("btn-vf-faux")) {
-      $("btn-vf-faux").textContent = lang === "en" ? "False" : "Faux";
-      $("btn-vf-faux").setAttribute("aria-label", lang === "en" ? "False, this name is invented" : "Faux, ce nom est inventé");
-    }
-    if ($("btn-vf-piege")) {
-      $("btn-vf-piege").hidden = vf.phase !== "question" || game.players.length < 2;
-      $("btn-vf-piege").textContent = lang === "en" ? "Trap the others" : "Piéger les autres";
-    }
-    if ($("vf-piege-saisie")) $("vf-piege-saisie").hidden = !vf.saisiePiege || vf.phase !== "question";
-    if ($("vf-piege-label")) $("vf-piege-label").textContent = lang === "en" ? "Type a name to trap" : "Tape un nom pour piéger";
-    if ($("btn-vf-piege-ok")) $("btn-vf-piege-ok").textContent = lang === "en" ? "Offer this name" : "Proposer ce nom";
-    if ($("btn-vf-suite")) {
-      $("btn-vf-suite").hidden = vf.phase !== "revele";
-      $("btn-vf-suite").textContent = lang === "en" ? "Continue" : "Continuer";
-    }
+    window.Kekun.modes.vraiFaux.peindreVraiFaux();
   }
 
   function revelerVraiFaux(decision) {
@@ -1460,57 +1415,35 @@
   }
 
   function joueurEnJeu(player) {
-    if (!eliminationActif()) return !!player;
-    return !!(window.Elimination && window.Elimination.encoreEnJeu(player));
+    return window.Kekun.modes.commun.joueurEnJeu(player);
   }
 
   function prochainTourIndex(depuis) {
-    if (!game.players.length) return 0;
-    if (equipesActif() && window.Equipes) {
-      return window.Equipes.prochainIndex(game.players, depuis, game.sens === -1 ? -1 : 1, game.derniersEquipe);
-    }
-    if (window.Coop && window.Coop.prochainIndex) {
-      return window.Coop.prochainIndex(game.players, depuis, game.sens === -1 ? -1 : 1, eliminationActif());
-    }
-    if (eliminationActif() && window.Elimination) {
-      return window.Elimination.prochainIndex(game.players, depuis);
-    }
-    var step = game.sens === -1 ? -1 : 1;
-    var n = game.players.length;
-    var idx = (depuis + step) % n;
-    if (idx < 0) idx += n;
-    return idx;
+    return window.Kekun.modes.commun.prochainTourIndex(depuis);
   }
 
   function noterTourEquipe() {
-    if (!equipesActif() || !window.Equipes) return;
-    game.derniersEquipe = window.Equipes.noterDernier(game.derniersEquipe, game.players[game.turn]);
+    window.Kekun.modes.commun.noterTourEquipe();
   }
 
   function passerAuSuivant() {
-    noterTourEquipe();
-    game.turn = prochainTourIndex(game.turn);
+    window.Kekun.modes.commun.passerAuSuivant();
   }
 
   function suivantEnJeu() {
-    if (!game.players.length) return null;
-    return game.players[prochainTourIndex(game.turn)] || null;
+    return window.Kekun.modes.commun.suivantEnJeu();
   }
 
   function joueurClaudia(player) {
-    return !!(player && (player.cpu === true || (window.Solo && player.name === window.Solo.NOM_CLAUDIA)));
+    return window.Kekun.modes.commun.joueurClaudia(player);
   }
 
   function tourDeClaudia() {
-    return soloActif() && game.started && joueurClaudia(game.players[game.turn]);
+    return window.Kekun.modes.commun.tourDeClaudia();
   }
 
   function joueurHumainSolo() {
-    var i;
-    for (i = 0; i < game.players.length; i++) {
-      if (!joueurClaudia(game.players[i])) return game.players[i];
-    }
-    return game.players[0] || null;
+    return window.Kekun.modes.commun.joueurHumainSolo();
   }
 
   var soloTimer = 0;
@@ -1521,41 +1454,15 @@
   var pendingCategorie = null;
 
   function chargerCategories() {
-    if (categoriesTable) return Promise.resolve(categoriesTable);
-    if (categoriesChargement) return categoriesChargement;
-    if (typeof window.fetch !== "function") {
-      categoriesTable = { noms: {} };
-      return Promise.resolve(categoriesTable);
-    }
-    var url = window.Version && window.Version.asset ? window.Version.asset("data/categories.json") : "data/categories.json";
-    categoriesChargement = window.fetch(url, { headers: { Accept: "application/json" } }).then(function (res) {
-      if (!res.ok) throw new Error("categories");
-      return res.json();
-    }).then(function (data) {
-      categoriesTable = data && typeof data === "object" ? data : { noms: {} };
-      debug("categorie · table · " + (categoriesTable.noms ? Object.keys(categoriesTable.noms).length : 0));
-      return categoriesTable;
-    }, function () {
-      categoriesTable = { noms: {} };
-      debug("categorie · table · indisponible");
-      return categoriesTable;
-    });
-    return categoriesChargement;
+    return window.Kekun.modes.categorie.chargerCategories();
   }
 
   function poidsNom(nom) {
-    var items = sonsIndex && sonsIndex.items ? sonsIndex.items : [];
-    var cle = window.Noms && window.Noms.normalizeName ? window.Noms.normalizeName(nom) : "";
-    var i;
-    if (!cle) return 0;
-    for (i = 0; i < items.length; i++) {
-      if (window.Noms.normalizeName(items[i].nom) === cle) return items[i].poids || 0;
-    }
-    return 0;
+    return window.Kekun.modes.categorie.poidsNom(nom);
   }
 
   function connuLocal(nom) {
-    return poidsNom(nom) > 0 || !!(window.Categorie && categoriesTable && window.Categorie.nomDansTable(categoriesTable, nom));
+    return window.Kekun.modes.categorie.connuLocal(nom);
   }
 
   function langUi() {
@@ -1656,140 +1563,55 @@
   }
 
   function defiDuJour() {
-    try {
-      return window.Defi && window.Defi.duJour ? window.Defi.duJour() : null;
-    } catch (error) {
-      return null;
-    }
+    return window.Kekun.modes.defi.defiDuJour();
   }
 
   function lireEtatDefi() {
-    var store = magasin();
-    try {
-      return store && store.lireDefi ? store.lireDefi() : (window.Defi ? window.Defi.etatVide() : null);
-    } catch (error) {
-      return window.Defi ? window.Defi.etatVide() : null;
-    }
+    return window.Kekun.modes.defi.lireEtatDefi();
   }
 
   function totalPointsDefi() {
-    var noms = window.Defi && window.Defi.sommeNoms ? window.Defi.sommeNoms(game.history) : 0;
-    return window.Defi && window.Defi.points
-      ? window.Defi.points(noms, game.defiErreurs, game.defiPasses)
-      : noms;
+    return window.Kekun.modes.defi.totalPointsDefi();
   }
 
   function texteSerieDefi(serie) {
-    var n = typeof serie === "number" && serie > 0 ? Math.floor(serie) : 0;
-    if (window.Phrases) {
-      return n === 1 ? window.Phrases.t("dailyStreak", { n: n }) : window.Phrases.t("dailyStreakMany", { n: n });
-    }
-    return n === 1 ? "Série : 1 jour" : "Série : " + n + " jours";
+    return window.Kekun.modes.defi.texteSerieDefi(serie);
   }
 
   function texteProgresDefi() {
-    var n = game.history ? game.history.length : 0;
-    var e = game.defiErreurs || 0;
-    if (window.Phrases) {
-      return e === 1
-        ? window.Phrases.t("dailyProgress", { n: n, e: e })
-        : window.Phrases.t("dailyProgressMany", { n: n, e: e });
-    }
-    return n + " / 10 noms · " + e + (e === 1 ? " erreur" : " erreurs");
+    return window.Kekun.modes.defi.texteProgresDefi();
   }
 
   function peindreDefi() {
-    var box = $("defi-box");
-    var caption = $("defi-caption");
-    var progres = $("defi-progres");
-    var note = $("defi-note");
-    var montrer = defiActif() && game.started;
-    if (box) box.hidden = !montrer;
-    if (!montrer) return;
-    if (caption) caption.textContent = window.Phrases ? window.Phrases.t("partyDefi") : "Défi du jour";
-    if (progres) progres.textContent = texteProgresDefi();
-    if (note) {
-      note.hidden = !game.defiRejeu;
-      note.textContent = game.defiRejeu
-        ? (window.Phrases ? window.Phrases.t("dailyReplay") : "Tu peux rejouer pour le plaisir. Le résultat du jour reste le même.")
-        : "";
-    }
+    window.Kekun.modes.defi.peindreDefi();
   }
 
   function peindreCategorie() {
-    var box = $("categorie-box");
-    var caption = $("categorie-caption");
-    var nom = $("categorie-nom");
-    var montrer = !!(window.Categorie && window.Categorie.actif(game.typeId) && game.categorieId && game.started);
-    if (box) box.hidden = !montrer;
-    if (!montrer) return;
-    if (caption) caption.textContent = langUi() === "en" ? "Category" : "Catégorie";
-    if (nom) nom.textContent = window.Categorie.libelle(game.categorieId, langUi());
+    window.Kekun.modes.categorie.peindreCategorie();
   }
 
   function soloCategorieActif() {
-    return !!(soloActif() && game.categorieId && window.Categorie && window.Categorie.valide(game.categorieId));
+    return window.Kekun.modes.solo.soloCategorieActif();
   }
 
   function peindreSolo() {
-    var box = $("solo-box");
-    var caption = $("solo-caption");
-    var niveau = $("solo-niveau");
-    var montrer = !!(soloActif() && game.started);
-    if (box) box.hidden = !montrer;
-    if (!montrer) return;
-    if (caption) caption.textContent = langUi() === "en" ? "Solo vs Claudia" : "Solo contre Claudia";
-    if (niveau) {
-      var texte = window.Solo.libelleNiveau(game.niveauId, langUi()) || "";
-      if (game.categorieId && window.Categorie) {
-        texte += (texte ? " · " : "") + window.Categorie.libelle(game.categorieId, langUi());
-      }
-      niveau.textContent = texte;
-    }
-    if (soloCategorieActif()) {
-      var boxCat = $("categorie-box");
-      var capCat = $("categorie-caption");
-      var nomCat = $("categorie-nom");
-      if (boxCat) boxCat.hidden = false;
-      if (capCat) capCat.textContent = langUi() === "en" ? "Category" : "Catégorie";
-      if (nomCat) nomCat.textContent = window.Categorie.libelle(game.categorieId, langUi());
-    }
+    window.Kekun.modes.solo.peindreSolo();
   }
 
   function listeLocaleSolo() {
-    var items = sonsIndex && sonsIndex.items ? sonsIndex.items : [];
-    var out = [];
-    var i;
-    for (i = 0; i < items.length; i++) {
-      out.push({
-        nom: items[i].nom,
-        p: items[i].poids || 0,
-        desc: items[i].desc || ""
-      });
-    }
-    return out;
+    return window.Kekun.modes.solo.listeLocaleSolo();
   }
 
   function partieSoloFinie() {
-    if (!soloActif() || !window.Solo) return false;
-    return window.Solo.partieFinie({
-      passes: game.soloPasses || 0,
-      toursJoueur: game.soloToursJoueur || 0,
-      toursClaudia: game.soloToursClaudia || 0
-    });
+    return window.Kekun.modes.solo.partieSoloFinie();
   }
 
   function noterTourSolo(player) {
-    if (!soloActif()) return false;
-    if (joueurClaudia(player)) game.soloToursClaudia = (game.soloToursClaudia || 0) + 1;
-    else game.soloToursJoueur = (game.soloToursJoueur || 0) + 1;
-    return partieSoloFinie();
+    return window.Kekun.modes.solo.noterTourSolo(player);
   }
 
   function aleaSolo() {
-    if (typeof soloAlea === "function") return soloAlea();
-    if (typeof window.__soloAlea === "function") return window.__soloAlea();
-    return Math.random();
+    return window.Kekun.modes.solo.aleaSolo();
   }
 
   function jouerTourClaudia() {
@@ -1850,106 +1672,39 @@
   }
 
   function penaliteDefi() {
-    var player = scoringPlayer();
-    if (!player) return;
-    game.scores[player.id] = (game.scores[player.id] || 0) - (window.Defi ? window.Defi.PENALITE : 2);
+    window.Kekun.modes.defi.penaliteDefi();
   }
 
   function noterErreurDefi() {
-    if (!defiActif() || !game.started) return false;
-    game.defiErreurs = (game.defiErreurs || 0) + 1;
-    penaliteDefi();
-    peindreDefi();
-    if (window.Defi.partieFinie(game.history.length, game.defiErreurs)) {
-      game.defiDoitFinir = true;
-      return true;
-    }
-    return false;
+    return window.Kekun.modes.defi.noterErreurDefi();
   }
 
   function noterPasseDefi() {
-    if (!defiActif() || !game.started) return;
-    game.defiPasses = (game.defiPasses || 0) + 1;
-    penaliteDefi();
-    peindreDefi();
+    window.Kekun.modes.defi.noterPasseDefi();
   }
 
   function optionsCoop() {
-    return {
-      objectif: game.objectifCoop === "noms" ? "noms" : "points",
-      cible: window.Coop ? window.Coop.objectifPour(game.players, game.objectifCoop) : 0,
-      joueurs: game.players,
-      noms: game.history ? game.history.length : 0,
-      points: window.Coop ? window.Coop.totalEquipe(game.scores, game.players) : 0,
-      erreurs: game.coopErreurs || 0
-    };
+    return window.Kekun.modes.coop.optionsCoop();
   }
 
   function peindreCoop() {
-    var box = $("coop-box");
-    var caption = $("coop-caption");
-    var progres = $("coop-progres");
-    var aide = $("btn-coop-aide");
-    var montrer = !!(coopActif() && game.started);
-    if (box) box.hidden = !montrer;
-    if (!montrer) return;
-    if (caption) caption.textContent = langUi() === "en" ? "Team" : "Équipe";
-    if (progres && window.Coop) progres.textContent = window.Coop.texteProgress(optionsCoop(), langUi());
-    if (aide) {
-      aide.hidden = false;
-      aide.textContent = langUi() === "en" ? "Help" : "Aide";
-    }
+    window.Kekun.modes.coop.peindreCoop();
   }
 
   function peindreEquipes() {
-    var box = $("equipes-box");
-    var caption = $("equipes-caption");
-    var tour = $("equipes-tour");
-    var montrer = !!(equipesActif() && game.started);
-    var player, eq, nom;
-    if (box) box.hidden = !montrer;
-    if (!montrer) return;
-    player = game.players[game.turn];
-    eq = player && player.equipe === 1 ? 1 : 0;
-    nom = (game.nomsEquipes && game.nomsEquipes[eq]) || (window.Equipes ? window.Equipes.nomsDefaut(langUi())[eq] : "");
-    if (caption) caption.textContent = langUi() === "en" ? "Teams" : "Équipes";
-    if (tour) tour.textContent = nom + (player ? " · " + player.name : "");
+    window.Kekun.modes.equipes.peindreEquipes();
   }
 
   function peindreSens() {
-    var node = $("sens-indicateur");
-    var montrer = !!(game.sensInverse && (game.started || game.finished));
-    if (!node) return;
-    node.hidden = !montrer;
-    if (!montrer) return;
-    node.textContent = window.Coop ? window.Coop.etiquetteSens(game.sens, langUi()) : (game.sens === -1 ? "Sens inversé" : "Sens normal");
+    window.Kekun.modes.coop.peindreSens();
   }
 
   function noterErreurCoop() {
-    if (!coopActif() || !game.started || !window.Coop) return false;
-    var note = window.Coop.noterErreur(game.coopErreurs);
-    game.coopErreurs = note.erreurs;
-    peindreCoop();
-    renderScores();
-    if (note.defaite) {
-      game.coopDoitFinir = true;
-      game.coopVictoire = false;
-      return true;
-    }
-    return false;
+    return window.Kekun.modes.coop.noterErreurCoop();
   }
 
   function noterErreurElimination() {
-    if (!eliminationActif() || !game.started || !window.Elimination) return false;
-    var player = game.players[game.turn];
-    if (!player || player.elimine) return false;
-    var note = window.Elimination.noterErreur(player.erreursSuite);
-    player.erreursSuite = note.erreursSuite;
-    if (note.eliminer) {
-      game.elimDoitSortir = true;
-      return true;
-    }
-    return false;
+    return window.Kekun.modes.elimination.noterErreurElimination();
   }
 
   function sortirJoueur(motif, prefixe) {
@@ -1986,9 +1741,7 @@
   }
 
   function noterNomDefi() {
-    if (!defiActif()) return false;
-    peindreDefi();
-    return window.Defi.partieFinie(game.history.length, game.defiErreurs);
+    return window.Kekun.modes.defi.noterNomDefi();
   }
 
   function peindreFinDefi() {
@@ -2035,73 +1788,19 @@
   }
 
   function enregistrerDefiFin() {
-    var store = magasin();
-    var defi = defiDuJour();
-    var resultat, suite, jour;
-    game.defiCompte = false;
-    game.defiSerie = 0;
-    if (!defiActif() || !window.Defi) return;
-    jour = game.defiJour || (defi && defi.jour) || window.Defi.jourEst();
-    try {
-      resultat = {
-        jour: jour,
-        numero: game.defiNumero || (defi && defi.numero) || window.Defi.numeroDuJour(jour),
-        points: totalPointsDefi(),
-        noms: game.history ? game.history.length : 0,
-        erreurs: game.defiErreurs || 0,
-        passes: game.defiPasses || 0,
-        lettre: game.defiLettre || game.required || "",
-        categorie: game.defiCategorie == null ? null : game.defiCategorie,
-        termine: true
-      };
-      if (store && store.enregistrerDefi) suite = store.enregistrerDefi(resultat);
-      game.defiCompte = !!(suite && suite.compte);
-      game.defiSerie = suite && typeof suite.serie === "number"
-        ? suite.serie
-        : (window.Defi.serieAffichee ? window.Defi.serieAffichee(lireEtatDefi(), jour) : 0);
-    } catch (error) {
-      game.defiCompte = false;
-      try {
-        game.defiSerie = window.Defi.serieAffichee(lireEtatDefi(), jour);
-      } catch (ignore) {
-        game.defiSerie = 0;
-      }
-    }
+    window.Kekun.modes.defi.enregistrerDefiFin();
   }
 
   function libelleMode(party) {
-    if (window.Noms && window.Noms.typeLabel && party) return window.Noms.typeLabel(party);
-    return party && party.label ? party.label : "";
+    return window.Kekun.modes.commun.libelleMode(party);
   }
 
   function arreterChrono() {
-    if (chronoTimer) {
-      clearInterval(chronoTimer);
-      chronoTimer = 0;
-    }
+    window.Kekun.modes.chrono.arreterChrono();
   }
 
   function peindreChrono() {
-    var box = $("chrono-box");
-    var reste = $("chrono-reste");
-    var caption = $("chrono-caption");
-    var boutons, i, btn, vue;
-    if (!box) return;
-    if (!chronoActif()) {
-      box.hidden = true;
-      return;
-    }
-    box.hidden = false;
-    if (caption) caption.textContent = window.Phrases ? window.Phrases.t("chronoLabel") : "Temps";
-    vue = window.Chrono.affichage(chronoEtat || window.Chrono.creer({ duree: game.chronoSec, actif: true }), Date.now());
-    if (reste) reste.textContent = String(vue.secondes);
-    box.classList.toggle("is-urgent", !!vue.urgent);
-    if ($("chrono-durees")) $("chrono-durees").hidden = !!eliminationActif();
-    boutons = $("chrono-durees") ? $("chrono-durees").querySelectorAll("[data-duree]") : [];
-    for (i = 0; i < boutons.length; i++) {
-      btn = boutons[i];
-      btn.classList.toggle("is-on", Number(btn.getAttribute("data-duree")) === window.Chrono.dureeValide(game.chronoSec));
-    }
+    window.Kekun.modes.chrono.peindreChrono();
   }
 
   function signalFinChrono() {
@@ -2128,9 +1827,7 @@
   }
 
   function noterTourFait() {
-    if (!chronoActif() && !(window.Chrono && window.Chrono.actif(game.typeId)) && !eliminationActif()) return false;
-    game.toursFaits = (game.toursFaits || 0) + 1;
-    return window.Chrono.partieFinie(game.typeId, game.toursFaits, game.players.length, window.Chrono.TOURS_CHACUN);
+    return window.Kekun.modes.chrono.noterTourFait();
   }
 
   function tempsEcoule() {
@@ -2196,40 +1893,19 @@
   }
 
   function demarrerChronoTour() {
-    if (!chronoActif()) {
-      arreterChrono();
-      chronoEtat = window.Chrono ? window.Chrono.creer({ actif: false }) : null;
-      chronoGeleMs = null;
-      peindreChrono();
-      return;
-    }
-    chronoGeleMs = null;
-    chronoEtat = window.Chrono.demarrer(window.Chrono.creer({ duree: game.chronoSec, actif: true }), Date.now());
-    arreterChrono();
-    chronoTimer = setInterval(ticChrono, 200);
-    peindreChrono();
+    window.Kekun.modes.chrono.demarrerChronoTour();
   }
 
   function gelerChronoParole() {
-    if (!chronoActif() || !chronoEtat) return;
-    chronoEtat = window.Chrono.geler(chronoEtat, Date.now());
-    chronoGeleMs = window.Chrono.ecouleMs(chronoEtat);
-    arreterChrono();
-    peindreChrono();
+    window.Kekun.modes.chrono.gelerChronoParole();
   }
 
   function pauseChrono() {
-    if (!chronoActif() || !chronoEtat) return;
-    chronoEtat = window.Chrono.pause(chronoEtat, Date.now());
-    peindreChrono();
+    window.Kekun.modes.chrono.pauseChrono();
   }
 
   function reglerDureeChrono(sec) {
-    if (!window.Chrono || !window.Chrono.actif(game.typeId)) return;
-    game.chronoSec = window.Chrono.dureeValide(sec);
-    if (chronoEtat) chronoEtat = window.Chrono.reglerDuree(chronoEtat, game.chronoSec);
-    saveGame();
-    peindreChrono();
+    window.Kekun.modes.chrono.reglerDureeChrono(sec);
   }
 
   function updateTitle() {
@@ -12080,7 +11756,50 @@
       setPageResultat: function (ouvert) { pageResultat = !!ouvert; },
       currentTab: function () { return currentTab; },
       closeGameMenu: closeGameMenu,
-      renderGame: renderGame
+      renderGame: renderGame,
+      debug: debug,
+      saveGame: saveGame,
+      renderScores: renderScores,
+      scoringPlayer: scoringPlayer,
+      chronoActif: chronoActif,
+      defiActif: defiActif,
+      soloActif: soloActif,
+      eliminationActif: eliminationActif,
+      coopActif: coopActif,
+      equipesActif: equipesActif,
+      vraiFauxActif: vraiFauxActif,
+      joueurClaudia: joueurClaudia,
+      partieSoloFinie: partieSoloFinie,
+      soloCategorieActif: soloCategorieActif,
+      listeVraiFaux: listeVraiFaux,
+      optionsVraiFaux: optionsVraiFaux,
+      etatVf: etatVf,
+      texteProgresDefi: texteProgresDefi,
+      totalPointsDefi: totalPointsDefi,
+      defiDuJour: defiDuJour,
+      peindreDefi: peindreDefi,
+      peindreCoop: peindreCoop,
+      peindreChrono: peindreChrono,
+      arreterChrono: arreterChrono,
+      poidsNom: poidsNom,
+      optionsCoop: optionsCoop,
+      ticChrono: ticChrono,
+      sonsIndex: function () { return sonsIndex; },
+      soloAlea: function () { return soloAlea; },
+      chronoTimer: function () { return chronoTimer; },
+      setChronoTimer: function (v) { chronoTimer = v; },
+      chronoEtat: function () { return chronoEtat; },
+      setChronoEtat: function (v) { chronoEtat = v; },
+      chronoGeleMs: function () { return chronoGeleMs; },
+      setChronoGeleMs: function (v) { chronoGeleMs = v; },
+      categoriesTable: function () { return categoriesTable; },
+      setCategoriesTable: function (v) { categoriesTable = v; },
+      categoriesChargement: function () { return categoriesChargement; },
+      setCategoriesChargement: function (v) { categoriesChargement = v; },
+      tourJeton: function () { return tourJeton; },
+      setTourJeton: function (v) { tourJeton = v; },
+      tourMotif: function () { return tourMotif; },
+      setTourMotif: function (v) { tourMotif = v; }
     });
   }
 
@@ -12101,7 +11820,8 @@
         !window.Vote || typeof window.Vote.ouvrir !== "function" ||
         !window.Defi || typeof window.Defi.duJour !== "function" ||
         !Stockage || typeof Stockage.lireSession !== "function" ||
-        !window.Kekun || !window.Kekun.ecrans || !window.Kekun.ecrans.accueil || !window.Kekun.ecrans.fin) {
+        !window.Kekun || !window.Kekun.ecrans || !window.Kekun.ecrans.accueil || !window.Kekun.ecrans.fin ||
+        !window.Kekun.modes || !window.Kekun.modes.commun || !window.Kekun.modes.solo) {
       var bootError = $("boot-error");
       bootError.hidden = false;
       bootError.textContent = "Un fichier du jeu n'a pas chargé. Vérifie que les fichiers sont au complet.";
