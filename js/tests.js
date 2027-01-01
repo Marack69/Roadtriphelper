@@ -2546,8 +2546,9 @@
     expect("validation en trois secondes", corpsValider.indexOf(", 3000)") !== -1, true);
     expect("terminer montre le classement", clicFinir.indexOf("endGame()") !== -1 && clicFinir.indexOf("montrerConfirmationFin") === -1, true);
     expect("invite clique quitter pas endGame", clicFinir.indexOf("quitterPartieInvite()") !== -1 && clicFinir.indexOf('amisRole === "invite"') !== -1, true);
-    expect("hote garde Terminer", jeu.indexOf('finir.textContent = window.Phrases ? window.Phrases.t("boutonFin")') !== -1, true);
-    expect("invite voit Quitter la partie", jeu.indexOf("boutonQuitterPartie") !== -1 && Phrases.t("boutonQuitterPartie") === "Quitter la partie", true);
+    var accueilSrc = jeu + require("fs").readFileSync(require("path").join(__dirname, "ecrans/accueil.js"), "utf8");
+    expect("hote garde Terminer", accueilSrc.indexOf('finir.textContent = window.Phrases ? window.Phrases.t("boutonFin")') !== -1, true);
+    expect("invite voit Quitter la partie", accueilSrc.indexOf("boutonQuitterPartie") !== -1 && Phrases.t("boutonQuitterPartie") === "Quitter la partie", true);
     expect("invite anglais Leave the game", (function () {
       var avant = Phrases.lang();
       Phrases.setLang("en");
@@ -4254,7 +4255,7 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2027-01-01-1");
+    expect("version demandée", Version.VERSION, "2027-01-01-2");
     expect("bouton créer profil", pageJeu.indexOf('id="btn-amis-creer"') !== -1 && pageJeu.indexOf("Créer mon profil") !== -1, true);
     expect("bouton partager code", pageJeu.indexOf('id="btn-amis-partager"') !== -1, true);
     expect("entrée envoie la demande", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf('event.key !== "Enter"') !== -1, true);
@@ -4277,7 +4278,7 @@
     var corpsClassique = jeuMenu.slice(jeuMenu.indexOf("function lancerClassiqueDepuisAccueil"), jeuMenu.indexOf("function armerMinuteurAccueil"));
     expect("nom à l'accueil lance le classique", corpsClassique.indexOf("beginNewGame()") !== -1 && corpsAccueil.indexOf("lancerClassiqueDepuisAccueil") !== -1, true);
     expect("accueil sans relance d'écoute", corpsAccueil.indexOf("listen(") === -1, true);
-    expect("bulle d'accueil nom ou mode", pageMenu.indexOf("Dis un nom, ou un mode.") !== -1 && jeuMenu.indexOf("Say a name, or a mode.") !== -1, true);
+    expect("bulle d'accueil nom ou mode", pageMenu.indexOf("Dis un nom, ou un mode.") !== -1 && (jeuMenu + require("fs").readFileSync(require("path").join(__dirname, "ecrans/accueil.js"), "utf8")).indexOf("Say a name, or a mode.") !== -1, true);
     expect("bulle mise à jour après un nom", corpsClassique.indexOf("setBubble(setup.prompt)") !== -1, true);
     expect("minuterie d'accueil 8 s", jeuMenu.indexOf("function armerMinuteurAccueil") !== -1 && jeuMenu.indexOf("ACCUEIL_SILENCE_MS") !== -1, true);
     expect("plafond de relances à l'accueil", jeuMenu.indexOf('accueil: purpose === "accueil"') !== -1 && jeuMenu.indexOf('plan.action === "classique"') !== -1, true);
