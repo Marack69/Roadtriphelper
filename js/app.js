@@ -1468,96 +1468,23 @@
   }
 
   function cacherConfirmCategorie() {
-    pendingCategorie = null;
-    if ($("categorie-confirm")) $("categorie-confirm").hidden = true;
+    return window.Kekun.validation.categorie.cacherConfirmCategorie();
   }
 
   function montrerConfirmCategorie(pending) {
-    pendingCategorie = pending;
-    var box = $("categorie-confirm");
-    var question = $("categorie-confirm-question");
-    if (question) question.textContent = pending && pending.question ? pending.question : "";
-    if (box) box.hidden = false;
-    setGameMsg(pending && pending.question ? pending.question : "", "");
-    setBubble(pending && pending.question ? pending.question : "");
-    speak(pending && pending.question ? pending.question : "", function () {
-      if (pendingCategorie && game.started) listen("reglage", onCategorieConfirmHeard);
-    }, "categorie-confirm");
+    return window.Kekun.validation.categorie.montrerConfirmCategorie(pending);
   }
 
   function onCategorieConfirmHeard(heard) {
-    var pending = pendingCategorie;
-    var pole;
-    if (!pending) return;
-    pole = window.Noms && window.Noms.spokenPolarity ? window.Noms.spokenPolarity(heard) : "";
-    if (pole === "oui") {
-      cacherConfirmCategorie();
-      acceptPlayed(pending.played, pending.info, pending.person, pending.player);
-      return;
-    }
-    if (pole === "non") {
-      cacherConfirmCategorie();
-      refuserCategorie(pending.phraseRefus || (window.Categorie ? window.Categorie.juger({
-        categorieId: game.categorieId,
-        nom: pending.played,
-        local: true,
-        lang: langUi()
-      }).phrase : "Ce n'est pas dans la catégorie."));
-      return;
-    }
-    listen("reglage", onCategorieConfirmHeard);
+    return window.Kekun.validation.categorie.onCategorieConfirmHeard(heard);
   }
 
   function refuserCategorie(phrase) {
-    var texte = phrase || "Ce n'est pas dans la catégorie.";
-    setVoiceState("");
-    setClaudia("decu");
-    setGameMsg(texte, "bad");
-    noterErreurCoop();
-    retryTurn(texte);
+    return window.Kekun.validation.categorie.refuserCategorie(phrase);
   }
 
   function proposerNom(played, info, person, player) {
-    var suite;
-    if (!categorieActif() && !soloCategorieActif()) return acceptPlayed(played, info, person, player);
-    suite = function () {
-      var local = !!(person && (person.source === "son" || person.source === "local")) || connuLocal(played);
-      var verdict = window.Categorie.juger({
-        categorieId: game.categorieId,
-        nom: played,
-        description: person && person.description ? person.description : "",
-        table: categoriesTable,
-        local: local,
-        connuLocal: local,
-        lang: langUi()
-      });
-      if (window.Noms.alreadySaid(game.counts, played) || lettreRefusee(played)) {
-        return acceptPlayed(played, info, person, player);
-      }
-      if (verdict.action === "refuser") {
-        refuserCategorie(verdict.phrase);
-        return false;
-      }
-      if (verdict.action === "confirmer") {
-        montrerConfirmCategorie({
-          played: played,
-          info: info,
-          person: person,
-          player: player,
-          question: verdict.phrase,
-          phraseRefus: window.Categorie.parId(game.categorieId)
-            ? (langUi() === "en" ? window.Categorie.parId(game.categorieId).refusEn : window.Categorie.parId(game.categorieId).refusFr)
-            : ""
-        });
-        return false;
-      }
-      return acceptPlayed(played, info, person, player);
-    };
-    if (!categoriesTable) {
-      chargerCategories().then(suite);
-      return false;
-    }
-    return suite();
+    return window.Kekun.validation.categorie.proposerNom(played, info, person, player);
   }
 
   function defiDuJour() {
@@ -3049,86 +2976,23 @@
   }
 
   function refuserLettre() {
-    var phrase = window.Claudia && window.Claudia.refusLettre
-      ? window.Claudia.refusLettre(game.required || "")
-      : "Pas celui-là, un nom en " + (game.required || "") + " !";
-    debug("lettre · refus · " + (game.required || ""));
-    setGameMsg(phrase, "bad");
-    noterErreurDefi();
-    noterErreurElimination();
-    noterErreurCoop();
-    retryTurn(phrase);
+    return window.Kekun.validation.lettre.refuserLettre();
   }
 
   function lettreRefusee(nom) {
-    var propre = window.Noms && window.Noms.extractSpokenName
-      ? (window.Noms.extractSpokenName(nom) || (window.Noms.nomDit ? window.Noms.nomDit(nom) : ""))
-      : String(nom || "");
-    if (!game.required || !propre) return false;
-    if (!window.Noms.firstNameLetter(propre)) return false;
-    return !window.Noms.firstNameMatches(propre, game.required);
+    return window.Kekun.validation.lettre.lettreRefusee(nom);
   }
 
   function direRefus(plan) {
-    var phrase;
-    if (plan && plan.raison === "pas un nom") {
-      if (game.required) {
-        phrase = window.Phrases
-          ? window.Phrases.t("pasDeNom", { lettre: game.required })
-          : "Je n'ai pas compris de nom, un nom en " + game.required + " !";
-      } else {
-        phrase = window.Phrases
-          ? window.Phrases.t("pasDeNomLibre")
-          : "Je n'ai pas compris de nom, un nom !";
-      }
-      debug("nom · pas compris · " + (game.required || ""));
-      setGameMsg(phrase, "bad");
-      retryTurn(phrase);
-      return;
-    }
-    if (plan && plan.raison === "lettre") {
-      refuserLettre();
-      return;
-    }
-    if (plan && plan.raison === "deja") {
-      phrase = window.Phrases
-        ? window.Phrases.t("already", { prenom: scoringPlayer() ? scoringPlayer().name : "" })
-        : "Déjà dit.";
-      noterErreurDefi();
-      noterErreurElimination();
-      noterErreurCoop();
-      setGameMsg(phrase, "bad");
-      retryTurn(phrase);
-      return;
-    }
-    if (plan && plan.raison === "inconnu" && plan.forme === "nom") {
-      phrase = window.Phrases
-        ? window.Phrases.t("nomInconnu")
-        : "Je ne connais pas ce nom, essaie un autre.";
-      debug("nom · inconnu · " + (plan.nom || ""));
-      noterErreurDefi();
-      noterErreurElimination();
-      noterErreurCoop();
-      setGameMsg(phrase, "bad");
-      retryTurn(phrase);
-      return;
-    }
-    refuserNom();
+    return window.Kekun.validation.lettre.direRefus(plan);
   }
 
   function repliValidation(raw) {
-    var plan = window.Voix && window.Voix.jugerValidation ? window.Voix.jugerValidation({
-      brut: raw,
-      lettre: game.required || "",
-      counts: game.counts,
-      erreur: "timeout",
-      noms: window.Noms
-    }) : { action: "refuser", raison: "inconnu" };
-    direRefus(plan);
+    return window.Kekun.validation.lettre.repliValidation(raw);
   }
 
   function outilsSon() {
-    return { Noms: window.Noms, Voix: window.Voix };
+    return window.Kekun.validation.base.outilsSon();
   }
 
   function modeRecherche() {
@@ -3139,11 +3003,7 @@
   }
 
   function modeValidation() {
-    if (panneRelais && panneRelais.validationLocale(typeof navigator !== "undefined" ? navigator : null)) {
-      return "essentiel";
-    }
-    if (typeof navigator !== "undefined" && navigator.onLine === false) return "essentiel";
-    return modeRecherche();
+    return window.Kekun.validation.base.modeValidation();
   }
 
   function enregistrerHorsLigne() {
@@ -3254,226 +3114,27 @@
   }
 
   function wikiSur(demande, person) {
-    if (!person || !person.ok || person.source === "choix" || !person.name || !window.Personnes || !window.Noms) return false;
-    if (game.required && !window.Noms.firstNameMatches(person.name, game.required)) return false;
-    if (window.Noms.alreadySaid(game.counts, person.name)) return false;
-    var norm = function (n) { return window.Noms.normalizeName(n); };
-    return window.Personnes.namesMatch(demande, person.name, norm) || window.Personnes.nomsProches(demande, person.name);
+    return window.Kekun.validation.base.wikiSur(demande, person);
   }
 
   function accepterSon(nom, description) {
-    var info = window.Noms.chainInfo(nom);
-    if (!info) {
-      refuserNom();
-      return;
-    }
-    var person = {
-      ok: true,
-      source: "son",
-      name: nom,
-      description: description || "",
-      image: "",
-      sitelinks: 0,
-      query: nom
-    };
-    debug("son · accepté · " + nom);
-    setClaudia("content");
-    if (proposerNom(nom, info, person, scoringPlayer()) && window.Personnes) {
-      window.Personnes.illustrate(nom, personOptions(personToken));
-    }
+    return window.Kekun.validation.base.accepterSon(nom, description);
   }
 
   function trancherNom(raw, suite) {
-    if (!window.Sons || !window.Noms) { suite({ grok: true }); return; }
-    if (window.Noms.precedeDeHey && window.Noms.precedeDeHey(raw)) { suite({ grok: true }); return; }
-    if (window.Sons.estVide(raw, { Noms: window.Noms, Voix: window.Voix, lettre: game.required || "" })) {
-      direRefus({ action: "refuser", raison: "pas un nom" });
-      return;
-    }
-    var token = personToken;
-    var tour = tourJeton;
-    var mode = modeValidation();
-    var clos = false;
-    function vivant() {
-      return token === personToken && tour === tourJeton && game.started;
-    }
-    function gagner(fn) {
-      if (clos || !vivant()) return;
-      clos = true;
-      fn();
-    }
-    chargerSons().then(function (index) {
-      if (!vivant()) return;
-      var demande = window.Noms.extractSpokenName(raw) || raw;
-      var wiki = null;
-      window.Sons.resoudre({
-        index: index,
-        phrase: raw,
-        lettre: game.required || "",
-        counts: game.counts,
-        mode: mode,
-        Noms: window.Noms,
-        Voix: window.Voix,
-        langue: window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr",
-        delai: 3000,
-        valider: function (corps) {
-          var suivi = suiviValider;
-          var reprise = window.Voix && window.Voix.planRepriseValider ? window.Voix.planRepriseValider({
-            nom: cleSuiviValider(corps && corps.nom ? corps.nom : raw),
-            suiviNom: suivi && suivi.nom,
-            jeton: suivi && suivi.tour,
-            avant: tour,
-            courant: tourJeton,
-            fini: !!(suivi && suivi.fini),
-            enCours: !!(suivi && suivi.promesse && !suivi.fini)
-          }) : { action: "appeler" };
-          if (reprise.action === "reutiliser" && suivi && suivi.promesse) {
-            debug("son · valider repris");
-            return suivi.promesse;
-          }
-          if (modeValidation() === "essentiel" || Date.now() < grokFroidJusqua || !relaisClient || !relaisClient.valider) {
-            if (modeValidation() === "essentiel") sonderRelais();
-            return Promise.reject({ erreur: "froid" });
-          }
-          setVoiceState("cherche");
-          stopListening();
-          var depuis = Date.now();
-          debug("son · candidats · " + (corps.alternatives || []).join(" | "));
-          return relaisClient.valider(corps, 3000).then(function (data) {
-            grokEchecs = 0;
-            noterRelaisOk();
-            debug("son · pro · " + (Date.now() - depuis) + " ms · " + (data && data.nom_officiel ? data.nom_officiel : "inconnu"));
-            return data;
-          }, function (error) {
-            grokEchecs += 1;
-            if (grokEchecs >= 2) grokFroidJusqua = Date.now() + 60000;
-            noterRelaisKo("/valider");
-            debug("son · pro · " + (Date.now() - depuis) + " ms · erreur");
-            return Promise.reject(error);
-          });
-        }
-      }).then(function (decision) {
-        if (!vivant()) return;
-        if (suiviValider && suiviValider.applique) return;
-        debug("son · " + mode + " · " + (decision.action || "") + " · " + (decision.nom || decision.raison || ""));
-        if (decision.repli === "essentiel" && mode === "pro") {
-          noterRelaisKo("/valider");
-          window.Sons.resoudre({
-            index: index,
-            phrase: raw,
-            lettre: game.required || "",
-            counts: game.counts,
-            mode: "essentiel",
-            Noms: window.Noms,
-            Voix: window.Voix,
-            langue: window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr"
-          }).then(function (local) {
-            if (!vivant()) return;
-            if (local.action === "accepter" && local.nom) {
-              gagner(function () { accepterSon(local.nom, local.description); });
-              return;
-            }
-            suite({ grok: false });
-          }, function () { suite({ grok: false }); });
-          return;
-        }
-        if (decision.action === "aucun" || decision.raison === "vide" || decision.raison === "son faible") {
-          gagner(function () { direRefus({ action: "refuser", raison: "pas un nom" }); });
-          return;
-        }
-        if (decision.action === "accepter" && decision.nom) {
-          gagner(function () { accepterSon(decision.nom, decision.description); });
-          return;
-        }
-        if (clos) return;
-        if (window.Noms.pasUnNom && window.Noms.pasUnNom(raw)) {
-          gagner(function () { direRefus({ action: "refuser", raison: "pas un nom" }); });
-          return;
-        }
-        if (mode === "pro" && decision.action === "refuser") {
-          gagner(function () {
-            avancerTour("refus");
-            if (decision.raison === "lettre") direRefus({ action: "refuser", raison: "lettre", nom: decision.nom });
-            else if (decision.raison === "deja") direRefus({ action: "refuser", raison: "deja", nom: decision.nom });
-            else direRefus({ action: "refuser", raison: "inconnu", forme: "nom", nom: decision.nom || demande });
-          });
-          return;
-        }
-        var suiteLocale = function () { gagner(function () { suite({ grok: false }); }); };
-        if (!wiki) { suiteLocale(); return; }
-        wiki.then(function (person) {
-          if (!vivant() || clos) return;
-          if (wikiSur(demande, person)) {
-            gagner(function () {
-              var info = window.Noms.chainInfo(person.name);
-              if (!info) { suite({ grok: false }); return; }
-              setClaudia("content");
-              proposerNom(person.name, info, person, scoringPlayer());
-            });
-            return;
-          }
-          suiteLocale();
-        }, suiteLocale);
-      }, function () {
-        if (!clos && vivant() && !(suiviValider && suiviValider.applique)) suite({ grok: false });
-      });
-    }, function () { suite({ grok: mode !== "essentiel" }); });
+    return window.Kekun.validation.base.trancherNom(raw, suite);
   }
 
   function cleSuiviValider(nom) {
-    var extrait = window.Noms && window.Noms.extractSpokenName ? (window.Noms.extractSpokenName(nom) || nom) : nom;
-    if (window.Noms && window.Noms.normalizeName) return window.Noms.normalizeName(extrait || nom);
-    return String(extrait || nom || "").replace(/\s+/g, " ").trim().toLowerCase();
+    return window.Kekun.validation.base.cleSuiviValider(nom);
   }
 
   function reutiliserValider(raw, info, player, repli, jetonAvant) {
-    var suivi = suiviValider;
-    if (!suivi || !window.Voix || !window.Voix.planRepriseValider) return false;
-    var plan = window.Voix.planRepriseValider({
-      nom: cleSuiviValider(raw),
-      suiviNom: suivi.nom,
-      jeton: suivi.jeton,
-      avant: jetonAvant,
-      courant: personToken,
-      fini: !!suivi.fini,
-      enCours: !suivi.fini && !!suivi.promesse
-    });
-    if (plan.action !== "reutiliser") return false;
-    var jetonAppliquer = personToken;
-    function appliquerData(data) {
-      if (jetonAppliquer !== personToken || !game.started) return;
-      if (!data) {
-        if (repli) repli();
-        return;
-      }
-      var decision = window.Voix && window.Voix.decisionGrok ? window.Voix.decisionGrok(data) : { action: "refuser", raison: "inconnu" };
-      ecrireCacheGrok(raw, { decision: decision }, decision.action === "accepter");
-      debug("validation · reprise · " + raw);
-      appliquerDecisionGrok(raw, info, player, jetonAppliquer, decision, 0, repli);
-    }
-    if (suivi.fini) {
-      if (suivi.erreur) {
-        if (repli) repli();
-      } else appliquerData(suivi.data);
-    } else {
-      suivi.promesse.then(appliquerData, function () { if (repli) repli(); });
-    }
-    return true;
+    return window.Kekun.validation.base.reutiliserValider(raw, info, player, repli, jetonAvant);
   }
 
   function refuserAvecGrok(raw) {
-    var jetonAvant = personToken;
-    trancherNom(raw, function (opts) {
-      if (opts && opts.grok) {
-        var extrait = window.Noms.extractSpokenName(raw) || raw;
-        var info = window.Noms.chainInfo(extrait);
-        if (reutiliserValider(raw, info, scoringPlayer(), function () { repliValidation(raw); }, jetonAvant)) return;
-        personToken += 1;
-        validerParGrok(raw, info, scoringPlayer(), personToken, function () { repliValidation(raw); });
-        return;
-      }
-      repliValidation(raw);
-    });
+    return window.Kekun.validation.base.refuserAvecGrok(raw);
   }
 
   function retryTurn(sentence) {
@@ -3507,185 +3168,7 @@
   }
 
   function commitCelebrity(raw, fromKeyboard, suivi) {
-    if (!game.started || !game.players.length) return;
-    if (window.Voix && window.Voix.budget) {
-      var coup = window.Voix.budget(appelsRecherche, "commitCelebrity", Date.now(), 6);
-      appelsRecherche = coup.memoire;
-      if (coup.bloque) {
-        if (coup.detectee) debug("boucle détectée · commitCelebrity");
-        hideSearch();
-        retryTurn("Répète, s'il te plaît.");
-        return;
-      }
-    }
-    if (rejectEcho(raw)) return;
-    if (!raw) {
-      setGameMsg("Écris un nom complet. Par exemple : Céline Dion.", "bad");
-      retryTurn("Un nom complet.");
-      return;
-    }
-    var cleaned = window.Noms.extractSpokenName(raw) || raw;
-    suivi = suivi || {};
-    var origine = suivi.origine || cleaned;
-    var elargiFait = !!suivi.elargiFait;
-    if (!suivi.sonFait) {
-      trancherNom(raw, function (opts) {
-        commitCelebrity(raw, fromKeyboard, {
-          origine: origine,
-          elargiFait: elargiFait,
-          sonFait: true,
-          sansGrok: !(opts && opts.grok)
-        });
-      });
-      return;
-    }
-    var info = window.Noms.chainInfo(cleaned);
-    var initial = window.Noms.firstNameLetter(cleaned);
-    if (!info || !initial) {
-      setGameMsg("Je ne trouve pas de lettre dans ce nom. Essaie Marc Messier.", "bad");
-      if ($("celebrity")) $("celebrity").value = raw;
-      retryTurn("Pas de lettre.");
-      return;
-    }
-    var planNom = window.Voix && window.Voix.jugerValidation ? window.Voix.jugerValidation({
-      brut: raw,
-      lettre: game.required || "",
-      counts: game.counts,
-      noms: window.Noms
-    }) : null;
-    if (planNom && planNom.action === "valider") {
-      if ($("celebrity")) $("celebrity").value = cleaned;
-      showTranscript(cleaned, false);
-      if (!suivi.sansGrok) {
-        var extraitGrok = window.Noms.extractSpokenName(raw) || raw;
-        personToken += 1;
-        validerParGrok(raw, window.Noms.chainInfo(extraitGrok), scoringPlayer(), personToken, function () { repliValidation(raw); });
-      } else {
-        repliValidation(raw);
-      }
-      return;
-    }
-    if (planNom && planNom.action === "refuser" && (planNom.raison === "lettre" || planNom.raison === "pas un nom")) {
-      if ($("celebrity")) $("celebrity").value = cleaned;
-      showTranscript(cleaned, false);
-      direRefus(planNom);
-      return;
-    }
-    if (lettreRefusee(cleaned)) {
-      if ($("celebrity")) $("celebrity").value = cleaned;
-      showTranscript(cleaned, false);
-      refuserLettre();
-      return;
-    }
-    var key = window.Noms.normalizeName(cleaned);
-    if (window.Noms.alreadySaid(game.counts, cleaned)) {
-      setGameMsg("« " + cleaned + " » a déjà été dit.", "bad");
-      if ($("celebrity")) $("celebrity").value = "";
-      showTranscript(cleaned, false);
-      noterErreurDefi();
-      noterErreurElimination();
-      noterErreurCoop();
-      retryTurn(window.Phrases ? window.Phrases.t("already", { prenom: scoringPlayer() ? scoringPlayer().name : "" }) : "Déjà dit, " + (scoringPlayer() ? scoringPlayer().name : "toi") + ".");
-      return;
-    }
-    personToken += 1;
-    var token = personToken;
-    var player = scoringPlayer();
-    var chercheDepuis = Date.now();
-    var opts = personOptions(token);
-    function finishPerson(person) {
-      if (token !== personToken || !game.started) return;
-      debug("comprehension · recherche · " + cleaned + " · " + (Date.now() - chercheDepuis) + " ms · " + (person && person.ok ? "trouvé" : "introuvable") + " · " + (person && person.source ? person.source : ""));
-      hideSearch();
-      var longer = answerState && answerState.text ? answerState.text : "";
-      var variante = "";
-      if (!opts.varianteFaite && window.Voix && window.Voix.variantes) {
-        var vars = window.Voix.variantes(cleaned, { lettre: game.required });
-        var vi;
-        for (vi = 0; vi < vars.length; vi++) {
-          if (vars[vi].score >= 0.7 && window.Noms.normalizeName(vars[vi].texte) !== key) {
-            variante = vars[vi].texte;
-            break;
-          }
-        }
-      }
-      var plan = window.Voix && window.Voix.planRecherche ? window.Voix.planRecherche({
-        origine: origine,
-        cleaned: cleaned,
-        longer: longer,
-        elargiFait: elargiFait,
-        varianteFaite: !!opts.varianteFaite,
-        personOk: !!(person && person.ok),
-        source: person && person.source ? person.source : "",
-        variante: variante
-      }) : { action: person && person.ok ? "accepter" : "ajouter" };
-      if (plan.action === "elargir") {
-        debug("recherche élargie · " + plan.suivant);
-        commitCelebrity(plan.suivant, false, { origine: origine, elargiFait: true });
-        return;
-      }
-      hideSearch();
-      if (person && person.source === "choix" && person.choices && person.choices.length) {
-        refuserNom();
-        return;
-      }
-      if (plan.action === "variante" && window.Personnes) {
-        opts.varianteFaite = true;
-        debug("comprehension · variantes · " + cleaned + " | " + plan.suivant + " (0.72)");
-        cleaned = plan.suivant;
-        key = window.Noms.normalizeName(cleaned);
-        info = window.Noms.chainInfo(cleaned) || info;
-        window.Personnes.lookup(cleaned, opts).then(finishPerson, function () {
-          finishPerson({ ok: false, source: "offline" });
-        });
-        return;
-      }
-      if (!person || !person.ok) {
-        hidePerson();
-        var pose = origine || cleaned;
-        var poseInfo = window.Noms.chainInfo(pose) || info;
-        if (person && (person.source === "miss" || person.source === "offline")) {
-          if (suivi.sansGrok) {
-            refuserNom();
-            return;
-          }
-          validerParGrok(pose, poseInfo, player, token);
-          return;
-        }
-        refuserNom();
-        return;
-      }
-      var played = window.Noms.preserveSpoken(cleaned, cleaned);
-      var playedInfo = info;
-      if (person.name && window.Noms.normalizeName(person.name) === key) {
-        var renamed = window.Noms.chainInfo(person.name);
-        if (renamed) {
-          played = window.Noms.preserveSpoken(cleaned, person.name);
-          playedInfo = window.Noms.chainInfo(played) || renamed;
-        }
-      }
-      if (proposerNom(played, playedInfo, person, player) && !person.image && window.Personnes) {
-        window.Personnes.illustrate(cleaned, opts);
-      }
-    }
-    if (!window.Personnes) {
-      finishPerson(window.Noms.notorietyPoints(cleaned) === 2
-        ? { ok: true, source: "local", name: window.Noms.knownLabel(cleaned) || cleaned, image: "" }
-        : { ok: false, source: "offline" });
-      return;
-    }
-    var peeked = window.Personnes.peek(cleaned, opts);
-    if (peeked) {
-      finishPerson(peeked);
-      return;
-    }
-    hidePerson();
-    hideChoices();
-    armSearch(cleaned);
-    debug("recherche sans couper l'écoute · " + cleaned);
-    window.Personnes.lookup(cleaned, opts).then(finishPerson, function () {
-      finishPerson({ ok: false, source: "offline" });
-    });
+    return window.Kekun.validation.accepter.commitCelebrity(raw, fromKeyboard, suivi);
   }
 
   function nameFieldLabel() {
@@ -3709,167 +3192,35 @@
   }
 
   function phraseInconnu() {
-    var liste = window.Phrases && window.Phrases.lines ? window.Phrases.lines("inconnu") : null;
-    if (liste && liste.length) return liste[0];
-    return "Je ne connais pas, essaie un autre.";
+    return window.Kekun.validation.lettre.phraseInconnu();
   }
 
   function refuserNom() {
-    setVoiceState("");
-    setClaudia("decu");
-    setGameMsg(phraseInconnu(), "bad");
-    envoyerRapportImportant();
-    noterErreurDefi();
-    noterErreurElimination();
-    noterErreurCoop();
-    retryTurn(phraseInconnu());
+    return window.Kekun.validation.lettre.refuserNom();
   }
 
   function cleCacheGrok(nom) {
-    return "grok:" + window.Noms.normalizeName(nom);
+    return window.Kekun.validation.base.cleCacheGrok(nom);
   }
 
   function lireCacheGrok(nom) {
-    if (!personCache || !personCache.get) return null;
-    var hit = personCache.get(cleCacheGrok(nom));
-    if (!hit || typeof hit !== "object") return null;
-    if (typeof hit.until === "number" && hit.until < Date.now()) return null;
-    return hit;
+    return window.Kekun.validation.base.lireCacheGrok(nom);
   }
 
   function ecrireCacheGrok(nom, record, positif) {
-    if (!personCache || !personCache.set) return;
-    record.until = Date.now() + (positif ? 30 * 24 * 60 * 60 * 1000 : 6 * 60 * 60 * 1000);
-    personCache.set(cleCacheGrok(nom), record);
+    return window.Kekun.validation.base.ecrireCacheGrok(nom, record, positif);
   }
 
   function validerParGrok(nom, info, player, token, repli) {
-    if (token !== personToken || !game.started) return;
-    var cache = lireCacheGrok(nom);
-    if (cache && cache.decision) {
-      appliquerDecisionGrok(nom, info, player, token, cache.decision, 0, repli);
-      return;
-    }
-    if (modeValidation() === "essentiel" || Date.now() < grokFroidJusqua || !relaisClient || !relaisClient.valider) {
-      debug("validation · grok · " + nom + " · 0 ms · erreur");
-      setVoiceState("");
-      if (modeValidation() === "essentiel") sonderRelais();
-      if (repli) repli();
-      else retryTurn(window.Phrases ? window.Phrases.t("verif") : "Je ne peux pas vérifier pour l'instant, essaie un autre nom.");
-      return;
-    }
-    setVoiceState("cherche");
-    stopListening();
-    var depuis = Date.now();
-    var autres = window.Voix && window.Voix.alternativesGrok ? window.Voix.alternativesGrok(nom, dernieresLectures) : [];
-    relaisClient.valider({
-      nom: nom,
-      lettre: game.required || "",
-      langue: window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr",
-      alternatives: autres
-    }, 3000).then(function (data) {
-      if (token !== personToken || !game.started) return;
-      grokEchecs = 0;
-      noterRelaisOk();
-      var decision = window.Voix && window.Voix.decisionGrok ? window.Voix.decisionGrok(data) : { action: "refuser", raison: "inconnu" };
-      var ms = Date.now() - depuis;
-      var cout = data && data.usage && typeof data.usage.cout_usd === "number" ? " · " + data.usage.cout_usd + " usd" : "";
-      debug("validation · grok · " + nom + " · " + ms + " ms · " + (decision.action === "accepter" ? "connu" : "inconnu") + cout);
-      ecrireCacheGrok(nom, { decision: decision }, decision.action === "accepter");
-      appliquerDecisionGrok(nom, info, player, token, decision, ms, repli);
-    }, function (error) {
-      if (token !== personToken || !game.started) return;
-      var detail = window.Relais && window.Relais.decrireErreur ? window.Relais.decrireErreur(error) : { erreur: "erreur", status: 0 };
-      grokEchecs += 1;
-      if (grokEchecs >= 2) grokFroidJusqua = Date.now() + 60000;
-      noterRelaisKo("/valider");
-      debug("validation · grok · " + nom + " · " + (Date.now() - depuis) + " ms · erreur");
-      setVoiceState("");
-      if (repli) repli();
-      else retryTurn(window.Phrases ? window.Phrases.t("verif") : "Je ne peux pas vérifier pour l'instant, essaie un autre nom.");
-    });
+    return window.Kekun.validation.base.validerParGrok(nom, info, player, token, repli);
   }
 
   function appliquerDecisionGrok(nom, info, player, token, decision, ms, repli) {
-    if (token !== personToken || !game.started) return;
-    var plan = window.Voix && window.Voix.jugerValidation ? window.Voix.jugerValidation({
-      brut: nom,
-      lettre: game.required || "",
-      counts: game.counts,
-      decision: decision,
-      noms: window.Noms
-    }) : null;
-    if (plan && plan.action === "accepter") {
-      var person = {
-        ok: true,
-        source: "grok",
-        name: plan.nom,
-        description: plan.description || (decision && decision.description) || "",
-        image: "",
-        sitelinks: 0,
-        query: nom
-      };
-      var playedInfo = window.Noms.chainInfo(plan.nom) || info;
-      if (!playedInfo) {
-        if (repli) repli();
-        else refuserNom();
-        return;
-      }
-      setClaudia("content");
-      proposerNom(plan.nom, playedInfo, person, player);
-      return;
-    }
-    if (plan && plan.action === "refuser") {
-      direRefus(plan);
-      return;
-    }
-    if (decision && decision.action === "accepter") {
-      var secours = {
-        ok: true,
-        source: "grok",
-        name: decision.nom,
-        description: decision.description,
-        image: "",
-        sitelinks: 0,
-        query: nom
-      };
-      var secoursInfo = window.Noms.chainInfo(decision.nom) || info;
-      if (!secoursInfo) {
-        refuserNom();
-        return;
-      }
-      setClaudia("content");
-      proposerNom(decision.nom, secoursInfo, secours, player);
-      return;
-    }
-    refuserNom();
+    return window.Kekun.validation.base.appliquerDecisionGrok(nom, info, player, token, decision, ms, repli);
   }
 
   function personOptions(token) {
-    return {
-      normalize: function (n) { return window.Noms.normalizeName(n); },
-      localKnown: function (n) { return !!window.Noms.knownLabel(n); },
-      localLabel: function (n) { return window.Noms.knownLabel(n); },
-      cache: personCache,
-      timeout: window.Config && window.Config.DELAIS ? window.Config.DELAIS.wikidataMs : 1600,
-      lang: window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr",
-      onPhoto: function (person) {
-        if (token !== personToken || !game.started || !person || !person.image) return;
-        if (!game.history.length) return;
-        var last = game.history[game.history.length - 1];
-        var shown = window.Noms.normalizeName(last.name);
-        var asked = window.Noms.normalizeName(person.query || "");
-        var official = window.Noms.normalizeName(person.name || "");
-        if (shown !== asked && shown !== official) return;
-        last.image = person.image;
-        if (typeof person.description === "string" && person.description) last.description = person.description;
-        if (typeof person.sitelinks === "number") last.sitelinks = person.sitelinks;
-        renderFound();
-        renderBillboard();
-        renderHistory();
-        saveGame();
-      }
-    };
+    return window.Kekun.validation.base.personOptions(token);
   }
 
   function hideStage() {
@@ -3956,148 +3307,7 @@
   }
 
   function acceptPlayed(played, info, person, player) {
-    var playedKey = window.Noms.normalizeName(played);
-    if (!playedKey || window.Noms.alreadySaid(game.counts, played)) {
-      setGameMsg("« " + played + " » a déjà été dit.", "bad");
-      noterErreurDefi();
-      noterErreurElimination();
-      noterErreurCoop();
-      retryTurn(window.Phrases ? window.Phrases.t("already", { prenom: scoringPlayer() ? scoringPlayer().name : "" }) : "Déjà dit, " + (scoringPlayer() ? scoringPlayer().name : "toi") + ".");
-      return false;
-    }
-    if (lettreRefusee(played)) {
-      refuserLettre();
-      return false;
-    }
-    avancerTour("tour");
-    var award = window.Noms.awardedPoints(played);
-    var elapsed = chronoGeleMs;
-    if (elapsed == null && chronoEtat && window.Chrono) elapsed = window.Chrono.ecouleMs(chronoEtat);
-    var points = window.Chrono && window.Chrono.actif(game.typeId)
-      ? window.Chrono.pointsTour(award.total, elapsed, "ok")
-      : award.total;
-    if (eliminationActif()) points = award.total;
-    var bonusCategorie = 0;
-    if (categorieActif() && window.Categorie) {
-      bonusCategorie = window.Categorie.bonusPeuCourant(poidsNom(played));
-      points += bonusCategorie;
-    }
-    var bonus = window.Chrono && window.Chrono.actif(game.typeId) && window.Chrono.bonusRapide(elapsed);
-    var messageBonusCoop = "";
-    if (award.doubled) window.Noms.claimCelebration(game.celebrated, window.Noms.identityKey(played));
-    game.counts[window.Noms.identityKey(played)] = 1;
-    game.scores[player.id] = (game.scores[player.id] || 0) + points;
-    game.history.push({
-      playerId: player.id,
-      playerName: player.name,
-      name: played,
-      letter: info.letter,
-      kind: info.kind,
-      source: info.source,
-      points: points,
-      doubled: !!award.doubled,
-      occurrence: 1,
-      image: person && person.image ? person.image : "",
-      description: person && person.description ? String(person.description) : "",
-      sitelinks: person && typeof person.sitelinks === "number" ? person.sitelinks : 0
-    });
-    game.required = info.letter;
-    game.last = { letter: info.letter, kind: info.kind, source: info.source };
-    if (player) player.erreursSuite = 0;
-    if (coopActif() && player) {
-      game.coopTrouves = game.coopTrouves || {};
-      game.coopTrouves[player.id] = true;
-      var bonusEq = window.Coop.bonusSiTous(game.coopTrouves, game.players, game.coopBonusDonne);
-      if (bonusEq) {
-        game.scores[player.id] = (game.scores[player.id] || 0) + bonusEq;
-        game.coopBonusDonne = true;
-        points += bonusEq;
-        messageBonusCoop = langUi() === "en" ? " Everyone found a name, plus ten." : " Chacun a trouvé un nom, plus dix.";
-      }
-    }
-    var changeSens = window.Coop && window.Coop.doitInverser(game.sensInverse, award.doubled);
-    if (changeSens) game.sens = window.Coop.inverserSens(game.sens);
-    passerAuSuivant();
-    speakerIndex = null;
-    var finiMontre = noterTourFait();
-    var finiDefi = noterNomDefi();
-    var finiSolo = noterTourSolo(player);
-    var finiCoop = false;
-    if (coopActif() && window.Coop) {
-      var etatCoop = window.Coop.partieFinie(optionsCoop());
-      if (etatCoop.fini && etatCoop.victoire) {
-        finiCoop = true;
-        game.coopVictoire = true;
-      }
-    }
-    var message = coopActif()
-      ? ("L'équipe marque " + window.Noms.formatPoints(points) + ".")
-      : (equipesActif() && window.Equipes
-        ? ((game.nomsEquipes && game.nomsEquipes[player.equipe === 1 ? 1 : 0]) || player.name) + " marque " + window.Noms.formatPoints(points) + "."
-        : (player.name + " marque " + window.Noms.formatPoints(points) + "."));
-    if (messageBonusCoop) message += messageBonusCoop;
-    if (bonus) message += " " + (window.Phrases ? window.Phrases.t("chronoBonus") : "Bonus rapidité, plus deux.");
-    if (bonusCategorie) {
-      message += langUi() === "en" ? " Uncommon name, plus three." : " Nom peu courant, plus trois.";
-    }
-    setGameMsg(message, "ok");
-    if ($("celebrity")) $("celebrity").value = "";
-    showTranscript(played, false);
-    hidePerson();
-    saveGame();
-    renderGame();
-    billboardIndex = 0;
-    publishRoom();
-    if (amisRole === "invite" && salleAmisId && window.Amis) {
-      var storeNom = magasinAmisLocal();
-      window.Amis.envoyerNomSalle({
-        etat: storeNom ? storeNom.lire() : null,
-        salle: salleAmisId,
-        nom: played,
-        points: points,
-        accepteLocal: true
-      }).catch(function () {});
-    } else if (amisRole === "hote") {
-      publierSalleAmis();
-    }
-    setClaudia("content");
-    if (finiMontre || finiDefi || finiSolo || finiCoop) {
-      speak(message, function () { endGame(); }, finiDefi ? "fin-defi" : (finiSolo ? "fin-solo" : (finiCoop ? "fin-coop" : "fin-montre")));
-      return true;
-    }
-    if (changeSens) {
-      var phraseSens = window.Coop ? window.Coop.phraseSens(langUi()) : "On change de sens !";
-      debug("sens · inversé · " + phraseSens);
-      setBubble(phraseSens);
-      setGameMsg(message + " " + phraseSens, "ok");
-      speak(phraseSens, function () {
-        announceTurn();
-      }, "sens");
-      return true;
-    }
-    if (award.doubled && window.Claudia && window.Claudia.direBonNom && window.Claudia.direBonNom(true)) {
-      var phrase = window.Phrases ? window.Phrases.t("doubles") : "Lettres doubles, points doubles !";
-      debug("félicitation · doublé · " + phrase);
-      setBubble(phrase);
-      setGameMsg(message + " " + phrase, "ok");
-      speak(phrase, function () {
-        announceTurn();
-      }, "double");
-      try { animerDouble(played); } catch (error) {
-        debug("doublé · animation fin · " + played);
-      }
-    } else if (soloActif() && joueurClaudia(player)) {
-      var lettreSuiv = info.letter;
-      var humainSuiv = joueurHumainSolo();
-      var dit = window.Solo.phraseNom(played, lettreSuiv, humainSuiv ? humainSuiv.name : "", langUi());
-      setBubble(dit);
-      speak(dit, function () {
-        if (game.started) announceTurn();
-      }, "solo-nom");
-    } else {
-      announceTurn();
-    }
-    return true;
+    return window.Kekun.validation.accepter.acceptPlayed(played, info, person, player);
   }
 
   function endGame() {
@@ -8120,22 +7330,7 @@
   }
 
   function confirmStrongChoice(choice, spoken, token) {
-    var opts = personOptions(token);
-    window.Personnes.lookup(choice.nom, opts).then(function (person) {
-      if (token !== personToken || !game.started) return;
-      var name = window.Noms.preserveSpoken(spoken, person && person.ok && person.name ? person.name : choice.nom);
-      var info = window.Noms.chainInfo(name);
-      if (!person || !person.ok || !info || (game.required && !window.Noms.firstNameMatches(name, game.required))) {
-        startQui(spoken, token, 0);
-        return;
-      }
-      person.name = name;
-      setClaudia("content");
-      proposerNom(name, info, person, scoringPlayer());
-    }, function () {
-      if (token !== personToken || !game.started) return;
-      startQui(spoken, token, 0);
-    });
+    return window.Kekun.validation.accepter.confirmStrongChoice(choice, spoken, token);
   }
 
   function showGrokChoices(choix, spoken, token) {
@@ -10737,6 +9932,78 @@
     api.setSetup = function (v) { setup = v; };
   }
 
+  function brancherValidation() {
+    var api = window.Kekun && window.Kekun.jeu;
+    if (!api) return;
+    api.game = game;
+    api.panneRelais = panneRelais;
+    api.personCache = personCache;
+    api.acceptPlayed = acceptPlayed;
+    api.animerDouble = animerDouble;
+    api.armSearch = armSearch;
+    api.avancerTour = avancerTour;
+    api.chargerCategories = chargerCategories;
+    api.chargerSons = chargerSons;
+    api.connuLocal = connuLocal;
+    api.direRefus = direRefus;
+    api.endGame = endGame;
+    api.envoyerRapportImportant = envoyerRapportImportant;
+    api.hideChoices = hideChoices;
+    api.hidePerson = hidePerson;
+    api.hideSearch = hideSearch;
+    api.listen = listen;
+    api.magasinAmisLocal = magasinAmisLocal;
+    api.modeRecherche = modeRecherche;
+    api.noterErreurCoop = noterErreurCoop;
+    api.noterErreurDefi = noterErreurDefi;
+    api.noterErreurElimination = noterErreurElimination;
+    api.noterNomDefi = noterNomDefi;
+    api.noterRelaisKo = noterRelaisKo;
+    api.noterRelaisOk = noterRelaisOk;
+    api.noterTourFait = noterTourFait;
+    api.noterTourSolo = noterTourSolo;
+    api.passerAuSuivant = passerAuSuivant;
+    api.personOptions = personOptions;
+    api.proposerNom = proposerNom;
+    api.publierSalleAmis = publierSalleAmis;
+    api.refuserLettre = refuserLettre;
+    api.refuserNom = refuserNom;
+    api.rejectEcho = rejectEcho;
+    api.renderBillboard = renderBillboard;
+    api.renderFound = renderFound;
+    api.renderHistory = renderHistory;
+    api.repliValidation = repliValidation;
+    api.retryTurn = retryTurn;
+    api.scoringPlayer = scoringPlayer;
+    api.setClaudia = setClaudia;
+    api.showTranscript = showTranscript;
+    api.soloCategorieActif = soloCategorieActif;
+    api.sonderRelais = sonderRelais;
+    api.speak = speak;
+    api.startQui = startQui;
+    api.trancherNom = trancherNom;
+    api.validerParGrok = validerParGrok;
+    api.lettreRefusee = lettreRefusee;
+    api.answerState = function () { return answerState; };
+    api.appelsRecherche = function () { return appelsRecherche; };
+    api.billboardIndex = function () { return billboardIndex; };
+    api.dernieresLectures = function () { return dernieresLectures; };
+    api.grokEchecs = function () { return grokEchecs; };
+    api.grokFroidJusqua = function () { return grokFroidJusqua; };
+    api.pendingCategorie = function () { return pendingCategorie; };
+    api.personToken = function () { return personToken; };
+    api.relaisClient = function () { return relaisClient; };
+    api.speakerIndex = function () { return speakerIndex; };
+    api.suiviValider = function () { return suiviValider; };
+    api.setAppelsRecherche = function (v) { appelsRecherche = v; };
+    api.setBillboardIndex = function (v) { billboardIndex = v; };
+    api.setGrokEchecs = function (v) { grokEchecs = v; };
+    api.setGrokFroidJusqua = function (v) { grokFroidJusqua = v; };
+    api.setPendingCategorie = function (v) { pendingCategorie = v; };
+    api.setPersonToken = function (v) { personToken = v; };
+    api.setSpeakerIndex = function (v) { speakerIndex = v; };
+  }
+
   function boot() {
     if (!window.Noms || typeof window.Noms.chainLetter !== "function" ||
         !window.Personnes || typeof window.Personnes.lookup !== "function" ||
@@ -10757,7 +10024,9 @@
         !window.Kekun || !window.Kekun.ecrans || !window.Kekun.ecrans.accueil || !window.Kekun.ecrans.fin ||
         !window.Kekun.modes || !window.Kekun.modes.commun || !window.Kekun.modes.solo ||
         !window.Kekun.reseau || !window.Kekun.reseau.amisUi || !window.Kekun.reseau.salles ||
-        !window.Kekun.reseau.rejoindre || !window.Kekun.reseau.defiAmi || !window.Kekun.reseau.vote) {
+        !window.Kekun.reseau.rejoindre || !window.Kekun.reseau.defiAmi || !window.Kekun.reseau.vote ||
+        !window.Kekun.validation || !window.Kekun.validation.categorie || !window.Kekun.validation.lettre ||
+        !window.Kekun.validation.base || !window.Kekun.validation.accepter) {
       var bootError = $("boot-error");
       bootError.hidden = false;
       bootError.textContent = "Un fichier du jeu n'a pas chargé. Vérifie que les fichiers sont au complet.";
@@ -10765,6 +10034,7 @@
     }
     brancherEcrans();
     brancherReseau();
+    brancherValidation();
     try {
       var reglageTraces = Stockage.lireTracesCompletes();
       if (reglageTraces === "0") tracesCompletes = false;

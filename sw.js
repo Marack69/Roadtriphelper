@@ -12,7 +12,7 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  var VERSION = "2027-01-01-4";
+  var VERSION = "2027-01-01-5";
   var PREFIXE = "jeu-des-noms-";
 
   var FICHIERS = [
@@ -79,6 +79,11 @@
     "js/reseau/rejoindre.js",
     "js/reseau/defi-ami.js",
     "js/reseau/vote.js",
+    "js/validation/pont.js",
+    "js/validation/categorie.js",
+    "js/validation/lettre.js",
+    "js/validation/base.js",
+    "js/validation/accepter.js",
     "js/app.js",
     "data/celebrites.json",
     "data/categories.json",
