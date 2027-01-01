@@ -2468,11 +2468,15 @@
     var sources = pageJeu + pageEssais + decor;
     expect("plus de référence aux anciens murs", sources.indexOf("decor_paysage") === -1 && sources.indexOf("decor_portrait") === -1, true);
     expect("module d'enregistrement chargé", pageJeu.indexOf("js/enregistre.js?v=" + Version.VERSION) !== -1 && pageEssais.indexOf("js/enregistre.js?v=" + Version.VERSION) !== -1, true);
-    var jeu = require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8");
+    var jeu = require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8") +
+      ["pont.js", "parole.js", "tesla.js", "chrome.js", "relances.js", "tour.js"].map(function (nom) {
+        return require("fs").readFileSync(require("path").join(__dirname, "ecoute", nom), "utf8");
+      }).join("\n");
     expect("repli de parole avant l'écoute", jeu.indexOf("repliParole") !== -1 && jeu.indexOf("Math.max(gap, 600)") !== -1, true);
     expect("hésitation branchée sur l'écoute", jeu.indexOf("planSuitePrise") !== -1 && jeu.indexOf("planRelance") !== -1 && jeu.indexOf("suitLaPensee") !== -1, true);
     expect("hush ne cite plus addTimer", jeu.indexOf("addTimer") === -1, true);
-    var corpsHush = jeu.slice(jeu.indexOf("function hush"), jeu.indexOf("function pauseProbeForSpeech"));
+    var paroleSrc = require("fs").readFileSync(require("path").join(__dirname, "ecoute/parole.js"), "utf8");
+    var corpsHush = paroleSrc.slice(paroleSrc.indexOf("function hush"), paroleSrc.indexOf("function plainSpoken"));
     var declaresJeu = {};
     var declJ, declJRe = /\b(?:var|let|const)\s+([^;]+)/g;
     while ((declJ = declJRe.exec(jeu))) {
@@ -2507,34 +2511,35 @@
     expect("validation responses", validerSrc.indexOf("https://api.x.ai/v1/responses") !== -1 && validerSrc.indexOf("grok-4.3") !== -1 && validerSrc.indexOf("effort: \"none\"") !== -1, true);
     expect("validation usage", validerSrc.indexOf("cout_usd") !== -1 && validerSrc.indexOf("output_text") !== -1, true);
     expect("clé absente de valider", /xai-[A-Za-z0-9]{8,}/.test(validerSrc), false);
-    var jeuVoix = require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8");
+    var jeuVoix = require("fs").readFileSync(require("path").join(__dirname, "ecoute/parole.js"), "utf8");
     expect("journal du relais vocal", jeuVoix.indexOf("parole · relais · début") !== -1 && jeuVoix.indexOf("parole · relais · fin") !== -1 && jeuVoix.indexOf("parole · relais · erreur · ") !== -1, true);
     expect("réglage visible", pageJeu.indexOf('id="ecoute-mode"') !== -1 && pageJeu.indexOf("enregistrement Grok") !== -1, true);
     expect("plus de gros bouton fixe", decor.indexOf("padding-bottom: 120px") === -1 && decor.indexOf("body.partie-en-cours #btn-new-game") === -1, true);
     var bootMusique = jeu.slice(jeu.indexOf("function boot("), jeu.indexOf("function applyLang"));
     expect("pas d'écoute automatique à l'accueil", jeu.indexOf("function armHomeListen") === -1 && bootMusique.indexOf("ecouterAccueil") === -1 && bootMusique.indexOf('listen("accueil"') === -1, true);
     expect("Je parle à l'accueil écoute un mode", jeu.indexOf("function ecouterAccueil") !== -1 && jeu.indexOf('listen("accueil", onAccueilHeard)') !== -1 && jeu.indexOf("Modes.suiteAccueil") !== -1, true);
-    var commencerMusique = jeu.slice(jeu.indexOf("function commencer("), jeu.indexOf("function beginNewGame"));
+    var tourSrc = require("fs").readFileSync(require("path").join(__dirname, "ecoute/tour.js"), "utf8");
+    var commencerMusique = tourSrc.slice(tourSrc.indexOf("function commencer("), tourSrc.indexOf("function beginNewGame"));
     var finMusique = jeu.slice(jeu.indexOf("function terminerPartie"), jeu.indexOf("function backToSetup"));
     var prepMusique = jeu.slice(jeu.indexOf("function preparerMusique"), jeu.indexOf("function couperMusique"));
-    var debutMusique = jeu.slice(jeu.indexOf("function beginNewGame"), jeu.indexOf("function replaySetup"));
+    var debutMusique = tourSrc.slice(tourSrc.indexOf("function beginNewGame"), tourSrc.indexOf("Kekun.ecouteTour.tour"));
     expect("musique au bouton commencer", commencerMusique.indexOf('planMusique("commencer")') !== -1, true);
     expect("départ sans longue explication", commencerMusique.indexOf("reglesCourtes") === -1 && commencerMusique.indexOf("cestParti") !== -1 && commencerMusique.indexOf("dernière lettre") === -1, true);
     expect("une seule demande au bouton", (jeu + require("fs").readFileSync(require("path").join(__dirname, "reseau/defi-ami.js"), "utf8")).split('planMusique("commencer")').length, 11);
     expect("chargement ne lance pas", bootMusique.indexOf('planMusique("chargement")') !== -1 && bootMusique.indexOf('planMusique("commencer")') === -1 && bootMusique.indexOf("lancerMusique") === -1, true);
     expect("fin de partie coupe la musique", finMusique.indexOf('planMusique("accueil")') !== -1, true);
-    var commandeFin = jeu.slice(jeu.indexOf("function runCommand"), jeu.indexOf("function demanderConfirmation"));
+    var commandeFin = tourSrc.slice(tourSrc.indexOf("function runCommand"), tourSrc.indexOf("function demanderConfirmation"));
     expect("commande fin montre le classement", commandeFin.indexOf("finirOuQuitter()") !== -1, true);
     var lettreSrc = require("fs").readFileSync(require("path").join(__dirname, "validation/lettre.js"), "utf8");
     var corpsLettre = lettreSrc.slice(lettreSrc.indexOf("function lettreRefusee"), lettreSrc.indexOf("function direRefus"));
-    var corpsAsk = jeu.slice(jeu.indexOf("function askGrok"), jeu.indexOf("function confirmStrongChoice"));
+    var corpsAsk = tourSrc.slice(tourSrc.indexOf("function askGrok"), tourSrc.indexOf("function confirmStrongChoice"));
     var baseSrc = require("fs").readFileSync(require("path").join(__dirname, "validation/base.js"), "utf8");
     var corpsValider = baseSrc.slice(baseSrc.indexOf("function validerParGrok"), baseSrc.indexOf("function appliquerDecisionGrok"));
     var clicFinir = jeu.slice(jeu.indexOf('if ($("btn-finir"))'), jeu.indexOf('if ($("btn-terminer"))'));
     expect("lettre sur le nom extrait", corpsLettre.indexOf("extractSpokenName") !== -1, true);
     expect("Grok avant le refus", corpsAsk.indexOf("jugerValidation") !== -1 && corpsAsk.indexOf("refuserAvecGrok") !== -1, true);
     expect("valider en parallèle du manque", corpsAsk.indexOf("planLatence") !== -1 && corpsAsk.indexOf("lancerValiderParallele") !== -1, true);
-    var corpsPoser = jeu.slice(jeu.indexOf("function poserValider"), jeu.indexOf("function lancerValiderParallele"));
+    var corpsPoser = tourSrc.slice(tourSrc.indexOf("function poserValider"), tourSrc.indexOf("function lancerValiderParallele"));
     expect("poserValider ne change pas le jeton", corpsPoser.indexOf("personToken += 1") === -1 && corpsPoser.indexOf("planJetonValider") !== -1, true);
     var corpsRefusGrok = baseSrc.slice(baseSrc.indexOf("function refuserAvecGrok"), baseSrc.indexOf("function cleCacheGrok"));
     expect("refus réutilise le valider parallèle", corpsRefusGrok.indexOf("reutiliserValider") !== -1 && baseSrc.indexOf("planRepriseValider") !== -1, true);
@@ -2543,7 +2548,7 @@
     expect("une passe change le tour", jeu.indexOf("avancerTour(\"passe\")") !== -1, true);
     expect("confirmation sur l'écran de jeu", pageJeu.indexOf('id="fin-jeu"') > pageJeu.indexOf('id="play"') && pageJeu.indexOf('id="fin-jeu"') < pageJeu.indexOf('id="play-scores"') && pageJeu.indexOf('id="btn-fin-jeu-oui"') !== -1 && pageJeu.indexOf('id="btn-fin-jeu-non"') !== -1, true);
     expect("boutons oui non du menu entiers", decor.indexOf(".fin-confirm .btn-row") !== -1 && decor.indexOf(".fin-confirm .btn") !== -1 && decor.indexOf("min-height: 48px") !== -1, true);
-    expect("relance selon la parole", jeu.indexOf("enregistrement.parle") !== -1 && jeu.indexOf("function noterVide") !== -1, true);
+    expect("relance selon la parole", jeu.indexOf("enregistrement().parle") !== -1 && jeu.indexOf("function noterVide") !== -1, true);
     expect("fin proche branchée", jeu.indexOf("suiteFinProche") !== -1 && jeu.indexOf("fin proche") !== -1, true);
     expect("validation en trois secondes", corpsValider.indexOf(", 3000)") !== -1, true);
     expect("terminer montre le classement", clicFinir.indexOf("endGame()") !== -1 && clicFinir.indexOf("montrerConfirmationFin") === -1, true);
@@ -2565,7 +2570,7 @@
     expect("quitter sans classement", corpsQuitter.indexOf("endGame()") === -1 && corpsQuitter.indexOf("terminerPartie()") !== -1, true);
     expect("finirOuQuitter invite ne classe pas", sallesSrc.slice(sallesSrc.indexOf("function finirOuQuitter"), sallesSrc.indexOf("Kekun.reseau.salles")).indexOf("quitterPartieInvite()") !== -1, true);
     expect("bouton terminer sur l'écran", pageJeu.indexOf('id="btn-finir"') > pageJeu.indexOf('id="play"') && pageJeu.indexOf('id="btn-finir"') < pageJeu.indexOf('id="play-scores"'), true);
-    var finJeu = jeu.slice(jeu.indexOf("function endGame"), jeu.indexOf("function replaySame"));
+    var finJeu = tourSrc.slice(tourSrc.indexOf("function endGame"), tourSrc.indexOf("function lancerContre"));
     expect("Claudia annonce le gagnant", finJeu.indexOf("annonceClassement") !== -1 && finJeu.indexOf('speak(speech') !== -1, true);
     expect("annuler revient sans musique", jeu.slice(jeu.indexOf("function cancelSetup"), jeu.indexOf("function buildNumpad")).indexOf('planMusique("accueil")') !== -1, true);
     expect("autre partie sans musique", jeu.slice(jeu.indexOf("function backToSetup"), jeu.indexOf("function RecognitionCtor")).indexOf('planMusique("accueil")') !== -1, true);
@@ -2718,7 +2723,7 @@
     expect("partage sans journal ni relais", renduPartage !== -1 && jeu.slice(renduPartage, jeu.indexOf("function renderBillboard")).indexOf("posterJournal") === -1 && jeu.slice(renduPartage, jeu.indexOf("function renderBillboard")).indexOf("fetch(") === -1, true);
     var corpsPartage = jeu.slice(jeu.indexOf("function partagerExtrait"), jeu.indexOf("function retenirVoix"));
     expect("partage sans journal", corpsPartage.indexOf("posterJournal") === -1 && corpsPartage.indexOf("body: blob") !== -1 && corpsPartage.indexOf("texte:") === -1, true);
-    expect("pas de micro pendant le rejeu", jeu.indexOf("extrait à distance") !== -1 && jeu.indexOf("lectureVoix || fileVoix.length") !== -1, true);
+    expect("pas de micro pendant le rejeu", jeu.indexOf("extrait à distance") !== -1 && jeu.indexOf("lectureVoix() || J.fileVoix().length") !== -1, true);
     expect("micro muet pendant le rejeu", jeu.indexOf("Enregistre.muet(true)") !== -1 && jeu.indexOf("Enregistre.muet(false)") !== -1, true);
     expect("la voix passe avant la musique", jeu.indexOf("appliquerFond()") !== -1 && jeu.indexOf("niveauFond") !== -1 && jeu.indexOf("niveauVoix()") !== -1, true);
     expect("oubli en quittant", jeu.indexOf("function quitterSalon") !== -1 && require("fs").readFileSync(require("path").join(__dirname, "reseau/rejoindre.js"), "utf8").slice(require("fs").readFileSync(require("path").join(__dirname, "reseau/rejoindre.js"), "utf8").indexOf("function quitterSalon"), require("fs").readFileSync(require("path").join(__dirname, "reseau/rejoindre.js"), "utf8").indexOf("function publishRoom")).indexOf("oublierExtraits()") !== -1, true);
@@ -4234,7 +4239,9 @@
   if (typeof window === "undefined") {
     var pageMenu = require("fs").readFileSync(require("path").join(__dirname, "../index.html"), "utf8");
     var cssMenu = require("fs").readFileSync(require("path").join(__dirname, "../css/styles.css"), "utf8");
-    var jeuMenu = require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8");
+    var jeuMenu = require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8") +
+      require("fs").readFileSync(require("path").join(__dirname, "ecoute/tour.js"), "utf8") +
+      require("fs").readFileSync(require("path").join(__dirname, "ecoute/chrome.js"), "utf8");
     expect("menu des modes dans la page", pageMenu.indexOf('id="menu-modes"') !== -1 && pageMenu.indexOf('id="btn-contre"') !== -1 && pageMenu.indexOf('id="btn-categorie"') !== -1 && pageMenu.indexOf('id="btn-menu-defi-ami"') !== -1 && pageMenu.indexOf('id="btn-vrai-faux"') !== -1, true);
     expect("fiche comment jouer dans la page", pageMenu.indexOf('id="panel-comment"') !== -1 && pageMenu.indexOf('id="btn-comment-ecouter"') !== -1 && pageMenu.indexOf('id="btn-comment-passer"') !== -1, true);
     expect("module modes chargé", pageMenu.indexOf("js/modes.js?v=" + Version.VERSION) !== -1 && require("fs").readFileSync(require("path").join(__dirname, "../tests.html"), "utf8").indexOf("js/modes.js?v=" + Version.VERSION) !== -1, true);
@@ -4260,7 +4267,7 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2027-01-01-5");
+    expect("version demandée", Version.VERSION, "2027-01-01-6");
     expect("bouton créer profil", pageJeu.indexOf('id="btn-amis-creer"') !== -1 && pageJeu.indexOf("Créer mon profil") !== -1, true);
     expect("bouton partager code", pageJeu.indexOf('id="btn-amis-partager"') !== -1, true);
     expect("entrée envoie la demande", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf('event.key !== "Enter"') !== -1, true);
@@ -4279,12 +4286,13 @@
     expect("Je parle visible à l'accueil sous 700 px", cssMenu.indexOf("body.accueil-modes .btn-mic { display: none; }") === -1 && cssMenu.indexOf("body.accueil-modes:not(.partie-en-cours):not(.partie-terminee) .btn-mic {\n    display: inline-flex;\n    width: 100%;\n    min-height: 48px;") !== -1, true);
     expect("petite Claudia à l'accueil téléphone", cssMenu.indexOf("body.accueil-modes .frame-row { display: none; }") === -1 && cssMenu.indexOf("body.accueil-modes:not(.partie-en-cours):not(.partie-terminee) .frame-row {\n    display: grid;\n    width: 68px;") !== -1, true);
     expect("écoute d'un mode à l'accueil", jeuMenu.indexOf("function ecouterAccueil") !== -1 && jeuMenu.indexOf('listen("accueil", onAccueilHeard)') !== -1 && jeuMenu.indexOf("Modes.suiteAccueil") !== -1, true);
-    var corpsAccueil = jeuMenu.slice(jeuMenu.indexOf("function onAccueilHeard"), jeuMenu.indexOf("function ecouterAccueil"));
-    var corpsClassique = jeuMenu.slice(jeuMenu.indexOf("function lancerClassiqueDepuisAccueil"), jeuMenu.indexOf("function armerMinuteurAccueil"));
+    var tourMenu = require("fs").readFileSync(require("path").join(__dirname, "ecoute/tour.js"), "utf8");
+    var corpsAccueil = tourMenu.slice(tourMenu.indexOf("function onAccueilHeard"), tourMenu.indexOf("function ecouterAccueil"));
+    var corpsClassique = tourMenu.slice(tourMenu.indexOf("function lancerClassiqueDepuisAccueil"), tourMenu.indexOf("function armerMinuteurAccueil"));
     expect("nom à l'accueil lance le classique", corpsClassique.indexOf("beginNewGame()") !== -1 && corpsAccueil.indexOf("lancerClassiqueDepuisAccueil") !== -1, true);
     expect("accueil sans relance d'écoute", corpsAccueil.indexOf("listen(") === -1, true);
     expect("bulle d'accueil nom ou mode", pageMenu.indexOf("Dis un nom, ou un mode.") !== -1 && (jeuMenu + require("fs").readFileSync(require("path").join(__dirname, "ecrans/accueil.js"), "utf8")).indexOf("Say a name, or a mode.") !== -1, true);
-    expect("bulle mise à jour après un nom", corpsClassique.indexOf("setBubble(setup.prompt)") !== -1, true);
+    expect("bulle mise à jour après un nom", corpsClassique.indexOf("setBubble(J.setup().prompt)") !== -1, true);
     expect("minuterie d'accueil 8 s", jeuMenu.indexOf("function armerMinuteurAccueil") !== -1 && jeuMenu.indexOf("ACCUEIL_SILENCE_MS") !== -1, true);
     expect("plafond de relances à l'accueil", jeuMenu.indexOf('accueil: purpose === "accueil"') !== -1 && jeuMenu.indexOf('plan.action === "classique"') !== -1, true);
     expect("partie téléphone sans débordement horizontal", cssMenu.indexOf("html, body.partie-en-cours { overflow-x: hidden; }") !== -1, true);
