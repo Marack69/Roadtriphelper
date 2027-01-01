@@ -12,7 +12,7 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  var VERSION = "2027-01-01-2";
+  var VERSION = "2027-01-01-3";
   var PREFIXE = "jeu-des-noms-";
 
   var FICHIERS = [
@@ -62,6 +62,17 @@
     "js/ecrans/aide.js",
     "js/ecrans/parties.js",
     "js/ecrans/fin.js",
+    "js/modes/pont.js",
+    "js/modes/commun.js",
+    "js/modes/classique.js",
+    "js/modes/solo.js",
+    "js/modes/elimination.js",
+    "js/modes/vrai-faux.js",
+    "js/modes/categorie.js",
+    "js/modes/coop.js",
+    "js/modes/equipes.js",
+    "js/modes/defi.js",
+    "js/modes/chrono.js",
     "js/app.js",
     "data/celebrites.json",
     "data/categories.json",
