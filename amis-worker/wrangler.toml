@@ -41,7 +41,7 @@ database_id = "4fbd458e-d555-4a20-a005-48c0c83fc76a"
 [[d1_databases]]
 binding = "NOMS_DB"
 database_name = "kekun-noms"
-database_id = "A_REMPLIR_AU_DEPLOIEMENT"
+database_id = "f5e32566-fefd-41dd-af02-28bd6270eacb"
 
 # Limite de débit de /noms/verifier, en mémoire à la périphérie (rien en D1).
 [[ratelimits]]
