@@ -3211,11 +3211,17 @@
     var best = null;
     var bestScore = -1;
     var i, score;
-    for (i = 0; i < list.length; i++) {
-      score = voiceScore(list[i]);
-      if (score > bestScore) {
-        bestScore = score;
-        best = list[i];
+    var voixPresentateur = window.Kekun && window.Kekun.voixPresentateur;
+    if (voixPresentateur && typeof voixPresentateur.choisir === "function") {
+      /* La voix suit le présentateur affiché (Claudia par défaut), sans voix de l'autre langue. */
+      best = voixPresentateur.choisir(list, window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr");
+    } else {
+      for (i = 0; i < list.length; i++) {
+        score = voiceScore(list[i]);
+        if (score > bestScore) {
+          bestScore = score;
+          best = list[i];
+        }
       }
     }
     speechVoice = best;

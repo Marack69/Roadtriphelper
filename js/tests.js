@@ -6835,6 +6835,46 @@
       var idxSrcM = fsH.readFileSync(pathH.join(__dirname, "..", "index.html"), "utf8");
       expect("mois : mois.js et effets-mois.js liés", idxSrcM.indexOf("js/mois.js") !== -1 && idxSrcM.indexOf("js/effets-mois.js") !== -1 && idxSrcM.indexOf("css/effets-mois.css") !== -1, true);
 
+      /* Voix du présentateur : fausses listes de voix */
+      var VoixP = require("./voix-presentateur.js");
+      function nomVoix(v) { return v ? v.name : null; }
+      var voixChrome = [
+        { name: "Google français", lang: "fr-FR" },
+        { name: "Google US English", lang: "en-US" },
+        { name: "Google UK English Male", lang: "en-GB" },
+        { name: "Google UK English Female", lang: "en-GB" }
+      ];
+      var voixApple = [
+        { name: "Amélie", lang: "fr-CA" },
+        { name: "Thomas", lang: "fr-FR" },
+        { name: "Samantha", lang: "en-US" },
+        { name: "Daniel", lang: "en-GB" },
+        { name: "Alex", lang: "en-US" }
+      ];
+      var voixWindows = [
+        { name: "Microsoft Hortense - French (France)", lang: "fr-FR" },
+        { name: "Microsoft Paul - French (France)", lang: "fr-FR" },
+        { name: "Microsoft Zira - English (United States)", lang: "en-US" },
+        { name: "Microsoft David - English (United States)", lang: "en-US" }
+      ];
+      expect("voix : sans module présentateur, Claudia par défaut", VoixP.presentateurCourant(), "claudia");
+      expect("voix : Claudia FR sur Apple, Amélie", nomVoix(VoixP.choisir(voixApple, "fr")), "Amélie");
+      expect("voix : Claudia EN sur Apple, Samantha", nomVoix(VoixP.choisir(voixApple, "en")), "Samantha");
+      expect("voix : Claudia EN sur Chrome, Google US English", nomVoix(VoixP.choisir(voixChrome, "en")), "Google US English");
+      expect("voix : Claudia FR sur Windows, Hortense", nomVoix(VoixP.choisir(voixWindows, "fr")), "Microsoft Hortense - French (France)");
+      expect("voix : Claudia EN sur Windows, Zira", nomVoix(VoixP.choisir(voixWindows, "en")), "Microsoft Zira - English (United States)");
+      expect("voix : Max FR sur Apple, Thomas", nomVoix(VoixP.choisir(voixApple, "fr", "max")), "Thomas");
+      expect("voix : Max EN sur Apple, Alex", nomVoix(VoixP.choisir(voixApple, "en", "max")), "Alex");
+      expect("voix : Max EN sur Chrome, UK English Male", nomVoix(VoixP.choisir(voixChrome, "en", "max")), "Google UK English Male");
+      expect("voix : Max FR sur Windows, Paul", nomVoix(VoixP.choisir(voixWindows, "fr", "max")), "Microsoft Paul - French (France)");
+      expect("voix : Max EN sur Windows, David", nomVoix(VoixP.choisir(voixWindows, "en", "max")), "Microsoft David - English (United States)");
+      expect("voix : Claudia EN sans voix anglaise, aucune voix française", VoixP.choisir([{ name: "Amélie", lang: "fr-CA" }], "en"), null);
+      expect("voix : Claudia FR sans voix française, aucune voix anglaise", VoixP.choisir([{ name: "Samantha", lang: "en-US" }], "fr"), null);
+      expect("voix : Claudia FR, fr-CA avant fr-FR", nomVoix(VoixP.choisir([{ name: "Google français", lang: "fr-FR" }, { name: "Caroline", lang: "fr-CA" }], "fr")), "Caroline");
+      expect("voix : genre Samantha féminin (pas « man »)", VoixP.genreDe({ name: "Samantha" }), "f");
+      expect("voix : liste vide", VoixP.choisir([], "fr"), null);
+      expect("voix : app.js passe par le choix du présentateur", fsH.readFileSync(pathH.join(__dirname, "app.js"), "utf8").indexOf("voixPresentateur.choisir(") !== -1, true);
+
       /* peindreVersion : sans version.js, la version écrite dans la page reste */
       var appSrcV = fsH.readFileSync(pathH.join(__dirname, "app.js"), "utf8");
       var debutV = appSrcV.indexOf("function peindreVersion()");
