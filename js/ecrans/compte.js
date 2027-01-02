@@ -265,6 +265,9 @@
       body: options.body ? JSON.stringify(options.body) : undefined
     }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) {
+        if (res.status === 503 && data && data.code === "d1_quota" && window.Amis && typeof window.Amis.signalerQuotaD1 === "function") {
+          window.Amis.signalerQuotaD1();
+        }
         return { ok: res.ok, status: res.status, data: data };
       });
     });

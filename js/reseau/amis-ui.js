@@ -290,6 +290,12 @@
     }
   }
 
+  function erreurQuotaD1(error) {
+    if (!error) return false;
+    if (error.data && error.data.code === "d1_quota") return true;
+    return error.code === "d1_quota";
+  }
+
   function messageErreurAmis(error) {
     var J = Kekun.jeu;
     var langUi = J.langUi;
@@ -314,6 +320,11 @@
     }
     if (error && error.erreur === "age") {
       return langUi() === "en" ? "Online friends need the age confirmation." : "Les amis en ligne demandent la confirmation d'âge.";
+    }
+    if (erreurQuotaD1(error)) {
+      return langUi() === "en"
+        ? "Online accounts, friends and scores are temporarily unavailable. The game continues; try again after 7 PM ET."
+        : "Les comptes, les amis et les scores en ligne sont temporairement indisponibles. Le jeu continue ; réessaie après 19 h (HNE).";
     }
     if (!error || error.status === 0) return texteAmis("friendsUndeployed", "Le serveur des amis n'est pas encore en ligne. Le jeu continue.");
     return texteAmis("friendsOffline", "Le serveur des amis ne répond pas. Le jeu continue.");
