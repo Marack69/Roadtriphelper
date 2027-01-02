@@ -37,7 +37,7 @@ import {
 import { routeCompte, PLAFOND_QR_SONDE } from "./comptes.js";
 import { normaliserNom, routeVerifierNom } from "./noms.js";
 
-export { SallePartie, normaliserNom };
+export { SallePartie, normaliserNom, limiteNomsMemoire, compteurNomsMemoire };
 
 export function autoriserOrigine(origin) {
   return ORIGINES.indexOf(origin) !== -1;
@@ -290,13 +290,12 @@ var compteurNomsMemoire = new Map();
 function limiteNomsMemoire(ip, maintenant) {
   var t = typeof maintenant === "number" ? maintenant : Date.now();
   var cle = String(ip || "inconnue");
+  /* Purge des entrées expirées à chaque appel : aucune IP gardée après sa fenêtre. */
+  compteurNomsMemoire.forEach(function (v, k) {
+    if (t - v.debut >= FENETRE_NOMS_MEMOIRE_MS) compteurNomsMemoire.delete(k);
+  });
   var entree = compteurNomsMemoire.get(cle);
-  if (!entree || t - entree.debut >= FENETRE_NOMS_MEMOIRE_MS) {
-    if (compteurNomsMemoire.size > 5000) {
-      compteurNomsMemoire.forEach(function (v, k) {
-        if (t - v.debut >= FENETRE_NOMS_MEMOIRE_MS) compteurNomsMemoire.delete(k);
-      });
-    }
+  if (!entree) {
     compteurNomsMemoire.set(cle, { debut: t, n: 1 });
     return true;
   }

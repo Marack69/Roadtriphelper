@@ -6472,7 +6472,7 @@
           return Promise.resolve({ ok: false, status: 503, json: function () { return Promise.resolve({ erreur: "indisponible" }); } });
         };
       }
-      return Amis.verifierNom("Mario Lemieux", { onLine: true, timeoutMs: 500 });
+      return Amis.verifierNom("Jaromír Jágr", { onLine: true, timeoutMs: 500 });
     }).then(function (r) {
       expect("base noms 503 repli ok false", r.ok, false);
       expect("base noms 503 repli trouve false", r.trouve, false);
@@ -6481,7 +6481,7 @@
       if (typeof globalThis !== "undefined") {
         globalThis.fetch = function () { return Promise.reject(new Error("reseau coupe")); };
       }
-      return Amis.verifierNom("Mario Lemieux", { onLine: true, timeoutMs: 500 });
+      return Amis.verifierNom("Jaromír Jágr", { onLine: true, timeoutMs: 500 });
     }).then(function (r) {
       expect("base noms reseau coupe ok false", r.ok, false);
       expect("base noms reseau coupe trouve false", r.trouve, false);
@@ -6765,7 +6765,7 @@
       expect("hockey-top sans Sepp Blatter", dansTop("Sepp Blatter"), false);
       expect("hockey-top sans Petr Čech", dansTop("Petr Čech"), false);
       expect("hockey-top garde Wayne Gretzky", dansTop("Wayne Gretzky"), true);
-      expect("hockey-top garde Mario Lemieux", dansTop("Mario Lemieux"), true);
+      expect("hockey-top garde Jaromír Jágr", dansTop("Jaromír Jágr"), true);
       var impH = require("../tools/importer-wikidata.js");
       expect("filtre hockey : sport hockey seul gardé", impH.garderHockey({ sports: { Q41466: 1 }, equipes: {} }), true);
       expect("filtre hockey : Blatter (hockey + football, sans équipe) retiré", impH.garderHockey({ sports: { Q41466: 1, Q2736: 1 }, equipes: {} }), false);
@@ -6801,6 +6801,39 @@
       expect("top généré : seulement les adultes confirmés", JSON.stringify(topGenere), JSON.stringify(["Joueur AdulteA Test", "Joueur AdulteB Test", "Joueur AdulteC Test", "Joueur AdulteD Test", "Joueur AdulteE Test"]));
       expect("migration noms sans année de naissance", fsH.readFileSync(pathH.join(__dirname, "..", "amis-worker", "migration-noms.sql"), "utf8").indexOf("annee_naissance"), -1);
       expect("note de licence CC0 des données hockey", fsH.readFileSync(pathH.join(__dirname, "..", "data", "LISEZMOI-donnees.md"), "utf8").indexOf("CC0") !== -1, true);
+
+      /* Catégorie du mois : calendrier (heure de Toronto) et points doublés */
+      expect("hockey-top sans Charles M. Schulz", dansTop("Charles M. Schulz"), false);
+      expect("top : Schulz exclu", impH.excluDuTop({ qid: "Q298920" }), true);
+      var MoisT = require("./mois.js");
+      MoisT.definirListe("hockey", topH);
+      var janv = new Date("2027-01-15T17:00:00Z");
+      var courantJanv = MoisT.courant(janv);
+      expect("calendrier : janvier 2027 catégorie hockey", courantJanv && courantJanv.categorie, "hockey");
+      expect("calendrier : janvier 2027 mode Classique (chaine)", courantJanv && courantJanv.mode, "chaine");
+      expect("calendrier : libellés FR et EN", courantJanv && courantJanv.libelle.fr + "/" + courantJanv.libelle.en, "Hockey/Hockey");
+      expect("calendrier : 31 décembre 23 h 30 HNE encore décembre", MoisT.courant(new Date("2027-01-01T04:30:00Z")), null);
+      expect("calendrier : 1er janvier 0 h 30 HNE janvier", (MoisT.courant(new Date("2027-01-01T05:30:00Z")) || {}).categorie, "hockey");
+      expect("calendrier : février 2027 sans entrée", MoisT.courant(new Date("2027-02-10T17:00:00Z")), null);
+      function pointsMois(nom, quand, person) {
+        return Noms.awardedPoints(nom).total * MoisT.facteur(nom, person, quand);
+      }
+      expect("mois : Guy Lafleur compte double", pointsMois("Guy Lafleur", janv), Noms.scrabbleScore("Guy Lafleur").total * 2);
+      expect("mois : Jean Chrétien compte simple", pointsMois("Jean Chrétien", janv), Noms.scrabbleScore("Jean Chrétien").total);
+      expect("mois : alias de la liste (The Great One) double", MoisT.facteur("The Great One", null, janv), 2);
+      expect("mois : base de noms thème hockey double", MoisT.facteur("Joueur Inconnu Test", { themes: ["hockey"] }, janv), 2);
+      MoisT.noterBase("autre joueur test", ["hockey"], "Autre Joueur Test");
+      expect("mois : réponse gardée de la base double", MoisT.facteur("Autre Joueur Test", null, janv), 2);
+      expect("mois : Jaromír Jágr, mêmes initiales puis catégorie = x4", pointsMois("Jaromír Jágr", janv), Noms.scrabbleScore("Jaromír Jágr").total * 4);
+      expect("mois : Jaromír Jágr doublé par les mêmes initiales", Noms.awardedPoints("Jaromír Jágr").doubled, true);
+      expect("mois : hors mois avec catégorie, Guy Lafleur simple", pointsMois("Guy Lafleur", new Date("2027-02-10T17:00:00Z")), Noms.scrabbleScore("Guy Lafleur").total);
+      expect("mois : hors mois avec catégorie, Jaromír Jágr seulement x2", pointsMois("Jaromír Jágr", new Date("2026-12-31T17:00:00Z")), Noms.scrabbleScore("Jaromír Jágr").total * 2);
+      expect("mois : règles FR", Phrases.t("rules", null, "fr").indexOf("jusqu’à quatre fois les points") !== -1, true);
+      expect("mois : règles EN", Phrases.t("rules", null, "en").indexOf("up to four times the points") !== -1, true);
+      var accSrcM = fsH.readFileSync(pathH.join(__dirname, "validation", "accepter.js"), "utf8");
+      expect("mois : le score de la partie passe par le facteur du mois", accSrcM.indexOf("moisApi.facteur(played, person)") !== -1, true);
+      var idxSrcM = fsH.readFileSync(pathH.join(__dirname, "..", "index.html"), "utf8");
+      expect("mois : mois.js et effets-mois.js liés", idxSrcM.indexOf("js/mois.js") !== -1 && idxSrcM.indexOf("js/effets-mois.js") !== -1 && idxSrcM.indexOf("css/effets-mois.css") !== -1, true);
 
       /* peindreVersion : sans version.js, la version écrite dans la page reste */
       var appSrcV = fsH.readFileSync(pathH.join(__dirname, "app.js"), "utf8");

@@ -25,7 +25,8 @@ var ANNEE_NAISSANCE_MIN = 1800;
 /* Personnes surtout connues pour autre chose que le hockey : retirées de la liste top. */
 var EXCLUSIONS_TOP = {
   Q167828: "Lev Yachine (Lev Yashin), gardien de football",
-  Q128604: "Lester B. Pearson, premier ministre du Canada"
+  Q128604: "Lester B. Pearson, premier ministre du Canada",
+  Q298920: "Charles M. Schulz, auteur de bandes dessinées"
 };
 var LOT_SQL_NOMS = 100;
 var LOT_SQL_ALIAS = 200;

@@ -18,6 +18,8 @@ import worker, {
   codeAmiValide,
   normaliserCodeAmi,
   handleRequest,
+  limiteNomsMemoire,
+  compteurNomsMemoire,
   jourEst,
   nettoyerSurnom,
   normaliserNom
@@ -1605,6 +1607,19 @@ async function essaisNoms() {
   res = await jsonDe(await handleRequest(post("Wayne Gretzky", "7.7.7.7"), env));
   expect("noms sans liaison, autre IP -> 200", res.status, 200);
   expect("noms limite : toujours rien dans compteur_ip", pack.db.prepare("SELECT COUNT(*) AS n FROM compteur_ip").get().n, 0);
+
+  /* Repli en mémoire : les entrées expirées sont purgées à chaque appel */
+  var t0 = 1000000;
+  limiteNomsMemoire("8.8.8.1", t0);
+  limiteNomsMemoire("8.8.8.2", t0 + 1000);
+  expect("noms mémoire : deux IP comptées", compteurNomsMemoire.has("8.8.8.1") && compteurNomsMemoire.has("8.8.8.2"), true);
+  limiteNomsMemoire("8.8.8.3", t0 + 30000);
+  expect("noms mémoire : rien purgé avant la fin de la fenêtre", compteurNomsMemoire.has("8.8.8.1"), true);
+  limiteNomsMemoire("8.8.8.3", t0 + 61500);
+  expect("noms mémoire : IP expirée purgée à l'appel suivant", compteurNomsMemoire.has("8.8.8.1"), false);
+  expect("noms mémoire : autre IP expirée purgée aussi", compteurNomsMemoire.has("8.8.8.2"), false);
+  expect("noms mémoire : IP encore dans sa fenêtre gardée", compteurNomsMemoire.has("8.8.8.3"), true);
+  expect("noms mémoire : fenêtre expirée, le compte repart", limiteNomsMemoire("8.8.8.1", t0 + 61000), true);
 
   /* Loi 25 : configuration du Worker */
   var wrangler = fs.readFileSync(path.join(root, "wrangler.toml"), "utf8");

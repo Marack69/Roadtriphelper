@@ -1,7 +1,6 @@
 [
 {"nom":"Wayne Gretzky","desc":"joueur de hockey sur glace · Canada","alias":["The Great One","Wayne Douglas Gretzky"],"p":73},
 {"nom":"Mario Lemieux","desc":"joueur de hockey sur glace · Canada","p":54},
-{"nom":"Charles M. Schulz","desc":"joueur de hockey sur glace · États-Unis","alias":["Charles Monroe Schulz","Charles Schultz","Charles Schulz","Sparky"],"p":52},
 {"nom":"Richard Dean Anderson","desc":"joueur de hockey sur glace · États-Unis","p":51},
 {"nom":"Aleksandr Ovetchkine","desc":"joueur de hockey sur glace · Russie","alias":["Alexander Ovechkin","A. M. Ovechkin","A. Ovechkin","A.M. Ovechkin"],"p":48},
 {"nom":"Gordie Howe","desc":"joueur de hockey sur glace · Canada","alias":["Gordon \"Gordie\" Howe","Gordon Howe","Mr. Hockey"],"p":46},
@@ -798,5 +797,6 @@
 {"nom":"Thatcher Demko","desc":"joueur de hockey sur glace · États-Unis","alias":["Thatcher Douglas Demko"],"p":17},
 {"nom":"Thomas Raffl","desc":"joueur de hockey sur glace · Autriche","p":17},
 {"nom":"Thomas Sopwith","desc":"joueur de hockey sur glace · Royaume-Uni","alias":["Sir Thomas Octave Murdoch Sopwith"],"p":17},
-{"nom":"Tiny Thompson","desc":"joueur de hockey sur glace · Canada","alias":["Cecil \"Tiny\" Thompson"],"p":17}
+{"nom":"Tiny Thompson","desc":"joueur de hockey sur glace · Canada","alias":["Cecil \"Tiny\" Thompson"],"p":17},
+{"nom":"Tomáš Jurčo","desc":"joueur de hockey sur glace · Slovaquie","alias":["Tomas Jurco"],"p":17}
 ]
