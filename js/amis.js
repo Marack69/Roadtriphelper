@@ -977,7 +977,8 @@
     var delai = typeof options.timeoutMs === "number" && options.timeoutMs > 0
       ? options.timeoutMs
       : DELAI_VERIFIER_NOM;
-    var url = baseUrl + "/noms/verifier?n=" + encodeURIComponent(propre);
+    /* POST avec le nom dans le corps : le nom n'apparaît jamais dans l'URL (Loi 25). */
+    var url = baseUrl + "/noms/verifier";
     var ctrl = typeof AbortController === "function" ? new AbortController() : null;
     var fini = false;
     var timer = 0;
@@ -995,8 +996,9 @@
       var req;
       try {
         req = fn(url, {
-          method: "GET",
-          headers: { Accept: "application/json" },
+          method: "POST",
+          headers: { Accept: "application/json", "Content-Type": "application/json" },
+          body: JSON.stringify({ n: propre }),
           signal: ctrl ? ctrl.signal : undefined
         });
       } catch (err) {
@@ -1017,7 +1019,6 @@
               nom: String(data.nom),
               themes: Array.isArray(data.themes) ? data.themes : [],
               popularite: typeof data.popularite === "number" ? data.popularite : 0,
-              annee_naissance: data.annee_naissance == null ? null : data.annee_naissance,
               pays: data.pays || ""
             });
             return;

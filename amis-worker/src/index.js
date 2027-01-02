@@ -30,7 +30,6 @@ import {
   PLAFOND_DEMANDES,
   PLAFOND_DEMANDES_IP,
   PLAFOND_SALLES_HEURE,
-  PLAFOND_NOMS_IP,
   POINTS_MAX,
   ANIMAUX,
   COULEURS
@@ -279,12 +278,43 @@ async function plafondCle(env, cle, jour, plafond) {
   return n > 0 && n <= plafond;
 }
 
-async function plafondNoms(env, ip, jour) {
-  var cle;
-  if (!env || !env.DB || !selIpPresent(env)) return null;
-  await purgerCompteurs(env, jour);
-  cle = await hacherCompteur(env, jour, "noms:" + ip);
-  return plafondCle(env, cle, jour, PLAFOND_NOMS_IP);
+/* Limite de débit de /noms/verifier (Loi 25) : aucune écriture en D1, donc aucune
+   empreinte d'IP gardée. On utilise la liaison Rate Limiting de Workers
+   (LIMITE_NOMS), dont les compteurs restent en mémoire à la périphérie.
+   Sans cette liaison (tests, développement local), repli en mémoire, par isolat.
+   La clé (l'IP) ne sert qu'à compter pendant la fenêtre ; elle n'est jamais écrite. */
+var LIMITE_NOMS_MEMOIRE = 60;
+var FENETRE_NOMS_MEMOIRE_MS = 60000;
+var compteurNomsMemoire = new Map();
+
+function limiteNomsMemoire(ip, maintenant) {
+  var t = typeof maintenant === "number" ? maintenant : Date.now();
+  var cle = String(ip || "inconnue");
+  var entree = compteurNomsMemoire.get(cle);
+  if (!entree || t - entree.debut >= FENETRE_NOMS_MEMOIRE_MS) {
+    if (compteurNomsMemoire.size > 5000) {
+      compteurNomsMemoire.forEach(function (v, k) {
+        if (t - v.debut >= FENETRE_NOMS_MEMOIRE_MS) compteurNomsMemoire.delete(k);
+      });
+    }
+    compteurNomsMemoire.set(cle, { debut: t, n: 1 });
+    return true;
+  }
+  entree.n += 1;
+  return entree.n <= LIMITE_NOMS_MEMOIRE;
+}
+
+async function limiteNoms(env, ip) {
+  var liaison = env && env.LIMITE_NOMS;
+  if (liaison && typeof liaison.limit === "function") {
+    try {
+      var res = await liaison.limit({ key: "noms:" + String(ip || "inconnue") });
+      return !(res && res.success === false);
+    } catch (error) {
+      /* liaison en erreur : repli en mémoire, sans rien écrire */
+    }
+  }
+  return limiteNomsMemoire(ip);
 }
 
 async function plafondIp(env, ip, jour) {
@@ -873,13 +903,11 @@ export async function handleRequest(request, env) {
       return websocketSalle(request, env, origin, salleWs[1]);
     }
     if (path === "/v1/sante" && request.method === "GET") return json({ ok: true }, 200, origin);
-    if (path === "/noms/verifier" && request.method === "GET") {
+    if (path === "/noms/verifier" && (request.method === "POST" || request.method === "GET")) {
       return routeVerifierNom(request, env, origin, {
         json: json,
-        jourEst: jourEst,
         ipDe: ipDe,
-        refusSel: refusSel,
-        plafondNoms: plafondNoms
+        limiteNoms: limiteNoms
       });
     }
     if (path === "/compte" || path.indexOf("/compte/") === 0) {

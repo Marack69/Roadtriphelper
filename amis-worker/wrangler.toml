@@ -23,13 +23,34 @@ GOOGLE_CLIENT_ID = "922092993365-n1tiuf54vbv0cnjbsevugeh8of5rur3m.apps.googleuse
 [observability]
 enabled = true
 
-[observability.traces]
+# Loi 25 : pas de journal d'appel (il contiendrait l'URL et les en-têtes de la requête),
+# et pas de traces.
+[observability.logs]
 enabled = true
+invocation_logs = false
+
+[observability.traces]
+enabled = false
 
 [[d1_databases]]
 binding = "DB"
 database_name = "jeu-des-noms-amis"
 database_id = "4fbd458e-d555-4a20-a005-48c0c83fc76a"
+
+# Base de noms (hockey). L'identifiant sera rempli au déploiement.
+[[d1_databases]]
+binding = "NOMS_DB"
+database_name = "kekun-noms"
+database_id = "A_REMPLIR_AU_DEPLOIEMENT"
+
+# Limite de débit de /noms/verifier, en mémoire à la périphérie (rien en D1).
+[[ratelimits]]
+name = "LIMITE_NOMS"
+namespace_id = "20270102"
+
+  [ratelimits.simple]
+  limit = 60
+  period = 60
 
 [[durable_objects.bindings]]
 name = "SALLE"

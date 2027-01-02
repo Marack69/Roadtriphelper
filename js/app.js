@@ -2665,7 +2665,9 @@
   var versionEnLigneVue = "";
 
   function peindreVersion() {
-    var texte = window.Version && window.Version.VERSION ? window.Version.VERSION : "";
+    var texte = window.Version && window.Version.VERSION ? String(window.Version.VERSION).trim() : "";
+    /* Sans version.js (ou version vide), on garde la version écrite dans la page. */
+    if (!texte) return;
     if ($("version-pied")) $("version-pied").textContent = texte;
     if ($("menu-version")) $("menu-version").textContent = texte;
   }

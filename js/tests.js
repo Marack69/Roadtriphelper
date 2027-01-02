@@ -2667,6 +2667,8 @@
     var pageConf = require("fs").readFileSync(require("path").join(__dirname, "../confidentialite.html"), "utf8");
     var pageSuppr = require("fs").readFileSync(require("path").join(__dirname, "../suppression-donnees.html"), "utf8");
     expect("confidentialite presente", pageConf.indexOf("Politique de confidentialité") !== -1 && pageConf.indexOf("À COMPLÉTER") !== -1, true);
+    expect("confidentialite : noms prononcés envoyés, non conservés, hors ligne", pageConf.indexOf("nom prononcé peut être envoyé au serveur de KeKun") !== -1 && pageConf.indexOf("ni conservé ni lié au joueur ou à son adresse IP") !== -1 && pageConf.indexOf("Hors ligne, le jeu fonctionne sans cet envoi") !== -1, true);
+    expect("suppression : noms prononcés envoyés, non conservés, hors ligne", pageSuppr.indexOf("peuvent être envoyés au serveur de KeKun") !== -1 && pageSuppr.indexOf("ni conservés ni liés au joueur ou à son adresse IP") !== -1 && pageSuppr.indexOf("Hors ligne, le jeu fonctionne sans cet envoi") !== -1, true);
     expect("suppression presente", pageSuppr.indexOf("Suppression des données") !== -1 && pageSuppr.indexOf("À COMPLÉTER") !== -1, true);
     expect("noindex confidentialite tant que contact à compléter", pageConf.indexOf("À COMPLÉTER") === -1 || pageConf.indexOf('<meta name="robots" content="noindex, nofollow">') !== -1, true);
     expect("noindex suppression tant que contact à compléter", pageSuppr.indexOf("À COMPLÉTER") === -1 || pageSuppr.indexOf('<meta name="robots" content="noindex, nofollow">') !== -1, true);
@@ -6435,9 +6437,13 @@
 
       /* 2. Nom trouvé sur la route */
       if (typeof globalThis !== "undefined") {
-        globalThis.fetch = function (url) {
+        globalThis.fetch = function (url, opts) {
           appels += 1;
-          expect("base noms url verifier", String(url).indexOf("/noms/verifier?n=") >= 0, true);
+          expect("base noms url verifier sans nom dans l'URL", String(url).indexOf("/noms/verifier") >= 0 && String(url).indexOf("?") === -1 && String(url).indexOf("Gretzky") === -1, true);
+          expect("base noms requête POST", opts && opts.method, "POST");
+          var corpsEnvoye = {};
+          try { corpsEnvoye = JSON.parse(opts && opts.body); } catch (e) { corpsEnvoye = {}; }
+          expect("base noms nom dans le corps JSON", corpsEnvoye.n, "Wayne Gretzky");
           return Promise.resolve({
             ok: true,
             status: 200,
@@ -6768,6 +6774,50 @@
       expect("filtre hockey : équipe de hockey sans sport gardée", impH.garderHockey({ sports: {}, equipes: { Q41466: 1 } }), true);
       expect("filtre hockey : autre sport seul retiré", impH.garderHockey({ sports: { Q2736: 1 }, equipes: { Q2736: 1 } }), false);
       var reqH = impH.construireRequeteHockey(["Q209518"], "Q41466");
+      /* Loi 25 : liste top réservée aux adultes confirmés, sans Yachine ni Pearson */
+      expect("hockey-top sans Lev Yachine", dansTop("Lev Yachine"), false);
+      expect("hockey-top sans Lester B. Pearson", dansTop("Lester B. Pearson"), false);
+      expect("hockey-top toujours 800 noms", topH.length, 800);
+      var maintenantTop = new Date(Date.UTC(2027, 0, 2));
+      expect("top : adulte gardé", impH.estAdulteConfirme({ naissance: 1985 }, maintenantTop), true);
+      expect("top : 18 ans tout juste (né en 2008) gardé", impH.estAdulteConfirme({ naissance: 2008 }, maintenantTop), true);
+      expect("top : mineur possible (né en 2009) exclu", impH.estAdulteConfirme({ naissance: 2009 }, maintenantTop), false);
+      expect("top : mineur (né en 2011) exclu", impH.estAdulteConfirme({ naissance: 2011 }, maintenantTop), false);
+      expect("top : âge inconnu exclu", impH.estAdulteConfirme({ naissance: null }, maintenantTop), false);
+      expect("top : année invalide (200) exclue", impH.estAdulteConfirme({ naissance: 200 }, maintenantTop), false);
+      expect("top : Frederick Stanley (1841) gardé", impH.estAdulteConfirme({ naissance: 1841 }, maintenantTop), true);
+      expect("top : Yachine exclu", impH.excluDuTop({ qid: "Q167828" }), true);
+      expect("top : Pearson exclu", impH.excluDuTop({ qid: "Q128604" }), true);
+      expect("top : Gretzky non exclu", impH.excluDuTop({ qid: "Q209518" }), false);
+      var cheminTopTest = pathH.join(require("os").tmpdir(), "kekun-top-loi25-" + process.pid + ".json");
+      var fauxTop = [];
+      for (var ft = 0; ft < 5; ft++) fauxTop.push({ qid: "Q90000" + ft, fr: "Joueur Adulte" + "ABCDE".charAt(ft) + " Test", en: "", alias: [], naissance: 1980, sitelinks: 50 - ft, pays: [] });
+      fauxTop.push({ qid: "Q910001", fr: "Jeune Mineur", en: "", alias: [], naissance: 2011, sitelinks: 99, pays: [] });
+      fauxTop.push({ qid: "Q910002", fr: "Age Inconnu", en: "", alias: [], naissance: null, sitelinks: 98, pays: [] });
+      fauxTop.push({ qid: "Q910003", fr: "Tyson Gross", en: "", alias: [], naissance: 200, sitelinks: 97, pays: [] });
+      fauxTop.push({ qid: "Q167828", fr: "Lev Yachine", en: "Lev Yashin", alias: [], naissance: 1929, sitelinks: 96, pays: [] });
+      impH.genererTop(fauxTop, cheminTopTest, 800, maintenantTop);
+      var topGenere = JSON.parse(fsH.readFileSync(cheminTopTest, "utf8")).map(function (x) { return x.nom; });
+      expect("top généré : seulement les adultes confirmés", JSON.stringify(topGenere), JSON.stringify(["Joueur AdulteA Test", "Joueur AdulteB Test", "Joueur AdulteC Test", "Joueur AdulteD Test", "Joueur AdulteE Test"]));
+      expect("migration noms sans année de naissance", fsH.readFileSync(pathH.join(__dirname, "..", "amis-worker", "migration-noms.sql"), "utf8").indexOf("annee_naissance"), -1);
+      expect("note de licence CC0 des données hockey", fsH.readFileSync(pathH.join(__dirname, "..", "data", "LISEZMOI-donnees.md"), "utf8").indexOf("CC0") !== -1, true);
+
+      /* peindreVersion : sans version.js, la version écrite dans la page reste */
+      var appSrcV = fsH.readFileSync(pathH.join(__dirname, "app.js"), "utf8");
+      var debutV = appSrcV.indexOf("function peindreVersion()");
+      var finV = appSrcV.indexOf("\n  }", debutV);
+      var corpsV = appSrcV.slice(debutV, finV + 4);
+      function essaiVersion(version) {
+        var noeuds = { "version-pied": { textContent: "2027-01-02-01" }, "menu-version": { textContent: "2027-01-02-01" } };
+        var fauxWindow = version === undefined ? {} : { Version: { VERSION: version } };
+        var f = new Function("window", "$", corpsV + "\nreturn peindreVersion;")(fauxWindow, function (id) { return noeuds[id] || null; });
+        f();
+        return noeuds["version-pied"].textContent + "|" + noeuds["menu-version"].textContent;
+      }
+      expect("peindreVersion sans version.js garde la version écrite", essaiVersion(undefined), "2027-01-02-01|2027-01-02-01");
+      expect("peindreVersion avec version vide garde la version écrite", essaiVersion(""), "2027-01-02-01|2027-01-02-01");
+      expect("peindreVersion avec une version l'affiche", essaiVersion("2027-01-02-02"), "2027-01-02-02|2027-01-02-02");
+
       expect("filtre hockey : requête par lot de qid", reqH.indexOf("VALUES ?item { wd:Q209518 }") !== -1 && reqH.indexOf("wdt:P641") !== -1 && reqH.indexOf("wdt:P54") !== -1 && reqH.indexOf("wdt:P118") !== -1, true);
     });
   }

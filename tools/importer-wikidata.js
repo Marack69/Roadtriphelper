@@ -17,6 +17,16 @@ var path = require("path");
 var WDQS_URL = "https://query.wikidata.org/sparql";
 var USER_AGENT = "KeKun-importer/1.0 (https://kekun.ca)";
 var AGE_MIN = 14;
+/* Liste « top » (proposée par Claudia) : seulement des adultes confirmés (18 ans ou plus),
+   avec une année de naissance connue et plausible. Les autres restent dans la base D1,
+   seulement pour valider un nom que le joueur dit lui-même. */
+var AGE_MIN_TOP = 18;
+var ANNEE_NAISSANCE_MIN = 1800;
+/* Personnes surtout connues pour autre chose que le hockey : retirées de la liste top. */
+var EXCLUSIONS_TOP = {
+  Q167828: "Lev Yachine (Lev Yashin), gardien de football",
+  Q128604: "Lester B. Pearson, premier ministre du Canada"
+};
 var LOT_SQL_NOMS = 100;
 var LOT_SQL_ALIAS = 200;
 
@@ -256,7 +266,7 @@ function genererSql(entrees, theme, cheminSql) {
   function viderNoms() {
     if (!lotNoms.length) return;
     out.write(
-      "INSERT OR REPLACE INTO noms (qid, nom, nom_norm, theme, popularite, annee_naissance, pays, alias) VALUES\n" +
+      "INSERT OR REPLACE INTO noms (qid, nom, nom_norm, theme, popularite, pays, alias) VALUES\n" +
       lotNoms.join(",\n") + ";\n"
     );
     lotNoms = [];
@@ -286,7 +296,6 @@ function genererSql(entrees, theme, cheminSql) {
       sqlTexte(norm) + ", " +
       sqlTexte(theme) + ", " +
       (Number.isFinite(e.sitelinks) ? Math.floor(e.sitelinks) : 0) + ", " +
-      (typeof e.naissance === "number" && isFinite(e.naissance) ? Math.floor(e.naissance) : "NULL") + ", " +
       sqlTexte(paysStr) + ", " +
       sqlTexte(aliasJson) +
       ")"
@@ -316,7 +325,21 @@ function genererSql(entrees, theme, cheminSql) {
   });
 }
 
-function genererTop(entrees, cheminTop, limiteTop) {
+/* Adulte confirmé : année de naissance connue, plausible, et au moins 18 ans même si
+   l'anniversaire n'est pas encore passé cette année (année en cours - année <= 18 exclu). */
+function estAdulteConfirme(e, aujourdhui) {
+  var ref = aujourdhui instanceof Date ? aujourdhui : new Date();
+  var n = e ? e.naissance : null;
+  if (typeof n !== "number" || !isFinite(n) || Math.floor(n) !== n) return false;
+  if (n < ANNEE_NAISSANCE_MIN || n > ref.getUTCFullYear()) return false;
+  return ref.getUTCFullYear() - n > AGE_MIN_TOP;
+}
+
+function excluDuTop(e) {
+  return !!(e && e.qid && Object.prototype.hasOwnProperty.call(EXCLUSIONS_TOP, e.qid));
+}
+
+function genererTop(entrees, cheminTop, limiteTop, aujourdhui) {
   var max = limiteTop || 800;
   var candidats = [];
   var vus = new Set();
@@ -326,6 +349,7 @@ function genererTop(entrees, cheminTop, limiteTop) {
     nom = e.fr || e.en || "";
     norm = normaliserNom(nom);
     if (!nom || !norm || vus.has(norm)) continue;
+    if (!estAdulteConfirme(e, aujourdhui) || excluDuTop(e)) continue;
     /* Garder des noms complets (au moins 2 mots) et sans chiffres */
     if (norm.indexOf(" ") === -1 || /\d/.test(nom)) continue;
     vus.add(norm);
@@ -573,6 +597,9 @@ module.exports = {
   finaliserEnregistrement: finaliserEnregistrement,
   genererSql: genererSql,
   genererTop: genererTop,
+  estAdulteConfirme: estAdulteConfirme,
+  excluDuTop: excluDuTop,
+  EXCLUSIONS_TOP: EXCLUSIONS_TOP,
   construireRequeteHockey: construireRequeteHockey,
   garderHockey: garderHockey,
   regrouperSports: regrouperSports,

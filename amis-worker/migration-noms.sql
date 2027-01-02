@@ -1,5 +1,6 @@
 -- Migration D1 : base de noms à grande échelle (thème hockey et thèmes suivants).
 -- À appliquer sur la base D1 dédiée (binding NOMS_DB). Ne modifie aucune table des amis.
+-- L'année de naissance ne sert qu'au filtre d'âge à l'import : elle n'est pas stockée ici.
 
 CREATE TABLE IF NOT EXISTS noms (
   qid TEXT PRIMARY KEY,
@@ -7,7 +8,6 @@ CREATE TABLE IF NOT EXISTS noms (
   nom_norm TEXT NOT NULL,
   theme TEXT NOT NULL,
   popularite INTEGER NOT NULL DEFAULT 0,
-  annee_naissance INTEGER,
   pays TEXT NOT NULL DEFAULT '',
   alias TEXT NOT NULL DEFAULT '[]'
 );

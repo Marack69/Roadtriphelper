@@ -1,4 +1,6 @@
-/* Route GET /noms/verifier?n=... : vérification d'un nom dans la base D1 NOMS_DB. */
+/* Route POST /noms/verifier, corps JSON {n} : vérification d'un nom dans la base D1 NOMS_DB.
+   Loi 25 : le nom voyage dans le corps, jamais dans l'URL ; rien n'est écrit en lien
+   avec l'IP ou le joueur ; la réponse ne contient pas l'année de naissance. */
 
 export function normaliserNom(value) {
   var text = String(value == null ? "" : value)
@@ -27,32 +29,37 @@ export function extraireThemes(theme) {
 
 export async function routeVerifierNom(request, env, origin, outils) {
   var json = outils.json;
-  var jourEst = outils.jourEst;
   var ipDe = outils.ipDe;
-  var refusSel = outils.refusSel;
-  var plafondNoms = outils.plafondNoms;
+  var limiteNoms = outils.limiteNoms;
 
+  if (request.method !== "POST") {
+    return json({ erreur: "methode non permise", trouve: false }, 405, origin);
+  }
   if (!env || !env.NOMS_DB) {
     return json({ erreur: "base noms indisponible", trouve: false }, 503, origin);
   }
-  var jour = jourEst();
-  var ip = ipDe(request);
-  var ok = await plafondNoms(env, ip, jour);
-  if (ok == null) return refusSel(origin);
+  var ok = await limiteNoms(env, ipDe(request));
   if (!ok) return json({ erreur: "plafond atteint" }, 429, origin);
 
-  var url = new URL(request.url);
-  var brut = url.searchParams.get("n") || "";
+  var corps = null;
+  try {
+    var texte = await request.text();
+    if (texte.length > 1000) texte = "";
+    corps = texte ? JSON.parse(texte) : null;
+  } catch (error) {
+    corps = null;
+  }
+  var brut = corps && typeof corps.n === "string" ? corps.n : "";
   var norm = normaliserNom(brut);
   if (!norm || norm.length > 120) {
     return json({ erreur: "nom requis", trouve: false }, 400, origin);
   }
 
   var row = await env.NOMS_DB.prepare(
-    "SELECT qid, nom, theme, popularite, annee_naissance, pays FROM (" +
-      "SELECT qid, nom, theme, popularite, annee_naissance, pays FROM noms WHERE nom_norm = ? " +
+    "SELECT qid, nom, theme, popularite, pays FROM (" +
+      "SELECT qid, nom, theme, popularite, pays FROM noms WHERE nom_norm = ? " +
       "UNION " +
-      "SELECT n.qid, n.nom, n.theme, n.popularite, n.annee_naissance, n.pays " +
+      "SELECT n.qid, n.nom, n.theme, n.popularite, n.pays " +
       "FROM noms n JOIN noms_alias a ON a.qid = n.qid WHERE a.nom_norm = ?" +
     ") ORDER BY popularite DESC LIMIT 1"
   ).bind(norm, norm).first();
@@ -66,7 +73,6 @@ export async function routeVerifierNom(request, env, origin, outils) {
     nom: row.nom,
     themes: extraireThemes(row.theme),
     popularite: typeof row.popularite === "number" ? row.popularite : 0,
-    annee_naissance: row.annee_naissance == null ? null : row.annee_naissance,
     pays: row.pays || ""
   }, 200, origin);
 }
