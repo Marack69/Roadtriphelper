@@ -6,7 +6,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
-  var VERSION = "2027-01-01-12";
+  var VERSION = "2027-01-01-13";
 
   function asset(path) {
     var url = String(path || "");

@@ -2920,6 +2920,13 @@
   expect("X intégré", CompteGoogle.nomIntegre("Mozilla/5.0 TwitterAndroid"), "X");
   expect("Chrome ordinaire pas intégré", CompteGoogle.nomIntegre("Mozilla/5.0 Chrome/155.0.0.0"), "");
   expect("intent Chrome Android", CompteGoogle.lienChrome("https://kekun.ca/alpha/connexion/?qr=AB").indexOf("intent://kekun.ca/alpha/connexion/?qr=AB#Intent;scheme=https;package=com.android.chrome;end"), 0);
+  expect("retour relatif slash", CompteGoogle.urlRetour({ retour: "/alpha/" }), "/alpha/");
+  expect("retour relatif point", CompteGoogle.urlRetour({ retour: "./" }), "./");
+  expect("retour protocole relatif refusé", CompteGoogle.urlRetour({ retour: "//evil.example" }), "/alpha/");
+  expect("retour antislash refusé", CompteGoogle.urlRetour({ retour: "/\\evil.example" }), "/alpha/");
+  expect("retour absolu refusé", CompteGoogle.urlRetour({ retour: "https://evil.example/" }), "/alpha/");
+  expect("retour vide vers alpha", CompteGoogle.urlRetour({}), "/alpha/");
+  expect("retour QR gardé", CompteGoogle.urlRetour({ qr: "AB12", retour: "https://evil.example/" }), "./?qr=AB12");
   expect("prise assez longue", Enregistre.priseValable({ ms: 700, niveauMax: 0.2 }).envoyer, true);
   expect("question mêmes joueurs", Noms.questionMemesJoueurs(["Éric", "Yann"]), "On rejoue avec Éric et Yann ?");
   expect("oui accepte les mêmes joueurs", Noms.spokenPolarity("oui"), "oui");
@@ -4319,7 +4326,7 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2027-01-01-12");
+    expect("version demandée", Version.VERSION, "2027-01-01-13");
     expect("écran de la fiche chargé", pageJeu.indexOf("js/fiche.js?v=" + Version.VERSION) !== -1 && pageJeu.indexOf("js/ecrans/fiche.js?v=" + Version.VERSION) !== -1 && pageJeu.indexOf('id="panel-fiche"') !== -1 && pageJeu.indexOf('id="btn-fiche"') !== -1, true);
     expect("fiche dans le cache hors ligne", HorsLigne.fichiers().indexOf("js/fiche.js") !== -1 && HorsLigne.fichiers().indexOf("js/ecrans/fiche.js") !== -1, true);
     expect("bouton créer profil", pageJeu.indexOf('id="btn-amis-creer"') !== -1 && pageJeu.indexOf("Créer mon profil") !== -1, true);

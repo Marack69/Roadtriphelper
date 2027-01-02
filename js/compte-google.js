@@ -167,11 +167,20 @@
     } catch (error) { /* ignore */ }
   }
 
+  function cheminRetourSur(chemin) {
+    var texte = String(chemin || "");
+    if (!texte) return false;
+    if (texte.indexOf("//") === 0 || texte.indexOf("/\\") === 0) return false;
+    if (texte.charAt(0) === "/") return true;
+    if (texte.indexOf("./") === 0) return true;
+    return false;
+  }
+
   function urlRetour(memoire) {
     memoire = memoire || {};
     if (memoire.qr) return "./?qr=" + encodeURIComponent(memoire.qr);
-    if (memoire.retour) return memoire.retour;
-    return "../";
+    if (cheminRetourSur(memoire.retour)) return String(memoire.retour);
+    return "/alpha/";
   }
 
   return {
@@ -193,6 +202,7 @@
     preparerDepart: preparerDepart,
     lireMemoire: lireMemoire,
     oublierMemoire: oublierMemoire,
+    cheminRetourSur: cheminRetourSur,
     urlRetour: urlRetour
   };
 });
