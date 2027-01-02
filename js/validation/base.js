@@ -103,6 +103,7 @@
         lettre: J.game.required || "",
         counts: J.game.counts,
         mode: mode,
+        alternatives: J.dernieresLectures ? J.dernieresLectures() : [],
         Noms: window.Noms,
         Voix: window.Voix,
         langue: window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr",
@@ -155,6 +156,7 @@
             lettre: J.game.required || "",
             counts: J.game.counts,
             mode: "essentiel",
+            alternatives: J.dernieresLectures ? J.dernieresLectures() : [],
             Noms: window.Noms,
             Voix: window.Voix,
             langue: window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr"

@@ -18,11 +18,20 @@
   var PLAFOND_OCTETS = 900 * 1024;
   var PHRASE_REPETE = "Je n'ai pas compris, répète.";
   var DUREE_MIN_MS = 400;
-  var NIVEAU_MIN = 0.055;
+  var NIVEAU_MIN = 0.04;
   var NIVEAU_MIN_INSCRIPTION = 0.04;
+  var CLE_TESLA = "kekun-dans-tesla";
+  var DELAI_ECOUTE_GROK_MS = 200;
 
   function tesla(ua) {
-    return /Tesla/i.test(String(ua || ""));
+    if (/Tesla/i.test(String(ua || ""))) return true;
+    try {
+      if (typeof localStorage !== "undefined" && localStorage && localStorage.getItem(CLE_TESLA) === "1") return true;
+    } catch (error) { /* ignore */ }
+    try {
+      if (typeof location !== "undefined" && new URLSearchParams(location.search).get("tesla") === "1") return true;
+    } catch (error2) { /* ignore */ }
+    return false;
   }
 
   function choisirMode(options) {
@@ -48,8 +57,20 @@
 
   function planEcouteApresVoix(etat) {
     etat = etat || {};
-    if (etat.mode === "grok") return { anticiper: false, attendreFin: true };
-    return { anticiper: true, attendreFin: false };
+    if (etat.mode === "grok") return { anticiper: false, attendreFin: true, delai: DELAI_ECOUTE_GROK_MS };
+    return { anticiper: true, attendreFin: false, delai: 0 };
+  }
+
+  function echoDebutPrise(etat) {
+    etat = etat || {};
+    var texte = String(etat.texte || "").replace(/\s+/g, " ").trim().toLowerCase();
+    var dit = String(etat.dit || "").replace(/\s+/g, " ").trim().toLowerCase();
+    var depuis = typeof etat.depuisFinParoleMs === "number" ? etat.depuisFinParoleMs : 99999;
+    if (!texte || !dit) return false;
+    if (depuis > 800) return false;
+    if (dit.indexOf(texte) !== -1 || texte.indexOf(dit) !== -1) return true;
+    var debut = dit.slice(0, Math.min(18, dit.length));
+    return !!(debut && texte.indexOf(debut) !== -1);
   }
 
   function planRelanceTranscription(etat) {
@@ -788,10 +809,13 @@
     recevoirMorceau: recevoirMorceau,
     suiteApresReponse: suiteApresReponse,
     tesla: tesla,
+    CLE_TESLA: CLE_TESLA,
+    DELAI_ECOUTE_GROK_MS: DELAI_ECOUTE_GROK_MS,
     choisirMode: choisirMode,
     silencePour: silencePour,
     raisonMode: raisonMode,
     planEcouteApresVoix: planEcouteApresVoix,
+    echoDebutPrise: echoDebutPrise,
     planRelanceTranscription: planRelanceTranscription,
     nomPartiel: nomPartiel,
     planNomTenu: planNomTenu,

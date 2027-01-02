@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="fr-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#14110f">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Connexion Google — KeKun</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%23f0b429' width='16' height='16' rx='3'/%3E%3C/svg%3E">
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #14110f;
+      color: #fff8e8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    main {
+      width: min(420px, 100%);
+      background: #211a14;
+      border: 1px solid rgba(240, 199, 94, 0.45);
+      border-radius: 20px;
+      padding: 20px;
+    }
+    h1 { margin: 0 0 10px; font-size: 1.4rem; color: #f0c75e; }
+    p { margin: 0; line-height: 1.45; }
+    .msg.bad { color: #ff9a8b; }
+    a { color: #f0c75e; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Connexion KeKun</h1>
+    <p id="msg" role="status">Connexion en cours…</p>
+    <p id="retour" hidden><a id="lien-retour" href="../">Retour</a></p>
+  </main>
+  <script src="../js/compte-google.js"></script>
+  <script>
+    (function () {
+      "use strict";
+      var URL_BASE = "https://jeu-des-noms-amis.marack.workers.dev";
+      var CLE_COMPTE = "kekun-compte-v1";
+      var G = window.CompteGoogle;
+      var msg = document.getElementById("msg");
+      var retour = document.getElementById("retour");
+      var lien = document.getElementById("lien-retour");
+
+      function dire(texte, bad) {
+        msg.textContent = texte || "";
+        msg.className = bad ? "msg bad" : "";
+      }
+
+      function montrerRetour(href) {
+        lien.setAttribute("href", href || "../");
+        retour.hidden = false;
+      }
+
+      var fragment = G.lireFragment(location.hash);
+      try {
+        history.replaceState(null, "", location.pathname + location.search);
+      } catch (error) { /* ignore */ }
+
+      var memoire = G.lireMemoire(sessionStorage);
+      var verdict = G.verifierRetour(fragment, memoire);
+      var suite = G.urlRetour(memoire);
+      if (!verdict.ok) {
+        dire("La connexion Google n'a pas pu être vérifiée. Reviens en arrière et réessaie.", true);
+        montrerRetour(suite);
+        return;
+      }
+
+      fetch(URL_BASE + "/compte/google", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ credential: verdict.credential })
+      }).then(function (r) {
+        return r.json().then(function (d) { return { ok: r.ok, data: d }; });
+      }).then(function (rep) {
+        if (!rep.ok || !rep.data || !rep.data.session) {
+          dire("Impossible de valider la connexion Google. Réessaie.", true);
+          montrerRetour(suite);
+          return;
+        }
+        try {
+          localStorage.setItem(CLE_COMPTE, JSON.stringify({
+            session: rep.data.session,
+            compte: rep.data.compte || null
+          }));
+        } catch (error2) { /* ignore */ }
+        G.oublierMemoire(sessionStorage);
+        location.replace(suite);
+      }).catch(function () {
+        dire("Serveur injoignable. Vérifie la connexion.", true);
+        montrerRetour(suite);
+      });
+    })();
+  </script>
+</body>
+</html>

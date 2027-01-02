@@ -101,7 +101,7 @@
           transcription: J.transcriptionEnCours(),
           hesitation: maintenant < J.hesitationJusqua(),
           hesitationResteMs: J.hesitationJusqua() - maintenant,
-          sonDepuisMs: J.dernierSonJoueur() ? maintenant - dernierSonJoueur : 99999,
+          sonDepuisMs: J.dernierSonJoueur() ? maintenant - J.dernierSonJoueur() : 99999,
           recherche: searchingNow(),
           parole: J.speakingNow() || speechOutputBusy(),
           essai: essai
@@ -140,7 +140,7 @@
       transcription: J.transcriptionEnCours(),
       recherche: searchingNow(),
       parole: J.speakingNow() || speechOutputBusy(),
-      sonDepuisMs: J.dernierSonJoueur() ? Date.now() - dernierSonJoueur : 99999
+      sonDepuisMs: J.dernierSonJoueur() ? Date.now() - J.dernierSonJoueur() : 99999
     }) : { action: "relancer" };
     if (plan.action !== "relancer") return false;
     J.setVidesSuite(0);

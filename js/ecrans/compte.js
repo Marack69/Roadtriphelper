@@ -8,19 +8,12 @@
   var GOOGLE_CLIENT_ID = "922092993365-n1tiuf54vbv0cnjbsevugeh8of5rur3m.apps.googleusercontent.com";
   var CLE_COMPTE = "kekun-compte-v1";
   var CLE_PASSAGERS = "kekun-passagers-v1";
-  var MODES_HOTE = [
-    "btn-new-game",
-    "btn-contre",
-    "btn-defi-jour",
-    "btn-categorie",
-    "btn-elimination",
-    "btn-coop",
-    "btn-equipes",
-    "btn-vrai-faux"
-  ];
+  var CLE_TESLA = "kekun-dans-tesla";
 
   var ouvert = false;
   var modeEnAttente = "";
+  var suiteEnAttente = null;
+  var originePartie = "bouton";
   var vueTesla = false;
   var qrCourant = null;
   var timerSonde = 0;
@@ -58,11 +51,73 @@
     return estEn() ? en : fr;
   }
 
+  function lireChoixTesla() {
+    try {
+      return localStorage.getItem(CLE_TESLA) === "1";
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function sauverChoixTesla(oui) {
+    try {
+      if (oui) localStorage.setItem(CLE_TESLA, "1");
+      else localStorage.removeItem(CLE_TESLA);
+    } catch (error) { /* ignore */ }
+  }
+
   function estTesla() {
+    if (lireChoixTesla()) return true;
     try {
       if (new URLSearchParams(location.search).get("tesla") === "1") return true;
     } catch (error) { /* ignore */ }
     return !!(root.Enregistre && typeof root.Enregistre.tesla === "function" && root.Enregistre.tesla(navigator.userAgent || ""));
+  }
+
+  function noterOrigine(origine) {
+    var ok = origine === "bouton" || origine === "minuterie" || origine === "voix" || origine === "rejouer";
+    originePartie = ok ? origine : "bouton";
+  }
+
+  function journal(msg) {
+    var J = jeu();
+    if (J && typeof J.debug === "function") J.debug(msg);
+  }
+
+  function panneauOuvert() {
+    return !!ouvert;
+  }
+
+  function partieSolo(options) {
+    options = options || {};
+    if (options.solo) return true;
+    var J = jeu();
+    if (!J) return false;
+    if (J.setup && J.setup() && J.setup().solo) return true;
+    if (J.game && J.game.typeId === "solo") return true;
+    if (typeof J.soloActif === "function" && J.soloActif()) return true;
+    return false;
+  }
+
+  function inviteLibre() {
+    var J = jeu();
+    return !!(J && typeof J.roomRole === "function" && J.roomRole() === "guest");
+  }
+
+  function exigerPourPartie(options) {
+    options = options || {};
+    if (inviteLibre() || partieSolo(options) || estConnecte()) {
+      journal("démarrage · origine · " + originePartie);
+      return true;
+    }
+    var J = jeu();
+    if (J && typeof J.annulerMinuteurAccueil === "function") J.annulerMinuteurAccueil();
+    journal("démarrage · bloqué · " + originePartie);
+    ouvrir({
+      suite: typeof options.suite === "function" ? options.suite : null,
+      garderMode: true
+    });
+    return false;
   }
 
   function lireCompte() {
@@ -229,8 +284,48 @@
     }
   }
 
+  function googleApi() {
+    return root.CompteGoogle || null;
+  }
+
+  function uaCourant() {
+    return (typeof navigator !== "undefined" && navigator.userAgent) || "";
+  }
+
+  function partirGoogleRedirection() {
+    var G = googleApi();
+    if (!G) return;
+    var depart = G.preparerDepart(sessionStorage, { retour: "./" });
+    location.href = depart.url;
+  }
+
+  function peindreGoogle() {
+    var G = googleApi();
+    var ua = uaCourant();
+    var integre = G && G.nomIntegre ? G.nomIntegre(ua) : "";
+    var tel = G && G.estTelephone ? G.estTelephone(ua) : false;
+    var btn = $("btn-compte-google-redir");
+    var host = $("compte-google-btn");
+    var avis = $("compte-google-integre");
+    var chrome = $("btn-compte-ouvrir-chrome");
+    if (btn) btn.hidden = !!integre;
+    if (avis) {
+      avis.hidden = !integre;
+      avis.textContent = integre
+        ? t("Ce navigateur intégré bloque la connexion Google. Ouvre KeKun dans Chrome.", "This in-app browser blocks Google sign-in. Open KeKun in Chrome.")
+        : "";
+    }
+    if (chrome) {
+      chrome.hidden = !integre;
+      chrome.textContent = G && G.estAndroid(ua)
+        ? t("Ouvrir dans Chrome", "Open in Chrome")
+        : t("Ouvre cette page dans le navigateur", "Open this page in the browser");
+    }
+    if (host) host.hidden = !!(integre || tel);
+    if (!integre && !tel) chargerGoogle();
+  }
+
   function chargerGoogle() {
-    if (vueTesla || estTesla()) return;
     var host = $("compte-google-btn");
     if (!host) return;
     if (root.google && root.google.accounts && root.google.accounts.id) {
@@ -659,25 +754,23 @@
     if ($("compte-parent-label")) $("compte-parent-label").textContent = t("Un parent accepte la connexion en ligne", "A parent accepts online sign-in");
     if ($("btn-compte-parent-ok")) $("btn-compte-parent-ok").textContent = t("Continuer", "Continue");
     if ($("compte-google-titre")) $("compte-google-titre").textContent = t("Connexion avec Google", "Sign in with Google");
+    if ($("btn-compte-google-redir")) $("btn-compte-google-redir").textContent = t("Continuer avec Google", "Continue with Google");
     if ($("compte-google-info")) {
       $("compte-google-info").textContent = t(
         "Seul ton courriel vérifié est gardé pour le compte. Aucun nom Google, aucune photo, jamais affiché aux autres joueurs.",
         "Only your verified email is stored for the account. No Google name or photo, never shown to other players."
       );
     }
-    if ($("btn-compte-mode-qr")) {
-      $("btn-compte-mode-qr").textContent = t("Je suis dans la Tesla (code QR)", "I'm in a Tesla (QR code)");
-    }
-    if ($("compte-qr-titre")) $("compte-qr-titre").textContent = t("Connexion Tesla par code QR", "Tesla QR sign-in");
+    if ($("compte-tesla-label")) $("compte-tesla-label").textContent = t("Je suis dans la Tesla", "I'm in the Tesla");
+    if ($("compte-qr-titre")) $("compte-qr-titre").textContent = t("Connexion par code QR", "QR code sign-in");
     if ($("compte-qr-consigne")) {
       $("compte-qr-consigne").textContent = t(
-        "Dans la Tesla, personne ne se connecte directement à Google. Scanne ce code QR avec ton téléphone, connecte-toi à Google sur le téléphone, puis entre le code court affiché ici.",
-        "In a Tesla, nobody signs into Google directly. Scan this QR code with your phone, sign into Google on your phone, then enter the short code shown here."
+        "Scanne ce code avec ton téléphone, connecte-toi à Google, puis vérifie le code court.",
+        "Scan this code with your phone, sign in with Google, then confirm the short code."
       );
     }
-    if ($("compte-code-court-label")) $("compte-code-court-label").textContent = t("Code court à vérifier sur ton téléphone", "Short code to confirm on your phone");
+    if ($("compte-code-court-label")) $("compte-code-court-label").textContent = t("Code court", "Short code");
     if ($("btn-compte-qr-nouveau")) $("btn-compte-qr-nouveau").textContent = t("Nouveau code QR", "New QR code");
-    if ($("btn-compte-mode-google")) $("btn-compte-mode-google").textContent = t("Utiliser Google sur cet appareil", "Use Google on this device");
     if ($("btn-compte-solo")) $("btn-compte-solo").textContent = t("Jouer en Solo contre Claudia (sans compte)", "Play Solo vs Claudia (no account)");
     if ($("compte-connecte-label")) $("compte-connecte-label").textContent = t("Connecté", "Signed in");
     if ($("btn-compte-lier-ami")) $("btn-compte-lier-ami").textContent = t("Lier mon profil d'ami", "Link my friend profile");
@@ -748,17 +841,12 @@
     }
 
     if ($("compte-connexion")) $("compte-connexion").hidden = false;
-    var tesla = vueTesla || estTesla();
-    if ($("compte-google-zone")) $("compte-google-zone").hidden = tesla;
-    if ($("compte-qr-zone")) $("compte-qr-zone").hidden = !tesla;
-    if ($("btn-compte-mode-google")) $("btn-compte-mode-google").hidden = estTesla();
-    if (tesla) {
-      if (!qrCourant) demarrerQrTesla();
-      else peindreQr();
-    } else {
-      arreterSonde();
-      chargerGoogle();
-    }
+    if ($("compte-google-zone")) $("compte-google-zone").hidden = false;
+    if ($("compte-qr-zone")) $("compte-qr-zone").hidden = false;
+    if ($("compte-tesla-case")) $("compte-tesla-case").checked = !!(vueTesla || estTesla() || lireChoixTesla());
+    if (!qrCourant) demarrerQrTesla();
+    else peindreQr();
+    peindreGoogle();
   }
 
   function ouvrir(options) {
@@ -767,10 +855,14 @@
     if (!panel) return;
     if (options.mode) modeEnAttente = options.mode;
     else if (!options.garderMode) modeEnAttente = "";
+    if (typeof options.suite === "function") suiteEnAttente = options.suite;
+    else if (!options.garderMode) suiteEnAttente = null;
     if (options.tesla === true) vueTesla = true;
     else if (options.tesla === false) vueTesla = false;
-    else vueTesla = estTesla();
+    else vueTesla = estTesla() || lireChoixTesla();
     ouvert = true;
+    journal("compte · panneau · ouvert");
+    if (jeu() && typeof jeu().annulerMinuteurAccueil === "function") jeu().annulerMinuteurAccueil();
     suppressionConfirm = false;
     afficherMsg("", "");
     if ($("game-menu")) $("game-menu").hidden = true;
@@ -785,20 +877,38 @@
     if ($("compte-titre")) $("compte-titre").focus({ preventScroll: true });
   }
 
-  function fermer() {
+  function fermer(options) {
+    options = options || {};
     var panel = $("panel-compte");
     ouvert = false;
     arreterSonde();
     modeEnAttente = "";
+    suiteEnAttente = null;
     suppressionConfirm = false;
     if (panel) panel.hidden = true;
     if (document.body) document.body.classList.remove("page-compte");
+    var J = jeu();
+    if (!options.sansAccueil && J && typeof J.atHome === "function" && J.atHome() && typeof J.ecouterAccueil === "function") {
+      J.ecouterAccueil();
+    }
   }
 
   function reprendreModeSiPret() {
-    if (!modeEnAttente || !estConnecte()) return;
+    if (!estConnecte()) return;
+    var suite = suiteEnAttente;
     var cible = modeEnAttente;
-    fermer();
+    suiteEnAttente = null;
+    modeEnAttente = "";
+    if (suite) {
+      fermer({ sansAccueil: true });
+      suite();
+      return;
+    }
+    if (!cible) {
+      fermer();
+      return;
+    }
+    fermer({ sansAccueil: true });
     var btn = $(cible);
     if (btn) btn.click();
   }
@@ -826,19 +936,6 @@
         event.preventDefault();
         fermer();
       }
-    });
-
-    /* Intercepte le lancement des modes à plusieurs quand l'hôte n'est pas connecté.
-       Le mode Solo contre Claudia (btn-solo-claudia) reste toujours libre sans compte. */
-    MODES_HOTE.forEach(function (id) {
-      var btn = $(id);
-      if (!btn) return;
-      btn.addEventListener("click", function (event) {
-        if (estConnecte()) return;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        ouvrir({ mode: id });
-      }, true);
     });
 
     if ($("btn-compte-solo")) {
@@ -876,23 +973,31 @@
       });
     }
 
-    if ($("btn-compte-mode-qr")) {
-      $("btn-compte-mode-qr").addEventListener("click", function () {
-        vueTesla = true;
-        qrCourant = null;
-        peindre();
-      });
-    }
-    if ($("btn-compte-mode-google")) {
-      $("btn-compte-mode-google").addEventListener("click", function () {
-        if (estTesla()) return;
-        vueTesla = false;
-        arreterSonde();
+    if ($("compte-tesla-case")) {
+      $("compte-tesla-case").addEventListener("change", function () {
+        var oui = !!$("compte-tesla-case").checked;
+        vueTesla = oui;
+        sauverChoixTesla(oui);
         peindre();
       });
     }
     if ($("btn-compte-qr-nouveau")) {
       $("btn-compte-qr-nouveau").addEventListener("click", demarrerQrTesla);
+    }
+    if ($("btn-compte-google-redir")) {
+      $("btn-compte-google-redir").addEventListener("click", function () {
+        partirGoogleRedirection();
+      });
+    }
+    if ($("btn-compte-ouvrir-chrome")) {
+      $("btn-compte-ouvrir-chrome").addEventListener("click", function () {
+        var G = googleApi();
+        if (G && G.estAndroid(uaCourant())) {
+          location.href = G.lienChrome(location.href);
+          return;
+        }
+        afficherMsg(t("Ouvre cette page dans Chrome ou dans le navigateur de l'appareil.", "Open this page in Chrome or in the device browser."), "");
+      });
     }
 
     if ($("btn-compte-lier-ami")) $("btn-compte-lier-ami").addEventListener("click", lierProfilAmi);
@@ -967,6 +1072,10 @@
     lierProfilAmi: lierProfilAmi,
     passagersLies: lirePassagers,
     estTesla: estTesla,
+    panneauOuvert: panneauOuvert,
+    exigerPourPartie: exigerPourPartie,
+    noterOrigine: noterOrigine,
+    originePartie: function () { return originePartie; },
     brancher: brancher
   };
 

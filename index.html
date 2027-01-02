@@ -215,26 +215,33 @@
         </div>
 
         <div id="compte-connexion" class="compte-ecran" hidden>
-          <div id="compte-google-zone" class="compte-bloc">
-            <h3 id="compte-google-titre">Connexion avec Google</h3>
-            <p id="compte-google-info" class="hint">Seul ton courriel vérifié est gardé pour le compte. Aucun nom Google, aucune photo, jamais affiché aux autres joueurs.</p>
-            <div id="compte-google-btn" class="compte-google-btn"></div>
-            <p id="compte-google-note" class="hint" hidden></p>
-            <button type="button" class="btn secondary block" id="btn-compte-mode-qr">Je suis dans la Tesla (code QR)</button>
-          </div>
-          <div id="compte-qr-zone" class="compte-bloc compte-qr-zone" hidden>
-            <h3 id="compte-qr-titre">Connexion Tesla par code QR</h3>
-            <p id="compte-qr-consigne" class="hint">Dans la Tesla, personne ne se connecte directement à Google. Scanne ce code QR avec ton téléphone, connecte-toi à Google sur le téléphone, puis entre le code court affiché ici.</p>
-            <div class="compte-qr-corps">
-              <div id="compte-qr-svg" class="compte-qr-svg" role="img" aria-label="Code QR de connexion"></div>
-              <div class="compte-qr-code-bloc">
-                <p id="compte-code-court-label" class="eyebrow">Code court à vérifier sur ton téléphone</p>
-                <p id="compte-code-court" class="compte-code-court">— — — —</p>
-                <p id="compte-qr-etat" class="hint" aria-live="polite"></p>
-                <button type="button" class="btn secondary" id="btn-compte-qr-nouveau">Nouveau code QR</button>
+          <label class="switch compte-tesla-choix" for="compte-tesla-case">
+            <input type="checkbox" id="compte-tesla-case">
+            <span id="compte-tesla-label">Je suis dans la Tesla</span>
+          </label>
+          <div class="compte-duo">
+            <div id="compte-qr-zone" class="compte-bloc compte-qr-zone">
+              <h3 id="compte-qr-titre">Connexion par code QR</h3>
+              <p id="compte-qr-consigne" class="hint">Scanne ce code avec ton téléphone, connecte-toi à Google, puis vérifie le code court.</p>
+              <div class="compte-qr-corps">
+                <div id="compte-qr-svg" class="compte-qr-svg" role="img" aria-label="Code QR de connexion"></div>
+                <div class="compte-qr-code-bloc">
+                  <p id="compte-code-court-label" class="eyebrow">Code court</p>
+                  <p id="compte-code-court" class="compte-code-court">— — — —</p>
+                  <p id="compte-qr-etat" class="hint" aria-live="polite"></p>
+                  <button type="button" class="btn secondary" id="btn-compte-qr-nouveau">Nouveau code QR</button>
+                </div>
               </div>
             </div>
-            <button type="button" class="btn secondary block" id="btn-compte-mode-google">Utiliser Google sur cet appareil</button>
+            <div id="compte-google-zone" class="compte-bloc">
+              <h3 id="compte-google-titre">Connexion avec Google</h3>
+              <p id="compte-google-info" class="hint">Seul ton courriel vérifié est gardé. Aucun nom Google, aucune photo.</p>
+              <button type="button" class="btn block" id="btn-compte-google-redir">Continuer avec Google</button>
+              <div id="compte-google-btn" class="compte-google-btn" hidden></div>
+              <p id="compte-google-note" class="hint" hidden></p>
+              <p id="compte-google-integre" class="hint" hidden></p>
+              <button type="button" class="btn secondary block" id="btn-compte-ouvrir-chrome" hidden>Ouvrir dans Chrome</button>
+            </div>
           </div>
           <button type="button" class="btn secondary block" id="btn-compte-solo">Jouer en Solo contre Claudia (sans compte)</button>
         </div>
@@ -896,6 +903,7 @@
   <script src="js/ecrans/parties.js?v=2027-01-01-12" defer></script>
   <script src="js/ecrans/fin.js?v=2027-01-01-12" defer></script>
   <script src="js/ecrans/fiche.js?v=2027-01-01-12" defer></script>
+  <script src="js/compte-google.js?v=2027-01-01-12" defer></script>
   <script src="js/ecrans/compte.js?v=2027-01-01-12" defer></script>
   <script src="js/modes/pont.js?v=2027-01-01-12" defer></script>
   <script src="js/modes/commun.js?v=2027-01-01-12" defer></script>
