@@ -4279,7 +4279,7 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2027-01-01-11");
+    expect("version demandée", Version.VERSION, "2027-01-01-12");
     expect("écran de la fiche chargé", pageJeu.indexOf("js/fiche.js?v=" + Version.VERSION) !== -1 && pageJeu.indexOf("js/ecrans/fiche.js?v=" + Version.VERSION) !== -1 && pageJeu.indexOf('id="panel-fiche"') !== -1 && pageJeu.indexOf('id="btn-fiche"') !== -1, true);
     expect("fiche dans le cache hors ligne", HorsLigne.fichiers().indexOf("js/fiche.js") !== -1 && HorsLigne.fichiers().indexOf("js/ecrans/fiche.js") !== -1, true);
     expect("bouton créer profil", pageJeu.indexOf('id="btn-amis-creer"') !== -1 && pageJeu.indexOf("Créer mon profil") !== -1, true);

@@ -12,7 +12,7 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  var VERSION = "2027-01-01-11";
+  var VERSION = "2027-01-01-12";
   var PREFIXE = "jeu-des-noms-";
 
   var FICHIERS = [
@@ -64,6 +64,8 @@
     "js/ecrans/parties.js",
     "js/ecrans/fin.js",
     "js/ecrans/fiche.js",
+    "js/ecrans/compte.js",
+    "connexion/index.html",
     "js/modes/pont.js",
     "js/modes/commun.js",
     "js/modes/classique.js",
