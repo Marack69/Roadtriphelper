@@ -101,6 +101,8 @@
     var suite = null;
     if (texte.indexOf(p.fr) === 0) suite = texte.slice(p.fr.length).trim();
     else if (texte.indexOf(p.en) === 0) suite = texte.slice(p.en.length).trim();
+    /* Texte de départ neutre (« … ») ou vide : on pose le préfixe dans la langue courante. */
+    if (suite === null && (texte === "" || texte === "…" || texte === "...")) suite = "";
     if (suite === null) return false;
     ligne.textContent = (root.Phrases.dire ? root.Phrases.dire("entendu", { texte: suite || "…", langue: lang }) : root.Phrases.t("heard", { texte: suite || "…" }, lang));
     return true;
