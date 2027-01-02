@@ -371,7 +371,8 @@ function parseArgs(argv) {
     occupation: "Q11774891",
     taillePage: 1000,
     pauseMs: 1200,
-    depuisNdjson: ""
+    depuisNdjson: "",
+    filtreHockey: false
   };
   var i;
   for (i = 2; i < argv.length; i++) {
@@ -387,8 +388,85 @@ function parseArgs(argv) {
     else if (a === "--taille-page" && v) { opts.taillePage = Math.max(50, parseInt(v, 10) || 1000); i++; }
     else if (a === "--pause" && v) { opts.pauseMs = Math.max(0, parseInt(v, 10) || 1200); i++; }
     else if (a === "--depuis-ndjson" && v) { opts.depuisNdjson = v; i++; }
+    else if (a === "--filtre-hockey") { opts.filtreHockey = true; }
   }
   return opts;
+}
+
+
+/* Filtre hockey : garder seulement les personnes dont le sport (P641) est le
+   hockey sur glace (Q41466), ou qui ont une équipe (P54) de hockey sur glace,
+   ou une équipe qui joue dans une ligue de hockey sur glace (P118).
+   Wikidata donne aussi P641 = hockey sur glace à des gens connus pour un autre
+   sport (Sepp Blatter, Petr Čech : hockey ET football, aucune équipe de hockey).
+   Donc, si la personne a un autre sport que le hockey, il faut en plus une
+   équipe (ou une ligue) de hockey sur glace.
+   Interrogé par lots de qid, avec pause entre les lots. */
+var SPORT_HOCKEY = "Q41466";
+
+function construireRequeteHockey(qids, sport) {
+  return [
+    "SELECT ?item ?sport ?sportEquipe ?sportLigue WHERE {",
+    "  VALUES ?item { " + qids.map(function (q) { return "wd:" + q; }).join(" ") + " }",
+    "  OPTIONAL { ?item wdt:P641 ?sport . }",
+    "  OPTIONAL {",
+    "    ?item wdt:P54 ?equipe .",
+    "    OPTIONAL { ?equipe wdt:P641 ?sportEquipe . }",
+    "    OPTIONAL { ?equipe wdt:P118 ?ligue . ?ligue wdt:P641 ?sportLigue . }",
+    "  }",
+    "}"
+  ].join("\n");
+}
+
+/* Regroupe les lignes d'une personne : sports (P641), sports de ses équipes
+   et de leurs ligues. */
+function regrouperSports(bindings, parQid) {
+  parQid = parQid || {};
+  for (var i = 0; i < bindings.length; i++) {
+    var b = bindings[i];
+    if (!b.item) continue;
+    var qid = extraireQid(b.item.value);
+    var info = parQid[qid] || (parQid[qid] = { sports: {}, equipes: {} });
+    if (b.sport) info.sports[extraireQid(b.sport.value)] = 1;
+    if (b.sportEquipe) info.equipes[extraireQid(b.sportEquipe.value)] = 1;
+    if (b.sportLigue) info.equipes[extraireQid(b.sportLigue.value)] = 1;
+  }
+  return parQid;
+}
+
+function garderHockey(info, sport) {
+  if (!info) return false;
+  sport = sport || SPORT_HOCKEY;
+  if (info.equipes[sport]) return true;
+  if (!info.sports[sport]) return false;
+  var autres = Object.keys(info.sports).filter(function (s) { return s !== sport; });
+  return autres.length === 0;
+}
+
+async function filtrerHockey(entrees, options) {
+  options = options || {};
+  var tailleLot = options.tailleLot || 400;
+  var pauseMs = typeof options.pauseMs === "number" ? options.pauseMs : 1200;
+  var sport = options.sport || SPORT_HOCKEY;
+  var gardes = {};
+  var debut = Date.now();
+  var lot = 0;
+  for (var i = 0; i < entrees.length; i += tailleLot) {
+    var qids = entrees.slice(i, i + tailleLot).map(function (e) { return e.qid; }).filter(function (q) { return /^Q\d+$/.test(q || ""); });
+    if (!qids.length) continue;
+    lot++;
+    var bindings = await executerSparql(construireRequeteHockey(qids, sport), 5);
+    var parQid = regrouperSports(bindings, {});
+    Object.keys(parQid).forEach(function (qid) {
+      if (garderHockey(parQid[qid], sport)) gardes[qid] = 1;
+    });
+    if (lot === 1 || lot % 10 === 0) {
+      console.log("[hockey] Lot " + lot + " : " + Math.min(i + tailleLot, entrees.length) + "/" + entrees.length + " vérifiés, " + Math.round((Date.now() - debut) / 1000) + " s");
+    }
+    if (pauseMs > 0 && i + tailleLot < entrees.length) await pause(pauseMs);
+  }
+  var gardees = entrees.filter(function (e) { return !!gardes[e.qid]; });
+  return { gardees: gardees, retirees: entrees.length - gardees.length };
 }
 
 async function main() {
@@ -461,6 +539,15 @@ async function main() {
     console.log("[import] Terminé : " + entrees.length + " personnes extraites, " + exclusAge + " exclues pour l'âge -> " + opts.sortie);
   }
 
+  if (opts.filtreHockey) {
+    var filtre = await filtrerHockey(entrees, { pauseMs: opts.pauseMs });
+    console.log("[hockey] Filtre sport/équipe hockey sur glace : " + filtre.gardees.length + " gardées, " + filtre.retirees + " retirées");
+    entrees = filtre.gardees;
+    fs.mkdirSync(path.dirname(opts.sortie), { recursive: true });
+    fs.writeFileSync(opts.sortie, entrees.map(function (e) { return JSON.stringify(e); }).join("\n") + "\n", "utf8");
+    console.log("[hockey] NDJSON filtré -> " + opts.sortie);
+  }
+
   if (opts.sql) {
     var statsSql = await genererSql(entrees, opts.theme, opts.sql);
     console.log("[sql] " + statsSql.nbNoms + " noms, " + statsSql.nbAlias + " alias -> " + opts.sql);
@@ -485,5 +572,9 @@ module.exports = {
   regrouperLignes: regrouperLignes,
   finaliserEnregistrement: finaliserEnregistrement,
   genererSql: genererSql,
-  genererTop: genererTop
+  genererTop: genererTop,
+  construireRequeteHockey: construireRequeteHockey,
+  garderHockey: garderHockey,
+  regrouperSports: regrouperSports,
+  filtrerHockey: filtrerHockey
 };

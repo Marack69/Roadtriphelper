@@ -60,6 +60,10 @@
     return !!((pill && !pill.hidden) || J.pendingQui());
   }
 
+  /* Silence : la première fin de délai relance le joueur ; si aucun nom
+     n'arrive avant la fin du délai suivant (même tour, même nombre de noms),
+     c'est une passe, avec le coût de « Je passe » dans le mode en cours.
+     Les modes au chrono (contre-la-montre, élimination) gardent leur chrono. */
   function armNudges() {
     var J = Kekun.jeu;
     var claudiaOn = J.claudiaOn;
@@ -116,6 +120,13 @@
           }
           return;
         }
+        var chronoEnCours = !!(J.chronoActif && J.chronoActif());
+        if (!chronoEnCours && (Kekun.ecouteTour || {}).relanceFaite === (String(game.turn) + "|" + (game.history ? game.history.length : 0) + "|" + (game.players ? game.players.length : 0))) {
+          debug("silence · fin du délai · passe");
+          if (Kekun.ecouteTour) Kekun.ecouteTour.relanceFaite = null;
+          fireNudge("passe");
+          return;
+        }
         debug("relance · partie");
         fireNudge("relance");
       }, attente));
@@ -166,6 +177,8 @@
     var speak = J.speak;
 
     debug("relance · voix · " + kind);
+    if (kind === "relance" && game && game.started && Kekun.ecouteTour) Kekun.ecouteTour.relanceFaite = (String(game.turn) + "|" + (game.history ? game.history.length : 0) + "|" + (game.players ? game.players.length : 0));
+    if (kind === "passe") if (Kekun.ecouteTour) Kekun.ecouteTour.relanceFaite = null;
     var tenuRelance = Kekun.ecouteTour.nomTenu;
     if (kind === "relance" && tenuRelance && tenuRelance.texte && window.Enregistre && window.Enregistre.planNomTenu) {
       var prefixeRelance = !!(window.Noms && window.Noms.debutDeNomConnu && window.Noms.debutDeNomConnu(tenuRelance.texte));

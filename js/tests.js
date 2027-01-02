@@ -6628,6 +6628,143 @@
     });
   }
 
+  if (typeof window === "undefined") {
+    pending = pending.then(function () {
+      var fsC = require("fs");
+      var pathC = require("path");
+      function lireC(f) { return fsC.readFileSync(pathC.join(__dirname, f), "utf8"); }
+
+      /* 1. Règles expliquées */
+      Phrases.setLang("fr");
+      expect("règle courte FR : initiale du nom de famille", Phrases.t("reglesCourtes").indexOf("initiale du nom de famille") !== -1, true);
+      expect("règle courte FR : mot seul", Phrases.t("reglesCourtes").indexOf("mot seul") !== -1, true);
+      expect("règle courte FR sous 90", Phrases.t("reglesCourtes").length < 90, true);
+      expect("règles FR : Stallone donne S", Phrases.t("rules").indexOf("Stallone donne S") !== -1, true);
+      expect("règles FR : Madonna, un seul mot", Phrases.t("rules").indexOf("Un nom d’un seul mot, comme Madonna, donne sa dernière lettre") !== -1, true);
+      expect("règles FR : nom ambigu reformulé", Phrases.t("rules").indexOf("nom ambigu") === -1 && Phrases.t("rules").indexOf("plusieurs personnes") !== -1, true);
+      expect("règles FR : plus de dernière lettre du nom", Phrases.t("reglesCourtes").indexOf("dernière lettre du nom") === -1, true);
+      Phrases.setLang("en");
+      expect("règle courte EN : last name", Phrases.t("reglesCourtes").indexOf("first letter of the last name") !== -1, true);
+      expect("règles EN : Stallone gives S", Phrases.t("rules").indexOf("Stallone gives S") !== -1, true);
+      expect("règles EN : one-word name", Phrases.t("rules").indexOf("A one-word name, like Madonna, gives its last letter") !== -1, true);
+      expect("règles EN : ambiguous reformulé", Phrases.t("rules").indexOf("ambiguous") === -1 && Phrases.t("rules").indexOf("more than one person") !== -1, true);
+      Phrases.setLang("fr");
+      expect("Stallone donne S (chainInfo intact)", Noms.chainLetter("Sylvester Stallone"), "S");
+      expect("Madonna donne A (chainInfo intact)", Noms.chainLetter("Madonna"), "A");
+
+      /* 2. Je passe et silence */
+      var srcTour = lireC("ecoute/tour.js");
+      var srcRel = lireC("ecoute/relances.js");
+      var iPasse = srcTour.indexOf("function passTurn()");
+      var corpsPasse = srcTour.slice(iPasse, srcTour.indexOf("function mettreEnPause", iPasse));
+      expect("Je passe : commande passe appelle passTurn", srcTour.indexOf('if (cmd.id === "passe") {\n      passTurn();') !== -1, true);
+      expect("Je passe : élimination sort le joueur", corpsPasse.indexOf('sortirJoueur("passe")') !== -1, true);
+      expect("Je passe : coop compte une erreur", corpsPasse.indexOf("noterErreurCoop()") !== -1, true);
+      expect("Je passe : défi compte une passe", corpsPasse.indexOf("noterPasseDefi()") !== -1, true);
+      expect("Je passe : solo compte une passe", corpsPasse.indexOf("Solo.noterPasse") !== -1, true);
+      expect("Je passe : autres modes passent le tour", corpsPasse.indexOf("passerAuSuivant()") !== -1, true);
+      expect("silence : la passe de Claudia passe par passTurn", /if \(kind === "passe"\) \{\s*passTurn\(\);/.test(srcRel), true);
+      expect("silence : deuxième délai sans nom = passe", srcRel.indexOf('fireNudge("passe")') !== -1 && srcRel.indexOf("relanceFaite === (String(game.turn)") !== -1, true);
+      expect("silence : modes au chrono gardent leur chrono", srcRel.indexOf("J.chronoActif && J.chronoActif()") !== -1, true);
+      expect("silence : la relance marque le tour", srcRel.indexOf('if (kind === "relance" && game && game.started && Kekun.ecouteTour) Kekun.ecouteTour.relanceFaite =') !== -1, true);
+
+      /* 3. « Pas celui-là, un nom en S » avec la bonne lettre */
+      var drakeD = Voix.jugerValidation({ brut: "Drake", lettre: "D", counts: {}, noms: Noms, reponse: { connu: true, nom_officiel: "Aubrey Drake Graham", description: "rappeur", confiance: 0.95 } });
+      expect("Drake en D accepté malgré l'officiel Aubrey Drake Graham", drakeD.action, "accepter");
+      var weekndT = Voix.jugerValidation({ brut: "The Weeknd", lettre: "T", counts: {}, noms: Noms, reponse: { connu: true, nom_officiel: "Abel Tesfaye", description: "chanteur", confiance: 0.95 } });
+      expect("The Weeknd en T accepté malgré l'officiel Abel Tesfaye", weekndT.action, "accepter");
+      var drakeW = Voix.jugerValidation({ brut: "Drake", lettre: "W", counts: {}, noms: Noms, reponse: { connu: true, nom_officiel: "Aubrey Drake Graham", description: "rappeur", confiance: 0.95 } });
+      expect("Drake en W reste refusé", drakeW.action, "refuser");
+      var celineW = Voix.jugerValidation({ brut: "Céline Dion", lettre: "W", counts: {}, noms: Noms, reponse: { connu: false } });
+      expect("Céline en W garde le refus de lettre", celineW.raison, "lettre");
+
+      /* 4. Doublons et alias */
+      var listeAlias = JSON.parse(lireC("../data/celebrites.json")).concat(JSON.parse(lireC("../data/hockey-top.json")));
+      Sons.preparer(listeAlias, { Noms: Noms, Voix: Voix });
+      expect("Drake et Aubrey Drake Graham, même clé", Noms.identityKey("Drake"), Noms.identityKey("Aubrey Drake Graham"));
+      var ditsDrake = {};
+      ditsDrake[Noms.identityKey("Drake")] = 1;
+      expect("Aubrey Drake Graham déjà dit après Drake", Noms.alreadySaid(ditsDrake, "Aubrey Drake Graham"), true);
+      var ditsAubrey = {};
+      ditsAubrey[Noms.identityKey("aubrey drake graham")] = 1;
+      expect("Drake déjà dit après Aubrey Drake Graham", Noms.alreadySaid(ditsAubrey, "Drake"), true);
+      expect("Francis Drake reste une autre personne", Noms.identityKey("Francis Drake") !== Noms.identityKey("Drake"), true);
+      var avecAlias = null;
+      for (var ia = 0; ia < listeAlias.length && !avecAlias; ia++) {
+        if (listeAlias[ia] && listeAlias[ia].alias && listeAlias[ia].alias.length && listeAlias[ia].desc && listeAlias[ia].desc.indexOf("hockey") !== -1) avecAlias = listeAlias[ia];
+      }
+      expect("hockey-top a des alias", !!avecAlias, true);
+      if (avecAlias) expect("alias hockey même clé : " + avecAlias.nom, Noms.identityKey(avecAlias.alias[0]), Noms.identityKey(avecAlias.nom));
+      Noms.enregistrerAlias("Jean Testeur", ["Johnny Partagé"]);
+      Noms.enregistrerAlias("Jeanne Testeuse", ["Johnny Partagé"]);
+      expect("alias partagé par deux personnes non relié", Noms.identityKey("Johnny Partagé") !== Noms.identityKey("Jean Testeur"), true);
+
+      /* 5. Shakira en Essentiel */
+      var idxSh = Sons.preparer(listeAlias, { Noms: Noms, Voix: Voix });
+      var sh1 = Sons.jugerEssentiel(Sons.chercher(idxSh, "Shakira", { lettre: "S", Noms: Noms, Voix: Voix }));
+      expect("Shakira en Essentiel acceptée", sh1.action === "accepter" && sh1.nom, "Shakira");
+      var sh2 = Sons.jugerEssentiel(Sons.chercher(idxSh, "la Shakira", { lettre: "S", Noms: Noms, Voix: Voix }));
+      expect("la Shakira en Essentiel acceptée", sh2.action === "accepter" && sh2.nom, "Shakira");
+      var sh3 = Sons.jugerEssentiel(Sons.chercher(idxSh, "Shakira la", { lettre: "S", Noms: Noms, Voix: Voix }));
+      expect("Shakira la en Essentiel acceptée", sh3.action === "accepter" && sh3.nom, "Shakira");
+      var lem = Sons.jugerEssentiel(Sons.chercher(idxSh, "Lemieux", { lettre: "", Noms: Noms, Voix: Voix }));
+      expect("Lemieux seul reste ambigu en Essentiel", lem.action !== "accepter", true);
+
+      /* 6. Claudia en facile */
+      var lettresCDEP = ["C", "D", "E", "P"];
+      for (var lc = 0; lc < lettresCDEP.length; lc++) {
+        var L = lettresCDEP[lc];
+        var poolF = Solo.candidats({ liste: listeAlias, lettre: L, niveauId: "facile", Noms: Noms });
+        expect("Claudia facile a des noms connus en " + L + " (" + poolF.length + ")", poolF.length >= 10, true);
+        var secs = 0;
+        var rares = 0;
+        for (var k = 0; k < 60; k++) {
+          var rep = Solo.repondre({ liste: listeAlias, lettre: L, niveauId: "facile", counts: {}, Noms: Noms });
+          if (!rep.ok) secs++;
+          else if (rep.p < 120) rares++;
+        }
+        expect("Claudia facile ne sèche pas en " + L, secs, 0);
+        expect("Claudia facile sans nom rare en " + L, rares, 0);
+      }
+      var sommeFacile = 0;
+      var nFacile = 0;
+      for (var kf = 0; kf < 300; kf++) {
+        var rf = Solo.repondre({ liste: listeAlias, lettre: "J", niveauId: "facile", counts: {}, Noms: Noms, alea: Math.random });
+        if (rf.ok) { sommeFacile += rf.p; nFacile++; }
+      }
+      var poolJ = Solo.candidats({ liste: listeAlias, lettre: "J", niveauId: "facile", Noms: Noms });
+      var moyJ = 0;
+      for (var pj = 0; pj < poolJ.length; pj++) moyJ += poolJ[pj].p;
+      moyJ = poolJ.length ? moyJ / poolJ.length : 0;
+      expect("Claudia facile pondérée vers les plus connus (" + Math.round(nFacile ? sommeFacile / nFacile : 0) + " ≥ " + Math.round(moyJ) + ")", nFacile > 0 && sommeFacile / nFacile >= moyJ, true);
+    });
+  }
+
+  if (typeof window === "undefined") {
+    pending = pending.then(function () {
+      var fsH = require("fs");
+      var pathH = require("path");
+      var topH = JSON.parse(fsH.readFileSync(pathH.join(__dirname, "..", "data", "hockey-top.json"), "utf8"));
+      function dansTop(nom) {
+        for (var i = 0; i < topH.length; i++) if (topH[i] && topH[i].nom === nom) return true;
+        return false;
+      }
+      expect("hockey-top sans Sepp Blatter", dansTop("Sepp Blatter"), false);
+      expect("hockey-top sans Petr Čech", dansTop("Petr Čech"), false);
+      expect("hockey-top garde Wayne Gretzky", dansTop("Wayne Gretzky"), true);
+      expect("hockey-top garde Mario Lemieux", dansTop("Mario Lemieux"), true);
+      var impH = require("../tools/importer-wikidata.js");
+      expect("filtre hockey : sport hockey seul gardé", impH.garderHockey({ sports: { Q41466: 1 }, equipes: {} }), true);
+      expect("filtre hockey : Blatter (hockey + football, sans équipe) retiré", impH.garderHockey({ sports: { Q41466: 1, Q2736: 1 }, equipes: {} }), false);
+      expect("filtre hockey : Čech (hockey + football, équipes de football) retiré", impH.garderHockey({ sports: { Q41466: 1, Q2736: 1 }, equipes: { Q2736: 1 } }), false);
+      expect("filtre hockey : Yachine gardé par son équipe de hockey", impH.garderHockey({ sports: { Q41466: 1, Q2736: 1 }, equipes: { Q2736: 1, Q41466: 1 } }), true);
+      expect("filtre hockey : équipe de hockey sans sport gardée", impH.garderHockey({ sports: {}, equipes: { Q41466: 1 } }), true);
+      expect("filtre hockey : autre sport seul retiré", impH.garderHockey({ sports: { Q2736: 1 }, equipes: { Q2736: 1 } }), false);
+      var reqH = impH.construireRequeteHockey(["Q209518"], "Q41466");
+      expect("filtre hockey : requête par lot de qid", reqH.indexOf("VALUES ?item { wd:Q209518 }") !== -1 && reqH.indexOf("wdt:P641") !== -1 && reqH.indexOf("wdt:P54") !== -1 && reqH.indexOf("wdt:P118") !== -1, true);
+    });
+  }
+
   pending.then(finishTests, function (error) {
     results.push({
       name: "promesse",
