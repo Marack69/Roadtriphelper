@@ -5270,7 +5270,7 @@
       }).then(function (server) {
         var origin = "http://127.0.0.1:" + server.address().port + "/";
         var port = 9333;
-        var proc = child.spawn(chrome, ["--headless=new", "--disable-gpu", "--no-sandbox", "--remote-debugging-port=" + port, "about:blank"], { stdio: "ignore" });
+        var proc = child.spawn(chrome, ["--headless=new", "--disable-gpu", "--no-sandbox", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost", "--remote-debugging-port=" + port, "about:blank"], { stdio: "ignore" });
         function attendre() {
           return new Promise(function (resolve, reject) {
             var n = 0;
@@ -6308,7 +6308,7 @@
       }).then(function (serverC) {
         var originC = "http://127.0.0.1:" + serverC.address().port + "/";
         var portC = 9334;
-        var procC = childC.spawn(chromeC, ["--headless=new", "--disable-gpu", "--no-sandbox", "--remote-debugging-port=" + portC, "about:blank"], { stdio: "ignore" });
+        var procC = childC.spawn(chromeC, ["--headless=new", "--disable-gpu", "--no-sandbox", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost", "--remote-debugging-port=" + portC, "about:blank"], { stdio: "ignore" });
         function attendreC() {
           return new Promise(function (resolve, reject) {
             var n = 0;
