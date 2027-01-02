@@ -1419,6 +1419,43 @@ async function essaisComptes() {
   expect("qr consomme", res.data.etat, "expire");
   expect("qr sans seconde session", res.data.session, undefined);
 
+  qr = await jsonDe(await handleRequest(req("POST", "/compte/qr", { ip: "8.8.8.20", body: {} }), env));
+  res = await jsonDe(await handleRequest(req("POST", "/compte/qr/" + qr.data.code + "/approuver", {
+    ip: "8.8.8.21",
+    headers: { Authorization: "Bearer " + session },
+    body: { code_court: qr.data.code_court }
+  }), env));
+  expect("qr concurrent approuve", res.status, 200);
+  var sondes = await Promise.all([
+    handleRequest(req("GET", "/compte/qr/" + qr.data.code, { ip: "8.8.8.22" }), env),
+    handleRequest(req("GET", "/compte/qr/" + qr.data.code, { ip: "8.8.8.23" }), env)
+  ]);
+  var s0 = await jsonDe(sondes[0]);
+  var s1 = await jsonDe(sondes[1]);
+  var sessionsRemises = (s0.data.session ? 1 : 0) + (s1.data.session ? 1 : 0);
+  expect("une seule session remise", sessionsRemises, 1);
+  expect("l autre sondage expire", (s0.data.session ? s1.data.etat : s0.data.etat), "expire");
+
+  qr = await jsonDe(await handleRequest(req("POST", "/compte/qr", { ip: "8.8.8.24", body: {} }), env));
+  var essaiCourt;
+  for (essaiCourt = 0; essaiCourt < 5; essaiCourt++) {
+    res = await jsonDe(await handleRequest(req("POST", "/compte/qr/" + qr.data.code + "/approuver", {
+      ip: "8.8.8.25",
+      headers: { Authorization: "Bearer " + session },
+      body: { code_court: "ZZZZ" }
+    }), env));
+  }
+  expect("qr bloque au 5e echec", res.status, 403);
+  expect("erreur bloque", res.data.erreur, "bloque");
+  res = await jsonDe(await handleRequest(req("POST", "/compte/qr/" + qr.data.code + "/approuver", {
+    ip: "8.8.8.26",
+    headers: { Authorization: "Bearer " + session },
+    body: { code_court: qr.data.code_court }
+  }), env));
+  expect("approuver refuse si bloque", res.data.erreur, "bloque");
+  res = await jsonDe(await handleRequest(req("GET", "/compte/qr/" + qr.data.code, { ip: "8.8.8.27" }), env));
+  expect("sondage qr bloque", res.data.etat, "bloque");
+
   qr = await jsonDe(await handleRequest(req("POST", "/compte/qr", { ip: "8.8.8.10", body: {} }), env));
   env.MAINTENANT = now + 301000;
   res = await jsonDe(await handleRequest(req("GET", "/compte/qr/" + qr.data.code, { ip: "8.8.8.11" }), env));

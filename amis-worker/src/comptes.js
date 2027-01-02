@@ -48,6 +48,16 @@ function b64urlDecode(texte) {
   return out;
 }
 
+function egalHex(a, b) {
+  var aa = String(a || "");
+  var bb = String(b || "");
+  var i, diff;
+  if (aa.length !== bb.length) return false;
+  diff = 0;
+  for (i = 0; i < aa.length; i++) diff |= aa.charCodeAt(i) ^ bb.charCodeAt(i);
+  return diff === 0;
+}
+
 async function sha256Hex(texte) {
   var data = new TextEncoder().encode(String(texte || ""));
   var hash = await crypto.subtle.digest("SHA-256", data);
@@ -297,19 +307,19 @@ export async function routeCompte(request, env, origin, path, aides) {
     ami = await env.DB.prepare("SELECT id, secret_hash FROM profils WHERE code = ?").bind(String(corps.code_ami || "").toUpperCase()).first();
     if (!ami) return json({ erreur: "profil" }, 404, origin);
     hashPreuve = await sha256Hex(String(corps.preuve || ""));
-    if (hashPreuve !== ami.secret_hash) return json({ erreur: "preuve" }, 403, origin);
+    if (!egalHex(hashPreuve, ami.secret_hash)) return json({ erreur: "preuve" }, 403, origin);
     await env.DB.prepare("UPDATE comptes SET profil_ami_id = ? WHERE id = ?").bind(ami.id, compte.id).run();
     return json({ ok: true, profil_ami_lie: true }, 200, origin);
   }
 
   if (path === "/compte/qr" && request.method === "POST") {
     if (!aides.selIpPresent(env)) return aides.refusSel(origin);
-    if (!(await aides.plafondCompte(env, ip, jour))) return json({ erreur: "plafond atteint" }, 429, origin);
+    if (!(await aides.plafondQrCreation(env, ip, jour))) return json({ erreur: "plafond atteint" }, 429, origin);
     now = maintenant(env);
     code = codeQr();
     court = codeCourt();
     await env.DB.prepare(
-      "INSERT INTO connexions_qr (code, code_court, etat, cree_ms, expire_ms, compte_id, session_remise) VALUES (?, ?, ?, ?, ?, NULL, 0)"
+      "INSERT INTO connexions_qr (code, code_court, etat, cree_ms, expire_ms, compte_id, session_remise, echecs_code) VALUES (?, ?, ?, ?, ?, NULL, 0, 0)"
     ).bind(code, court, "en_attente", now, now + QR_DUREE_MS).run();
     return json({
       code: code,
@@ -323,7 +333,7 @@ export async function routeCompte(request, env, origin, path, aides) {
   if (!qrMatch) return null;
   code = qrMatch[1];
   qr = await env.DB.prepare(
-    "SELECT code, code_court, etat, expire_ms, compte_id, session_remise FROM connexions_qr WHERE code = ?"
+    "SELECT code, code_court, etat, expire_ms, compte_id, session_remise, echecs_code FROM connexions_qr WHERE code = ?"
   ).bind(code).first();
   now = maintenant(env);
 
@@ -331,9 +341,14 @@ export async function routeCompte(request, env, origin, path, aides) {
     if (!aides.selIpPresent(env)) return aides.refusSel(origin);
     if (!(await aides.plafondQr(env, ip, jour))) return json({ erreur: "plafond atteint" }, 429, origin);
     if (!qr || qr.expire_ms <= now || qr.session_remise) return json({ etat: "expire" }, 200, origin);
+    if (qr.etat === "bloque") return json({ etat: "bloque" }, 200, origin);
     if (qr.etat !== "approuve") return json({ etat: "en_attente" }, 200, origin);
+    var reserve = await env.DB.prepare(
+      "UPDATE connexions_qr SET session_remise = 1 WHERE code = ? AND etat = 'approuve' AND session_remise = 0"
+    ).bind(code).run();
+    if (!reserve || !reserve.meta || reserve.meta.changes !== 1) return json({ etat: "expire" }, 200, origin);
     session = await creerSession(env, qr.compte_id);
-    await env.DB.prepare("UPDATE connexions_qr SET session_remise = 1, etat = ? WHERE code = ?").bind("consomme", code).run();
+    await env.DB.prepare("UPDATE connexions_qr SET etat = ? WHERE code = ?").bind("consomme", code).run();
     return json({ etat: "approuve", session: session }, 200, origin);
   }
 
@@ -344,8 +359,17 @@ export async function routeCompte(request, env, origin, path, aides) {
     if (corps.trop) return json({ erreur: "corps trop grand" }, 413, origin);
     if (corps.invalide) return json({ erreur: "json invalide" }, 400, origin);
     if (!qr || qr.expire_ms <= now) return json({ erreur: "expire" }, 410, origin);
+    if (qr.etat === "bloque") return json({ erreur: "bloque" }, 403, origin);
     if (qr.etat !== "en_attente") return json({ erreur: "deja_utilise" }, 409, origin);
-    if (String(corps.code_court || "").toUpperCase() !== qr.code_court) return json({ erreur: "code_court" }, 403, origin);
+    if (String(corps.code_court || "").toUpperCase() !== qr.code_court) {
+      var echecs = (qr.echecs_code || 0) + 1;
+      if (echecs >= 5) {
+        await env.DB.prepare("UPDATE connexions_qr SET echecs_code = ?, etat = ? WHERE code = ? AND etat = ?").bind(echecs, "bloque", code, "en_attente").run();
+        return json({ erreur: "bloque" }, 403, origin);
+      }
+      await env.DB.prepare("UPDATE connexions_qr SET echecs_code = ? WHERE code = ? AND etat = ?").bind(echecs, code, "en_attente").run();
+      return json({ erreur: "code_court" }, 403, origin);
+    }
     await env.DB.prepare(
       "UPDATE connexions_qr SET etat = ?, compte_id = ? WHERE code = ? AND etat = ?"
     ).bind("approuve", compte.id, code, "en_attente").run();

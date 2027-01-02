@@ -142,7 +142,8 @@ CREATE TABLE IF NOT EXISTS connexions_qr (
   cree_ms INTEGER NOT NULL,
   expire_ms INTEGER NOT NULL,
   compte_id TEXT,
-  session_remise INTEGER NOT NULL DEFAULT 0
+  session_remise INTEGER NOT NULL DEFAULT 0,
+  echecs_code INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS idx_sessions_compte ON sessions (compte_id);

@@ -293,6 +293,14 @@ async function plafondCompte(env, ip, jour) {
   return plafondCle(env, cle, jour, PLAFOND_IP);
 }
 
+async function plafondQrCreation(env, ip, jour) {
+  var cle;
+  if (!selIpPresent(env)) return false;
+  await purgerCompteurs(env, jour);
+  cle = await hacherCompteur(env, jour, "compte-qr-creation:" + ip);
+  return plafondCle(env, cle, jour, 30);
+}
+
 async function plafondQr(env, ip, jour) {
   var cle;
   if (!selIpPresent(env)) return false;
@@ -863,6 +871,7 @@ export async function handleRequest(request, env) {
         selIpPresent: selIpPresent,
         refusSel: refusSel,
         plafondCompte: plafondCompte,
+        plafondQrCreation: plafondQrCreation,
         plafondQr: plafondQr
       });
       if (reponseCompte) return reponseCompte;
