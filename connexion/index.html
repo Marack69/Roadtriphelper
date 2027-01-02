@@ -151,7 +151,6 @@
     <section id="etape-google" class="bloc" hidden>
       <p id="note-google" class="hint">Seul ton courriel vérifié est gardé pour le compte. Aucun nom Google ni photo.</p>
       <button type="button" class="btn" id="btn-google-redir">Continuer avec Google</button>
-      <div id="google-btn" class="google-wrap" hidden></div>
       <p id="google-integre" class="hint" hidden></p>
       <button type="button" class="btn secondary" id="btn-ouvrir-chrome" hidden>Ouvrir dans Chrome</button>
     </section>
@@ -185,14 +184,12 @@
     (function () {
       "use strict";
       var URL_BASE = "https://jeu-des-noms-amis.marack.workers.dev";
-      var GOOGLE_CLIENT_ID = "922092993365-n1tiuf54vbv0cnjbsevugeh8of5rur3m.apps.googleusercontent.com";
       var CLE_COMPTE = "kekun-compte-v1";
       var CLE_AMIS = "rth-amis-v1";
       var params = new URLSearchParams(location.search);
       var qrCode = params.get("qr") || "";
       var en = (localStorage.getItem("rth-langue") || navigator.language || "fr").toLowerCase().indexOf("en") === 0;
       var approuve = false;
-      var gisCharge = false;
 
       function $(id) { return document.getElementById(id); }
       function t(fr, eng) { return en ? eng : fr; }
@@ -271,61 +268,6 @@
         $("btn-aller-jeu").textContent = t("Retour au jeu", "Back to game");
         $("btn-deconnexion").textContent = t("Se déconnecter", "Sign out");
       }
-      function chargerGoogle() {
-        if (window.google && window.google.accounts && window.google.accounts.id) {
-          initGoogle();
-          return;
-        }
-        if (gisCharge) return;
-        gisCharge = true;
-        var s = document.createElement("script");
-        s.src = "https://accounts.google.com/gsi/client";
-        s.async = true;
-        s.defer = true;
-        s.onload = initGoogle;
-        s.onerror = function () {
-          gisCharge = false;
-          msg(t("Impossible de charger Google (hors ligne ou bloqué).", "Could not load Google sign-in (offline or blocked)."), "bad");
-        };
-        document.head.appendChild(s);
-      }
-      function initGoogle() {
-        if (!window.google || !window.google.accounts || !window.google.accounts.id) return;
-        window.google.accounts.id.initialize({
-          client_id: GOOGLE_CLIENT_ID,
-          callback: function (res) {
-            if (!res || !res.credential) return;
-            msg(t("Connexion en cours…", "Signing in…"), "");
-            fetch(URL_BASE + "/compte/google", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ credential: res.credential })
-            }).then(function (r) {
-              return r.json().then(function (d) { return { ok: r.ok, data: d }; });
-            }).then(function (rep) {
-              if (!rep.ok || !rep.data || !rep.data.session) {
-                msg(t("Connexion Google refusée. Réessaie.", "Google sign-in failed. Try again."), "bad");
-                return;
-              }
-              sauverCompte({ session: rep.data.session, compte: rep.data.compte || null });
-              msg(t("Connecté !", "Signed in!"), "ok");
-              peindre();
-            }).catch(function () {
-              msg(t("Serveur injoignable.", "Server unreachable."), "bad");
-            });
-          }
-        });
-        var host = $("google-btn");
-        while (host.firstChild) host.removeChild(host.firstChild);
-        window.google.accounts.id.renderButton(host, {
-          theme: "filled_black",
-          size: "large",
-          shape: "pill",
-          text: "signin_with",
-          locale: en ? "en" : "fr",
-          width: 280
-        });
-      }
       function peindre() {
         traduire();
         ["etape-age", "etape-parent", "etape-google", "etape-qr", "etape-ok", "etape-connecte"].forEach(function (id) {
@@ -363,23 +305,16 @@
       function peindreGoogle() {
         var G = window.CompteGoogle;
         var ua = navigator.userAgent || "";
-        var integre = G && G.nomIntegre ? G.nomIntegre(ua) : "";
-        var tel = G && G.estTelephone ? G.estTelephone(ua) : true;
-        if ($("btn-google-redir")) $("btn-google-redir").hidden = !!integre;
-        if ($("google-btn")) $("google-btn").hidden = !!(integre || tel);
+        var consigne = G && G.consigneNavigateur ? G.consigneNavigateur(ua) : null;
+        if ($("btn-google-redir")) $("btn-google-redir").hidden = !!consigne;
         if ($("google-integre")) {
-          $("google-integre").hidden = !integre;
-          $("google-integre").textContent = integre
-            ? t("Ce navigateur intégré bloque la connexion Google. Ouvre cette page dans Chrome.", "This in-app browser blocks Google sign-in. Open this page in Chrome.")
-            : "";
+          $("google-integre").hidden = !consigne;
+          $("google-integre").textContent = consigne ? consigne.texte : "";
         }
         if ($("btn-ouvrir-chrome")) {
-          $("btn-ouvrir-chrome").hidden = !integre;
-          $("btn-ouvrir-chrome").textContent = G && G.estAndroid(ua)
-            ? t("Ouvrir dans Chrome", "Open in Chrome")
-            : t("Ouvre cette page dans le navigateur", "Open this page in the browser");
+          $("btn-ouvrir-chrome").hidden = !consigne;
+          $("btn-ouvrir-chrome").textContent = consigne ? consigne.bouton : "";
         }
-        if (!integre && !tel) chargerGoogle();
       }
 
       $("btn-lang").addEventListener("click", function () {
@@ -455,18 +390,19 @@
         $("btn-google-redir").addEventListener("click", function () {
           var G = window.CompteGoogle;
           if (!G) return;
-          var depart = G.preparerDepart(sessionStorage, { qr: qrCode, retour: qrCode ? "./?qr=" + encodeURIComponent(qrCode) : "../" });
+          var depart = G.preparerDepart(sessionStorage, { qr: qrCode, retour: qrCode ? "./?qr=" + encodeURIComponent(qrCode) : "../", local: localStorage });
           location.href = depart.url;
         });
       }
       if ($("btn-ouvrir-chrome")) {
         $("btn-ouvrir-chrome").addEventListener("click", function () {
           var G = window.CompteGoogle;
-          if (G && G.estAndroid(navigator.userAgent || "")) {
+          var consigne = G && G.consigneNavigateur ? G.consigneNavigateur(navigator.userAgent || "") : null;
+          if (consigne && consigne.intent && G.lienChrome) {
             location.href = G.lienChrome(location.href);
             return;
           }
-          msg(t("Ouvre cette page dans Chrome ou dans le navigateur de l'appareil.", "Open this page in Chrome or in the device browser."), "");
+          msg(consigne ? consigne.texte : t("Ouvre cette page dans le navigateur.", "Open this page in the browser."), "");
         });
       }
       $("btn-deconnexion").addEventListener("click", function () {

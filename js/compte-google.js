@@ -13,6 +13,8 @@
   var CLE_STATE = "kekun-google-state";
   var CLE_QR = "kekun-google-qr";
   var CLE_RETOUR = "kekun-google-retour";
+  var CLE_SECOURS = "kekun-google-secours";
+  var SECOURS_MS = 10 * 60 * 1000;
 
   function aleatoire() {
     var octets = [];
@@ -110,7 +112,7 @@
     if (/Tesla/i.test(text)) return "";
     if (/Instagram/i.test(text)) return "Instagram";
     if (/Messenger/i.test(text)) return "Messenger";
-    if (/FB_IAB|FBAN|FBAV|FB4A/i.test(text)) return "Facebook";
+    if (/FBIOS|FB_IAB|FBAN|FBAV|FB4A/i.test(text)) return "Facebook";
     if (/Twitter|TwitterAndroid|\bX\/|XAndroid/i.test(text)) return "X";
     if (/\bLine\//i.test(text)) return "Line";
     if (/Android/i.test(text) && (/;\s*wv\)/i.test(text) || /WebView/i.test(text))) return "WebView";
@@ -125,22 +127,88 @@
     return /Android|iPhone|iPad|iPod|Mobile/i.test(String(ua || ""));
   }
 
+  function estIOS(ua) {
+    return /iPhone|iPad|iPod/i.test(String(ua || ""));
+  }
+
+  function consigneNavigateur(ua) {
+    var nom = nomIntegre(ua);
+    if (!nom) return null;
+    if (estIOS(ua)) {
+      return {
+        nom: nom,
+        bouton: "Ouvrir dans Safari",
+        texte: "Ce navigateur intégré bloque la connexion Google. Touche ••• puis Ouvrir dans le navigateur.",
+        intent: false
+      };
+    }
+    if (estAndroid(ua)) {
+      return {
+        nom: nom,
+        bouton: "Ouvrir dans Chrome",
+        texte: "Ce navigateur intégré bloque la connexion Google. Ouvre KeKun dans Chrome.",
+        intent: true
+      };
+    }
+    return {
+      nom: nom,
+      bouton: "Ouvre cette page dans le navigateur",
+      texte: "Ce navigateur intégré bloque la connexion Google. Ouvre cette page dans le navigateur.",
+      intent: false
+    };
+  }
+
   function lienChrome(href) {
     var bare = String(href || "").replace(/^https?:\/\//i, "");
     return "intent://" + bare + "#Intent;scheme=https;package=com.android.chrome;end";
+  }
+
+  function ecrireDepart(storage, nonce, state, options) {
+    if (!storage || !storage.setItem) return;
+    storage.setItem(CLE_NONCE, nonce);
+    storage.setItem(CLE_STATE, state);
+    if (options.qr) storage.setItem(CLE_QR, String(options.qr));
+    else if (storage.removeItem) storage.removeItem(CLE_QR);
+    storage.setItem(CLE_RETOUR, options.retour ? String(options.retour) : "");
+  }
+
+  function ecrireSecours(storage, nonce, state, options, maintenant) {
+    if (!storage || !storage.setItem) return;
+    var now = typeof maintenant === "number" ? maintenant : Date.now();
+    storage.setItem(CLE_SECOURS, JSON.stringify({
+      nonce: nonce,
+      state: state,
+      qr: options.qr ? String(options.qr) : "",
+      retour: options.retour ? String(options.retour) : "",
+      expire: now + SECOURS_MS
+    }));
+  }
+
+  function lireSecours(storage, maintenant) {
+    var vide = { nonce: "", state: "", qr: "", retour: "" };
+    if (!storage || !storage.getItem) return vide;
+    try {
+      var raw = storage.getItem(CLE_SECOURS);
+      var data = raw ? JSON.parse(raw) : null;
+      var now = typeof maintenant === "number" ? maintenant : Date.now();
+      if (!data || typeof data.expire !== "number" || data.expire < now) return vide;
+      return {
+        nonce: String(data.nonce || ""),
+        state: String(data.state || ""),
+        qr: String(data.qr || ""),
+        retour: String(data.retour || "")
+      };
+    } catch (error) {
+      return vide;
+    }
   }
 
   function preparerDepart(storage, options) {
     options = options || {};
     var nonce = aleatoire();
     var state = aleatoire();
-    if (storage && storage.setItem) {
-      storage.setItem(CLE_NONCE, nonce);
-      storage.setItem(CLE_STATE, state);
-      if (options.qr) storage.setItem(CLE_QR, String(options.qr));
-      else if (storage.removeItem) storage.removeItem(CLE_QR);
-      storage.setItem(CLE_RETOUR, options.retour ? String(options.retour) : "");
-    }
+    ecrireDepart(storage, nonce, state, options);
+    ecrireSecours(options.local || null, nonce, state, options, options.maintenant);
     return { nonce: nonce, state: state, url: urlAuth(nonce, state) };
   }
 
@@ -157,14 +225,26 @@
     };
   }
 
-  function oublierMemoire(storage) {
-    if (!storage || !storage.removeItem) return;
-    try {
-      storage.removeItem(CLE_NONCE);
-      storage.removeItem(CLE_STATE);
-      storage.removeItem(CLE_QR);
-      storage.removeItem(CLE_RETOUR);
-    } catch (error) { /* ignore */ }
+  function lireMemoireAvecSecours(session, local, maintenant) {
+    var mem = lireMemoire(session);
+    if (mem.nonce && mem.state) return mem;
+    var secours = lireSecours(local, maintenant);
+    if (secours.nonce && secours.state) return secours;
+    return mem;
+  }
+
+  function oublierMemoire(storage, local) {
+    if (storage && storage.removeItem) {
+      try {
+        storage.removeItem(CLE_NONCE);
+        storage.removeItem(CLE_STATE);
+        storage.removeItem(CLE_QR);
+        storage.removeItem(CLE_RETOUR);
+      } catch (error) { /* ignore */ }
+    }
+    if (local && local.removeItem) {
+      try { local.removeItem(CLE_SECOURS); } catch (error2) { /* ignore */ }
+    }
   }
 
   function cheminRetourSur(chemin) {
@@ -190,6 +270,8 @@
     CLE_STATE: CLE_STATE,
     CLE_QR: CLE_QR,
     CLE_RETOUR: CLE_RETOUR,
+    CLE_SECOURS: CLE_SECOURS,
+    SECOURS_MS: SECOURS_MS,
     aleatoire: aleatoire,
     lireFragment: lireFragment,
     lireNonceJeton: lireNonceJeton,
@@ -198,9 +280,13 @@
     nomIntegre: nomIntegre,
     estAndroid: estAndroid,
     estTelephone: estTelephone,
+    estIOS: estIOS,
+    consigneNavigateur: consigneNavigateur,
     lienChrome: lienChrome,
     preparerDepart: preparerDepart,
     lireMemoire: lireMemoire,
+    lireMemoireAvecSecours: lireMemoireAvecSecours,
+    lireSecours: lireSecours,
     oublierMemoire: oublierMemoire,
     cheminRetourSur: cheminRetourSur,
     urlRetour: urlRetour
