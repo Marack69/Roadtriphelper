@@ -1339,7 +1339,111 @@ async function essaisAgeEtPlafondDemandes() {
   expect("compteur vieux purge", pack.db.prepare("SELECT ip FROM compteur_ip WHERE jour = ?").get("2020-01-01"), undefined);
 }
 
-main().catch(function (error) {
+async function jetonGoogle(prive, claims) {
+  var header = Buffer.from(JSON.stringify({ alg: "RS256", kid: "essai", typ: "JWT" })).toString("base64url");
+  var payload = Buffer.from(JSON.stringify(claims)).toString("base64url");
+  var sig = crypto.sign("RSA-SHA256", Buffer.from(header + "." + payload), prive);
+  return header + "." + payload + "." + Buffer.from(sig).toString("base64url");
+}
+
+async function essaisComptes() {
+  var pair = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+  var jwk = pair.publicKey.export({ format: "jwk" });
+  var pack = ouvrirDb();
+  var env = pack.env;
+  var now = Date.now();
+  var base, res, session, qr, moi;
+  jwk.kid = "essai";
+  jwk.alg = "RS256";
+  jwk.use = "sig";
+  env.GOOGLE_CLIENT_ID = "client-essai.apps.googleusercontent.com";
+  env.GOOGLE_JWKS = { keys: [jwk] };
+  env.MAINTENANT = now;
+  base = {
+    aud: env.GOOGLE_CLIENT_ID,
+    iss: "https://accounts.google.com",
+    exp: Math.floor(now / 1000) + 600,
+    iat: Math.floor(now / 1000),
+    email_verified: true,
+    sub: "sujet-google-1",
+    email: "hote@example.com"
+  };
+
+  res = await jsonDe(await handleRequest(req("POST", "/compte/google", {
+    ip: "8.8.8.1",
+    body: { credential: await jetonGoogle(pair.privateKey, base) }
+  }), env));
+  expect("jeton google valide", res.status, 200);
+  expect("courriel masque", res.data.compte && res.data.compte.courriel_masque, "h***@example.com");
+  expect("pas de nom google", JSON.stringify(res.data).indexOf("hote@example.com"), -1);
+  session = res.data.session;
+
+  res = await jsonDe(await handleRequest(req("POST", "/compte/google", {
+    ip: "8.8.8.2",
+    body: { credential: await jetonGoogle(pair.privateKey, Object.assign({}, base, { aud: "autre-client" })) }
+  }), env));
+  expect("mauvais aud", res.status, 401);
+  expect("erreur aud", res.data.erreur, "aud");
+
+  res = await jsonDe(await handleRequest(req("POST", "/compte/google", {
+    ip: "8.8.8.3",
+    body: { credential: await jetonGoogle(pair.privateKey, Object.assign({}, base, { exp: Math.floor(now / 1000) - 120 })) }
+  }), env));
+  expect("jeton expire", res.status, 401);
+  expect("erreur expire", res.data.erreur, "expire");
+
+  res = await jsonDe(await handleRequest(req("POST", "/compte/google", {
+    ip: "8.8.8.4",
+    body: { credential: await jetonGoogle(pair.privateKey, Object.assign({}, base, { email_verified: false })) }
+  }), env));
+  expect("email non verifie", res.status, 401);
+  expect("erreur email", res.data.erreur, "email_non_verifie");
+
+  res = await jsonDe(await handleRequest(req("POST", "/compte/x", { ip: "8.8.8.5", body: {} }), env));
+  expect("fournisseur x desactive", res.status, 501);
+  expect("erreur fournisseur", res.data.erreur, "fournisseur_desactive");
+
+  qr = await jsonDe(await handleRequest(req("POST", "/compte/qr", { ip: "8.8.8.6", body: {} }), env));
+  expect("qr cree", qr.status, 200);
+  expect("qr 128 bits", typeof qr.data.code === "string" && qr.data.code.length >= 22, true);
+  expect("code court 4", qr.data.code_court && qr.data.code_court.length, 4);
+  res = await jsonDe(await handleRequest(req("POST", "/compte/qr/" + qr.data.code + "/approuver", {
+    ip: "8.8.8.7",
+    headers: { Authorization: "Bearer " + session },
+    body: { code_court: qr.data.code_court }
+  }), env));
+  expect("qr approuve", res.status, 200);
+  res = await jsonDe(await handleRequest(req("GET", "/compte/qr/" + qr.data.code, { ip: "8.8.8.8" }), env));
+  expect("qr session une fois", res.data.etat === "approuve" && !!res.data.session, true);
+  res = await jsonDe(await handleRequest(req("GET", "/compte/qr/" + qr.data.code, { ip: "8.8.8.9" }), env));
+  expect("qr consomme", res.data.etat, "expire");
+  expect("qr sans seconde session", res.data.session, undefined);
+
+  qr = await jsonDe(await handleRequest(req("POST", "/compte/qr", { ip: "8.8.8.10", body: {} }), env));
+  env.MAINTENANT = now + 301000;
+  res = await jsonDe(await handleRequest(req("GET", "/compte/qr/" + qr.data.code, { ip: "8.8.8.11" }), env));
+  expect("qr expire", res.data.etat, "expire");
+  env.MAINTENANT = now;
+
+  moi = await jsonDe(await handleRequest(req("GET", "/compte/moi", {
+    ip: "8.8.8.12",
+    headers: { Authorization: "Bearer " + session }
+  }), env));
+  expect("compte moi", moi.status, 200);
+  res = await jsonDe(await handleRequest(req("DELETE", "/compte", {
+    ip: "8.8.8.13",
+    headers: { Authorization: "Bearer " + session }
+  }), env));
+  expect("compte efface", res.status, 200);
+  expect("compte absent", pack.db.prepare("SELECT id FROM comptes WHERE id = ?").get(moi.data.compte.id), undefined);
+  expect("sessions parties", pack.db.prepare("SELECT compte_id FROM sessions WHERE compte_id = ?").get(moi.data.compte.id), undefined);
+}
+
+import crypto from "node:crypto";
+
+essaisComptes().then(function () {
+  return main();
+}).catch(function (error) {
   console.error(error && error.stack ? error.stack : error);
   process.exit(1);
 });
