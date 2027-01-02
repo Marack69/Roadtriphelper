@@ -960,6 +960,79 @@
     };
   }
 
+
+  var DELAI_VERIFIER_NOM = 1500;
+
+  function verifierNom(nom, options) {
+    options = options || {};
+    var propre = String(nom == null ? "" : nom).replace(/\s+/g, " ").trim();
+    if (!propre) return Promise.resolve({ ok: false, trouve: false, offline: false });
+    var enLigne = typeof options.onLine === "boolean"
+      ? options.onLine
+      : (typeof navigator === "undefined" || navigator.onLine !== false);
+    if (!enLigne) return Promise.resolve({ ok: false, trouve: false, offline: true });
+    var fn = options.fetch || (typeof fetch === "function" ? fetch : null);
+    if (!fn) return Promise.resolve({ ok: false, trouve: false, offline: true });
+    var baseUrl = String(options.base || URL_BASE).replace(/\/$/, "");
+    var delai = typeof options.timeoutMs === "number" && options.timeoutMs > 0
+      ? options.timeoutMs
+      : DELAI_VERIFIER_NOM;
+    /* POST avec le nom dans le corps : le nom n'apparaît jamais dans l'URL (Loi 25). */
+    var url = baseUrl + "/noms/verifier";
+    var ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    var fini = false;
+    var timer = 0;
+    return new Promise(function (resolve) {
+      function terminer(rep) {
+        if (fini) return;
+        fini = true;
+        if (timer) clearTimeout(timer);
+        resolve(rep);
+      }
+      timer = setTimeout(function () {
+        if (ctrl) { try { ctrl.abort(); } catch (e) {} }
+        terminer({ ok: false, trouve: false, timeout: true });
+      }, delai);
+      var req;
+      try {
+        req = fn(url, {
+          method: "POST",
+          headers: { Accept: "application/json", "Content-Type": "application/json" },
+          body: JSON.stringify({ n: propre }),
+          signal: ctrl ? ctrl.signal : undefined
+        });
+      } catch (err) {
+        terminer({ ok: false, trouve: false, erreur: err && err.message ? err.message : "fetch" });
+        return;
+      }
+      Promise.resolve(req).then(function (res) {
+        if (!res || !res.ok) {
+          terminer({ ok: false, trouve: false, status: res ? res.status : 0 });
+          return;
+        }
+        return res.json().then(function (data) {
+          if (data && data.trouve === true && data.nom) {
+            terminer({
+              ok: true,
+              trouve: true,
+              qid: data.qid || "",
+              nom: String(data.nom),
+              themes: Array.isArray(data.themes) ? data.themes : [],
+              popularite: typeof data.popularite === "number" ? data.popularite : 0,
+              pays: data.pays || ""
+            });
+            return;
+          }
+          terminer({ ok: true, trouve: false });
+        }, function () {
+          terminer({ ok: false, trouve: false, erreur: "json" });
+        });
+      }, function (err) {
+        terminer({ ok: false, trouve: false, erreur: err && err.message ? err.message : "reseau" });
+      });
+    });
+  }
+
   function fonctionsEnLigneIndispo(error) {
     return !error || error.status === 0 || error.status === 503;
   }
@@ -994,6 +1067,8 @@
     creerMagasin: creerMagasin,
     openLocal: openLocal,
     sante: sante,
+    DELAI_VERIFIER_NOM: DELAI_VERIFIER_NOM,
+    verifierNom: verifierNom,
     creerProfil: creerProfil,
     confirmerAge: confirmerAge,
     lireProfil: lireProfil,

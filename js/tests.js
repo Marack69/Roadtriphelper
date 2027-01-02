@@ -2667,6 +2667,8 @@
     var pageConf = require("fs").readFileSync(require("path").join(__dirname, "../confidentialite.html"), "utf8");
     var pageSuppr = require("fs").readFileSync(require("path").join(__dirname, "../suppression-donnees.html"), "utf8");
     expect("confidentialite presente", pageConf.indexOf("Politique de confidentialité") !== -1 && pageConf.indexOf("À COMPLÉTER") !== -1, true);
+    expect("confidentialite : noms prononcés envoyés, non conservés, hors ligne", pageConf.indexOf("nom prononcé peut être envoyé au serveur de KeKun") !== -1 && pageConf.indexOf("ni conservé ni lié au joueur ou à son adresse IP") !== -1 && pageConf.indexOf("Hors ligne, le jeu fonctionne sans cet envoi") !== -1, true);
+    expect("suppression : noms prononcés envoyés, non conservés, hors ligne", pageSuppr.indexOf("peuvent être envoyés au serveur de KeKun") !== -1 && pageSuppr.indexOf("ni conservés ni liés au joueur ou à son adresse IP") !== -1 && pageSuppr.indexOf("Hors ligne, le jeu fonctionne sans cet envoi") !== -1, true);
     expect("suppression presente", pageSuppr.indexOf("Suppression des données") !== -1 && pageSuppr.indexOf("À COMPLÉTER") !== -1, true);
     expect("noindex confidentialite tant que contact à compléter", pageConf.indexOf("À COMPLÉTER") === -1 || pageConf.indexOf('<meta name="robots" content="noindex, nofollow">') !== -1, true);
     expect("noindex suppression tant que contact à compléter", pageSuppr.indexOf("À COMPLÉTER") === -1 || pageSuppr.indexOf('<meta name="robots" content="noindex, nofollow">') !== -1, true);
@@ -4358,7 +4360,7 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2027-01-01-15");
+    expect("version demandée", Version.VERSION, "2027-01-02-01");
     expect("écran de la fiche chargé", pageJeu.indexOf("js/fiche.js?v=" + Version.VERSION) !== -1 && pageJeu.indexOf("js/ecrans/fiche.js?v=" + Version.VERSION) !== -1 && pageJeu.indexOf('id="panel-fiche"') !== -1 && pageJeu.indexOf('id="btn-fiche"') !== -1, true);
     expect("fiche dans le cache hors ligne", HorsLigne.fichiers().indexOf("js/fiche.js") !== -1 && HorsLigne.fichiers().indexOf("js/ecrans/fiche.js") !== -1, true);
     expect("bouton créer profil", pageJeu.indexOf('id="btn-amis-creer"') !== -1 && pageJeu.indexOf("Créer mon profil") !== -1, true);
@@ -5816,7 +5818,9 @@
     expect("VERSION du service worker", HorsLigne.VERSION, Version.VERSION);
     expect("index.html en réseau d'abord", HorsLigne.estReseauDabord("https://marack69.github.io/Roadtriphelper/index.html"), true);
     expect("version.js en réseau d'abord", HorsLigne.estReseauDabord("https://marack69.github.io/Roadtriphelper/js/version.js?v=" + Version.VERSION), true);
-    expect("app.js en cache d'abord", HorsLigne.estReseauDabord("https://marack69.github.io/Roadtriphelper/js/app.js"), false);
+    expect("app.js en réseau d'abord", HorsLigne.estReseauDabord("https://marack69.github.io/Roadtriphelper/js/app.js?v=" + Version.VERSION), true);
+    expect("styles en réseau d'abord", HorsLigne.estReseauDabord("https://kekun.ca/alpha/css/styles.css?v=" + Version.VERSION), true);
+    expect("images en cache d'abord", HorsLigne.estReseauDabord("https://kekun.ca/alpha/assets/claudia/portrait.jpg"), false);
     expect("relais jamais en cache", HorsLigne.peutMettreEnCache("https://jeu-des-noms-relais.marack.workers.dev/valider"), false);
     expect("worker amis jamais en cache", HorsLigne.peutMettreEnCache("https://jeu-des-noms-amis.marack.workers.dev/amis"), false);
     expect("auth amis jamais en cache", HorsLigne.peutMettreEnCache("https://jeu-des-noms-amis.marack.workers.dev/v1/auth/x/debut"), false);
@@ -5841,6 +5845,11 @@
     var swSrc = fsHors.readFileSync(pathHors.join(rootHors, "sw.js"), "utf8");
     expect("service worker synchronisé", swSrc.indexOf(Version.VERSION) !== -1, true);
     var pageHors = fsHors.readFileSync(pathHors.join(rootHors, "index.html"), "utf8");
+    expect("préchargement du service worker sans cache HTTP", /cache\.addAll\(FICHIERS\.map[\s\S]{0,200}cache: "reload"/.test(swSrc), true);
+    var piedHtml = /id="version-pied">([^<]*)</.exec(pageHors);
+    var menuHtml = /id="menu-version">([^<]*)</.exec(pageHors);
+    expect("version écrite dans le pied de page", piedHtml && piedHtml[1], Version.VERSION);
+    expect("version écrite dans le menu", menuHtml && menuHtml[1], Version.VERSION);
     expect("module panne chargé", pageHors.indexOf("js/panne-relais.js?v=" + Version.VERSION) !== -1, true);
     expect("bandeau de panne", pageHors.indexOf('id="relais-panne"') !== -1, true);
     var jeuHors = fsHors.readFileSync(pathHors.join(__dirname, "app.js"), "utf8");
@@ -6406,6 +6415,410 @@
           expect("compte Tesla mesuré", error && error.message ? error.message : "erreur", "");
         });
       });
+    });
+  }
+
+  pending = pending.then(function () {
+    var origFetch = typeof globalThis !== "undefined" ? globalThis.fetch : undefined;
+    var appels = 0;
+
+    /* 1. Repli hors ligne : 0 appel réseau */
+    if (typeof globalThis !== "undefined") {
+      globalThis.fetch = function () {
+        appels += 1;
+        return Promise.resolve({ ok: true, json: function () { return Promise.resolve({ trouve: true }); } });
+      };
+    }
+    return Amis.verifierNom("Wayne Gretzky", { onLine: false }).then(function (r) {
+      expect("base noms hors ligne ne cherche pas", appels, 0);
+      expect("base noms hors ligne ok false", r.ok, false);
+      expect("base noms hors ligne offline true", r.offline, true);
+      expect("base noms hors ligne trouve false", r.trouve, false);
+
+      /* 2. Nom trouvé sur la route */
+      if (typeof globalThis !== "undefined") {
+        globalThis.fetch = function (url, opts) {
+          appels += 1;
+          expect("base noms url verifier sans nom dans l'URL", String(url).indexOf("/noms/verifier") >= 0 && String(url).indexOf("?") === -1 && String(url).indexOf("Gretzky") === -1, true);
+          expect("base noms requête POST", opts && opts.method, "POST");
+          var corpsEnvoye = {};
+          try { corpsEnvoye = JSON.parse(opts && opts.body); } catch (e) { corpsEnvoye = {}; }
+          expect("base noms nom dans le corps JSON", corpsEnvoye.n, "Wayne Gretzky");
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: function () {
+              return Promise.resolve({
+                trouve: true,
+                qid: "Q209518",
+                nom: "Wayne Gretzky",
+                themes: ["hockey"],
+                popularite: 73
+              });
+            }
+          });
+        };
+      }
+      return Amis.verifierNom("Wayne Gretzky", { onLine: true, timeoutMs: 500 });
+    }).then(function (r) {
+      expect("base noms trouvé ok", r.ok, true);
+      expect("base noms trouvé", r.trouve, true);
+      expect("base noms qid", r.qid, "Q209518");
+      expect("base noms popularite", r.popularite, 73);
+
+      /* 3. Route en erreur 503 -> repli propre sans rejeter */
+      if (typeof globalThis !== "undefined") {
+        globalThis.fetch = function () {
+          return Promise.resolve({ ok: false, status: 503, json: function () { return Promise.resolve({ erreur: "indisponible" }); } });
+        };
+      }
+      return Amis.verifierNom("Mario Lemieux", { onLine: true, timeoutMs: 500 });
+    }).then(function (r) {
+      expect("base noms 503 repli ok false", r.ok, false);
+      expect("base noms 503 repli trouve false", r.trouve, false);
+
+      /* 4. Échec réseau -> repli propre */
+      if (typeof globalThis !== "undefined") {
+        globalThis.fetch = function () { return Promise.reject(new Error("reseau coupe")); };
+      }
+      return Amis.verifierNom("Mario Lemieux", { onLine: true, timeoutMs: 500 });
+    }).then(function (r) {
+      expect("base noms reseau coupe ok false", r.ok, false);
+      expect("base noms reseau coupe trouve false", r.trouve, false);
+
+      /* 5. Délai court dépassé -> repli propre */
+      if (typeof globalThis !== "undefined") {
+        globalThis.fetch = function (url, opts) {
+          return new Promise(function (resolve, reject) {
+            if (opts && opts.signal) {
+              opts.signal.addEventListener("abort", function () {
+                reject(new Error("aborted"));
+              });
+            }
+          });
+        };
+      }
+      return Amis.verifierNom("Gordie Howe", { onLine: true, timeoutMs: 40 });
+    }).then(function (r) {
+      expect("base noms delai expire ok false", r.ok, false);
+      expect("base noms delai expire timeout true", r.timeout, true);
+      if (typeof globalThis !== "undefined") globalThis.fetch = origFetch;
+    }, function (err) {
+      if (typeof globalThis !== "undefined") globalThis.fetch = origFetch;
+      throw err;
+    });
+  });
+
+  if (typeof window === "undefined") {
+    pending = pending.then(function () {
+      var fsN = require("fs");
+      var pathN = require("path");
+      var topPath = pathN.join(__dirname, "..", "data", "hockey-top.json");
+      var topRaw = fsN.readFileSync(topPath, "utf8");
+      var topList = JSON.parse(topRaw);
+      expect("hockey-top est un tableau", Array.isArray(topList), true);
+      expect("hockey-top entre 500 et 1000", topList.length >= 500 && topList.length <= 1000, true);
+      var triOk = true;
+      var formatOk = true;
+      var aGretzky = false;
+      for (var hi = 0; hi < topList.length; hi += 1) {
+        var ent = topList[hi];
+        if (!ent || typeof ent.nom !== "string" || !ent.nom || typeof ent.p !== "number") formatOk = false;
+        if (hi > 0 && topList[hi - 1].p < ent.p) triOk = false;
+        if (ent && ent.nom === "Wayne Gretzky") aGretzky = true;
+      }
+      expect("hockey-top format valide", formatOk, true);
+      expect("hockey-top trié par sitelinks décroissants", triOk, true);
+      expect("hockey-top contient Wayne Gretzky", aGretzky, true);
+
+      var imp = require("../tools/importer-wikidata.js");
+      expect("import normalisation accents/majuscules", imp.normaliserNom("Stéphane Richer"), "stephane richer");
+      expect("import normalisation trait d'union/apostrophe", imp.normaliserNom("Jean-François O'Connor"), "jean francois o connor");
+      expect("import normalisation tchèque", imp.normaliserNom("Petr Čech"), "petr cech");
+      var ref2027 = new Date("2027-01-01T00:00:00Z");
+      expect("import filtre <14 ans exclut 2020", imp.estTropJeune({ annee: 2020, mois: 5, jour: 1 }, ref2027), true);
+      expect("import filtre <14 ans exclut 2014", imp.estTropJeune({ annee: 2014, mois: 1, jour: 1 }, ref2027), true);
+      expect("import filtre <14 ans garde 2013", imp.estTropJeune({ annee: 2013, mois: 1, jour: 1 }, ref2027), false);
+      expect("import filtre <14 ans garde 1961", imp.estTropJeune({ annee: 1961, mois: 1, jour: 26 }, ref2027), false);
+
+      /* Test repli hors ligne dans js/validation/base.js */
+      var hadWin = Object.prototype.hasOwnProperty.call(globalThis, "window");
+      var origWin = globalThis.window;
+      function restoreWin() {
+        if (hadWin) globalThis.window = origWin;
+        else delete globalThis.window;
+      }
+      var appelsRelais = 0;
+      var acceptes = [];
+      var mockVerif = function () { return Promise.resolve({ ok: false, trouve: false, offline: true }); };
+      try {
+        var fakeGame = { started: true, required: "G", counts: {}, history: [] };
+        globalThis.window = {
+          Noms: Noms,
+          Voix: Voix,
+          Phrases: Phrases,
+          Amis: { verifierNom: function (n, o) { return mockVerif(n, o); } },
+          Config: Config,
+          Sons: {
+            estVide: function () { return false; },
+            resoudre: function (opts) {
+              return opts.valider({ nom: opts.phrase, lettre: opts.lettre }).then(function (data) {
+                return { action: "accepter", nom: data.nom_officiel, description: data.description || "" };
+              });
+            }
+          },
+          Kekun: {
+            jeu: {
+              game: fakeGame,
+              modeRecherche: function () { return "pro"; },
+              grokFroidJusqua: function () { return 0; },
+              setGrokFroidJusqua: function () {},
+              grokEchecs: function () { return 0; },
+              setGrokEchecs: function () {},
+              noterRelaisOk: function () {},
+              noterRelaisKo: function () {},
+              sonderRelais: function () {},
+              debug: function () {},
+              personToken: function () { return 1; },
+              tourJeton: function () { return 1; },
+              scoringPlayer: function () { return { id: 1, name: 'Eric' }; },
+              proposerNom: function (nom, info, person) { acceptes.push({ person: person }); return false; },
+              refuserNom: function () {},
+              setClaudia: function () {},
+              suiviValider: function () { return null; },
+              setSuiviValider: function () {},
+              dernieresLectures: function () { return []; },
+              chargerSons: function () { return Promise.resolve({}); },
+              setVoiceState: function () {},
+              stopListening: function () {},
+              avancerTour: function () {},
+              direRefus: function () {},
+              finishPerson: function (res) { acceptes.push(res); },
+              currentPlayer: function () { return { name: "Eric" }; },
+              relaisClient: function () {
+                return {
+                  valider: function (corps) {
+                    appelsRelais += 1;
+                    return Promise.resolve({ ok: true, connu: true, confiance: 1, nom_officiel: corps.nom, description: "relais" });
+                  }
+                };
+              }
+            }
+          }
+        };
+        delete require.cache[require.resolve("./validation/base.js")];
+        require("./validation/base.js");
+        var vb = globalThis.window.Kekun.validation.base;
+        return new Promise(function (resolve) {
+          vb.trancherNom("Gordie Howe", "Gordie Howe", {}, function () {});
+          setTimeout(resolve, 40);
+        }).then(function () {
+          expect("trancherNom hors ligne passe au relais", appelsRelais, 1);
+          expect("trancherNom hors ligne accepté via relais", acceptes.length === 1 && acceptes[0].person && acceptes[0].person.description === "relais", true);
+
+          appelsRelais = 0;
+          acceptes = [];
+          mockVerif = function () {
+            return Promise.resolve({ ok: true, trouve: true, qid: "Q209518", nom: "Wayne Gretzky", themes: ["hockey"], popularite: 73 });
+          };
+          fakeGame.required = "W";
+          return new Promise(function (resolve) {
+            vb.trancherNom("Wayne Gretzky", "Wayne Gretzky", {}, function () {});
+            setTimeout(resolve, 40);
+          });
+        }).then(function () {
+          expect("trancherNom base noms évite le relais", appelsRelais, 0);
+          expect("trancherNom base noms accepte Wayne Gretzky", acceptes.length === 1 && acceptes[0].person && acceptes[0].person.name === "Wayne Gretzky", true);
+          restoreWin();
+        }, function (err) {
+          restoreWin();
+          throw err;
+        });
+      } catch (errSync) {
+        restoreWin();
+        throw errSync;
+      }
+    });
+  }
+
+  if (typeof window === "undefined") {
+    pending = pending.then(function () {
+      var fsC = require("fs");
+      var pathC = require("path");
+      function lireC(f) { return fsC.readFileSync(pathC.join(__dirname, f), "utf8"); }
+
+      /* 1. Règles expliquées */
+      Phrases.setLang("fr");
+      expect("règle courte FR : initiale du nom de famille", Phrases.t("reglesCourtes").indexOf("initiale du nom de famille") !== -1, true);
+      expect("règle courte FR : mot seul", Phrases.t("reglesCourtes").indexOf("mot seul") !== -1, true);
+      expect("règle courte FR sous 90", Phrases.t("reglesCourtes").length < 90, true);
+      expect("règles FR : Stallone donne S", Phrases.t("rules").indexOf("Stallone donne S") !== -1, true);
+      expect("règles FR : Madonna, un seul mot", Phrases.t("rules").indexOf("Un nom d’un seul mot, comme Madonna, donne sa dernière lettre") !== -1, true);
+      expect("règles FR : nom ambigu reformulé", Phrases.t("rules").indexOf("nom ambigu") === -1 && Phrases.t("rules").indexOf("plusieurs personnes") !== -1, true);
+      expect("règles FR : plus de dernière lettre du nom", Phrases.t("reglesCourtes").indexOf("dernière lettre du nom") === -1, true);
+      Phrases.setLang("en");
+      expect("règle courte EN : last name", Phrases.t("reglesCourtes").indexOf("first letter of the last name") !== -1, true);
+      expect("règles EN : Stallone gives S", Phrases.t("rules").indexOf("Stallone gives S") !== -1, true);
+      expect("règles EN : one-word name", Phrases.t("rules").indexOf("A one-word name, like Madonna, gives its last letter") !== -1, true);
+      expect("règles EN : ambiguous reformulé", Phrases.t("rules").indexOf("ambiguous") === -1 && Phrases.t("rules").indexOf("more than one person") !== -1, true);
+      Phrases.setLang("fr");
+      expect("Stallone donne S (chainInfo intact)", Noms.chainLetter("Sylvester Stallone"), "S");
+      expect("Madonna donne A (chainInfo intact)", Noms.chainLetter("Madonna"), "A");
+
+      /* 2. Je passe et silence */
+      var srcTour = lireC("ecoute/tour.js");
+      var srcRel = lireC("ecoute/relances.js");
+      var iPasse = srcTour.indexOf("function passTurn()");
+      var corpsPasse = srcTour.slice(iPasse, srcTour.indexOf("function mettreEnPause", iPasse));
+      expect("Je passe : commande passe appelle passTurn", srcTour.indexOf('if (cmd.id === "passe") {\n      passTurn();') !== -1, true);
+      expect("Je passe : élimination sort le joueur", corpsPasse.indexOf('sortirJoueur("passe")') !== -1, true);
+      expect("Je passe : coop compte une erreur", corpsPasse.indexOf("noterErreurCoop()") !== -1, true);
+      expect("Je passe : défi compte une passe", corpsPasse.indexOf("noterPasseDefi()") !== -1, true);
+      expect("Je passe : solo compte une passe", corpsPasse.indexOf("Solo.noterPasse") !== -1, true);
+      expect("Je passe : autres modes passent le tour", corpsPasse.indexOf("passerAuSuivant()") !== -1, true);
+      expect("silence : la passe de Claudia passe par passTurn", /if \(kind === "passe"\) \{\s*passTurn\(\);/.test(srcRel), true);
+      expect("silence : deuxième délai sans nom = passe", srcRel.indexOf('fireNudge("passe")') !== -1 && srcRel.indexOf("relanceFaite === (String(game.turn)") !== -1, true);
+      expect("silence : modes au chrono gardent leur chrono", srcRel.indexOf("J.chronoActif && J.chronoActif()") !== -1, true);
+      expect("silence : la relance marque le tour", srcRel.indexOf('if (kind === "relance" && game && game.started && Kekun.ecouteTour) Kekun.ecouteTour.relanceFaite =') !== -1, true);
+
+      /* 3. « Pas celui-là, un nom en S » avec la bonne lettre */
+      var drakeD = Voix.jugerValidation({ brut: "Drake", lettre: "D", counts: {}, noms: Noms, reponse: { connu: true, nom_officiel: "Aubrey Drake Graham", description: "rappeur", confiance: 0.95 } });
+      expect("Drake en D accepté malgré l'officiel Aubrey Drake Graham", drakeD.action, "accepter");
+      var weekndT = Voix.jugerValidation({ brut: "The Weeknd", lettre: "T", counts: {}, noms: Noms, reponse: { connu: true, nom_officiel: "Abel Tesfaye", description: "chanteur", confiance: 0.95 } });
+      expect("The Weeknd en T accepté malgré l'officiel Abel Tesfaye", weekndT.action, "accepter");
+      var drakeW = Voix.jugerValidation({ brut: "Drake", lettre: "W", counts: {}, noms: Noms, reponse: { connu: true, nom_officiel: "Aubrey Drake Graham", description: "rappeur", confiance: 0.95 } });
+      expect("Drake en W reste refusé", drakeW.action, "refuser");
+      var celineW = Voix.jugerValidation({ brut: "Céline Dion", lettre: "W", counts: {}, noms: Noms, reponse: { connu: false } });
+      expect("Céline en W garde le refus de lettre", celineW.raison, "lettre");
+
+      /* 4. Doublons et alias */
+      var listeAlias = JSON.parse(lireC("../data/celebrites.json")).concat(JSON.parse(lireC("../data/hockey-top.json")));
+      Sons.preparer(listeAlias, { Noms: Noms, Voix: Voix });
+      expect("Drake et Aubrey Drake Graham, même clé", Noms.identityKey("Drake"), Noms.identityKey("Aubrey Drake Graham"));
+      var ditsDrake = {};
+      ditsDrake[Noms.identityKey("Drake")] = 1;
+      expect("Aubrey Drake Graham déjà dit après Drake", Noms.alreadySaid(ditsDrake, "Aubrey Drake Graham"), true);
+      var ditsAubrey = {};
+      ditsAubrey[Noms.identityKey("aubrey drake graham")] = 1;
+      expect("Drake déjà dit après Aubrey Drake Graham", Noms.alreadySaid(ditsAubrey, "Drake"), true);
+      expect("Francis Drake reste une autre personne", Noms.identityKey("Francis Drake") !== Noms.identityKey("Drake"), true);
+      var avecAlias = null;
+      for (var ia = 0; ia < listeAlias.length && !avecAlias; ia++) {
+        if (listeAlias[ia] && listeAlias[ia].alias && listeAlias[ia].alias.length && listeAlias[ia].desc && listeAlias[ia].desc.indexOf("hockey") !== -1) avecAlias = listeAlias[ia];
+      }
+      expect("hockey-top a des alias", !!avecAlias, true);
+      if (avecAlias) expect("alias hockey même clé : " + avecAlias.nom, Noms.identityKey(avecAlias.alias[0]), Noms.identityKey(avecAlias.nom));
+      Noms.enregistrerAlias("Jean Testeur", ["Johnny Partagé"]);
+      Noms.enregistrerAlias("Jeanne Testeuse", ["Johnny Partagé"]);
+      expect("alias partagé par deux personnes non relié", Noms.identityKey("Johnny Partagé") !== Noms.identityKey("Jean Testeur"), true);
+
+      /* 5. Shakira en Essentiel */
+      var idxSh = Sons.preparer(listeAlias, { Noms: Noms, Voix: Voix });
+      var sh1 = Sons.jugerEssentiel(Sons.chercher(idxSh, "Shakira", { lettre: "S", Noms: Noms, Voix: Voix }));
+      expect("Shakira en Essentiel acceptée", sh1.action === "accepter" && sh1.nom, "Shakira");
+      var sh2 = Sons.jugerEssentiel(Sons.chercher(idxSh, "la Shakira", { lettre: "S", Noms: Noms, Voix: Voix }));
+      expect("la Shakira en Essentiel acceptée", sh2.action === "accepter" && sh2.nom, "Shakira");
+      var sh3 = Sons.jugerEssentiel(Sons.chercher(idxSh, "Shakira la", { lettre: "S", Noms: Noms, Voix: Voix }));
+      expect("Shakira la en Essentiel acceptée", sh3.action === "accepter" && sh3.nom, "Shakira");
+      var lem = Sons.jugerEssentiel(Sons.chercher(idxSh, "Lemieux", { lettre: "", Noms: Noms, Voix: Voix }));
+      expect("Lemieux seul reste ambigu en Essentiel", lem.action !== "accepter", true);
+
+      /* 6. Claudia en facile */
+      var lettresCDEP = ["C", "D", "E", "P"];
+      for (var lc = 0; lc < lettresCDEP.length; lc++) {
+        var L = lettresCDEP[lc];
+        var poolF = Solo.candidats({ liste: listeAlias, lettre: L, niveauId: "facile", Noms: Noms });
+        expect("Claudia facile a des noms connus en " + L + " (" + poolF.length + ")", poolF.length >= 10, true);
+        var secs = 0;
+        var rares = 0;
+        for (var k = 0; k < 60; k++) {
+          var rep = Solo.repondre({ liste: listeAlias, lettre: L, niveauId: "facile", counts: {}, Noms: Noms });
+          if (!rep.ok) secs++;
+          else if (rep.p < 120) rares++;
+        }
+        expect("Claudia facile ne sèche pas en " + L, secs, 0);
+        expect("Claudia facile sans nom rare en " + L, rares, 0);
+      }
+      var sommeFacile = 0;
+      var nFacile = 0;
+      for (var kf = 0; kf < 300; kf++) {
+        var rf = Solo.repondre({ liste: listeAlias, lettre: "J", niveauId: "facile", counts: {}, Noms: Noms, alea: Math.random });
+        if (rf.ok) { sommeFacile += rf.p; nFacile++; }
+      }
+      var poolJ = Solo.candidats({ liste: listeAlias, lettre: "J", niveauId: "facile", Noms: Noms });
+      var moyJ = 0;
+      for (var pj = 0; pj < poolJ.length; pj++) moyJ += poolJ[pj].p;
+      moyJ = poolJ.length ? moyJ / poolJ.length : 0;
+      expect("Claudia facile pondérée vers les plus connus (" + Math.round(nFacile ? sommeFacile / nFacile : 0) + " ≥ " + Math.round(moyJ) + ")", nFacile > 0 && sommeFacile / nFacile >= moyJ, true);
+    });
+  }
+
+  if (typeof window === "undefined") {
+    pending = pending.then(function () {
+      var fsH = require("fs");
+      var pathH = require("path");
+      var topH = JSON.parse(fsH.readFileSync(pathH.join(__dirname, "..", "data", "hockey-top.json"), "utf8"));
+      function dansTop(nom) {
+        for (var i = 0; i < topH.length; i++) if (topH[i] && topH[i].nom === nom) return true;
+        return false;
+      }
+      expect("hockey-top sans Sepp Blatter", dansTop("Sepp Blatter"), false);
+      expect("hockey-top sans Petr Čech", dansTop("Petr Čech"), false);
+      expect("hockey-top garde Wayne Gretzky", dansTop("Wayne Gretzky"), true);
+      expect("hockey-top garde Mario Lemieux", dansTop("Mario Lemieux"), true);
+      var impH = require("../tools/importer-wikidata.js");
+      expect("filtre hockey : sport hockey seul gardé", impH.garderHockey({ sports: { Q41466: 1 }, equipes: {} }), true);
+      expect("filtre hockey : Blatter (hockey + football, sans équipe) retiré", impH.garderHockey({ sports: { Q41466: 1, Q2736: 1 }, equipes: {} }), false);
+      expect("filtre hockey : Čech (hockey + football, équipes de football) retiré", impH.garderHockey({ sports: { Q41466: 1, Q2736: 1 }, equipes: { Q2736: 1 } }), false);
+      expect("filtre hockey : Yachine gardé par son équipe de hockey", impH.garderHockey({ sports: { Q41466: 1, Q2736: 1 }, equipes: { Q2736: 1, Q41466: 1 } }), true);
+      expect("filtre hockey : équipe de hockey sans sport gardée", impH.garderHockey({ sports: {}, equipes: { Q41466: 1 } }), true);
+      expect("filtre hockey : autre sport seul retiré", impH.garderHockey({ sports: { Q2736: 1 }, equipes: { Q2736: 1 } }), false);
+      var reqH = impH.construireRequeteHockey(["Q209518"], "Q41466");
+      /* Loi 25 : liste top réservée aux adultes confirmés, sans Yachine ni Pearson */
+      expect("hockey-top sans Lev Yachine", dansTop("Lev Yachine"), false);
+      expect("hockey-top sans Lester B. Pearson", dansTop("Lester B. Pearson"), false);
+      expect("hockey-top toujours 800 noms", topH.length, 800);
+      var maintenantTop = new Date(Date.UTC(2027, 0, 2));
+      expect("top : adulte gardé", impH.estAdulteConfirme({ naissance: 1985 }, maintenantTop), true);
+      expect("top : 18 ans tout juste (né en 2008) gardé", impH.estAdulteConfirme({ naissance: 2008 }, maintenantTop), true);
+      expect("top : mineur possible (né en 2009) exclu", impH.estAdulteConfirme({ naissance: 2009 }, maintenantTop), false);
+      expect("top : mineur (né en 2011) exclu", impH.estAdulteConfirme({ naissance: 2011 }, maintenantTop), false);
+      expect("top : âge inconnu exclu", impH.estAdulteConfirme({ naissance: null }, maintenantTop), false);
+      expect("top : année invalide (200) exclue", impH.estAdulteConfirme({ naissance: 200 }, maintenantTop), false);
+      expect("top : Frederick Stanley (1841) gardé", impH.estAdulteConfirme({ naissance: 1841 }, maintenantTop), true);
+      expect("top : Yachine exclu", impH.excluDuTop({ qid: "Q167828" }), true);
+      expect("top : Pearson exclu", impH.excluDuTop({ qid: "Q128604" }), true);
+      expect("top : Gretzky non exclu", impH.excluDuTop({ qid: "Q209518" }), false);
+      var cheminTopTest = pathH.join(require("os").tmpdir(), "kekun-top-loi25-" + process.pid + ".json");
+      var fauxTop = [];
+      for (var ft = 0; ft < 5; ft++) fauxTop.push({ qid: "Q90000" + ft, fr: "Joueur Adulte" + "ABCDE".charAt(ft) + " Test", en: "", alias: [], naissance: 1980, sitelinks: 50 - ft, pays: [] });
+      fauxTop.push({ qid: "Q910001", fr: "Jeune Mineur", en: "", alias: [], naissance: 2011, sitelinks: 99, pays: [] });
+      fauxTop.push({ qid: "Q910002", fr: "Age Inconnu", en: "", alias: [], naissance: null, sitelinks: 98, pays: [] });
+      fauxTop.push({ qid: "Q910003", fr: "Tyson Gross", en: "", alias: [], naissance: 200, sitelinks: 97, pays: [] });
+      fauxTop.push({ qid: "Q167828", fr: "Lev Yachine", en: "Lev Yashin", alias: [], naissance: 1929, sitelinks: 96, pays: [] });
+      impH.genererTop(fauxTop, cheminTopTest, 800, maintenantTop);
+      var topGenere = JSON.parse(fsH.readFileSync(cheminTopTest, "utf8")).map(function (x) { return x.nom; });
+      expect("top généré : seulement les adultes confirmés", JSON.stringify(topGenere), JSON.stringify(["Joueur AdulteA Test", "Joueur AdulteB Test", "Joueur AdulteC Test", "Joueur AdulteD Test", "Joueur AdulteE Test"]));
+      expect("migration noms sans année de naissance", fsH.readFileSync(pathH.join(__dirname, "..", "amis-worker", "migration-noms.sql"), "utf8").indexOf("annee_naissance"), -1);
+      expect("note de licence CC0 des données hockey", fsH.readFileSync(pathH.join(__dirname, "..", "data", "LISEZMOI-donnees.md"), "utf8").indexOf("CC0") !== -1, true);
+
+      /* peindreVersion : sans version.js, la version écrite dans la page reste */
+      var appSrcV = fsH.readFileSync(pathH.join(__dirname, "app.js"), "utf8");
+      var debutV = appSrcV.indexOf("function peindreVersion()");
+      var finV = appSrcV.indexOf("\n  }", debutV);
+      var corpsV = appSrcV.slice(debutV, finV + 4);
+      function essaiVersion(version) {
+        var noeuds = { "version-pied": { textContent: "2027-01-02-01" }, "menu-version": { textContent: "2027-01-02-01" } };
+        var fauxWindow = version === undefined ? {} : { Version: { VERSION: version } };
+        var f = new Function("window", "$", corpsV + "\nreturn peindreVersion;")(fauxWindow, function (id) { return noeuds[id] || null; });
+        f();
+        return noeuds["version-pied"].textContent + "|" + noeuds["menu-version"].textContent;
+      }
+      expect("peindreVersion sans version.js garde la version écrite", essaiVersion(undefined), "2027-01-02-01|2027-01-02-01");
+      expect("peindreVersion avec version vide garde la version écrite", essaiVersion(""), "2027-01-02-01|2027-01-02-01");
+      expect("peindreVersion avec une version l'affiche", essaiVersion("2027-01-02-02"), "2027-01-02-02|2027-01-02-02");
+
+      expect("filtre hockey : requête par lot de qid", reqH.indexOf("VALUES ?item { wd:Q209518 }") !== -1 && reqH.indexOf("wdt:P641") !== -1 && reqH.indexOf("wdt:P54") !== -1 && reqH.indexOf("wdt:P118") !== -1, true);
     });
   }
 

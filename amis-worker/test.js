@@ -10,7 +10,8 @@ import {
   PLAFOND_IP,
   PLAFOND_DEMANDES,
   PLAFOND_DEMANDES_IP,
-  PLAFOND_SALLES_HEURE
+  PLAFOND_SALLES_HEURE,
+  PLAFOND_NOMS_IP
 } from "./src/constantes.js";
 import worker, {
   SallePartie,
@@ -18,7 +19,8 @@ import worker, {
   normaliserCodeAmi,
   handleRequest,
   jourEst,
-  nettoyerSurnom
+  nettoyerSurnom,
+  normaliserNom
 } from "./src/index.js";
 import { PRESENCE_EXPIRE_MS, creerSalleMemoire } from "./src/salle.js";
 import { fabriquerSignedRequest } from "./src/auth.js";
@@ -1478,7 +1480,145 @@ async function essaisComptes() {
 
 import crypto from "node:crypto";
 
-essaisComptes().then(function () {
+
+async function essaisNoms() {
+  var migrationNoms = fs.readFileSync(path.join(root, "migration-noms.sql"), "utf8");
+
+  /* Normalisation : accents, majuscules, traits d'union, apostrophes, ponctuation */
+  expect("norm accents et tiret", normaliserNom("Jean-Sébastien Giguère"), "jean sebastien giguere");
+  expect("norm majuscules", normaliserNom("WAYNE GRETZKY"), "wayne gretzky");
+  expect("norm apostrophe droite", normaliserNom("Patrick O'Sullivan"), "patrick o sullivan");
+  expect("norm apostrophe courbe", normaliserNom("Ryan O’Reilly"), "ryan o reilly");
+  expect("norm accents tchèques", normaliserNom("Jaromír Jágr"), "jaromir jagr");
+  expect("norm tréma et points", normaliserNom("P.K. Subban"), "p k subban");
+  expect("norm ligatures et nordiques", normaliserNom("Teemu Selänne"), "teemu selanne");
+
+  function post(n, ip) {
+    return req("POST", "/noms/verifier", { ip: ip, body: { n: n } });
+  }
+
+  /* Loi 25 : la migration ne stocke plus l'année de naissance */
+  expect("migration noms sans annee_naissance", migrationNoms.indexOf("annee_naissance"), -1);
+
+  /* GET (ancien appel avec le nom dans l'URL) -> 405, rien d'écrit */
+  var packGet = ouvrirDb();
+  var res = await jsonDe(await handleRequest(req("GET", "/noms/verifier?n=Wayne+Gretzky", { ip: "7.7.7.1" }), packGet.env));
+  expect("noms GET -> 405", res.status, 405);
+  expect("noms GET -> rien dans compteur_ip", packGet.db.prepare("SELECT COUNT(*) AS n FROM compteur_ip").get().n, 0);
+
+  /* Binding NOMS_DB absent : réponse propre 503 */
+  var packSans = ouvrirDb();
+  res = await jsonDe(await handleRequest(post("Wayne Gretzky", "7.7.7.1"), packSans.env));
+  expect("noms sans binding -> 503", res.status, 503);
+  expect("noms sans binding -> trouve false", res.data.trouve, false);
+
+  /* Faux D1 NOMS_DB en mémoire (sans colonne annee_naissance) */
+  var pack = ouvrirDb();
+  var nomsDb = new DatabaseSync(":memory:");
+  nomsDb.exec(migrationNoms);
+  nomsDb.prepare(
+    "INSERT INTO noms (qid, nom, nom_norm, theme, popularite, pays, alias) VALUES (?, ?, ?, ?, ?, ?, ?)"
+  ).run("Q209518", "Wayne Gretzky", normaliserNom("Wayne Gretzky"), "hockey", 115, "Canada", JSON.stringify(["The Great One"]));
+  nomsDb.prepare("INSERT INTO noms_alias (nom_norm, qid) VALUES (?, ?)").run(normaliserNom("The Great One"), "Q209518");
+  nomsDb.prepare(
+    "INSERT INTO noms (qid, nom, nom_norm, theme, popularite, pays, alias) VALUES (?, ?, ?, ?, ?, ?, ?)"
+  ).run("Q317460", "Jean-Sébastien Giguère", normaliserNom("Jean-Sébastien Giguère"), "hockey", 32, "Canada", "[]");
+  nomsDb.prepare(
+    "INSERT INTO noms (qid, nom, nom_norm, theme, popularite, pays, alias) VALUES (?, ?, ?, ?, ?, ?, ?)"
+  ).run("Q555001", "Ryan O'Reilly", normaliserNom("Ryan O'Reilly"), "hockey, sport", 28, "Canada", "[]");
+
+  var env = Object.assign({}, pack.env, { NOMS_DB: d1FromSqlite(nomsDb) });
+
+  /* Nom manquant -> 400 */
+  res = await jsonDe(await handleRequest(req("POST", "/noms/verifier", { ip: "7.7.7.2" }), env));
+  expect("noms sans n -> 400", res.status, 400);
+  res = await jsonDe(await handleRequest(req("POST", "/noms/verifier", { ip: "7.7.7.2", body: "{pas du json" }), env));
+  expect("noms corps invalide -> 400", res.status, 400);
+
+  /* Nom trouvé (majuscules, accents, tirets) */
+  res = await jsonDe(await handleRequest(post("JEAN SEBASTIEN GIGUERE", "7.7.7.2"), env));
+  expect("noms trouvé -> 200", res.status, 200);
+  expect("noms trouvé -> true", res.data.trouve, true);
+  expect("noms trouvé -> qid", res.data.qid, "Q317460");
+  expect("noms trouvé -> nom", res.data.nom, "Jean-Sébastien Giguère");
+  expect("noms trouvé -> themes", JSON.stringify(res.data.themes), JSON.stringify(["hockey"]));
+  expect("noms trouvé -> popularite", res.data.popularite, 32);
+  expect("noms réponse sans année de naissance", Object.prototype.hasOwnProperty.call(res.data, "annee_naissance"), false);
+  expect("noms réponse sans naissance", JSON.stringify(res.data).indexOf("naissance"), -1);
+
+  /* Apostrophe et thèmes multiples */
+  res = await jsonDe(await handleRequest(post("Ryan O’Reilly", "7.7.7.2"), env));
+  expect("noms apostrophe -> true", res.data.trouve, true);
+  expect("noms thèmes multiples", JSON.stringify(res.data.themes), JSON.stringify(["hockey", "sport"]));
+
+  /* Alias via noms_alias */
+  res = await jsonDe(await handleRequest(post("the great one", "7.7.7.2"), env));
+  expect("noms alias -> true", res.data.trouve, true);
+  expect("noms alias -> qid Gretzky", res.data.qid, "Q209518");
+  expect("noms alias -> popularite", res.data.popularite, 115);
+  expect("noms alias sans année de naissance", Object.prototype.hasOwnProperty.call(res.data, "annee_naissance"), false);
+
+  /* Nom absent */
+  res = await jsonDe(await handleRequest(post("Inconnu Total", "7.7.7.2"), env));
+  expect("noms absent -> 200", res.status, 200);
+  expect("noms absent -> false", res.data.trouve, false);
+
+  /* Loi 25 : aucune écriture dans compteur_ip pour /noms/verifier, même sans SEL_IP */
+  expect("noms : rien dans compteur_ip", pack.db.prepare("SELECT COUNT(*) AS n FROM compteur_ip").get().n, 0);
+  var envSansSel = Object.assign({}, env, { SEL_IP: "" });
+  res = await jsonDe(await handleRequest(post("Wayne Gretzky", "7.7.7.3"), envSansSel));
+  expect("noms sans sel -> fonctionne (200)", res.status, 200);
+  expect("noms sans sel -> trouvé", res.data.trouve, true);
+  expect("noms sans sel : rien dans compteur_ip", pack.db.prepare("SELECT COUNT(*) AS n FROM compteur_ip").get().n, 0);
+
+  /* Limite de débit : liaison Rate Limiting présente */
+  var clesVues = [];
+  var autorise = true;
+  var envLimite = Object.assign({}, env, {
+    LIMITE_NOMS: {
+      limit: async function (opts) {
+        clesVues.push(opts && opts.key);
+        return { success: autorise };
+      }
+    }
+  });
+  res = await jsonDe(await handleRequest(post("Wayne Gretzky", "7.7.7.4"), envLimite));
+  expect("noms liaison limite -> 200", res.status, 200);
+  expect("noms liaison limite appelée avec une clé", clesVues.length, 1);
+  autorise = false;
+  res = await jsonDe(await handleRequest(post("Wayne Gretzky", "7.7.7.4"), envLimite));
+  expect("noms liaison limite dépassée -> 429", res.status, 429);
+
+  /* Limite de débit : liaison en erreur -> repli en mémoire, la route fonctionne */
+  var envLimiteKo = Object.assign({}, env, {
+    LIMITE_NOMS: { limit: async function () { throw new Error("limite indisponible"); } }
+  });
+  res = await jsonDe(await handleRequest(post("Wayne Gretzky", "7.7.7.5"), envLimiteKo));
+  expect("noms liaison en erreur -> 200", res.status, 200);
+
+  /* Limite de débit : sans liaison (tests, local), repli en mémoire par isolat */
+  var dernier = null;
+  for (var k = 0; k < 61; k++) {
+    dernier = await jsonDe(await handleRequest(post("Wayne Gretzky", "7.7.7.6"), env));
+  }
+  expect("noms sans liaison, 61e appel -> 429", dernier.status, 429);
+  res = await jsonDe(await handleRequest(post("Wayne Gretzky", "7.7.7.7"), env));
+  expect("noms sans liaison, autre IP -> 200", res.status, 200);
+  expect("noms limite : toujours rien dans compteur_ip", pack.db.prepare("SELECT COUNT(*) AS n FROM compteur_ip").get().n, 0);
+
+  /* Loi 25 : configuration du Worker */
+  var wrangler = fs.readFileSync(path.join(root, "wrangler.toml"), "utf8");
+  expect("wrangler invocation_logs désactivés", /\[observability\.logs\][^[]*invocation_logs\s*=\s*false/.test(wrangler), true);
+  expect("wrangler traces désactivées", !/\[observability\.traces\][^[]*enabled\s*=\s*true/.test(wrangler), true);
+  expect("wrangler liaison LIMITE_NOMS", /\[\[ratelimits\]\][^[]*name\s*=\s*"LIMITE_NOMS"/.test(wrangler), true);
+  expect("wrangler liaison NOMS_DB", /binding\s*=\s*"NOMS_DB"/.test(wrangler) && wrangler.indexOf('database_name = "kekun-noms"') !== -1, true);
+  var srcNoms = fs.readFileSync(path.join(root, "src", "noms.js"), "utf8") + fs.readFileSync(path.join(root, "src", "index.js"), "utf8");
+  expect("worker sans console.log", /console\.(log|info|debug)\(/.test(srcNoms), false);
+}
+
+essaisNoms().then(function () {
+  return essaisComptes();
+}).then(function () {
   return main();
 }).catch(function (error) {
   console.error(error && error.stack ? error.stack : error);

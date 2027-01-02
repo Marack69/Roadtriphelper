@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>KeKun</title>
+  <defs>
+    <linearGradient id="fond" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1096.4" y2="939.5">
+      <stop offset="0" stop-color="#FDC000"/>
+      <stop offset="1" stop-color="#FD6E0F"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#fond)"/>
+  <path fill="#FFFFFF" d="M259 685.4 L232 789 Q229 799 240 795 L360 755.9 A343.1 298.7 0 1 0 259 685.4 Z"/>
+  <path fill="#481F95" d="M352 302 H468 V442 L581 302 H707 L571 466 L728 676 H586 L493 544 L468 574 V676 H352 Z"/>
+</svg>

@@ -1,5 +1,5 @@
 /* Service worker du jeu des noms.
-   Cache nommé avec VERSION. index.html et js/version.js : réseau d'abord.
+   Cache nommé avec VERSION. index.html, js/version.js, les scripts et les styles : réseau d'abord.
    Le reste : cache d'abord, rafraîchi quand VERSION change.
    Relais et Worker amis : jamais mis en cache. */
 (function (root, factory) {
@@ -12,7 +12,7 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  var VERSION = "2027-01-01-15";
+  var VERSION = "2027-01-02-01";
   var PREFIXE = "jeu-des-noms-";
 
   var FICHIERS = [
@@ -98,6 +98,7 @@
     "js/ecoute/tour.js",
     "js/app.js",
     "data/celebrites.json",
+    "data/hockey-top.json",
     "data/categories.json",
     "assets/claudia/arrivee.mp4",
     "assets/claudia/bon.mp4",
@@ -110,7 +111,16 @@
     "assets/decor/mur_pierre.jpg",
     "assets/decor/torche_droite.png",
     "assets/decor/torche_gauche.png",
-    "assets/musique/fond-claudia-synthwave.ogg"
+    "assets/musique/fond-claudia-synthwave.ogg",
+    "manifest.webmanifest",
+    "assets/favicon.svg",
+    "icon-192.png",
+    "icon-512.png",
+    "icon-maskable-512.png",
+    "apple-touch-icon.png",
+    "favicon-32.png",
+    "favicon-16.png",
+    "favicon.ico"
   ];
 
   function nomCache(version) {
@@ -168,6 +178,9 @@
     if (!chemin || chemin === "/" || /\/Roadtriphelper\/?$/.test(chemin) || /\/alpha\/?$/.test(chemin)) return true;
     if (/\/index\.html$/.test(chemin) || chemin === "index.html") return true;
     if (/\/js\/version\.js$/.test(chemin) || chemin === "js/version.js") return true;
+    /* Scripts et styles : réseau d'abord, pour ne jamais servir un vieux app.js
+       avec un index.html neuf quand le réseau répond. Hors ligne : le cache. */
+    if (/\.(js|css)$/.test(chemin)) return true;
     if (/\/sw\.js$/.test(chemin)) return true;
     return false;
   }
@@ -217,7 +230,15 @@
   function installer(cacheApi, version) {
     var nom = nomCache(version);
     return cacheApi.open(nom).then(function (cache) {
-      return cache.addAll(FICHIERS);
+      /* cache: "reload" : on ignore le cache HTTP du navigateur (max-age=14400),
+         sinon la nouvelle version peut précharger les fichiers de l'ancienne. */
+      return cache.addAll(FICHIERS.map(function (fichier) {
+        try {
+          return new Request(fichier, { cache: "reload" });
+        } catch (error) {
+          return fichier;
+        }
+      }));
     }).then(function () {
       return nom;
     });

@@ -686,6 +686,7 @@
     var vu = {};
     var i, j, entree, nom, cle, alias, formes, lettre, item, sec;
     liste = liste || [];
+    if (Noms && typeof Noms.enregistrerAliasListe === "function") Noms.enregistrerAliasListe(liste);
     for (i = 0; i < liste.length; i++) {
       entree = liste[i] || {};
       nom = String(entree.nom || entree.n || "").replace(/\s+/g, " ").trim();
@@ -882,6 +883,7 @@
       vide: false,
       normalise: normalise,
       tokens: q.length,
+      dit: String(phrase || ""),
       candidats: meilleurs.slice(0, limite)
     };
   }
@@ -960,6 +962,25 @@
     };
   }
 
+  function mononymeAvecLa(trouvaille, top) {
+    if (!trouvaille || !top || trouvaille.tokens !== 1) return false;
+    var q = String(trouvaille.normalise || "").replace(/\s+/g, " ").trim();
+    if (!q) return false;
+    var nomTop = String(top.nom || "").replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+    if (nomTop.length !== 1) return false;
+    if (plierNom(top.nom, null) !== q) return false;
+    var ids = tokensIdentite(trouvaille.dit != null ? trouvaille.dit : "", outilsDe({}));
+    if (ids.length < 2) return false;
+    var autres = 0;
+    var i;
+    for (i = 0; i < ids.length; i++) {
+      if (ids[i].n === q) continue;
+      if (ids[i].n !== "la") return false;
+      autres++;
+    }
+    return autres > 0;
+  }
+
   function jugerEssentiel(trouvaille) {
     if (!trouvaille || trouvaille.vide) return { action: "refuser", raison: "vide", score: 0, marge: 0, nom: "", description: "" };
     var liste = trouvaille.candidats || [];
@@ -967,6 +988,19 @@
     var top = liste[0];
     var second = liste.length > 1 ? liste[1] : null;
     var marge = arrondir(top.score - (second ? second.score : 0));
+    /* « la » est un tic de parole retiré pour le score, mais gardé pour
+       l'identité : « la Shakira » donne un score exact sans identité.
+       Un mononyme dit exactement, avec seulement « la » en plus, est accepté. */
+    if (!top.complet && top.exact && mononymeAvecLa(trouvaille, top)) {
+      return {
+        action: "accepter",
+        raison: "seuil",
+        nom: top.nom,
+        description: top.desc || "",
+        score: top.score,
+        marge: marge
+      };
+    }
     if (!top.complet) {
       var familleEssentiel = nomFamilleSeul(trouvaille);
       if (familleEssentiel && familleEssentiel.action === "accepter") return familleEssentiel;
@@ -1038,9 +1072,15 @@
     var lettre = options.lettre || "";
     var counts = options.counts || null;
     var candidats = trouvaille && trouvaille.candidats ? trouvaille.candidats : [];
+    var ditExtrait = Noms && Noms.extractSpokenName
+      ? (Noms.extractSpokenName(options.phrase || "") || String(options.phrase || ""))
+      : String(options.phrase || "");
     function lettreOk(nom) {
       if (!lettre || !Noms || !Noms.firstNameMatches) return true;
-      return Noms.firstNameMatches(nom, lettre);
+      if (Noms.firstNameMatches(nom, lettre)) return true;
+      /* Nom dit dans la bonne lettre, officiel sous un autre prénom
+         (« Drake » → « Aubrey Drake Graham ») : la lettre reste bonne. */
+      return !!ditExtrait && Noms.firstNameMatches(ditExtrait, lettre);
     }
     function deja(nom) {
       return !!(counts && Noms && Noms.alreadySaid && Noms.alreadySaid(counts, nom));

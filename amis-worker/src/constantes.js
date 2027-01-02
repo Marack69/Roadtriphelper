@@ -11,6 +11,7 @@ export var PLAFOND_IP = 8;
 export var PLAFOND_DEMANDES = 12;
 export var PLAFOND_DEMANDES_IP = 60;
 export var PLAFOND_SALLES_HEURE = 6;
+export var PLAFOND_NOMS_IP = 300;
 export var POINTS_MAX = 9999;
 /* Surnoms automatiques : genre de chaque nom ("m" ou "f") et deux formes de chaque adjectif. */
 export var ANIMAUX = [

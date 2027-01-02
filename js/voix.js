@@ -493,7 +493,11 @@
     }
     if (decision.action === "accepter" && decision.nom) {
       var officiel = decision.nom;
-      var lettreOk = !lettre || !N || !N.firstNameMatches || N.firstNameMatches(officiel, lettre);
+      /* La lettre se juge sur le nom dit OU sur le nom officiel : « Drake »
+         (lettre D) reste bon même si l'officiel est « Aubrey Drake Graham »,
+         et « Derny Weaver » corrigé en « Sigourney Weaver » reste bon en S. */
+      var lettreOk = !lettre || !N || !N.firstNameMatches ||
+        N.firstNameMatches(officiel, lettre) || N.firstNameMatches(extraitDe(), lettre);
       var dit = !!(N && N.alreadySaid && etat.counts && N.alreadySaid(etat.counts, officiel));
       if (lettreOk && !dit) {
         return { action: "accepter", nom: officiel, description: decision.description || "", raison: "grok" };

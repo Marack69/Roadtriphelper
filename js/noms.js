@@ -190,7 +190,7 @@
       aliases: ["classique", "classic", "chaine", "chain"],
       scoreMode: "strict",
       chrono: false,
-      rules: "Le prénom suivant commence par la lettre du nom. Madonna, dernière lettre. Les accents ne comptent pas. Un nom vaut la somme Scrabble de ses lettres. Si le prénom et le nom commencent par la même lettre, comme Tina Turner, les points sont doublés. Un nom ambigu, Claudia demande qui c'est. Un nom ne compte qu'une fois par partie."
+      rules: "Le prénom suivant commence par l’initiale du nom de famille : Stallone donne S. Un nom d’un seul mot, comme Madonna, donne sa dernière lettre. Les accents ne comptent pas. Un nom vaut la somme Scrabble de ses lettres. Si le prénom et le nom commencent par la même lettre, comme Tina Turner, les points sont doublés. Si un nom peut désigner plusieurs personnes, Claudia demande de qui il s’agit. Un nom ne compte qu'une fois par partie."
     },
     {
       id: "contre",
@@ -1457,7 +1457,13 @@
     };
   }
 
-  function identityKey(fullName) {
+  /* Alias des listes locales : clé d'identité d'un alias → clé canonique
+     de la personne. Un alias partagé par deux personnes reste ambigu et
+     n'est pas relié. */
+  var ALIAS_IDENTITE = {};
+  var ALIAS_AMBIGUS = {};
+
+  function cleIdentiteBrute(fullName) {
     var tokens = tokenize(fullName);
     var parts = [];
     var i, bits, j, letters;
@@ -1470,6 +1476,59 @@
     }
     parts.sort();
     return parts.join(" ");
+  }
+
+  function identityKey(fullName) {
+    var brut = cleIdentiteBrute(fullName);
+    if (brut && Object.prototype.hasOwnProperty.call(ALIAS_IDENTITE, brut)) return ALIAS_IDENTITE[brut];
+    return brut;
+  }
+
+  function enregistrerAlias(nom, alias) {
+    var canon = cleIdentiteBrute(nom);
+    if (!canon || !alias || !alias.length) return 0;
+    if (Object.prototype.hasOwnProperty.call(ALIAS_IDENTITE, canon)) canon = ALIAS_IDENTITE[canon];
+    var ajoutes = 0;
+    var i, cle;
+    for (i = 0; i < alias.length; i++) {
+      cle = cleIdentiteBrute(alias[i]);
+      if (!cle || cle === canon) continue;
+      if (ALIAS_AMBIGUS[cle]) continue;
+      if (Object.prototype.hasOwnProperty.call(ALIAS_IDENTITE, cle)) {
+        if (ALIAS_IDENTITE[cle] !== canon) {
+          delete ALIAS_IDENTITE[cle];
+          ALIAS_AMBIGUS[cle] = 1;
+        }
+        continue;
+      }
+      ALIAS_IDENTITE[cle] = canon;
+      ajoutes++;
+    }
+    return ajoutes;
+  }
+
+  function enregistrerAliasListe(liste) {
+    var i, j, n = 0, e, officiels = {}, propres, autres;
+    if (!liste || !liste.length) return 0;
+    for (i = 0; i < liste.length; i++) {
+      e = liste[i];
+      if (e && e.nom) officiels[cleIdentiteBrute(e.nom)] = 1;
+    }
+    for (i = 0; i < liste.length; i++) {
+      e = liste[i];
+      if (!e || !e.nom || !Array.isArray(e.alias)) continue;
+      propres = cleIdentiteBrute(e.nom);
+      autres = [];
+      for (j = 0; j < e.alias.length; j++) {
+        var cle = cleIdentiteBrute(e.alias[j]);
+        /* Un alias qui est le nom officiel d'une autre personne
+           (Charlotte Brontë / « Emily Brontë ») ne relie pas les deux. */
+        if (cle && cle !== propres && officiels[cle]) continue;
+        autres.push(e.alias[j]);
+      }
+      n += enregistrerAlias(e.nom, autres);
+    }
+    return n;
   }
 
   function alreadySaid(counts, fullName) {
@@ -1704,6 +1763,8 @@
     awardedPoints: awardedPoints,
     claimCelebration: claimCelebration,
     identityKey: identityKey,
+    enregistrerAlias: enregistrerAlias,
+    enregistrerAliasListe: enregistrerAliasListe,
     billboardSlides: billboardSlides,
     billboardLine: billboardLine,
     safePhoto: safePhoto,

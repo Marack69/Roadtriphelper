@@ -221,6 +221,28 @@
     return out;
   }
 
+  /* Facile : tirage pondéré par la popularité (p ou sitelinks), au carré,
+     pour que les noms très connus sortent plus souvent que les moins connus. */
+  function choisirPondere(pool, alea) {
+    if (!pool || !pool.length) return null;
+    var poids = [];
+    var total = 0;
+    var i, p;
+    for (i = 0; i < pool.length; i++) {
+      p = typeof pool[i].p === "number" && pool[i].p > 0 ? pool[i].p : 1;
+      poids.push(p * p);
+      total += p * p;
+    }
+    var cible = tirer(alea) * total;
+    for (i = 0; i < pool.length; i++) {
+      cible -= poids[i];
+      if (cible < 0) return pool[i];
+    }
+    return pool[pool.length - 1];
+  }
+
+  var LETTRES_SANS_ECHEC_FACILE = { C: 1, D: 1, E: 1, P: 1 };
+
   function choisirParmi(pool, alea) {
     if (!pool || !pool.length) return null;
     var idx = Math.floor(tirer(alea) * pool.length);
@@ -261,10 +283,12 @@
     if (!pool.length) {
       return { ok: false, raison: "aucun", nom: "", desc: "", p: 0, elargi: false };
     }
-    if (tirer(options.alea) < tauxEchec(niveauId)) {
+    var lettreDite = options.lettre ? String(options.lettre).slice(0, 1).toUpperCase() : "";
+    var echecPermis = !(niveauId === "facile" && LETTRES_SANS_ECHEC_FACILE[lettreDite]);
+    if (echecPermis && tirer(options.alea) < tauxEchec(niveauId)) {
       return { ok: false, raison: "echec", nom: "", desc: "", p: 0, elargi: elargi };
     }
-    var choisi = choisirParmi(pool, options.alea);
+    var choisi = niveauId === "facile" ? choisirPondere(pool, options.alea) : choisirParmi(pool, options.alea);
     return {
       ok: true,
       raison: "trouve",
