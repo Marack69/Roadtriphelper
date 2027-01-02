@@ -15,6 +15,11 @@ compatibility_date = "2026-12-26"
 # Sans ces secrets, les routes /v1/auth répondent 503 « liaison non configurée ».
 # Rien n'est déployé depuis ce dépôt tant que database_id vaut A_REMPLIR.
 
+# Identifiant public Google Identity Services. Pas de secret client :
+# le navigateur envoie un jeton d'identité, le Worker vérifie la signature.
+[vars]
+GOOGLE_CLIENT_ID = "922092993365-n1tiuf54vbv0cnjbsevugeh8of5rur3m.apps.googleusercontent.com"
+
 [observability]
 enabled = true
 

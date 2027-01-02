@@ -34,6 +34,7 @@ import {
   ANIMAUX,
   COULEURS
 } from "./constantes.js";
+import { routeCompte, PLAFOND_QR_SONDE } from "./comptes.js";
 
 export { SallePartie };
 
@@ -282,6 +283,30 @@ async function plafondIp(env, ip, jour) {
   await purgerCompteurs(env, jour);
   cle = await hacherCompteur(env, jour, "creation:" + ip);
   return plafondCle(env, cle, jour, PLAFOND_IP);
+}
+
+async function plafondCompte(env, ip, jour) {
+  var cle;
+  if (!selIpPresent(env)) return false;
+  await purgerCompteurs(env, jour);
+  cle = await hacherCompteur(env, jour, "compte:" + ip);
+  return plafondCle(env, cle, jour, PLAFOND_IP);
+}
+
+async function plafondQrCreation(env, ip, jour) {
+  var cle;
+  if (!selIpPresent(env)) return false;
+  await purgerCompteurs(env, jour);
+  cle = await hacherCompteur(env, jour, "compte-qr-creation:" + ip);
+  return plafondCle(env, cle, jour, 30);
+}
+
+async function plafondQr(env, ip, jour) {
+  var cle;
+  if (!selIpPresent(env)) return false;
+  await purgerCompteurs(env, jour);
+  cle = await hacherCompteur(env, jour, "compte-qr:" + ip);
+  return plafondCle(env, cle, jour, PLAFOND_QR_SONDE);
 }
 
 async function plafondDemandes(env, profilId, ip, jour) {
@@ -838,6 +863,19 @@ export async function handleRequest(request, env) {
       return websocketSalle(request, env, origin, salleWs[1]);
     }
     if (path === "/v1/sante" && request.method === "GET") return json({ ok: true }, 200, origin);
+    if (path === "/compte" || path.indexOf("/compte/") === 0) {
+      var reponseCompte = await routeCompte(request, env, origin, path, {
+        json: json,
+        jourEst: jourEst,
+        ipDe: ipDe,
+        selIpPresent: selIpPresent,
+        refusSel: refusSel,
+        plafondCompte: plafondCompte,
+        plafondQrCreation: plafondQrCreation,
+        plafondQr: plafondQr
+      });
+      if (reponseCompte) return reponseCompte;
+    }
     if (path === "/v1/profil" && request.method === "POST") return creerProfil(request, env, origin);
     if (path === "/v1/profil" && request.method === "GET") return lireProfil(request, env, origin);
     if (path === "/v1/profil/age" && request.method === "POST") return confirmerAgeRoute(request, env, origin);
