@@ -4266,3 +4266,356 @@ body.setup-en-cours .claudia-presentation {
   color: #c5ced8;
   list-style: none;
 }
+
+
+/* --- Logo d'en-tête, accueil Mode du mois, panneau Autres modes, thèmes et safe-area --- */
+.site-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.site-logo {
+  width: clamp(32px, 4.6vh, 42px);
+  height: clamp(32px, 4.6vh, 42px);
+  border-radius: 9px;
+  flex: none;
+  display: block;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+
+/* Pied de page safe-area (Edge / mobile) et 100dvh */
+body {
+  min-height: 100dvh;
+}
+.wrap {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+}
+#panel-jeu {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.studio-credit {
+  flex: 0 0 auto;
+  margin-top: auto;
+  padding-top: 8px;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (min-width: 701px) and (max-height: 900px) {
+  .wrap {
+    padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Menu déroulant : défilement garanti jusqu'au code après Inviter des amis */
+.game-menu {
+  max-height: calc(100dvh - 88px - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 14px 14px calc(32px + env(safe-area-inset-bottom, 0px));
+}
+
+.theme-switch-bloc {
+  display: grid;
+  gap: 6px;
+}
+.theme-switch-bloc .eyebrow {
+  margin: 0;
+  font-size: 0.78rem;
+  color: #c5ced8;
+}
+.theme-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.theme-switch .btn {
+  min-height: 48px;
+  font-weight: 700;
+}
+
+/* Accueil allégé : grande tuile Mode du mois + bouton Autres modes */
+.tuile-mode-mois {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 20px;
+  border-radius: 18px;
+  border: 2px solid rgba(240, 196, 96, 0.78);
+  background: linear-gradient(160deg, rgba(44, 30, 18, 0.92), rgba(20, 14, 10, 0.94));
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.42);
+}
+.mois-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.mois-tete .eyebrow {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #f0d48a;
+}
+.mois-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(240, 180, 41, 0.22);
+  border: 1px solid rgba(240, 196, 96, 0.75);
+  color: #ffe8a8;
+  font-size: 0.88rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.mois-mode-nom {
+  margin: 0;
+  font-size: clamp(1.6rem, 4vh, 2.25rem);
+  font-weight: 800;
+  line-height: 1.12;
+  color: #ffffff;
+}
+.mois-ligne {
+  margin: 0;
+  font-size: clamp(1.02rem, 2.3vh, 1.25rem);
+  font-weight: 600;
+  line-height: 1.35;
+  color: #eef3f8;
+}
+.btn-mois-jouer {
+  margin-top: 4px;
+  min-height: 56px;
+  font-size: clamp(1.18rem, 2.6vh, 1.4rem);
+  font-weight: 800;
+}
+.btn-autres-modes {
+  min-height: 52px;
+  font-size: clamp(1rem, 2.2vh, 1.15rem);
+  font-weight: 700;
+}
+
+/* Panneau Autres modes */
+.panel-autres-modes {
+  position: fixed;
+  inset: 0;
+  z-index: 18;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 14px calc(16px + env(safe-area-inset-bottom, 0px));
+  background: rgba(5, 8, 14, 0.9);
+}
+.autres-modes-carte {
+  width: min(860px, 100%);
+  max-height: calc(100dvh - 32px - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 16px 18px 20px;
+  background: #18120d;
+  opacity: 1;
+}
+.autres-modes-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.autres-modes-tete h2 {
+  margin: 0;
+  font-size: clamp(1.3rem, 3.2vh, 1.8rem);
+}
+.menu-modes-options-bloc {
+  margin-top: 12px;
+  padding-top: 14px;
+  border-top: 2px solid rgba(240, 196, 96, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.menu-modes-options-bloc .eyebrow {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #f0d48a;
+}
+.menu-modes-options-bloc .mode-carte-option {
+  background: rgba(255, 255, 255, 0.04);
+  border-style: dashed;
+}
+
+@media (max-width: 700px) {
+  .tuile-mode-mois {
+    padding: 14px 16px;
+    gap: 8px;
+  }
+  .autres-modes-carte {
+    padding: 14px 12px 18px;
+  }
+  .panel-autres-modes .menu-modes-grille {
+    grid-template-columns: 1fr;
+  }
+  body.accueil-modes .btn-mois-jouer {
+    min-height: 52px;
+  }
+  body.accueil-modes .btn-autres-modes {
+    min-height: 48px;
+  }
+}
+
+/* ==========================================================================
+   THÈME HOCKEY (janvier) — aréna, glace, bandes, lumières
+   ========================================================================== */
+body[data-theme="hockey"] {
+  background-color: #081525;
+  background-image:
+    /* Ligne rouge centrale et lignes bleues de patinoire (très subtiles) */
+    linear-gradient(90deg, transparent 49.6%, rgba(220, 46, 56, 0.22) 49.6%, rgba(220, 46, 56, 0.22) 50.4%, transparent 50.4%),
+    linear-gradient(90deg, transparent 24.5%, rgba(56, 146, 232, 0.2) 24.5%, rgba(56, 146, 232, 0.2) 25.2%, transparent 25.2%, transparent 74.8%, rgba(56, 146, 232, 0.2) 74.8%, rgba(56, 146, 232, 0.2) 75.5%, transparent 75.5%),
+    /* Cercle de mise au jeu central */
+    radial-gradient(circle at 50% 62%, transparent 0 118px, rgba(56, 146, 232, 0.22) 118px 122px, transparent 122px),
+    /* Bande supérieure blanche/rouge d'aréna et reflet de glace */
+    linear-gradient(180deg, #071222 0%, #0d223d 34%, #153457 68%, #1c446c 100%);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  background-attachment: fixed;
+  font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+body[data-theme="hockey"]::before {
+  background:
+    /* Projecteurs d'aréna en haut */
+    radial-gradient(ellipse at 22% 0%, rgba(190, 236, 255, 0.28) 0%, rgba(105, 198, 255, 0.08) 38%, transparent 66%),
+    radial-gradient(ellipse at 78% 0%, rgba(190, 236, 255, 0.28) 0%, rgba(105, 198, 255, 0.08) 38%, transparent 66%),
+    /* Voile de lecture pour garder un contraste impeccable */
+    linear-gradient(180deg, rgba(6, 16, 30, 0.45), rgba(6, 18, 34, 0.32) 45%, rgba(6, 14, 26, 0.65));
+}
+/* Bande de patinoire discrète en haut de l'écran */
+body[data-theme="hockey"]::after {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  z-index: 6;
+  pointer-events: none;
+  background: linear-gradient(90deg, #1d6fe8 0% 32%, #f4f8fc 32% 35%, #d92638 35% 65%, #f4f8fc 65% 68%, #1d6fe8 68% 100%);
+}
+body[data-theme="hockey"] .torches {
+  display: none;
+}
+@media (min-width: 1100px) {
+  body[data-theme="hockey"] .wrap {
+    padding-left: 40px;
+    padding-right: 40px;
+    max-width: 1120px;
+    margin: 0 auto;
+  }
+}
+body[data-theme="hockey"] .lueur {
+  background: radial-gradient(circle, rgba(186, 234, 255, 0.55) 0%, rgba(74, 174, 255, 0.24) 34%, rgba(28, 92, 180, 0.1) 56%, transparent 74%);
+}
+body[data-theme="hockey"] h1,
+body[data-theme="hockey"] .turn,
+body[data-theme="hockey"] .letter,
+body[data-theme="hockey"] .billboard-line {
+  font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.01em;
+}
+body[data-theme="hockey"] .letter {
+  color: #e6f6ff;
+  text-shadow: 0 2px 20px rgba(72, 190, 255, 0.55);
+}
+body[data-theme="hockey"] .card,
+body[data-theme="hockey"] .billboard,
+body[data-theme="hockey"] .claudia-bubble,
+body[data-theme="hockey"] .game-menu {
+  background: linear-gradient(180deg, rgba(12, 30, 54, 0.88), rgba(8, 20, 38, 0.94));
+  border-color: rgba(122, 208, 255, 0.55);
+  box-shadow: 0 0 0 1px rgba(180, 232, 255, 0.16), 0 16px 32px rgba(2, 10, 22, 0.5);
+}
+body[data-theme="hockey"] .game-menu,
+body[data-theme="hockey"] .conditions-carte,
+body[data-theme="hockey"] .autres-modes-carte,
+body[data-theme="hockey"] #panel-comment .comment-carte {
+  background: #0b1c33;
+  border: 2px solid rgba(122, 208, 255, 0.65);
+}
+body[data-theme="hockey"] .menu-fab {
+  border-color: rgba(122, 208, 255, 0.82);
+  background: rgba(10, 24, 44, 0.92);
+  color: #cdeeff;
+}
+/* Cadres style tableau d'aréna / bande de glace */
+body[data-theme="hockey"] .cadre {
+  border-radius: 16px;
+  border: 2px solid rgba(154, 220, 255, 0.72);
+  background: linear-gradient(180deg, rgba(16, 40, 70, 0.92), rgba(8, 22, 42, 0.96));
+  box-shadow: inset 0 3px 0 #d92638, 0 8px 22px rgba(2, 12, 28, 0.55);
+  overflow: hidden;
+}
+body[data-theme="hockey"] .cadre-png {
+  opacity: 0;
+  pointer-events: none;
+}
+body[data-theme="hockey"] .cadre-ouverture {
+  inset: 4px;
+  border-radius: 12px;
+}
+/* Tuile Mode du mois en Hockey */
+body[data-theme="hockey"] .tuile-mode-mois {
+  background:
+    linear-gradient(135deg, rgba(17, 46, 82, 0.95) 0%, rgba(10, 27, 50, 0.96) 65%, rgba(28, 18, 34, 0.95) 100%);
+  border: 2px solid rgba(130, 214, 255, 0.82);
+  box-shadow: inset 0 4px 0 #d92638, 0 16px 34px rgba(2, 10, 24, 0.55);
+}
+body[data-theme="hockey"] .mois-tete .eyebrow {
+  color: #9edcff;
+}
+body[data-theme="hockey"] .mois-badge {
+  background: #d92638;
+  border-color: #ff8c96;
+  color: #ffffff;
+}
+body[data-theme="hockey"] .btn-mois-jouer {
+  background: linear-gradient(180deg, #ffd147, #f5a623);
+  color: #0b1626;
+  border-color: #ffe388;
+}
+body[data-theme="hockey"] .btn-autres-modes {
+  background: rgba(12, 32, 58, 0.9);
+  border: 2px solid rgba(130, 214, 255, 0.65);
+  color: #eaf7ff;
+}
+body[data-theme="hockey"] .mode-carte {
+  background: rgba(11, 28, 50, 0.92);
+  border-color: rgba(122, 208, 255, 0.62);
+}
+body[data-theme="hockey"] .mode-carte-nom {
+  color: #9edcff;
+}
+body[data-theme="hockey"] .menu-modes-options-bloc {
+  border-top-color: rgba(122, 208, 255, 0.42);
+}
+body[data-theme="hockey"] .menu-modes-options-bloc .eyebrow {
+  color: #9edcff;
+}
+body[data-theme="hockey"] .mode-option-etat {
+  border-color: rgba(130, 214, 255, 0.72);
+  color: #bce6ff;
+}
+body[data-theme="hockey"] .mode-option-etat.is-on,
+body[data-theme="hockey"] .lang-on {
+  background: #7ad7ff;
+  color: #071525;
+  border-color: #7ad7ff;
+}
+body[data-theme="hockey"] .studio-credit {
+  color: #b7d6ee;
+}

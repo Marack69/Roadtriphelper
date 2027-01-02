@@ -43,7 +43,8 @@
     var actif = !!(setup || (game && game.started));
     var finie = !!(game && game.finished && !game.started);
     var ids, i, aides;
-    if (titre) titre.textContent = window.Phrases ? window.Phrases.t("modesTitle") : "Modes";
+    if (titre) titre.textContent = langModes() === "en" ? "Other modes" : "Autres modes";
+    peindreModeDuMois();
     if (window.Modes && window.Modes.ids) {
       ids = window.Modes.ids();
       for (i = 0; i < ids.length; i++) peindreCarteMode(ids[i]);
@@ -56,6 +57,7 @@
     if ($("btn-comment-ecouter")) $("btn-comment-ecouter").textContent = window.Phrases ? window.Phrases.t("listenCard") : "Écouter";
     if ($("btn-comment-passer")) $("btn-comment-passer").textContent = langModes() === "en" ? "Got it" : "J'ai compris";
     if (menu) menu.hidden = actif || finie || jeu().roomRole() === "guest" || jeu().pendingJoin();
+    if (menu && menu.hidden) fermerAutresModes();
     document.body.classList.toggle("accueil-modes", !!(menu && !menu.hidden));
     peindreEtatOption("sens-inverse", "sens-inverse-etat");
     peindreEtatOption("vote-passagers-opt", "vote-passagers-etat");
@@ -65,6 +67,51 @@
   }
 
   var modeSelectionne = "";
+
+  function peindreModeDuMois() {
+    var en = langModes() === "en";
+    var mois = window.Themes && window.Themes.lireMoisCourant
+      ? window.Themes.lireMoisCourant()
+      : { categorie: "hockey", mode: "classique", libelleFr: "Les joueurs de hockey valent double!", libelleEn: "Hockey players are worth double!", nomFr: "Hockey", nomEn: "Hockey" };
+    var idMode = window.Themes && window.Themes.modeIdJeu ? window.Themes.modeIdJeu(mois.mode) : "chaine";
+    var nomMode = window.Modes && window.Modes.nom ? window.Modes.nom(idMode, en ? "en" : "fr") : (en ? "Classic" : "Classique");
+    var kicker = document.getElementById("mois-kicker");
+    var badge = document.getElementById("mois-categorie-badge");
+    var nomEl = document.getElementById("mois-mode-nom");
+    var ligneEl = document.getElementById("mois-categorie-ligne");
+    var btnJouer = document.getElementById("btn-mode-mois");
+    var btnAutres = document.getElementById("btn-autres-modes");
+    var btnFermer = document.getElementById("btn-autres-modes-fermer");
+    var optTitre = document.getElementById("menu-options-titre");
+    if (kicker) kicker.textContent = en ? "Mode of the month" : "Mode du mois";
+    if (badge) badge.textContent = en ? (mois.nomEn || "Hockey") : (mois.nomFr || "Hockey");
+    if (nomEl) nomEl.textContent = nomMode || (en ? "Classic" : "Classique");
+    if (ligneEl) ligneEl.textContent = en ? mois.libelleEn : mois.libelleFr;
+    if (btnJouer) btnJouer.textContent = en ? "Play" : "Jouer";
+    if (btnAutres) btnAutres.textContent = en ? "Other modes…" : "Autres modes…";
+    if (btnFermer) btnFermer.textContent = en ? "Close" : "Fermer";
+    if (optTitre) optTitre.textContent = en ? "Options" : "Options";
+  }
+
+  function ouvrirAutresModes() {
+    var panel = document.getElementById("panel-autres-modes");
+    var btn = document.getElementById("btn-autres-modes");
+    if (!panel) return;
+    panel.hidden = false;
+    if (btn) btn.setAttribute("aria-expanded", "true");
+    document.body.classList.add("autres-modes-ouvert");
+    var fermer = document.getElementById("btn-autres-modes-fermer");
+    if (fermer && typeof fermer.focus === "function") fermer.focus();
+  }
+
+  function fermerAutresModes() {
+    var panel = document.getElementById("panel-autres-modes");
+    var btn = document.getElementById("btn-autres-modes");
+    if (!panel || panel.hidden) return;
+    panel.hidden = true;
+    if (btn) btn.setAttribute("aria-expanded", "false");
+    document.body.classList.remove("autres-modes-ouvert");
+  }
 
   function peindrePresentationClaudia() {
     var el = document.getElementById("claudia-presentation");
@@ -103,6 +150,27 @@
         if (!carte || carte.classList.contains("mode-carte-option")) return;
         if (event.target.closest && event.target.closest(".mode-carte-aide")) return;
         marquerModeSelectionne(carte.getAttribute("data-mode"));
+        fermerAutresModes();
+      });
+    }
+    var btnAutres = document.getElementById("btn-autres-modes");
+    if (btnAutres && !btnAutres.getAttribute("data-autres")) {
+      btnAutres.setAttribute("data-autres", "1");
+      btnAutres.addEventListener("click", ouvrirAutresModes);
+    }
+    var btnFermer = document.getElementById("btn-autres-modes-fermer");
+    if (btnFermer && !btnFermer.getAttribute("data-autres")) {
+      btnFermer.setAttribute("data-autres", "1");
+      btnFermer.addEventListener("click", fermerAutresModes);
+    }
+    var panelAutres = document.getElementById("panel-autres-modes");
+    if (panelAutres && !panelAutres.getAttribute("data-autres")) {
+      panelAutres.setAttribute("data-autres", "1");
+      panelAutres.addEventListener("click", function (event) {
+        if (event.target === panelAutres) fermerAutresModes();
+      });
+      document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && !panelAutres.hidden) fermerAutresModes();
       });
     }
     var transcript = document.getElementById("enroll-transcript");
@@ -173,6 +241,9 @@
     peindreMenuModes: peindreMenuModes,
     peindreBoutonPartie: peindreBoutonPartie,
     texteBulleAccueil: texteBulleAccueil,
-    marquerModeSelectionne: marquerModeSelectionne
+    marquerModeSelectionne: marquerModeSelectionne,
+    peindreModeDuMois: peindreModeDuMois,
+    ouvrirAutresModes: ouvrirAutresModes,
+    fermerAutresModes: fermerAutresModes
   };
 })(typeof window !== "undefined" ? window : this);
