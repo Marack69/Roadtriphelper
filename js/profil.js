@@ -569,6 +569,10 @@
       } else {
         ecrireBrut(JSON.stringify(memoire));
       }
+      try {
+        if (storage && typeof storage.removeItem === "function") storage.removeItem("kekun-fiche-avatars-v1");
+        else if (storage && typeof storage.setItem === "function") storage.setItem("kekun-fiche-avatars-v1", "");
+      } catch (error) { /* plein ou interdit */ }
       return true;
     }
 

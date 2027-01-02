@@ -298,5 +298,17 @@
     assert.strictEqual(K.fiche.lire().nomsFavoris.length, 0);
   });
 
+  test("effacer mes données efface aussi les avatars", function () {
+    var store = fauxStockage();
+    var magasin = Profil.openLocal(store);
+    magasin.creer("Éric");
+    store.setItem("kekun-fiche-avatars-v1", JSON.stringify({ "éric": "etoile" }));
+    store.setItem("rth-langue", "fr");
+    assert.strictEqual(magasin.effacer(), true);
+    assert.strictEqual(store.getItem(Profil.KEY), null);
+    assert.strictEqual(store.getItem("kekun-fiche-avatars-v1"), null);
+    assert.strictEqual(store.getItem("rth-langue"), "fr");
+  });
+
   console.log("PASS " + total);
 })();
