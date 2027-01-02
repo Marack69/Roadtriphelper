@@ -61,7 +61,7 @@
     document.body.classList.toggle("accueil-modes", !!(menu && !menu.hidden));
     peindreEtatOption("sens-inverse", "sens-inverse-etat");
     peindreEtatOption("vote-passagers-opt", "vote-passagers-etat");
-    peindrePresentationClaudia();
+    peindrePresentateur();
     marquerModeSelectionne(modeSelectionne);
     cacherTranscriptVide();
   }
@@ -113,10 +113,78 @@
     document.body.classList.remove("autres-modes-ouvert");
   }
 
+  var CLE_PRESENTATEUR = "kekun.presentateur";
+
+  function lirePresentateur() {
+    var brut = null;
+    var id = "";
+    if (window.Presentateurs && typeof window.Presentateurs.courant === "function") {
+      try { brut = window.Presentateurs.courant(); } catch (error) { brut = null; }
+    }
+    if (brut && typeof brut === "object") id = String(brut.id || "");
+    else if (typeof brut === "string") id = brut;
+    if (!id) {
+      try { id = localStorage.getItem(CLE_PRESENTATEUR) || ""; } catch (error) { id = ""; }
+    }
+    id = id.toLowerCase() === "max" ? "max" : "claudia";
+    if (id === "max") {
+      return {
+        id: "max",
+        nom: (brut && brut.nom) ? String(brut.nom) : "Max",
+        portrait: (brut && brut.portrait) ? String(brut.portrait) : "assets/presentateur-max/portrait.jpg",
+        aVideo: !!(brut && brut.aVideo === true)
+      };
+    }
+    return {
+      id: "claudia",
+      nom: (brut && brut.nom) ? String(brut.nom) : "Claudia",
+      portrait: (brut && brut.portrait) ? String(brut.portrait) : "assets/claudia/portrait.jpg",
+      aVideo: true
+    };
+  }
+
+  function definirPresentateur(id) {
+    var val = String(id || "").toLowerCase() === "max" ? "max" : "claudia";
+    if (window.Presentateurs && typeof window.Presentateurs.definir === "function") {
+      try { window.Presentateurs.definir(val); } catch (error) {}
+    }
+    try { localStorage.setItem(CLE_PRESENTATEUR, val); } catch (error) {}
+    peindrePresentateur();
+    if (window.Kekun && window.Kekun.ecouteTour && window.Kekun.ecouteTour.parole &&
+        typeof window.Kekun.ecouteTour.parole.playPortraitClip === "function") {
+      window.Kekun.ecouteTour.parole.playPortraitClip("idle", false, null);
+    }
+    return val;
+  }
+
+  function peindrePresentateur() {
+    var info = lirePresentateur();
+    var en = langModes() === "en";
+    var lblSetup = document.getElementById("setup-presentateur-label");
+    var lblPref = document.getElementById("pref-presentateur-label");
+    if (lblSetup) lblSetup.textContent = en ? "Host" : "Présentateur";
+    if (lblPref) lblPref.textContent = en ? "Host" : "Présentateur";
+    var btns = document.querySelectorAll("[data-presentateur-choix]");
+    var i, btn, actif;
+    for (i = 0; i < btns.length; i++) {
+      btn = btns[i];
+      actif = btn.getAttribute("data-presentateur-choix") === info.id;
+      btn.setAttribute("aria-pressed", actif ? "true" : "false");
+      btn.classList.toggle("lang-on", actif);
+    }
+    peindrePresentationClaudia();
+  }
+
   function peindrePresentationClaudia() {
     var el = document.getElementById("claudia-presentation");
     if (!el) return;
-    el.textContent = langModes() === "en" ? "This is Claudia, the host of KeKun." : "Voici Claudia, l'animatrice de KeKun.";
+    var info = lirePresentateur();
+    var en = langModes() === "en";
+    if (info.id === "max") {
+      el.textContent = en ? "This is Max, the host of KeKun." : "Voici Max, l'animateur de KeKun.";
+    } else {
+      el.textContent = en ? "This is Claudia, the host of KeKun." : "Voici Claudia, l'animatrice de KeKun.";
+    }
   }
 
   function marquerModeSelectionne(id) {
@@ -173,6 +241,17 @@
         if (event.key === "Escape" && !panelAutres.hidden) fermerAutresModes();
       });
     }
+    var btnsPres = document.querySelectorAll("[data-presentateur-choix]");
+    for (var p = 0; p < btnsPres.length; p++) {
+      (function (b) {
+        if (b.getAttribute("data-pres-bind")) return;
+        b.setAttribute("data-pres-bind", "1");
+        b.addEventListener("click", function () {
+          definirPresentateur(b.getAttribute("data-presentateur-choix"));
+        });
+      })(btnsPres[p]);
+    }
+    peindrePresentateur();
     var transcript = document.getElementById("enroll-transcript");
     if (transcript && window.MutationObserver) {
       var obs = new MutationObserver(cacherTranscriptVide);
@@ -244,6 +323,9 @@
     marquerModeSelectionne: marquerModeSelectionne,
     peindreModeDuMois: peindreModeDuMois,
     ouvrirAutresModes: ouvrirAutresModes,
-    fermerAutresModes: fermerAutresModes
+    fermerAutresModes: fermerAutresModes,
+    lirePresentateur: lirePresentateur,
+    definirPresentateur: definirPresentateur,
+    peindrePresentateur: peindrePresentateur
   };
 })(typeof window !== "undefined" ? window : this);

@@ -616,7 +616,12 @@
     else if (etat === "ecoute") text = "À TOI DE PARLER";
     else if (etat === "cherche") text = "Je recherche…";
     else if (etat === "reflechit") text = window.Phrases ? window.Phrases.t("thinking") : "Je cherche";
-    else if (etat === "parle") text = "CLAUDIA PARLE…";
+    else if (etat === "parle") {
+      var presParle = window.Kekun && window.Kekun.ecrans && window.Kekun.ecrans.accueil && window.Kekun.ecrans.accueil.lirePresentateur
+        ? window.Kekun.ecrans.accueil.lirePresentateur()
+        : { id: "claudia", nom: "Claudia" };
+      text = presParle.id === "max" ? "MAX PARLE…" : "CLAUDIA PARLE…";
+    }
     labels = document.querySelectorAll(".mic-label");
     for (i = 0; i < labels.length; i++) labels[i].textContent = text;
     btn = $("btn-mic-game");
@@ -626,6 +631,50 @@
       btn.setAttribute("aria-pressed", etat === "ecoute" ? "true" : "false");
     }
     if (phone) phone.setAttribute("data-etat", etat || "neutre");
+  }
+
+  function montrerPortraitPresentateurFixe(info) {
+    var J = Kekun.jeu;
+    var $ = J.$;
+    var video = $("portrait-video");
+    var photo = $("portrait-photo");
+    var repli = $("portrait-repli");
+    if (video) {
+      try { video.pause(); } catch (error) {}
+      video.hidden = true;
+    }
+    if (!photo || !repli) return;
+    var src = window.Version ? window.Version.asset(info.portrait) : info.portrait;
+    photo.alt = info.nom || "Max";
+    var initEl = repli.querySelector(".portrait-repli-initiale");
+    var nomEl = repli.querySelector(".portrait-repli-nom");
+    if (initEl) initEl.textContent = (info.nom || "M").charAt(0).toUpperCase();
+    if (nomEl) nomEl.textContent = info.nom || "Max";
+    if (photo.getAttribute("data-src-tente") === src && photo.getAttribute("data-etat-img") === "err") {
+      photo.hidden = true;
+      repli.hidden = false;
+      return;
+    }
+    photo.onload = function () {
+      photo.setAttribute("data-etat-img", "ok");
+      photo.hidden = false;
+      repli.hidden = true;
+    };
+    photo.onerror = function () {
+      photo.setAttribute("data-etat-img", "err");
+      photo.hidden = true;
+      repli.hidden = false;
+    };
+    if (photo.getAttribute("data-src-tente") !== src) {
+      photo.setAttribute("data-src-tente", src);
+      photo.setAttribute("data-etat-img", "charge");
+      photo.hidden = true;
+      repli.hidden = false;
+      photo.src = src;
+    } else if (photo.getAttribute("data-etat-img") === "ok") {
+      photo.hidden = false;
+      repli.hidden = true;
+    }
   }
 
   function playPortraitClip(clip, thenIdle, done) {
@@ -638,6 +687,16 @@
     if (frame) frame.classList.remove("is-away");
     var empty = frame ? frame.querySelector(".portrait-empty") : null;
     if (empty) empty.hidden = true;
+    var infoPres = window.Kekun && window.Kekun.ecrans && window.Kekun.ecrans.accueil && window.Kekun.ecrans.accueil.lirePresentateur
+      ? window.Kekun.ecrans.accueil.lirePresentateur()
+      : { id: "claudia", nom: "Claudia", portrait: "assets/claudia/portrait.jpg", aVideo: true };
+    if (!infoPres.aVideo) {
+      montrerPortraitPresentateurFixe(infoPres);
+      if (done) done();
+      return;
+    }
+    if ($("portrait-photo")) $("portrait-photo").hidden = true;
+    if ($("portrait-repli")) $("portrait-repli").hidden = true;
     video.hidden = false;
     if (mouvementReduit()) {
       montrerPortraitFixe();
