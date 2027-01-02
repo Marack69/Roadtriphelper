@@ -359,6 +359,7 @@ async function main() {
   await essaisLiaison();
   await essaisPresenceEtSalles();
   await essaisAgeEtPlafondDemandes();
+  await essaisErreurD1();
 
   if (failed) {
     console.error(failed + " echec(s) / " + total);
@@ -1640,3 +1641,29 @@ essaisNoms().then(function () {
   process.exit(1);
 });
 
+
+/* Erreurs D1 : les promesses rejetées des gestionnaires doivent atteindre le catch (return await)
+   et une limite D1 répond 503 d1_quota avec Retry-After jusqu'à 00:00 UTC, en JSON avec CORS. */
+async function essaisErreurD1() {
+  function baseQuiEchoue(message) {
+    var echec = function () { return Promise.reject(new Error(message)); };
+    var stmt = { bind: function () { return stmt; }, first: echec, all: echec, run: echec };
+    return { prepare: function () { return stmt; }, batch: echec, exec: echec };
+  }
+  var avant = Date.now();
+  var res = await handleRequest(req("POST", "/v1/profil", { origin: ORIGINE, ip: "4.4.4.4", body: {} }), { DB: baseQuiEchoue("D1_ERROR: Your account has exceeded D1's free tier daily row write limit."), SEL_IP: "sel-test-amis" });
+  var corps = await jsonDe(res);
+  expect("quota D1 : 503", corps.status, 503);
+  expect("quota D1 : code d1_quota", corps.data.code, "d1_quota");
+  expect("quota D1 : CORS", corps.origin, ORIGINE);
+  var retry = Number(res.headers.get("Retry-After"));
+  var reste = Math.ceil((86400000 - (avant % 86400000)) / 1000);
+  expect("quota D1 : Retry-After jusqu'à 00:00 UTC", retry >= reste - 5 && retry <= reste + 1 && retry <= 86400, true);
+  var res2 = await handleRequest(req("POST", "/v1/profil", { origin: ORIGINE, ip: "4.4.4.4", body: {} }), { DB: baseQuiEchoue("too many requests, limit exceeded"), SEL_IP: "sel-test-amis" });
+  expect("quota D1 sur création : 503", res2.status, 503);
+  var res3 = await handleRequest(req("POST", "/v1/profil", { origin: ORIGINE, ip: "4.4.4.4", body: {} }), { DB: baseQuiEchoue("D1_ERROR: no such table: profils"), SEL_IP: "sel-test-amis" });
+  var corps3 = await jsonDe(res3);
+  expect("autre erreur D1 : 500 JSON", corps3.status, 500);
+  expect("autre erreur D1 : CORS", corps3.origin, ORIGINE);
+  expect("autre erreur D1 : message interne", corps3.data.erreur, "erreur interne");
+}

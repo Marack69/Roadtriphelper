@@ -899,11 +899,11 @@ export async function handleRequest(request, env) {
   try {
     var salleWs = /^\/v1\/salle\/([^/]+)\/ws$/.exec(path);
     if (salleWs && request.headers.get("Upgrade") === "websocket") {
-      return websocketSalle(request, env, origin, salleWs[1]);
+      return await websocketSalle(request, env, origin, salleWs[1]);
     }
     if (path === "/v1/sante" && request.method === "GET") return json({ ok: true }, 200, origin);
     if (path === "/noms/verifier" && (request.method === "POST" || request.method === "GET")) {
-      return routeVerifierNom(request, env, origin, {
+      return await routeVerifierNom(request, env, origin, {
         json: json,
         ipDe: ipDe,
         limiteNoms: limiteNoms
@@ -920,39 +920,39 @@ export async function handleRequest(request, env) {
         plafondQrCreation: plafondQrCreation,
         plafondQr: plafondQr
       });
-      if (reponseCompte) return reponseCompte;
+      if (reponseCompte) return await reponseCompte;
     }
-    if (path === "/v1/profil" && request.method === "POST") return creerProfil(request, env, origin);
-    if (path === "/v1/profil" && request.method === "GET") return lireProfil(request, env, origin);
-    if (path === "/v1/profil/age" && request.method === "POST") return confirmerAgeRoute(request, env, origin);
+    if (path === "/v1/profil" && request.method === "POST") return await creerProfil(request, env, origin);
+    if (path === "/v1/profil" && request.method === "GET") return await lireProfil(request, env, origin);
+    if (path === "/v1/profil/age" && request.method === "POST") return await confirmerAgeRoute(request, env, origin);
     if ((path === "/v1/profil" && request.method === "PATCH") || (path === "/v1/profil/surnom" && request.method === "POST")) {
-      return changerSurnom(request, env, origin);
+      return await changerSurnom(request, env, origin);
     }
-    if (path === "/v1/profil" && request.method === "DELETE") return supprimerProfil(request, env, origin);
-    if (path === "/v1/demandes" && request.method === "POST") return demanderAmi(request, env, origin);
-    if (path === "/v1/demandes" && request.method === "GET") return listerDemandes(request, env, origin);
-    if (path === "/v1/demandes/accepter" && request.method === "POST") return repondreDemande(request, env, origin, true);
-    if (path === "/v1/demandes/refuser" && request.method === "POST") return repondreDemande(request, env, origin, false);
-    if (path === "/v1/amis" && request.method === "GET") return listerAmis(request, env, origin);
-    if (path === "/v1/amis/retirer" && request.method === "POST") return retirerAmi(request, env, origin);
-    if (path === "/v1/presence" && request.method === "POST") return battrePresence(request, env, origin);
-    if (path === "/v1/presence" && request.method === "GET") return lirePresenceAmis(request, env, origin);
-    if (path === "/v1/salle" && request.method === "POST") return creerSalle(request, env, origin);
+    if (path === "/v1/profil" && request.method === "DELETE") return await supprimerProfil(request, env, origin);
+    if (path === "/v1/demandes" && request.method === "POST") return await demanderAmi(request, env, origin);
+    if (path === "/v1/demandes" && request.method === "GET") return await listerDemandes(request, env, origin);
+    if (path === "/v1/demandes/accepter" && request.method === "POST") return await repondreDemande(request, env, origin, true);
+    if (path === "/v1/demandes/refuser" && request.method === "POST") return await repondreDemande(request, env, origin, false);
+    if (path === "/v1/amis" && request.method === "GET") return await listerAmis(request, env, origin);
+    if (path === "/v1/amis/retirer" && request.method === "POST") return await retirerAmi(request, env, origin);
+    if (path === "/v1/presence" && request.method === "POST") return await battrePresence(request, env, origin);
+    if (path === "/v1/presence" && request.method === "GET") return await lirePresenceAmis(request, env, origin);
+    if (path === "/v1/salle" && request.method === "POST") return await creerSalle(request, env, origin);
     var salleMatch = /^\/v1\/salle\/([^/]+)(?:\/(rejoindre|nom|etat|retirer|ouvrir|fermer|ticket|connecter|deconnecter|arbitrage|depuis))?$/.exec(path);
     if (salleMatch) {
       var salleId = salleMatch[1];
       var salleAction = salleMatch[2] || "";
-      if (!salleAction && request.method === "GET") return relayerSalle(request, env, origin, salleId);
-      if (salleAction === "depuis" && request.method === "GET") return relayerSalle(request, env, origin, salleId);
-      if (salleAction === "ticket" && request.method === "POST") return ticketSalle(request, env, origin, salleId);
-      if (salleAction === "rejoindre" && request.method === "POST") return relayerSalle(request, env, origin, salleId, { type: "rejoindre" });
-      if (salleAction === "connecter" && request.method === "POST") return relayerSalle(request, env, origin, salleId, { type: "connecter" });
-      if (salleAction === "deconnecter" && request.method === "POST") return relayerSalle(request, env, origin, salleId, { type: "deconnecter" });
+      if (!salleAction && request.method === "GET") return await relayerSalle(request, env, origin, salleId);
+      if (salleAction === "depuis" && request.method === "GET") return await relayerSalle(request, env, origin, salleId);
+      if (salleAction === "ticket" && request.method === "POST") return await ticketSalle(request, env, origin, salleId);
+      if (salleAction === "rejoindre" && request.method === "POST") return await relayerSalle(request, env, origin, salleId, { type: "rejoindre" });
+      if (salleAction === "connecter" && request.method === "POST") return await relayerSalle(request, env, origin, salleId, { type: "connecter" });
+      if (salleAction === "deconnecter" && request.method === "POST") return await relayerSalle(request, env, origin, salleId, { type: "deconnecter" });
       if (salleAction === "nom" && request.method === "POST") {
         var corpsNom = await lireCorps(request);
         if (corpsNom.trop) return json({ erreur: "corps trop grand" }, 413, origin);
         if (corpsNom.invalide) return json({ erreur: "json invalide" }, 400, origin);
-        return relayerSalle(request, env, origin, salleId, {
+        return await relayerSalle(request, env, origin, salleId, {
           type: "nom",
           nom: corpsNom.nom,
           points: corpsNom.points,
@@ -963,13 +963,13 @@ export async function handleRequest(request, env) {
         var corpsEtat = await lireCorps(request);
         if (corpsEtat.trop) return json({ erreur: "corps trop grand" }, 413, origin);
         if (corpsEtat.invalide) return json({ erreur: "json invalide" }, 400, origin);
-        return relayerSalle(request, env, origin, salleId, { type: "etat", etat: corpsEtat.etat || corpsEtat });
+        return await relayerSalle(request, env, origin, salleId, { type: "etat", etat: corpsEtat.etat || corpsEtat });
       }
       if (salleAction === "arbitrage" && request.method === "POST") {
         var corpsArb = await lireCorps(request);
         if (corpsArb.trop) return json({ erreur: "corps trop grand" }, 413, origin);
         if (corpsArb.invalide) return json({ erreur: "json invalide" }, 400, origin);
-        return relayerSalle(request, env, origin, salleId, {
+        return await relayerSalle(request, env, origin, salleId, {
           type: "arbitrage",
           accepte: corpsArb.accepte === true,
           nom: corpsArb.nom,
@@ -980,25 +980,25 @@ export async function handleRequest(request, env) {
         var corpsRet = await lireCorps(request);
         if (corpsRet.trop) return json({ erreur: "corps trop grand" }, 413, origin);
         if (corpsRet.invalide) return json({ erreur: "json invalide" }, 400, origin);
-        return relayerSalle(request, env, origin, salleId, { type: "retirer", id: corpsRet.id });
+        return await relayerSalle(request, env, origin, salleId, { type: "retirer", id: corpsRet.id });
       }
       if (salleAction === "ouvrir" && request.method === "POST") {
         var corpsOuv = await lireCorps(request);
         if (corpsOuv.trop) return json({ erreur: "corps trop grand" }, 413, origin);
         if (corpsOuv.invalide) return json({ erreur: "json invalide" }, 400, origin);
-        return relayerSalle(request, env, origin, salleId, { type: "ouvrir", ouverte: corpsOuv.ouverte !== false });
+        return await relayerSalle(request, env, origin, salleId, { type: "ouvrir", ouverte: corpsOuv.ouverte !== false });
       }
-      if (salleAction === "fermer" && request.method === "POST") return relayerSalle(request, env, origin, salleId, { type: "fermer" });
+      if (salleAction === "fermer" && request.method === "POST") return await relayerSalle(request, env, origin, salleId, { type: "fermer" });
     }
-    if (path === "/v1/defi" && request.method === "POST") return envoyerDefi(request, env, origin);
-    if (path === "/v1/classement/jour" && request.method === "GET") return classement(request, env, origin, "jour");
-    if (path === "/v1/classement/semaine" && request.method === "GET") return classement(request, env, origin, "semaine");
-    if (path === "/v1/auth" && request.method === "GET") return lireLiaisonsRoute(request, env, origin, profilAuth, json);
+    if (path === "/v1/defi" && request.method === "POST") return await envoyerDefi(request, env, origin);
+    if (path === "/v1/classement/jour" && request.method === "GET") return await classement(request, env, origin, "jour");
+    if (path === "/v1/classement/semaine" && request.method === "GET") return await classement(request, env, origin, "semaine");
+    if (path === "/v1/auth" && request.method === "GET") return await lireLiaisonsRoute(request, env, origin, profilAuth, json);
     if (path === "/v1/auth/facebook/suppression" && request.method === "POST") {
-      return suppressionFacebook(request, env, json, jourEst);
+      return await suppressionFacebook(request, env, json, jourEst);
     }
     if (path === "/v1/auth/suppression" && request.method === "GET") {
-      return statutSuppression(request, env, origin, json);
+      return await statutSuppression(request, env, origin, json);
     }
     var authMatch = /^\/v1\/auth\/([^/]+)(?:\/(debut|retour))?$/.exec(path);
     if (authMatch) {
@@ -1006,18 +1006,31 @@ export async function handleRequest(request, env) {
       var action = authMatch[2] || "";
       if (!fournisseur) return json({ erreur: "fournisseur inconnu" }, 404, origin);
       if (action === "debut" && request.method === "POST") {
-        return creerTicket(request, env, origin, fournisseur, profilAuth, json, jourEst);
+        return await creerTicket(request, env, origin, fournisseur, profilAuth, json, jourEst);
       }
-      if (action === "debut" && request.method === "GET") return debutOauth(request, env, fournisseur, json, jourEst);
-      if (action === "retour" && request.method === "GET") return retourOauth(request, env, fournisseur, jourEst);
+      if (action === "debut" && request.method === "GET") return await debutOauth(request, env, fournisseur, json, jourEst);
+      if (action === "retour" && request.method === "GET") return await retourOauth(request, env, fournisseur, jourEst);
       if (!action && request.method === "DELETE") {
-        return delierRoute(request, env, origin, fournisseur, profilAuth, json);
+        return await delierRoute(request, env, origin, fournisseur, profilAuth, json);
       }
     }
     return json({ erreur: "route inconnue" }, 404, origin);
   } catch (error) {
+    var messageErreur = String((error && error.message) || error || "");
+    if (/limit|exceeded/i.test(messageErreur)) {
+      var reponseQuota = json({ erreur: "service temporairement indisponible", code: "d1_quota" }, 503, origin);
+      reponseQuota.headers.set("Retry-After", String(secondesAvantMinuitUtc(Date.now())));
+      return reponseQuota;
+    }
     return json({ erreur: "erreur interne" }, 500, origin);
   }
+}
+
+/* Secondes avant le prochain 00:00 UTC (remise à zéro des limites quotidiennes D1). */
+function secondesAvantMinuitUtc(maintenant) {
+  var t = typeof maintenant === "number" ? maintenant : Date.now();
+  var jour = 86400000;
+  return Math.max(1, Math.ceil((jour - (t % jour)) / 1000));
 }
 
 export default {
