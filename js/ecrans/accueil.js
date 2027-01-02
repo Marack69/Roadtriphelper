@@ -54,12 +54,69 @@
     }
     if ($("comment-kicker")) $("comment-kicker").textContent = window.Phrases ? window.Phrases.t("howToPlay") : "Comment jouer";
     if ($("btn-comment-ecouter")) $("btn-comment-ecouter").textContent = window.Phrases ? window.Phrases.t("listenCard") : "Écouter";
-    if ($("btn-comment-passer")) $("btn-comment-passer").textContent = window.Phrases ? window.Phrases.t("skipCard") : "Passer";
+    if ($("btn-comment-passer")) $("btn-comment-passer").textContent = langModes() === "en" ? "Got it" : "J'ai compris";
     if (menu) menu.hidden = actif || finie || jeu().roomRole() === "guest" || jeu().pendingJoin();
     document.body.classList.toggle("accueil-modes", !!(menu && !menu.hidden));
     peindreEtatOption("sens-inverse", "sens-inverse-etat");
     peindreEtatOption("vote-passagers-opt", "vote-passagers-etat");
+    peindrePresentationClaudia();
+    marquerModeSelectionne(modeSelectionne);
+    cacherTranscriptVide();
   }
+
+  var modeSelectionne = "";
+
+  function peindrePresentationClaudia() {
+    var el = document.getElementById("claudia-presentation");
+    if (!el) return;
+    el.textContent = langModes() === "en" ? "This is Claudia, the host of KeKun." : "Voici Claudia, l'animatrice de KeKun.";
+  }
+
+  function marquerModeSelectionne(id) {
+    modeSelectionne = id || "";
+    var cartes = document.querySelectorAll("#menu-modes .mode-carte[data-mode]");
+    for (var i = 0; i < cartes.length; i++) {
+      var carte = cartes[i];
+      if (carte.classList.contains("mode-carte-option")) continue;
+      var on = !!modeSelectionne && carte.getAttribute("data-mode") === modeSelectionne;
+      carte.classList.toggle("is-selectionne", on);
+      carte.setAttribute("aria-pressed", on ? "true" : "false");
+    }
+  }
+
+  function cacherTranscriptVide() {
+    var box = document.getElementById("enroll-transcript");
+    if (!box) return;
+    var texte = (box.textContent || "").replace(/\s+/g, " ").trim();
+    var titre = document.getElementById("enroll-title");
+    var prompt = titre ? (titre.textContent || "").replace(/\s+/g, " ").trim() : "";
+    var vide = !texte || texte === "…" || texte === prompt || texte === prompt.replace(/\?$/, "");
+    if (vide && !box.hidden) box.hidden = true;
+  }
+
+  function brancherAccueil() {
+    var menu = document.getElementById("menu-modes");
+    if (menu && !menu.getAttribute("data-edith")) {
+      menu.setAttribute("data-edith", "1");
+      menu.addEventListener("click", function (event) {
+        var carte = event.target && event.target.closest ? event.target.closest(".mode-carte[data-mode]") : null;
+        if (!carte || carte.classList.contains("mode-carte-option")) return;
+        if (event.target.closest && event.target.closest(".mode-carte-aide")) return;
+        marquerModeSelectionne(carte.getAttribute("data-mode"));
+      });
+    }
+    var transcript = document.getElementById("enroll-transcript");
+    if (transcript && window.MutationObserver) {
+      var obs = new MutationObserver(cacherTranscriptVide);
+      obs.observe(transcript, { childList: true, characterData: true, subtree: true });
+      var titre = document.getElementById("enroll-title");
+      if (titre) obs.observe(titre, { childList: true, characterData: true, subtree: true });
+    }
+    cacherTranscriptVide();
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", brancherAccueil);
+  else brancherAccueil();
 
   function peindreBoutonPartie() {
     var $ = jeu().$;
@@ -115,6 +172,7 @@
     peindreEtatOption: peindreEtatOption,
     peindreMenuModes: peindreMenuModes,
     peindreBoutonPartie: peindreBoutonPartie,
-    texteBulleAccueil: texteBulleAccueil
+    texteBulleAccueil: texteBulleAccueil,
+    marquerModeSelectionne: marquerModeSelectionne
   };
 })(typeof window !== "undefined" ? window : this);

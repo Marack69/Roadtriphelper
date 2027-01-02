@@ -25,7 +25,7 @@
     { id: "stats", etiquette: "mes statistiques", phrases: ["mes statistiques", "mes stats", "my stats", "my statistics"] },
     { id: "defi", etiquette: "défi du jour", phrases: ["defi du jour", "le defi du jour", "daily challenge", "the daily challenge"] },
     { id: "solo", etiquette: "solo contre Claudia", phrases: ["contre claudia", "solo", "against claudia", "solo contre claudia", "solo against claudia"] },
-    { id: "elimination", etiquette: "élimination", phrases: ["elimination", "mode elimination", "survie", "survival", "mode survie"] }
+    { id: "elimination", etiquette: "élimination", phrases: ["elimination", "élimination", "mode elimination", "mode élimination", "survie", "survival", "mode survie"] }
   ];
 
   function plier(value) {
@@ -167,7 +167,7 @@
       out.push({
         id: CATALOGUE[i].id,
         etiquette: CATALOGUE[i].etiquette,
-        exemple: CATALOGUE[i].phrases[0] || ""
+        exemple: CATALOGUE[i].id === "elimination" ? "élimination" : (CATALOGUE[i].phrases[0] || "")
       });
     }
     return out;
@@ -187,7 +187,7 @@
     for (i = 0; i < CATALOGUE.length; i++) {
       best = 0;
       for (k = 0; k < CATALOGUE[i].phrases.length; k++) {
-        score = noterPhrase(texte, CATALOGUE[i].phrases[k]);
+        score = noterPhrase(texte, plier(CATALOGUE[i].phrases[k]));
         if (score > best) best = score;
       }
       out.push({
@@ -371,7 +371,7 @@
     var i, k, j, mots, mot;
     for (i = 0; i < CATALOGUE.length; i++) {
       for (k = 0; k < CATALOGUE[i].phrases.length; k++) {
-        mots = CATALOGUE[i].phrases[k].split(" ");
+        mots = plier(CATALOGUE[i].phrases[k]).split(" ");
         for (j = 0; j < mots.length; j++) {
           mot = mots[j];
           if (!mot || mot.length < 3 || MOTS_VIDES_COMMANDE[mot]) continue;

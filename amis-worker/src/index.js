@@ -106,7 +106,7 @@ export function surnomGenere(alea) {
   var n = typeof alea === "number" ? alea : tirer32();
   var animal = ANIMAUX[n % ANIMAUX.length];
   var couleur = COULEURS[Math.floor(n / ANIMAUX.length) % COULEURS.length];
-  return animal + " " + couleur;
+  return animal.nom + " " + (animal.genre === "f" ? couleur.f : couleur.m);
 }
 
 function pad2(n) {

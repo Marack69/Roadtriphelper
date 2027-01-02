@@ -347,6 +347,7 @@
       pauseHint: "Dis « reprise » pour continuer",
       reprendre: "Reprendre",
       voiceCommands: "Commandes vocales",
+      roomCodeExplanation: "Donne ce code à tes amis pour qu'ils rejoignent la partie.",
       resumeOk: "On reprend.",
       ecoute: "J'écoute",
       thinking: "Je cherche",
@@ -627,6 +628,7 @@
       pauseHint: "Say « resume » to continue",
       reprendre: "Resume",
       voiceCommands: "Voice commands",
+      roomCodeExplanation: "Give this code to your friends so they can join the game.",
       resumeOk: "Let's go.",
       ecoute: "Listening",
       thinking: "Looking",
@@ -746,7 +748,8 @@
       pointage: { titre: "Le pointage", dit: "« pointage »" },
       stats: { titre: "Mes parties", dit: "« mes statistiques »" },
       defi: { titre: "Défi du jour", dit: "« défi du jour »" },
-      solo: { titre: "Solo contre Claudia", dit: "« contre Claudia », « solo »" }
+      solo: { titre: "Solo contre Claudia", dit: "« contre Claudia », « solo »" },
+      elimination: { titre: "Élimination", dit: "« élimination »" }
     },
     en: {
       pause: { titre: "Pause", dit: "« pause »" },
@@ -759,7 +762,8 @@
       pointage: { titre: "Score", dit: "« score »" },
       stats: { titre: "My games", dit: "« my stats »" },
       defi: { titre: "Daily challenge", dit: "« daily challenge »" },
-      solo: { titre: "Solo vs Claudia", dit: "« against Claudia », « solo »" }
+      solo: { titre: "Solo vs Claudia", dit: "« against Claudia », « solo »" },
+      elimination: { titre: "Elimination", dit: "« elimination »" }
     }
   };
 

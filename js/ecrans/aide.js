@@ -32,8 +32,24 @@
     }
   }
 
+  function montrerExplication() {
+    var $ = jeu().$;
+    var panel = $("panel-comment");
+    var en = jeu().langModes && jeu().langModes() === "en";
+    var texte = window.Phrases ? window.Phrases.t("rules") : "";
+    jeu().setFicheModeId("");
+    jeu().setPanelCommentSuite(null);
+    if ($("comment-kicker")) $("comment-kicker").textContent = en ? "How to play" : "Comment jouer";
+    if ($("comment-titre")) $("comment-titre").textContent = en ? "Explain the game" : "Explique-moi le jeu";
+    if ($("comment-texte")) $("comment-texte").textContent = texte;
+    if ($("btn-comment-passer")) $("btn-comment-passer").textContent = en ? "Got it" : "J'ai compris";
+    if (panel) panel.hidden = false;
+    document.body.classList.add("fiche-ouverte");
+  }
+
   Kekun.ecrans.aide = {
     montrerFiche: montrerFiche,
-    cacherFiche: cacherFiche
+    cacherFiche: cacherFiche,
+    montrerExplication: montrerExplication
   };
 })(typeof window !== "undefined" ? window : this);

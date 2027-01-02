@@ -76,6 +76,24 @@
     renderRoom();
   }
 
+  function expliquerCode(element) {
+    if (!element || !element.parentNode) return;
+    var id = element.id + "-explication";
+    var note = document.getElementById(id);
+    if (!note) {
+      note = document.createElement("p");
+      note.id = id;
+      note.className = "hint";
+      element.parentNode.insertBefore(note, element.nextSibling);
+    }
+    var en = window.Phrases && window.Phrases.lang() === "en";
+    var texte = window.Phrases ? window.Phrases.t("roomCodeExplanation") : "";
+    note.textContent = texte || (en
+      ? "Give this code to your friends so they can join the game."
+      : "Donne ce code à tes amis pour qu'ils rejoignent la partie.");
+    note.hidden = !element.textContent;
+  }
+
   function renderRoom() {
     var J = Kekun.jeu;
     var $ = J.$;
@@ -87,7 +105,12 @@
     var status = $("room-status");
     var card = $("room-card");
     if (card) card.hidden = J.roomRole() !== "host" || !J.roomCode();
-    if (code && J.roomRole() === "host") code.textContent = J.roomCode();
+    if (code && J.roomRole() === "host") {
+      code.textContent = J.roomCode();
+      if (J.roomCode()) expliquerCode(code);
+      var invite = $("invite-code");
+      if (invite && invite.textContent) expliquerCode(invite);
+    }
     if (link && J.roomRole() === "host") {
       link.textContent = window.Salon.roomUrl(location.href, J.roomCode(), J.roomBroker());
       link.href = link.textContent;
@@ -197,7 +220,10 @@
 
     if (J.roomRole() === "guest") return;
     var code = J.roomCode() || window.Salon.makeCode();
-    if ($("invite-code")) $("invite-code").textContent = code;
+    if ($("invite-code")) {
+      $("invite-code").textContent = code;
+      expliquerCode($("invite-code"));
+    }
     openHost(code).then(function () {
       var url = window.Salon.roomUrl(location.href, code, J.roomBroker());
       if ($("room-link")) {

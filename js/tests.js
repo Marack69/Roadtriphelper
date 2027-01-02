@@ -4358,7 +4358,7 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2027-01-01-14");
+    expect("version demandée", Version.VERSION, "2027-01-01-15");
     expect("écran de la fiche chargé", pageJeu.indexOf("js/fiche.js?v=" + Version.VERSION) !== -1 && pageJeu.indexOf("js/ecrans/fiche.js?v=" + Version.VERSION) !== -1 && pageJeu.indexOf('id="panel-fiche"') !== -1 && pageJeu.indexOf('id="btn-fiche"') !== -1, true);
     expect("fiche dans le cache hors ligne", HorsLigne.fichiers().indexOf("js/fiche.js") !== -1 && HorsLigne.fichiers().indexOf("js/ecrans/fiche.js") !== -1, true);
     expect("bouton créer profil", pageJeu.indexOf('id="btn-amis-creer"') !== -1 && pageJeu.indexOf("Créer mon profil") !== -1, true);
@@ -5992,6 +5992,194 @@
         expect("hors ligne, un message", planHors.annoncer, true);
         expect("hors ligne, validation locale", hors.validationLocale({ onLine: false }), true);
         expect("Hey Loïc toujours refusé après panne", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
+      });
+    });
+  }
+
+
+  if (typeof window === "undefined") {
+    (function () {
+      var fsE = require("fs");
+      var pathE = require("path");
+      var vmE = require("vm");
+      function lireE(f) { return fsE.readFileSync(pathE.join(__dirname, f), "utf8"); }
+      function extraireE(f, nom) {
+        var src = lireE(f);
+        var start = src.indexOf("  function " + nom + "(");
+        var end = src.indexOf("\n  }", start);
+        if (start < 0 || end < 0) throw new Error("Fonction absente : " + nom);
+        return src.slice(start, end + 4);
+      }
+
+      var etatE = null;
+      var demarragesE = 0;
+      var musiqueE = [];
+      var jeuE = {
+        game: { started: false, players: [{ id: 1, name: "Téléphone", seat: "phone" }], nextId: 2 },
+        Stockage: {},
+        langUi: function () { return "fr"; },
+        publishRoom: function () {},
+        sauverJoueurs: function () {},
+        showTranscript: function () {},
+        hush: function () {},
+        setBubble: function () {},
+        speakStep: function () {},
+        setup: function () { return etatE; },
+        setSetup: function (v) { etatE = v; },
+        inscription: function () { return inscriptionE; },
+        noterAnneeEntendue: function () { return false; },
+        defiAmiCharge: function () { return null; }
+      };
+      var inscriptionE = { relances: 0, ecouteMs: 0 };
+      var ctxE = {
+        window: { Noms: Noms, Equipes: Equipes, Elimination: Elimination },
+        Kekun: { jeu: jeuE },
+        $: function () { return null; },
+        hush: fonctionVideE,
+        showTranscript: fonctionVideE,
+        renderGame: fonctionVideE,
+        setBubble: fonctionVideE,
+        texteBulleAccueil: function () { return "Accueil"; },
+        planMusique: function (m) { musiqueE.push(m); },
+        startGame: function () { demarragesE++; jeuE.game.started = true; },
+        setup: null
+      };
+      function fonctionVideE() {}
+      vmE.createContext(ctxE);
+      vmE.runInContext(
+        extraireE("app.js", "cancelSetup") + "\n" +
+        extraireE("ecoute/tour.js", "answerSetup") + "\n" +
+        extraireE("ecoute/tour.js", "onSetupHeard") + "\n" +
+        extraireE("ecoute/tour.js", "finishSetup"), ctxE);
+      jeuE.setup = function () { return ctxE.setup; };
+      jeuE.setSetup = function (v) { ctxE.setup = v; };
+      jeuE.cancelSetup = ctxE.cancelSetup;
+
+      function debutE() {
+        ctxE.setup = Noms.blankSetup();
+        ctxE.setup.elimination = true;
+      }
+
+      debutE();
+      ctxE.answerSetup("2");
+      expect("élimination : deux joueurs choisis", ctxE.setup && ctxE.setup.count, 2);
+      ctxE.cancelSetup();
+      expect("élimination annulée : inscription fermée", ctxE.setup, null);
+      expect("élimination annulée : aucune partie", demarragesE, 0);
+      expect("élimination annulée : retour à l'accueil", musiqueE[musiqueE.length - 1], "accueil");
+      ctxE.onSetupHeard("Marie");
+      ctxE.onSetupHeard("Paul");
+      ctxE.answerSetup("Paul");
+      ctxE.finishSetup();
+      expect("élimination annulée : réponses tardives ignorées", demarragesE, 0);
+      expect("élimination annulée : joueurs conservés", jeuE.game.players.map(function (p) { return p.name; }).join(","), "Téléphone");
+
+      debutE();
+      ctxE.answerSetup("2");
+      ctxE.answerSetup("Marie");
+      ctxE.onSetupHeard("Annuler");
+      expect("élimination annulée à la voix", ctxE.setup, null);
+      expect("élimination annulée à la voix sans départ", demarragesE, 0);
+      expect("bouton Annuler branché", lireE("app.js").indexOf('$("btn-enroll-cancel").addEventListener("click", cancelSetup)') !== -1, true);
+
+      debutE();
+      ctxE.answerSetup("2");
+      ctxE.answerSetup("Marie");
+      ctxE.answerSetup("Paul");
+      expect("élimination sans annulation lancée", demarragesE, 1);
+
+      ["élimination", "elimination", "Élimination", "mode élimination", "mode elimination", "e\u0301limination"].forEach(function (phrase) {
+        var commandeE = Noms.commandOf(phrase);
+        expect("commande " + phrase, commandeE && commandeE.id, "elimination");
+        expect("voix " + phrase, Voix.comprendre(phrase).id, "elimination");
+        expect("voix exacte " + phrase, Voix.comprendre(phrase).id === "elimination" && Voix.comprendre(phrase).score, 1);
+        expect("accueil " + phrase, Modes.depuisVoix(phrase), "elimination");
+      });
+      expect("aide élimination accentuée", Phrases.commande("elimination", "fr").titre, "Élimination");
+      expect("exemple aide élimination accentué", Phrases.commande("elimination", "fr").dit, "« élimination »");
+      expect("aperçu aide élimination accentué", Voix.apercuCommandes().filter(function (c) { return c.id === "elimination"; })[0].exemple, "élimination");
+      expect("Hey Loïc toujours refusé après commandes élimination", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
+
+      var ecartsE = [];
+      function parcourirE(dir) {
+        fsE.readdirSync(pathE.join(__dirname, dir), { withFileTypes: true }).forEach(function (entree) {
+          var rel = dir ? dir + "/" + entree.name : entree.name;
+          if (entree.isDirectory()) {
+            if (rel !== "ecrans" && rel !== "vendor") parcourirE(rel);
+            return;
+          }
+          if (!/\.js$/.test(entree.name) || /^tests/.test(rel)) return;
+          var lignes = lireE(rel).split("\n");
+          lignes.forEach(function (ligne, i) {
+            var textes = ligne.match(/"(?:[^"\\]|\\.)*"|\x60(?:[^\x60\\]|\\.)*\x60/g) || [];
+            textes.forEach(function (texte) {
+              var re = /(^|[^\p{L}\p{N}_./-])(ke[\s-]*kun)(?=$|[^\p{L}\p{N}_./-])/giu;
+              var m;
+              while ((m = re.exec(texte))) {
+                if (m[2] !== "KeKun") ecartsE.push(rel + ":" + (i + 1) + " " + m[2]);
+              }
+            });
+          });
+        });
+      }
+      parcourirE("");
+      expect("nom KeKun écrit partout de la même façon", ecartsE.join(" | "), "");
+
+      var elementsE = {};
+      var parentE = {
+        insertBefore: function (n, suivant) {
+          n.parentNode = parentE;
+          elementsE[n.id] = n;
+        }
+      };
+      ["room-code", "invite-code"].forEach(function (id) {
+        elementsE[id] = { id: id, textContent: "", parentNode: parentE, nextSibling: null };
+      });
+      var codeSalleE = "ABC123";
+      var ctxS = {
+        document: {
+          getElementById: function (id) { return elementsE[id] || null; },
+          createElement: function () { return {}; }
+        },
+        location: { href: "http://localhost/" },
+        window: { Phrases: Phrases, Salon: { roomUrl: function () { return "http://localhost/"; } } },
+        Kekun: { jeu: {
+          $: function (id) { return elementsE[id] || null; },
+          game: { players: [] },
+          roomRole: function () { return "host"; },
+          roomCode: function () { return codeSalleE; },
+          roomBroker: function () { return ""; }
+        } }
+      };
+      vmE.createContext(ctxS);
+      vmE.runInContext(extraireE("reseau/rejoindre.js", "expliquerCode") + "\n" + extraireE("reseau/rejoindre.js", "renderRoom"), ctxS);
+      elementsE["invite-code"].textContent = codeSalleE;
+      var avantLangueE = Phrases.lang();
+      Phrases.setLang("fr");
+      ctxS.renderRoom();
+      expect("explication du code de partie", elementsE["room-code-explication"] && elementsE["room-code-explication"].textContent, "Donne ce code à tes amis pour qu'ils rejoignent la partie.");
+      expect("explication du code dans le menu", elementsE["invite-code-explication"] && elementsE["invite-code-explication"].textContent, "Donne ce code à tes amis pour qu'ils rejoignent la partie.");
+      var premiereNoteE = elementsE["room-code-explication"];
+      Phrases.setLang("en");
+      ctxS.renderRoom();
+      expect("explication du code en anglais", elementsE["room-code-explication"].textContent, "Give this code to your friends so they can join the game.");
+      expect("explication du code sans doublon", elementsE["room-code-explication"] === premiereNoteE, true);
+      Phrases.setLang(avantLangueE);
+    })();
+
+    pending = pending.then(function () {
+      return import("../amis-worker/src/index.js").then(function (AmisWorker) {
+        [
+          [3 * 8 + 7, "Marmotte verte"],
+          [3 * 8 + 0, "Renard vert"],
+          [1 * 8 + 1, "Loutre rousse"],
+          [5 * 8 + 1, "Loutre blanche"],
+          [4 * 8 + 7, "Marmotte grise"],
+          [7 * 8 + 7, "Marmotte ambre"],
+          [2 * 8 + 2, "Hibou doré"]
+        ].forEach(function (cas) {
+          expect("surnom automatique " + cas[1], AmisWorker.surnomGenere(cas[0]), cas[1]);
+        });
       });
     });
   }

@@ -216,6 +216,15 @@
     if (!host) return;
     clearNode(host);
     rows = rows || [];
+    if (!rows.length && (actions === "demandes" || actions === "amis")) {
+      ligne = document.createElement("li");
+      ligne.className = "amis-liste-vide";
+      ligne.textContent = actions === "demandes"
+        ? (langUi() === "en" ? "No requests yet" : "Aucune demande pour l'instant")
+        : (langUi() === "en" ? "No friends yet" : "Aucun ami pour l'instant");
+      host.appendChild(ligne);
+      return;
+    }
     for (i = 0; i < rows.length; i++) {
       row = rows[i];
       ligne = document.createElement("li");
@@ -571,7 +580,7 @@
     }).then(function (paquets) {
       var voix;
       peindreListeAmis($("amis-demandes"), paquets[0] && paquets[0].demandes, "demandes");
-      if ($("amis-demandes-bloc")) $("amis-demandes-bloc").hidden = !(paquets[0] && paquets[0].demandes && paquets[0].demandes.length);
+      if ($("amis-demandes-bloc")) $("amis-demandes-bloc").hidden = false;
       peindreListeAmis($("amis-liste"), paquets[1] && paquets[1].amis, "amis");
       bornerChampAjoutAmis();
       peindreRangAmis(paquets[2] && paquets[2].classement);
@@ -687,7 +696,7 @@
       dessinerQrAmis($("amis-qr"), lienCodeAmi(etat.code || "AB3DEF"));
       peindreListeAmis($("amis-liste"), [], "amis");
       peindreListeAmis($("amis-demandes"), [], "demandes");
-      if ($("amis-demandes-bloc")) $("amis-demandes-bloc").hidden = true;
+      if ($("amis-demandes-bloc")) $("amis-demandes-bloc").hidden = false;
       return;
     }
     if (J.presenceApercu() === "amis") {
@@ -920,4 +929,25 @@
     repondreDemandeAmi: repondreDemandeAmi,
     retirerAmiListe: retirerAmiListe
   };
+
+  function brancherErreurAccepte() {
+    var btn = document.getElementById("btn-amis-accepte-ok");
+    if (!btn || btn.getAttribute("data-edith")) return;
+    btn.setAttribute("data-edith", "1");
+    btn.addEventListener("click", function () {
+      setTimeout(function () {
+        var box = document.getElementById("amis-accepte-case");
+        var msg = document.getElementById("amis-msg");
+        if (!box || box.checked || !msg) return;
+        msg.hidden = false;
+        msg.textContent = (Kekun.jeu && Kekun.jeu.langUi && Kekun.jeu.langUi() === "en")
+          ? "Check “I accept” to turn on the online features."
+          : "Coche « J'accepte » pour activer les fonctions en ligne.";
+        msg.classList.add("bad");
+      }, 0);
+    });
+  }
+  if (document.readyState === "complete") brancherErreurAccepte();
+  else window.addEventListener("load", brancherErreurAccepte);
+
 })(typeof window !== "undefined" ? window : this);
