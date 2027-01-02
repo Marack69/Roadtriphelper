@@ -1613,10 +1613,10 @@ h1 span, .title-accent { color: #D97757; }
   .mark[aria-pressed="true"] { outline: 3px solid CanvasText; }
 }
 
-/* mur-pierre 2027-01-01-9 */
+/* mur-pierre 2027-01-01-10 */
 body {
   background-color: #14110f;
-  background-image: url("../assets/decor/mur_pierre.jpg?v=2027-01-01-9");
+  background-image: url("../assets/decor/mur_pierre.jpg?v=2027-01-01-10");
   background-repeat: repeat;
   background-position: center top;
   background-size: 384px 384px;
@@ -3519,4 +3519,184 @@ body.vrai-faux-mode.partie-en-cours #btn-finir {
   #guest-join { padding: 8px 10px; gap: 6px; }
   #guest-join .room-code { font-size: 2.2rem; }
   .claudia-bubble { min-height: 36px; padding: 6px 10px; }
+}
+
+/* Écran de fin : podium et partage unique */
+#ranking-podium {
+  list-style: none;
+  margin: 4px auto 0;
+  padding: 0;
+  width: 100%;
+  max-width: 960px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  align-items: end;
+  gap: 10px;
+}
+#ranking-podium.podium-trois { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#ranking-podium.podium-trois .podium-position-0 { grid-column: 2; grid-row: 1; }
+#ranking-podium.podium-trois .podium-position-1 { grid-column: 1; grid-row: 1; }
+#ranking-podium.podium-trois .podium-position-2 { grid-column: 3; grid-row: 1; }
+#ranking-podium li {
+  box-sizing: border-box;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 14px 10px;
+  border: 2px solid rgba(232, 184, 74, 0.45);
+  border-radius: 16px 16px 10px 10px;
+  background: rgba(28, 22, 17, 0.88);
+  text-align: center;
+  line-height: 1.15;
+}
+#ranking-podium .podium-rang { color: var(--gold); font-size: clamp(1.25rem, 2.5vw, 1.8rem); font-weight: 900; }
+#ranking-podium .podium-nom { max-width: 100%; font-size: clamp(1.05rem, 2.4vw, 1.6rem); font-weight: 800; overflow-wrap: anywhere; }
+#ranking-podium .podium-points { font-size: clamp(0.95rem, 1.8vw, 1.2rem); }
+#ranking-podium .podium-rang-1 {
+  padding-top: 26px;
+  padding-bottom: 22px;
+  border-color: #f0c75e;
+  background: linear-gradient(180deg, rgba(240, 199, 94, 0.32), rgba(55, 38, 18, 0.94));
+  box-shadow: 0 0 22px rgba(240, 199, 94, 0.2);
+}
+#ranking-podium .podium-rang-2 {
+  padding-top: 19px;
+  padding-bottom: 17px;
+  border-color: rgba(211, 216, 222, 0.7);
+}
+#ranking-podium .podium-rang-2 .podium-rang { color: #e1e4e8; }
+#ranking-podium .podium-rang-3 { border-color: rgba(205, 139, 94, 0.8); }
+#ranking-podium .podium-rang-3 .podium-rang { color: #edb48b; }
+.ranking-record {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  color: var(--gold);
+  background: rgba(240, 199, 94, 0.13);
+  font-weight: 800;
+  text-align: center;
+  white-space: pre-line;
+  max-height: 22vh;
+  overflow: auto;
+}
+.ranking-complet-btn {
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid rgba(232, 184, 74, 0.4);
+  border-radius: 10px;
+  background: rgba(28, 22, 17, 0.7);
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ranking-complet-btn::after { content: " ▾"; }
+.ranking-complet-btn[aria-expanded="true"]::after { content: " ▴"; }
+body.partie-terminee #play-scores { overflow-y: auto; }
+body.partie-terminee #ranking > * { flex-shrink: 0; }
+#ranking-list { max-height: 32vh; overflow-y: auto; }
+
+body.partie-terminee .ranking-actions {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 4px;
+}
+body.partie-terminee .ranking-actions .btn {
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px 8px;
+  line-height: 1.15;
+  white-space: normal;
+}
+body.partie-terminee .ranking-actions .btn[hidden] { display: none !important; }
+body.partie-terminee.vote-invite .ranking-actions { grid-template-columns: 1fr; }
+
+body #partage-fin { display: none; }
+body #partage-fin.partage-ouvert {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 12px;
+  background: rgba(8, 6, 4, 0.72);
+}
+.partage-fenetre {
+  box-sizing: border-box;
+  width: min(560px, 100%);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  padding: 16px;
+  border: 1px solid rgba(240, 199, 94, 0.65);
+  border-radius: 18px;
+  background: #211a14;
+  color: #fff8e8;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.partage-entete { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.partage-entete h2 { margin: 0; }
+.partage-entete .btn { min-height: 44px; padding: 6px 14px; font-size: 1rem; }
+body.partie-terminee #partage-fin .partage-actions {
+  width: 100%;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+body.partie-terminee #partage-fin .partage-actions .btn {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 48px;
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 1rem;
+  line-height: 1.15;
+  text-decoration: none;
+}
+#partage-fin .partage-actions .btn[hidden] { display: none !important; }
+body.partie-terminee #partage-fin #partage-qr {
+  width: 180px;
+  height: 180px;
+  min-width: 180px;
+  min-height: 180px;
+}
+body.partie-terminee #partage-fin #partage-qr-hint { display: block; }
+.partage-ami-zone { display: grid; gap: 6px; }
+body.partie-terminee #partage-fin.partage-ami .partage-actions,
+#partage-fin.partage-ami .partage-qr-choix { display: none; }
+
+@media (max-width: 700px) {
+  body.partie-terminee .claudia-hero { display: none; }
+  #ranking-podium { gap: 6px; }
+  #ranking-podium li { padding: 10px 4px; border-radius: 12px 12px 8px 8px; }
+  #ranking-podium .podium-rang-1 { padding-top: 20px; padding-bottom: 16px; }
+  #ranking-podium .podium-rang-2 { padding-top: 14px; padding-bottom: 12px; }
+  #ranking-podium .podium-points { font-size: 0.88rem; }
+  body.partie-terminee .ranking-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.partie-terminee .ranking-actions .btn { min-height: 48px; font-size: 0.95rem; padding: 6px 4px; }
+  body.partie-terminee #btn-partager { grid-column: 1 / -1; }
+  body.partie-terminee.joueurs-nombreux #ranking-list { grid-template-columns: 1fr; }
+  .partage-fenetre { padding: 12px; }
+}
+@media (min-width: 701px) and (max-height: 900px) {
+  #ranking-podium li { padding-top: 14px; padding-bottom: 12px; gap: 4px; }
+  #ranking-podium .podium-rang-1 { padding-top: 30px; padding-bottom: 24px; }
+  #ranking-podium .podium-rang-2 { padding-top: 20px; padding-bottom: 18px; }
+}
+@media (min-width: 701px) and (max-height: 740px) {
+  #ranking-podium li { padding-top: 4px; padding-bottom: 4px; }
+  #ranking-podium .podium-rang-1 { padding-top: 8px; padding-bottom: 6px; }
+  #ranking-podium .podium-rang-2 { padding-top: 6px; padding-bottom: 5px; }
+  #ranking-podium .podium-rang { font-size: 1.1rem; }
+  #ranking-podium .podium-nom { font-size: 1.15rem; }
+  #ranking-podium .podium-points { font-size: 0.95rem; }
 }

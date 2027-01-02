@@ -8,9 +8,338 @@
     return Kekun.jeu;
   }
 
+  var avantFin = null;
+  var etatFin = null;
+  var partageLie = false;
+  var partageOuvert = false;
+  var partageQrVisible = false;
+  var partageAmi = false;
+
+  function anglais() {
+    return jeu().langUi() === "en";
+  }
+
+  function cleJoueur(name) {
+    return String(name || "").replace(/\s+/g, " ").trim().slice(0, 40).toLowerCase();
+  }
+
+  function placerSurnomAmi(dansPartage) {
+    var $ = jeu().$;
+    var defi = $("defi-ami-fin");
+    var zone = $("partage-ami-zone");
+    if (!defi || !zone) return;
+    var label = defi.querySelector(".defi-ami-surnom") || zone.querySelector(".defi-ami-surnom");
+    var champ = $("defi-ami-surnom");
+    var cible = dansPartage ? zone : defi;
+    if (label && label.parentNode !== cible) cible.appendChild(label);
+    if (champ && champ.parentNode !== cible) cible.appendChild(champ);
+    zone.hidden = !dansPartage;
+  }
+
+  function afficherPartage(ouvert, qr, ami) {
+    var $ = jeu().$;
+    var box = $("partage-fin");
+    var etaitOuvert = partageOuvert;
+    partageOuvert = !!ouvert;
+    partageQrVisible = !!ouvert && !!qr;
+    partageAmi = !!ouvert && !!ami;
+    placerSurnomAmi(partageAmi);
+    if (box) {
+      box.classList.toggle("partage-ouvert", partageOuvert);
+      box.classList.toggle("partage-ami", partageAmi);
+    }
+    if ($("btn-partager")) $("btn-partager").setAttribute("aria-expanded", partageOuvert ? "true" : "false");
+    if ($("partage-qr-zone")) $("partage-qr-zone").hidden = !partageQrVisible;
+    if ($("btn-partage-qr")) $("btn-partage-qr").setAttribute("aria-expanded", partageQrVisible ? "true" : "false");
+    traduirePartage();
+    if (partageOuvert && !etaitOuvert && $("btn-partage-fermer")) {
+      $("btn-partage-fermer").focus({ preventScroll: true });
+    }
+  }
+
+  function fermerPartage() {
+    var J = jeu();
+    var retour = partageAmi ? J.$("btn-defi-ami") : J.$("btn-partager");
+    afficherPartage(false, false, false);
+    if (retour && J.game.finished && !J.game.started) retour.focus({ preventScroll: true });
+  }
+
+  function montrerQrResultat() {
+    var J = jeu();
+    if (J.setQrMode) J.setQrMode("resultat");
+    afficherPartage(true, true, false);
+    renderRanking();
+  }
+
+  function partagerNatif() {
+    var J = jeu();
+    var lien = J.$("btn-partage-x");
+    if (typeof navigator === "undefined" || typeof navigator.share !== "function" || !lien) {
+      montrerQrResultat();
+      return;
+    }
+    try {
+      var url = new URL(lien.href);
+      var donnees = {
+        title: "KeKun",
+        text: url.searchParams.get("text") || "",
+        url: url.searchParams.get("url") || lien.href
+      };
+      var promesse = navigator.share(donnees);
+      if (promesse && typeof promesse.catch === "function") {
+        promesse.catch(function (error) {
+          if (error && error.name === "AbortError") return;
+          if (J.game.finished && !J.game.started) montrerQrResultat();
+        });
+      }
+    } catch (error) {
+      montrerQrResultat();
+    }
+  }
+
+  function traduirePartage() {
+    var $ = jeu().$;
+    var en = anglais();
+    if ($("partage-titre")) $("partage-titre").textContent = partageAmi
+      ? (en ? "Challenge a friend" : "Défier un ami")
+      : (en ? "Share" : "Partager");
+    if ($("btn-partage-fermer")) $("btn-partage-fermer").textContent = en ? "Close" : "Fermer";
+    if ($("btn-partage-natif")) {
+      $("btn-partage-natif").hidden = typeof navigator === "undefined" || typeof navigator.share !== "function";
+      $("btn-partage-natif").textContent = en ? "Share from phone" : "Partager depuis le téléphone";
+    }
+    if ($("btn-partage-qr")) $("btn-partage-qr").textContent = en ? "QR code" : "Code QR";
+    if ($("btn-partage-facebook")) $("btn-partage-facebook").textContent = "Facebook";
+    if ($("btn-partage-x")) $("btn-partage-x").textContent = "X";
+    if ($("btn-partage-facebook")) $("btn-partage-facebook").setAttribute("aria-label", en ? "Share on Facebook" : "Partager sur Facebook");
+    if ($("btn-partage-x")) $("btn-partage-x").setAttribute("aria-label", en ? "Share on X" : "Partager sur X");
+  }
+
+  function lierPartage() {
+    var J = jeu();
+    var $ = J.$;
+    if (partageLie || !$("btn-partager")) return;
+    partageLie = true;
+    var box = $("partage-fin");
+    var zone = document.createElement("div");
+    zone.id = "partage-ami-zone";
+    zone.className = "partage-ami-zone";
+    zone.hidden = true;
+    $("partage-fenetre").insertBefore(zone, $("partage-qr-zone"));
+    // La fenêtre est placée dans le document pour couvrir tout l'écran.
+    document.body.appendChild(box);
+
+    $("btn-partager").addEventListener("click", function () {
+      if (J.setQrMode && J.qrMode && J.qrMode() === "ami") {
+        J.setQrMode("resultat");
+      }
+      afficherPartage(true, false, false);
+      renderRanking();
+    });
+    $("btn-partage-fermer").addEventListener("click", fermerPartage);
+    box.addEventListener("click", function (event) {
+      if (event.target === box) fermerPartage();
+    });
+    $("btn-partage-natif").addEventListener("click", partagerNatif);
+    $("btn-partage-qr").addEventListener("click", function () {
+      if (partageQrVisible) afficherPartage(true, false, false);
+      else montrerQrResultat();
+    });
+    if ($("btn-defi-ami")) {
+      $("btn-defi-ami").addEventListener("click", function () {
+        afficherPartage(true, true, true);
+      });
+    }
+    $("btn-ranking-complet").addEventListener("click", function () {
+      if (!etatFin) return;
+      etatFin.complet = !etatFin.complet;
+      peindreDetails(etatFin.nombre, etatFin.collectif);
+    });
+    document.addEventListener("keydown", function (event) {
+      if (!partageOuvert) return;
+      if (event.key === "Escape" || event.key === "Esc") {
+        event.preventDefault();
+        fermerPartage();
+        return;
+      }
+      if (event.key === "Tab") {
+        var fenetre = $("partage-fenetre");
+        var elements = Array.prototype.filter.call(
+          fenetre.querySelectorAll("button, a[href], input"),
+          function (el) { return !el.disabled && el.getClientRects().length > 0; }
+        );
+        if (!elements.length) return;
+        var premier = elements[0];
+        var dernier = elements[elements.length - 1];
+        if (event.shiftKey && (document.activeElement === premier || !fenetre.contains(document.activeElement))) {
+          event.preventDefault();
+          dernier.focus();
+        } else if (!event.shiftKey && (document.activeElement === dernier || !fenetre.contains(document.activeElement))) {
+          event.preventDefault();
+          premier.focus();
+        }
+      }
+    });
+  }
+
+  function suivrePartie() {
+    var J = jeu();
+    var game = J.game;
+    if (!game || (game.finished && !game.started)) return;
+    var $ = J.$;
+    if (etatFin) {
+      etatFin = null;
+      avantFin = null;
+      if ($("ranking-podium")) {
+        J.clearNode($("ranking-podium"));
+        $("ranking-podium").hidden = true;
+      }
+      if ($("ranking-record")) {
+        $("ranking-record").textContent = "";
+        $("ranking-record").hidden = true;
+      }
+    }
+    if (partageOuvert) afficherPartage(false, false, false);
+    if ($("btn-partager")) $("btn-partager").hidden = true;
+    if (!game.started) {
+      avantFin = null;
+      return;
+    }
+    if (!avantFin) avantFin = [];
+    var store = null;
+    try { store = J.magasin ? J.magasin() : null; } catch (error) { store = null; }
+    if (!store) return;
+    for (var i = 0; i < game.players.length; i++) {
+      var player = game.players[i];
+      if (!player || player.cpu) continue;
+      var cle = cleJoueur(player.name);
+      var existe = false;
+      for (var j = 0; j < avantFin.length; j++) {
+        if (avantFin[j].cle === cle) existe = true;
+      }
+      if (existe) continue;
+      var profil = null;
+      try { profil = store.lireProfil(player.name); } catch (error) { profil = null; }
+      avantFin.push({
+        cle: cle,
+        meilleur: profil && typeof profil.meilleurScore === "number" ? profil.meilleurScore : 0
+      });
+    }
+  }
+
+  function messagesRecord(records) {
+    var en = anglais();
+    return records.map(function (r) {
+      if (en) return "New record for " + r.name + ": " + r.points + (r.points === 1 ? " point." : " points.");
+      return "Nouveau record pour " + r.name + " : " + r.points + (r.points >= 2 ? " points." : " point.");
+    });
+  }
+
+  function peindreDetails(nombre, collectif) {
+    var $ = jeu().$;
+    var bouton = $("btn-ranking-complet");
+    var list = $("ranking-list");
+    if (!bouton || !list || !etatFin) return;
+    etatFin.nombre = nombre;
+    etatFin.collectif = collectif;
+    var depliable = !collectif && nombre > 3;
+    var ouvert = !!etatFin.complet;
+    bouton.hidden = !depliable;
+    bouton.setAttribute("aria-expanded", depliable && ouvert ? "true" : "false");
+    bouton.textContent = anglais()
+      ? (ouvert ? "Hide full ranking" : "See full ranking") + " (" + nombre + ")"
+      : (ouvert ? "Masquer le classement complet" : "Voir le classement complet") + " (" + nombre + ")";
+    list.hidden = collectif ? false : (!depliable || !ouvert);
+  }
+
+  function libelleRang(place) {
+    if (anglais()) {
+      if (place === 1) return "1st";
+      if (place === 2) return "2nd";
+      if (place === 3) return "3rd";
+      return place + "th";
+    }
+    return place === 1 ? "1er" : place + "e";
+  }
+
+  function preparerFin(rows) {
+    var J = jeu();
+    var $ = J.$;
+    var game = J.game;
+    var en = anglais();
+    lierPartage();
+    if (!etatFin) {
+      etatFin = { records: [], complet: false, nombre: 0, collectif: false };
+      if (avantFin && (!J.roomRole || J.roomRole() !== "guest")) {
+        for (var i = 0; i < game.players.length; i++) {
+          var player = game.players[i];
+          if (!player || player.cpu) continue;
+          var cle = cleJoueur(player.name);
+          if (J.soloActif() && cle === "claudia") continue;
+          var precedent = null;
+          for (var j = 0; j < avantFin.length; j++) {
+            if (avantFin[j].cle === cle) precedent = avantFin[j];
+          }
+          var points = game.scores[player.id] || 0;
+          if (precedent && typeof points === "number" && isFinite(points) && points > precedent.meilleur) {
+            etatFin.records.push({ name: player.name, points: points });
+            precedent.meilleur = points;
+          }
+        }
+      }
+      avantFin = null;
+      if (etatFin.records.length) {
+        var courant = etatFin;
+        // Claudia annonce d'abord le résultat, puis le record, une seule fois.
+        setTimeout(function () {
+          if (etatFin !== courant || !game.finished || game.started) return;
+          if (J.speak && J.claudiaOn && J.claudiaOn()) {
+            J.speak(messagesRecord(courant.records).join(" "), function () {}, "fin");
+          }
+        }, 0);
+      }
+    }
+
+    var collectif = !!((J.coopActif() && window.Coop) || (J.equipesActif() && window.Equipes));
+    var podium = $("ranking-podium");
+    if (podium) {
+      J.clearNode(podium);
+      var places = collectif ? [] : rows.slice(0, 3);
+      podium.hidden = !places.length;
+      podium.classList.toggle("podium-trois", places.length === 3);
+      for (var k = 0; k < places.length; k++) {
+        var row = places[k];
+        var rang = row.place || k + 1;
+        var li = document.createElement("li");
+        li.className = "podium-position-" + k + " podium-rang-" + Math.min(rang, 3);
+        J.addText(li, "span", "podium-rang", libelleRang(rang));
+        var nom = J.addText(li, "span", "podium-nom", row.name);
+        nom.title = row.name;
+        J.addText(li, "strong", "podium-points", window.Noms.formatPoints(row.points));
+        podium.appendChild(li);
+      }
+    }
+
+    var record = $("ranking-record");
+    if (record) {
+      var texte = messagesRecord(etatFin.records).join("\n");
+      if (record.textContent !== texte) record.textContent = texte;
+      record.hidden = !etatFin.records.length;
+    }
+    peindreDetails(rows.length, collectif);
+
+    if ($("btn-replay-same")) $("btn-replay-same").textContent = en ? "Replay this mode" : "Rejouer ce mode";
+    if ($("btn-other")) $("btn-other").textContent = en ? "Change mode" : "Changer de mode";
+    if ($("btn-partager")) {
+      $("btn-partager").hidden = false;
+      $("btn-partager").textContent = en ? "Share" : "Partager";
+    }
+  }
+
   function renderScores() {
     var $ = jeu().$;
     var game = jeu().game;
+    suivrePartie();
     var list = $("score-list");
     jeu().clearNode(list);
     if (!game.players.length) {
@@ -136,7 +465,10 @@
     var show = !!game.finished && !game.started;
     box.hidden = !show;
     jeu().clearNode(list);
-    if (!show) return;
+    if (!show) {
+      suivrePartie();
+      return;
+    }
     var rows = [];
     var i;
     for (i = 0; i < game.players.length; i++) {
@@ -267,6 +599,7 @@
       });
     }
     if (gagnant && gagnant.textContent) jeu().setBubble(gagnant.textContent);
+    preparerFin(rows);
     jeu().peindreFinDefi();
     if (jeu().coopActif() && window.Coop) {
       var liCoop = document.createElement("li");
@@ -276,6 +609,7 @@
       list.appendChild(liCoop);
       jeu().peindreResultatDefiAmi(rows);
       jeu().renderPartage(rows);
+      traduirePartage();
       peindreVoteClassement();
       return;
     }
@@ -303,6 +637,7 @@
       }
       jeu().peindreResultatDefiAmi(rows);
       jeu().renderPartage(rows);
+      traduirePartage();
       peindreVoteClassement();
       return;
     }
@@ -320,6 +655,7 @@
     }
     jeu().peindreResultatDefiAmi(rows);
     jeu().renderPartage(rows);
+    traduirePartage();
     peindreVoteClassement();
   }
 
