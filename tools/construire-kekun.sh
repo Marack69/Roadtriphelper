@@ -23,6 +23,7 @@ for nom in \
   index.html \
   confidentialite.html \
   suppression-donnees.html \
+  connexion \
   sw.js \
   .nojekyll \
   css \
