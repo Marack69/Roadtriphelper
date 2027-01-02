@@ -98,6 +98,7 @@
     "js/ecoute/tour.js",
     "js/app.js",
     "data/celebrites.json",
+    "data/hockey-top.json",
     "data/categories.json",
     "assets/claudia/arrivee.mp4",
     "assets/claudia/bon.mp4",
@@ -110,7 +111,16 @@
     "assets/decor/mur_pierre.jpg",
     "assets/decor/torche_droite.png",
     "assets/decor/torche_gauche.png",
-    "assets/musique/fond-claudia-synthwave.ogg"
+    "assets/musique/fond-claudia-synthwave.ogg",
+    "manifest.webmanifest",
+    "assets/favicon.svg",
+    "icon-192.png",
+    "icon-512.png",
+    "icon-maskable-512.png",
+    "apple-touch-icon.png",
+    "favicon-32.png",
+    "favicon-16.png",
+    "favicon.ico"
   ];
 
   function nomCache(version) {
