@@ -16,6 +16,11 @@
   var vueTesla = false;
   var qrCourant = null;
   var timerSonde = 0;
+  /* Sondage du code QR : arrêt après 5 min ou 3 erreurs de suite. */
+  var SONDE_DUREE_MAX_MS = 5 * 60000;
+  var SONDE_ERREURS_MAX = 3;
+  var sondeDebutA = 0;
+  var sondeErreurs = 0;
   var passagerCandidat = null;
   var amisCharges = [];
   var suppressionConfirm = false;
@@ -260,6 +265,9 @@
       body: options.body ? JSON.stringify(options.body) : undefined
     }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) {
+        if (res.status === 503 && data && data.code === "d1_quota" && window.Amis && typeof window.Amis.signalerQuotaD1 === "function") {
+          window.Amis.signalerQuotaD1();
+        }
         return { ok: res.ok, status: res.status, data: data };
       });
     });
@@ -335,6 +343,8 @@
         return;
       }
       qrCourant = rep.data;
+      sondeDebutA = Date.now();
+      sondeErreurs = 0;
       peindreQr();
       planifierSonde();
     }).catch(function () {
@@ -359,21 +369,50 @@
     }
   }
 
+  function abandonnerSonde() {
+    arreterSonde();
+    if ($("compte-qr-etat")) {
+      $("compte-qr-etat").textContent = t("Serveur injoignable pour le code QR.", "Server unreachable for QR code.");
+    }
+  }
+
+  function sondeTropLongue() {
+    return !!sondeDebutA && Date.now() - sondeDebutA >= SONDE_DUREE_MAX_MS;
+  }
+
+  function erreurSonde() {
+    sondeErreurs += 1;
+    if (sondeErreurs >= SONDE_ERREURS_MAX || sondeTropLongue()) {
+      abandonnerSonde();
+      return;
+    }
+    planifierSonde();
+  }
+
   function planifierSonde() {
     arreterSonde();
     if (!ouvert || !qrCourant || !qrCourant.code || estConnecte()) return;
+    if (sondeTropLongue()) {
+      abandonnerSonde();
+      return;
+    }
     timerSonde = setTimeout(sonderQr, 3000);
   }
 
   function sonderQr() {
     if (!ouvert || !qrCourant || !qrCourant.code || estConnecte()) return;
     var code = qrCourant.code;
+    if (sondeTropLongue()) {
+      abandonnerSonde();
+      return;
+    }
     appelApi("/compte/qr/" + encodeURIComponent(code), { method: "GET" }).then(function (rep) {
       if (!ouvert || !qrCourant || qrCourant.code !== code) return;
       if (!rep.ok || !rep.data) {
-        planifierSonde();
+        erreurSonde();
         return;
       }
+      sondeErreurs = 0;
       if (rep.data.etat === "approuve" && rep.data.session) {
         arreterSonde();
         sauverCompte({ session: rep.data.session, compte: null });
@@ -400,7 +439,8 @@
       }
       planifierSonde();
     }).catch(function () {
-      planifierSonde();
+      if (!ouvert || !qrCourant || qrCourant.code !== code) return;
+      erreurSonde();
     });
   }
 

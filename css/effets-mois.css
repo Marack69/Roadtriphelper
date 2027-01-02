@@ -1,0 +1,68 @@
+/* Effets de la catégorie du mois (hockey : rondelle et lumière de but). */
+.effet-mois {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 60;
+  overflow: hidden;
+}
+.effet-mois-lumiere {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  width: 420px;
+  height: 420px;
+  margin: -210px 0 0 -210px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 70, 40, 0.75) 0%, rgba(255, 45, 30, 0.4) 40%, rgba(255, 40, 30, 0) 72%);
+  animation: effet-mois-eclat 0.9s ease-out forwards;
+}
+.effet-mois-lumiere::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 96px;
+  height: 96px;
+  margin: -48px 0 0 -48px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #ffd2c8 0%, #ff3b2a 45%, #b3120a 100%);
+  box-shadow: 0 0 30px 12px rgba(255, 50, 30, 0.8);
+}
+.effet-mois-rondelle {
+  position: absolute;
+  left: -90px;
+  top: 64%;
+  width: 84px;
+  height: 34px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 30%, #4a4a4a 0%, #1a1a1a 60%, #050505 100%);
+  border: 2px solid #d4af37;
+  box-shadow: 0 5px 0 #000, 0 0 14px rgba(212, 175, 55, 0.8);
+  animation: effet-mois-rondelle 0.9s cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+}
+@keyframes effet-mois-eclat {
+  0% { opacity: 0; transform: scale(0.4); }
+  20% { opacity: 1; transform: scale(1.1); }
+  45% { opacity: 0.45; }
+  65% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.2); }
+}
+@keyframes effet-mois-rondelle {
+  0% { transform: translate(0, 0) scale(1); opacity: 1; }
+  75% { opacity: 1; }
+  100% { transform: translate(calc(100vw + 180px), -22vh) scale(0.7) rotate(25deg); opacity: 0; }
+}
+/* Mouvement réduit : un bref éclat statique, sans rondelle ni déplacement ni fondu.
+   La feuille principale réduit toute animation à 0,01 ms ; l'éclat reste donc fixe,
+   et le script retire l'effet après 0,7 s. */
+.effet-mois-reduit .effet-mois-lumiere,
+.effet-mois-reduit .effet-mois-lumiere::after {
+  animation: none !important;
+  opacity: 0.85;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .effet-mois-rondelle { display: none !important; animation: none !important; }
+  .effet-mois-lumiere, .effet-mois-lumiere::after { animation: none !important; opacity: 0.85; transform: none; }
+}

@@ -43,7 +43,8 @@
     var actif = !!(setup || (game && game.started));
     var finie = !!(game && game.finished && !game.started);
     var ids, i, aides;
-    if (titre) titre.textContent = window.Phrases ? window.Phrases.t("modesTitle") : "Modes";
+    if (titre) titre.textContent = langModes() === "en" ? "Other modes" : "Autres modes";
+    peindreModeDuMois();
     if (window.Modes && window.Modes.ids) {
       ids = window.Modes.ids();
       for (i = 0; i < ids.length; i++) peindreCarteMode(ids[i]);
@@ -56,20 +57,137 @@
     if ($("btn-comment-ecouter")) $("btn-comment-ecouter").textContent = window.Phrases ? window.Phrases.t("listenCard") : "Écouter";
     if ($("btn-comment-passer")) $("btn-comment-passer").textContent = langModes() === "en" ? "Got it" : "J'ai compris";
     if (menu) menu.hidden = actif || finie || jeu().roomRole() === "guest" || jeu().pendingJoin();
+    if (menu && menu.hidden) fermerAutresModes();
     document.body.classList.toggle("accueil-modes", !!(menu && !menu.hidden));
     peindreEtatOption("sens-inverse", "sens-inverse-etat");
     peindreEtatOption("vote-passagers-opt", "vote-passagers-etat");
-    peindrePresentationClaudia();
+    peindrePresentateur();
     marquerModeSelectionne(modeSelectionne);
     cacherTranscriptVide();
   }
 
   var modeSelectionne = "";
 
+  function peindreModeDuMois() {
+    var en = langModes() === "en";
+    var mois = window.Themes && window.Themes.lireMoisCourant
+      ? window.Themes.lireMoisCourant()
+      : { categorie: "hockey", mode: "classique", libelleFr: "Les joueurs de hockey valent double!", libelleEn: "Hockey players are worth double!", nomFr: "Hockey", nomEn: "Hockey" };
+    var idMode = window.Themes && window.Themes.modeIdJeu ? window.Themes.modeIdJeu(mois.mode) : "chaine";
+    var nomMode = window.Modes && window.Modes.nom ? window.Modes.nom(idMode, en ? "en" : "fr") : (en ? "Classic" : "Classique");
+    var kicker = document.getElementById("mois-kicker");
+    var badge = document.getElementById("mois-categorie-badge");
+    var nomEl = document.getElementById("mois-mode-nom");
+    var ligneEl = document.getElementById("mois-categorie-ligne");
+    var btnJouer = document.getElementById("btn-mode-mois");
+    var btnAutres = document.getElementById("btn-autres-modes");
+    var btnFermer = document.getElementById("btn-autres-modes-fermer");
+    var optTitre = document.getElementById("menu-options-titre");
+    if (kicker) kicker.textContent = en ? "Mode of the month" : "Mode du mois";
+    if (badge) badge.textContent = en ? (mois.nomEn || "Hockey") : (mois.nomFr || "Hockey");
+    if (nomEl) nomEl.textContent = nomMode || (en ? "Classic" : "Classique");
+    if (ligneEl) ligneEl.textContent = en ? mois.libelleEn : mois.libelleFr;
+    if (btnJouer) btnJouer.textContent = en ? "Play" : "Jouer";
+    if (btnAutres) btnAutres.textContent = en ? "Other modes…" : "Autres modes…";
+    if (btnFermer) btnFermer.textContent = en ? "Close" : "Fermer";
+    if (optTitre) optTitre.textContent = en ? "Options" : "Options";
+  }
+
+  function ouvrirAutresModes() {
+    var panel = document.getElementById("panel-autres-modes");
+    var btn = document.getElementById("btn-autres-modes");
+    if (!panel) return;
+    panel.hidden = false;
+    if (btn) btn.setAttribute("aria-expanded", "true");
+    document.body.classList.add("autres-modes-ouvert");
+    var fermer = document.getElementById("btn-autres-modes-fermer");
+    if (fermer && typeof fermer.focus === "function") fermer.focus();
+  }
+
+  function fermerAutresModes() {
+    var panel = document.getElementById("panel-autres-modes");
+    var btn = document.getElementById("btn-autres-modes");
+    if (!panel || panel.hidden) return;
+    panel.hidden = true;
+    if (btn) btn.setAttribute("aria-expanded", "false");
+    document.body.classList.remove("autres-modes-ouvert");
+  }
+
+  var CLE_PRESENTATEUR = "kekun.presentateur";
+  var portraitsManquants = Object.create(null);
+
+  function lirePresentateur() {
+    var brut = null;
+    var id = "";
+    if (window.Presentateurs && typeof window.Presentateurs.courant === "function") {
+      try { brut = window.Presentateurs.courant(); } catch (error) { brut = null; }
+    }
+    if (brut && typeof brut === "object") id = String(brut.id || "");
+    else if (typeof brut === "string") id = brut;
+    if (!id) {
+      try { id = localStorage.getItem(CLE_PRESENTATEUR) || ""; } catch (error) { id = ""; }
+    }
+    id = id.toLowerCase() === "max" ? "max" : "claudia";
+    var theme = document.body ? document.body.getAttribute("data-theme") || "" : "";
+    if (!theme) {
+      try { theme = localStorage.getItem("kekun-theme") || ""; } catch (error) {}
+    }
+    if (!theme && window.Themes) theme = window.Themes.themeDuMois();
+    var tenue = window.Portrait.tenue(id, theme, !!portraitsManquants["assets/" + (id === "max" ? "presentateur-max/" : "claudia/") + "hockey/portrait.jpg"]);
+    return {
+      id: id,
+      nom: (brut && brut.nom) ? String(brut.nom) : (id === "max" ? "Max" : "Claudia"),
+      tenue: tenue.tenue,
+      dossier: tenue.dossier,
+      portrait: tenue.portrait,
+      base: window.Portrait.tenue(id, "classique").portrait,
+      clips: tenue.clips,
+      aVideo: tenue.clips.length > 0
+    };
+  }
+
+  function definirPresentateur(id) {
+    var val = String(id || "").toLowerCase() === "max" ? "max" : "claudia";
+    if (window.Presentateurs && typeof window.Presentateurs.definir === "function") {
+      try { window.Presentateurs.definir(val); } catch (error) {}
+    }
+    try { localStorage.setItem(CLE_PRESENTATEUR, val); } catch (error) {}
+    peindrePresentateur();
+    if (window.Kekun && window.Kekun.ecouteTour && window.Kekun.ecouteTour.parole &&
+        typeof window.Kekun.ecouteTour.parole.playPortraitClip === "function") {
+      window.Kekun.ecouteTour.parole.playPortraitClip("idle", false, null);
+    }
+    return val;
+  }
+
+  function peindrePresentateur() {
+    var info = lirePresentateur();
+    var en = langModes() === "en";
+    var lblSetup = document.getElementById("setup-presentateur-label");
+    var lblPref = document.getElementById("pref-presentateur-label");
+    if (lblSetup) lblSetup.textContent = en ? "Host" : "Présentateur";
+    if (lblPref) lblPref.textContent = en ? "Host" : "Présentateur";
+    var btns = document.querySelectorAll("[data-presentateur-choix]");
+    var i, btn, actif;
+    for (i = 0; i < btns.length; i++) {
+      btn = btns[i];
+      actif = btn.getAttribute("data-presentateur-choix") === info.id;
+      btn.setAttribute("aria-pressed", actif ? "true" : "false");
+      btn.classList.toggle("lang-on", actif);
+    }
+    peindrePresentationClaudia();
+  }
+
   function peindrePresentationClaudia() {
     var el = document.getElementById("claudia-presentation");
     if (!el) return;
-    el.textContent = langModes() === "en" ? "This is Claudia, the host of KeKun." : "Voici Claudia, l'animatrice de KeKun.";
+    var info = lirePresentateur();
+    var en = langModes() === "en";
+    if (info.id === "max") {
+      el.textContent = en ? "This is Max, the host of KeKun." : "Voici Max, l'animateur de KeKun.";
+    } else {
+      el.textContent = en ? "This is Claudia, the host of KeKun." : "Voici Claudia, l'animatrice de KeKun.";
+    }
   }
 
   function marquerModeSelectionne(id) {
@@ -103,8 +221,40 @@
         if (!carte || carte.classList.contains("mode-carte-option")) return;
         if (event.target.closest && event.target.closest(".mode-carte-aide")) return;
         marquerModeSelectionne(carte.getAttribute("data-mode"));
+        fermerAutresModes();
       });
     }
+    var btnAutres = document.getElementById("btn-autres-modes");
+    if (btnAutres && !btnAutres.getAttribute("data-autres")) {
+      btnAutres.setAttribute("data-autres", "1");
+      btnAutres.addEventListener("click", ouvrirAutresModes);
+    }
+    var btnFermer = document.getElementById("btn-autres-modes-fermer");
+    if (btnFermer && !btnFermer.getAttribute("data-autres")) {
+      btnFermer.setAttribute("data-autres", "1");
+      btnFermer.addEventListener("click", fermerAutresModes);
+    }
+    var panelAutres = document.getElementById("panel-autres-modes");
+    if (panelAutres && !panelAutres.getAttribute("data-autres")) {
+      panelAutres.setAttribute("data-autres", "1");
+      panelAutres.addEventListener("click", function (event) {
+        if (event.target === panelAutres) fermerAutresModes();
+      });
+      document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && !panelAutres.hidden) fermerAutresModes();
+      });
+    }
+    var btnsPres = document.querySelectorAll("[data-presentateur-choix]");
+    for (var p = 0; p < btnsPres.length; p++) {
+      (function (b) {
+        if (b.getAttribute("data-pres-bind")) return;
+        b.setAttribute("data-pres-bind", "1");
+        b.addEventListener("click", function () {
+          definirPresentateur(b.getAttribute("data-presentateur-choix"));
+        });
+      })(btnsPres[p]);
+    }
+    peindrePresentateur();
     var transcript = document.getElementById("enroll-transcript");
     if (transcript && window.MutationObserver) {
       var obs = new MutationObserver(cacherTranscriptVide);
@@ -173,6 +323,14 @@
     peindreMenuModes: peindreMenuModes,
     peindreBoutonPartie: peindreBoutonPartie,
     texteBulleAccueil: texteBulleAccueil,
-    marquerModeSelectionne: marquerModeSelectionne
+    marquerModeSelectionne: marquerModeSelectionne,
+    peindreModeDuMois: peindreModeDuMois,
+    ouvrirAutresModes: ouvrirAutresModes,
+    fermerAutresModes: fermerAutresModes,
+    lirePresentateur: lirePresentateur,
+    noterPortraitManquant: function (chemin) { portraitsManquants[chemin] = true; },
+    portraitManquant: function (chemin) { return !!portraitsManquants[chemin]; },
+    definirPresentateur: definirPresentateur,
+    peindrePresentateur: peindrePresentateur
   };
 })(typeof window !== "undefined" ? window : this);

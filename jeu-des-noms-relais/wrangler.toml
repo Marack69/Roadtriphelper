@@ -22,3 +22,11 @@ database_id = "00000000-0000-0000-0000-000000000000"
 [[r2_buckets]]
 binding = "EXTRAITS"
 bucket_name = "jeu-des-noms-extraits"
+
+# Journaux du Worker activés, sans journal d'invocation (qui contiendrait l'IP et l'URL de chaque requête).
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false

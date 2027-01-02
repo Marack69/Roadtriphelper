@@ -242,14 +242,35 @@
     return "";
   }
 
+  var ALIAS_ACCUEIL = [
+    { action: "mode-mois", alias: ["mode du mois", "le mode du mois", "jouer le mode du mois", "mode of the month", "the mode of the month", "monthly mode", "play mode of the month"] },
+    { action: "autres-modes", alias: ["autres modes", "autre mode", "les autres modes", "tous les modes", "voir les modes", "ouvrir les modes", "other modes", "more modes", "all modes"] }
+  ];
+
+  function actionAccueilVoix(phrase) {
+    var folded = plierVoix(phrase);
+    var compact, i, j, alias;
+    if (!folded) return "";
+    compact = folded.replace(/ /g, "");
+    for (i = 0; i < ALIAS_ACCUEIL.length; i++) {
+      for (j = 0; j < ALIAS_ACCUEIL[i].alias.length; j++) {
+        alias = ALIAS_ACCUEIL[i].alias[j];
+        if (folded === alias || compact === alias.replace(/ /g, "")) return ALIAS_ACCUEIL[i].action;
+      }
+    }
+    return "";
+  }
+
   function suiteAccueil(phrase, options) {
     var brut = String(phrase || "").replace(/\s+/g, " ").trim();
-    var id;
+    var actionSpeciale, id;
     options = options || {};
     if (!brut) return { action: "classique", id: "chaine", raison: "silence", boucle: false };
     if (typeof options.estConnu === "function" && options.estConnu(brut)) {
       return { action: "classique", id: "chaine", raison: "nom", texte: brut, boucle: false };
     }
+    actionSpeciale = actionAccueilVoix(brut);
+    if (actionSpeciale) return { action: actionSpeciale, raison: actionSpeciale, boucle: false };
     id = depuisVoix(brut);
     if (id) return { action: "mode", id: id, raison: "mode", boucle: false };
     return { action: "classique", id: "chaine", raison: "nom", texte: brut, boucle: false };
@@ -265,6 +286,7 @@
     ficheValide: ficheValide,
     ids: ids,
     depuisVoix: depuisVoix,
+    actionAccueilVoix: actionAccueilVoix,
     suiteAccueil: suiteAccueil
   };
 });

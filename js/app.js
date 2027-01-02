@@ -160,6 +160,7 @@
   var portraitHere = true;
   var portraitSound = true;
   var musiqueActive = true;
+  var themeActif = "hockey";
   var sessionMusique = false;
   var musiqueOctets = null;
   var musiqueBuffer = null;
@@ -2524,6 +2525,9 @@
       audioCtxUnlock = ctx;
     }
     if (ctx.state === "suspended" && ctx.resume) ctx.resume();
+    if (window.Themes && window.Themes.utiliseSynthese(themeActif)) {
+      if (window.Themes.jouerSon(themeActif, "double", ctx)) return;
+    }
     var maintenant = ctx.currentTime;
     var notes = [880, 1174, 1568];
     var i, osc, gain;
@@ -3207,11 +3211,17 @@
     var best = null;
     var bestScore = -1;
     var i, score;
-    for (i = 0; i < list.length; i++) {
-      score = voiceScore(list[i]);
-      if (score > bestScore) {
-        bestScore = score;
-        best = list[i];
+    var voixPresentateur = window.Kekun && window.Kekun.voixPresentateur;
+    if (voixPresentateur && typeof voixPresentateur.choisir === "function") {
+      /* La voix suit le présentateur affiché (Claudia par défaut), sans voix de l'autre langue. */
+      best = voixPresentateur.choisir(list, window.Phrases && window.Phrases.lang() === "en" ? "en" : "fr");
+    } else {
+      for (i = 0; i < list.length; i++) {
+        score = voiceScore(list[i]);
+        if (score > bestScore) {
+          bestScore = score;
+          best = list[i];
+        }
       }
     }
     speechVoice = best;
@@ -3466,11 +3476,37 @@
     posterRapport([]);
   }
 
+  function stockageJournal() {
+    try { return window.localStorage || null; } catch (error) { return null; }
+  }
+
+  function journalDistantPermis() {
+    if (!window.Rapport || !window.Rapport.journalDistantPermis) return true;
+    return window.Rapport.journalDistantPermis({
+      hote: window.location ? window.location.hostname : "",
+      recherche: window.location ? window.location.search : "",
+      webdriver: typeof navigator !== "undefined" && navigator.webdriver === true,
+      agent: typeof navigator !== "undefined" ? navigator.userAgent || "" : ""
+    });
+  }
+
+  /* Recul partagé entre onglets (localStorage) : vaut pour tous les envois du journal. */
+  function journalEnRecul() {
+    var jusqua = journalBackoff;
+    if (window.Rapport && window.Rapport.lireReculJournal) {
+      jusqua = Math.max(jusqua, window.Rapport.lireReculJournal(stockageJournal()).jusqua);
+    }
+    return Date.now() < jusqua;
+  }
+
   function posterJournal(fin, beacon) {
     if (ntfyActif() || !window.Rapport || !window.Rapport.preparerLot || !window.Config) return;
+    if (!journalDistantPermis()) return;
+    if (journalEnRecul()) return;
     try {
       var lot = window.Rapport.preparerLot(debugLines, journalIndex);
-      if (!lot.lignes.length && !fin) return;
+      /* Aucun envoi vide, même en fin de session ou par beacon. */
+      if (!lot.lignes.length) return;
       var corps = {
         session: traceSession || "local",
         version: window.Version ? window.Version.VERSION : "",
@@ -3493,7 +3529,11 @@
       });
       Promise.resolve(envoi).then(function (result) {
         var suite = window.Rapport.suiteJournal(result || {});
-        if (suite.backoff) journalBackoff = Date.now() + suite.backoff;
+        var statutJ = result && typeof result.status === "number" ? result.status : 0;
+        if (window.Rapport.noterResultatJournal && (!result || !result.beacon)) {
+          window.Rapport.noterResultatJournal(stockageJournal(), result || { status: 0 }, Date.now());
+        }
+        if (suite.backoff && statutJ !== 0 && statutJ < 500) journalBackoff = Date.now() + suite.backoff;
         else if (!result || !result.beacon) journalBackoff = 0;
         if (suite.avance) {
           journalIndex = lot.prochain;
@@ -3501,24 +3541,28 @@
         }
         if (journalIndex < debugLines.length) planifierJournal();
       }, function () {
-        journalBackoff = Date.now() + 60000;
+        if (window.Rapport.noterResultatJournal) window.Rapport.noterResultatJournal(stockageJournal(), { status: 0 }, Date.now());
+        else journalBackoff = Date.now() + 60000;
       });
     } catch (error) { /* le jeu continue */ }
   }
 
   function planifierJournal() {
     if (ntfyActif() || !window.Rapport || !window.Rapport.planJournal || journalTimer) return;
+    if (!journalDistantPermis()) return;
+    var reculPartage = window.Rapport.lireReculJournal ? window.Rapport.lireReculJournal(stockageJournal()).jusqua : 0;
     var plan = window.Rapport.planJournal({
       nouvelles: journalIndex < debugLines.length,
       maintenant: Date.now(),
       dernier: dernierEnvoiTraces || 0,
-      backoffJusqua: journalBackoff,
+      backoffJusqua: Math.max(journalBackoff || 0, reculPartage || 0),
       fin: false
     });
     if (!plan.delai && !plan.envoyer) return;
     journalTimer = setTimeout(function () {
       journalTimer = 0;
       if (journalIndex >= debugLines.length) return;
+      if (journalEnRecul()) { planifierJournal(); return; }
       dernierEnvoiTraces = Date.now();
       posterJournal(false, false);
     }, plan.envoyer ? 0 : plan.delai);
@@ -3710,9 +3754,12 @@
   }
 
   function couperMusique() {
-    var jouait = !!(musiqueSource || musiqueElement || musiqueEnDemande);
+    var jouait = !!(musiqueSource || musiqueElement || musiqueEnDemande || (window.Themes && window.Themes.ambianceActive && window.Themes.ambianceActive()));
     musiqueGeneration += 1;
     musiqueEnDemande = false;
+    if (window.Themes && typeof window.Themes.arreterAmbiance === "function") {
+      window.Themes.arreterAmbiance();
+    }
     if (musiqueSource) {
       try { musiqueSource.stop(); } catch (error) {}
       try { musiqueSource.disconnect(); } catch (error) {}
@@ -3810,6 +3857,17 @@
   }
 
   function lancerMusique(boucle) {
+    if (window.Themes && window.Themes.utiliseSynthese(themeActif)) {
+      if (window.Themes.ambianceActive && window.Themes.ambianceActive()) return;
+      var ctxTheme = contexteMusique();
+      if (ctxTheme) {
+        var nivInit = window.Rejeu ? window.Rejeu.niveauFond({ voix: lectureVoix, fond: window.Musique ? window.Musique.niveau() : 1 }) : (lectureVoix ? 0 : 1);
+        if (window.Themes.demarrerAmbiance(themeActif, ctxTheme, nivInit)) {
+          debug("musique · ambiance " + themeActif);
+          return;
+        }
+      }
+    }
     if (musiqueSource || musiqueElement || musiqueEnDemande || !window.Musique) return;
     var generation = musiqueGeneration;
     musiqueEnDemande = true;
@@ -5276,6 +5334,13 @@
     });
     $("btn-replay-same").addEventListener("click", replaySame);
     $("btn-other").addEventListener("click", backToSetup);
+    if ($("btn-mode-mois")) $("btn-mode-mois").addEventListener("click", function () {
+      var mois = window.Themes && window.Themes.lireMoisCourant ? window.Themes.lireMoisCourant() : { mode: "classique" };
+      var idMois = window.Themes && window.Themes.modeIdJeu ? window.Themes.modeIdJeu(mois.mode) : "chaine";
+      var cible = window.Modes && window.Modes.parId ? window.Modes.parId(idMois) : null;
+      var btn = cible && cible.bouton ? $(cible.bouton) : $("btn-new-game");
+      if (btn) btn.click();
+    });
     $("btn-new-game").addEventListener("click", function () {
       ouvrirMode("chaine", commencer);
     });
@@ -6909,6 +6974,55 @@
         planMusique("interrupteur");
       });
     }
+    function peindreSelecteurTheme() {
+      var en = langUi() === "en";
+      if ($("menu-theme-label")) $("menu-theme-label").textContent = en ? "Theme" : "Thème";
+      if ($("btn-theme-hockey")) {
+        $("btn-theme-hockey").textContent = "Hockey";
+        var isH = themeActif === "hockey";
+        $("btn-theme-hockey").setAttribute("aria-pressed", isH ? "true" : "false");
+        $("btn-theme-hockey").classList.toggle("lang-on", isH);
+      }
+      if ($("btn-theme-classique")) {
+        $("btn-theme-classique").textContent = en ? "Classic" : "Classique";
+        var isC = themeActif === "classique";
+        $("btn-theme-classique").setAttribute("aria-pressed", isC ? "true" : "false");
+        $("btn-theme-classique").classList.toggle("lang-on", isC);
+      }
+    }
+    function choisirTheme(id, parUtilisateur) {
+      if (!window.Themes) return;
+      var precedent = themeActif;
+      themeActif = window.Themes.appliquer(id);
+      if (parUtilisateur) {
+        try { localStorage.setItem(window.Themes.CLE, themeActif); } catch (error) {}
+      }
+      peindreSelecteurTheme();
+      if (parUtilisateur && precedent !== themeActif) {
+        var framePortrait = $("portrait");
+        var absent = !!(framePortrait && framePortrait.classList.contains("is-away"));
+        if (absent && window.Kekun.ecouteTour && window.Kekun.ecouteTour.parole) {
+          window.Kekun.ecouteTour.parole.montrerPortraitFixe();
+          framePortrait.classList.add("is-away");
+        } else {
+          playPortraitClip("idle", false, null);
+        }
+      }
+      if (parUtilisateur && precedent !== themeActif && musiqueActive && (sessionMusique || setup || (game && game.started))) {
+        couperMusique();
+        unlockAudio();
+        planMusique("interrupteur");
+      }
+    }
+    (function initTheme() {
+      var sauve = "";
+      if (window.Themes) {
+        try { sauve = localStorage.getItem(window.Themes.CLE) || ""; } catch (error) {}
+        choisirTheme(window.Themes.souvenir(sauve), false);
+      }
+      if ($("btn-theme-hockey")) $("btn-theme-hockey").addEventListener("click", function () { choisirTheme("hockey", true); });
+      if ($("btn-theme-classique")) $("btn-theme-classique").addEventListener("click", function () { choisirTheme("classique", true); });
+    })();
     etapeInit("portrait", function () { playPortraitClip("idle", false, null); });
     etapeInit("milieu", noterMilieu);
     etapeInit("salon", bootRoom);
@@ -6957,6 +7071,9 @@
 
   function applyChrome() {
     window.Kekun.ecrans.menus.applyChrome();
+    var en = langUi() === "en";
+    if ($("menu-theme-label")) $("menu-theme-label").textContent = en ? "Theme" : "Thème";
+    if ($("btn-theme-classique")) $("btn-theme-classique").textContent = en ? "Classic" : "Classique";
   }
 
   function publishRoom() {
@@ -6982,6 +7099,9 @@
     }
     if (musiqueElement) {
       try { musiqueElement.volume = niveau; } catch (error) {}
+    }
+    if (window.Themes && typeof window.Themes.reglageNiveau === "function") {
+      window.Themes.reglageNiveau(niveau);
     }
   }
 

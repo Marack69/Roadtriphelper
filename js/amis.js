@@ -385,11 +385,40 @@
           try { data = JSON.parse(texte); } catch (error) { data = {}; }
         }
         if (!res.ok) {
+          if (res.status === 503 && data && data.code === "d1_quota") signalerQuotaD1();
           throw { status: res.status, erreur: data.erreur || "erreur", data: data };
         }
         return data;
       });
     }), options.timeout || TIMEOUT_MS);
+  }
+
+  /* Limite quotidienne D1 atteinte côté serveur : un seul bandeau bilingue pour la page. */
+  var quotaD1Signale = false;
+  function texteQuotaD1(langue) {
+    return langue === "en"
+      ? "Online accounts, friends and scores are temporarily unavailable. The game continues; try again after 7 PM ET."
+      : "Les comptes, les amis et les scores en ligne sont temporairement indisponibles. Le jeu continue ; réessaie après 19 h (HNE).";
+  }
+  function signalerQuotaD1() {
+    if (quotaD1Signale) return;
+    quotaD1Signale = true;
+    try {
+      if (typeof document === "undefined" || !document.body) return;
+      var langue = window.Phrases && window.Phrases.lang && window.Phrases.lang() === "en" ? "en" : "fr";
+      var bandeau = document.getElementById("bandeau-quota-d1");
+      if (!bandeau) {
+        bandeau = document.createElement("p");
+        bandeau.id = "bandeau-quota-d1";
+        bandeau.className = "banner banner-quota-d1";
+        bandeau.setAttribute("role", "status");
+        var apres = document.getElementById("relais-panne");
+        if (apres && apres.parentNode) apres.parentNode.insertBefore(bandeau, apres.nextSibling);
+        else document.body.insertBefore(bandeau, document.body.firstChild);
+      }
+      bandeau.textContent = texteQuotaD1(langue);
+      bandeau.hidden = false;
+    } catch (error) { /* le jeu continue */ }
   }
 
   function sante(options) {
@@ -1045,6 +1074,7 @@
 
   return {
     URL_BASE: URL_BASE,
+    signalerQuotaD1: signalerQuotaD1,
     KEY: KEY,
     ALPHABET_CODE: ALPHABET_CODE,
     LIMITE_CODE: LIMITE_CODE,

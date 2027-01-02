@@ -358,7 +358,7 @@
       letterAsked: "Lettre demandée",
       partySpoken: "la chaîne des noms célèbres",
       partyLabel: "Chaîne des noms célèbres",
-      rules: "Le prénom suivant commence par l’initiale du nom de famille : Stallone donne S. Un nom d’un seul mot, comme Madonna, donne sa dernière lettre. Les accents ne comptent pas. Un nom vaut la somme Scrabble de ses lettres. Si le prénom et le nom commencent par la même lettre, comme Tina Turner, les points sont doublés. Si un nom peut désigner plusieurs personnes, Claudia demande de qui il s’agit. Un nom ne compte qu'une fois par partie.",
+      rules: "Le prénom suivant commence par l’initiale du nom de famille : Stallone donne S. Un nom d’un seul mot, comme Madonna, donne sa dernière lettre. Les accents ne comptent pas. Un nom vaut la somme Scrabble de ses lettres. Si le prénom et le nom commencent par la même lettre, comme Tina Turner, les points sont doublés. Pendant un mois avec une catégorie, un nom de cette catégorie compte double, dans tous les modes ; si les deux bonus s’appliquent, ils se multiplient, jusqu’à quatre fois les points. Si un nom peut désigner plusieurs personnes, Claudia demande de qui il s’agit. Un nom ne compte qu'une fois par partie.",
       modesTitle: "Modes",
       howToPlay: "Comment jouer",
       listenCard: "Écouter",
@@ -639,7 +639,7 @@
       letterAsked: "Letter",
       partySpoken: "the chain of famous names",
       partyLabel: "Chain of famous names",
-      rules: "The next first name starts with the first letter of the last name: Stallone gives S. A one-word name, like Madonna, gives its last letter. Accents do not count. A name scores the French Scrabble sum of its letters. If the first name and the last name start with the same letter, like Tina Turner, the points are doubled. If a name could mean more than one person, Claudia asks who it is. A name counts once per game.",
+      rules: "The next first name starts with the first letter of the last name: Stallone gives S. A one-word name, like Madonna, gives its last letter. Accents do not count. A name scores the French Scrabble sum of its letters. If the first name and the last name start with the same letter, like Tina Turner, the points are doubled. During a month with a category, a name from that category counts double, in every mode; if both bonuses apply, they multiply, up to four times the points. If a name could mean more than one person, Claudia asks who it is. A name counts once per game.",
       modesTitle: "Modes",
       howToPlay: "How to play",
       listenCard: "Listen",
@@ -793,7 +793,35 @@
     return n;
   }
 
+  /* Point d'entrée unique des répliques et textes du présentateur.
+     Aujourd'hui, il renvoie une phrase préparée ; plus tard, une autre source pourra s'y brancher.
+     Événements : "entendu" ({ texte, langue }) et "accord-presentateur" ({ texte, presentateur }). */
+  var ACCORDS_PRESENTATEUR = {
+    max: { nom: "Max", genre: "m", accords: [["prête", "prêt"], ["contente", "content"], ["heureuse", "heureux"]] }
+  };
+
+  function dire(evenement, contexte) {
+    contexte = contexte || {};
+    if (evenement === "entendu") {
+      return t("heard", { texte: contexte.texte || "…" }, contexte.langue);
+    }
+    if (evenement === "accord-presentateur") {
+      var texte = String(contexte.texte == null ? "" : contexte.texte);
+      var fiche = ACCORDS_PRESENTATEUR[contexte.presentateur];
+      if (!fiche) return texte;
+      texte = texte.replace(/\bClaudia\b/g, fiche.nom);
+      if (fiche.genre === "m") {
+        for (var i = 0; i < fiche.accords.length; i++) {
+          texte = texte.replace(new RegExp("\\b" + fiche.accords[i][0] + "\\b", "g"), fiche.accords[i][1]);
+        }
+      }
+      return texte;
+    }
+    return t(evenement, contexte, contexte.langue);
+  }
+
   return {
+    dire: dire,
     detect: detect,
     setLang: setLang,
     lang: lang,

@@ -223,6 +223,11 @@
     if ($("invite-code")) {
       $("invite-code").textContent = code;
       expliquerCode($("invite-code"));
+      if (typeof $("invite-code").scrollIntoView === "function") {
+        try { $("invite-code").scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (error) {
+          try { $("invite-code").scrollIntoView(false); } catch (e2) {}
+        }
+      }
     }
     openHost(code).then(function () {
       var url = window.Salon.roomUrl(location.href, code, J.roomBroker());

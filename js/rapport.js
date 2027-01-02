@@ -81,6 +81,70 @@
 
   var GPS = /position|latitude|longitude|\bgps\b/i;
 
+
+  /* Journal distant : rien depuis localhost, un navigateur piloté (webdriver) ou
+     HeadlessChrome, sauf ?journal=1 pour le débogage. Les journaux locaux restent. */
+  var CLE_JOURNAL_BACKOFF = "kekun-journal-recul";
+  var JOURNAL_RECUL_MAX_MS = 60 * 60000;
+
+  function journalDistantPermis(infos) {
+    infos = infos || {};
+    var recherche = String(infos.recherche || "");
+    if (/[?&]journal=1(?:&|$)/.test(recherche)) return true;
+    var hote = String(infos.hote || "").toLowerCase();
+    if (hote === "localhost" || hote === "127.0.0.1" || hote === "[::1]" || hote === "::1" || /\.localhost$/.test(hote)) return false;
+    if (infos.webdriver === true) return false;
+    if (/HeadlessChrome/i.test(String(infos.agent || ""))) return false;
+    return true;
+  }
+
+  /* Recul exponentiel après une erreur 5xx ou réseau : 1, 2, 4… min, ±20 % de gigue, 60 min au plus. */
+  function delaiReculJournal(echecs, alea) {
+    var n = Math.max(1, Math.floor(Number(echecs) || 1));
+    var base = Math.min(JOURNAL_RECUL_MAX_MS, 60000 * Math.pow(2, Math.min(n - 1, 10)));
+    var r = typeof alea === "number" ? alea : Math.random();
+    var delai = Math.round(base * (0.8 + 0.4 * Math.min(1, Math.max(0, r))));
+    return Math.min(JOURNAL_RECUL_MAX_MS, delai);
+  }
+
+  function lireReculJournal(stockage) {
+    try {
+      var brut = stockage && stockage.getItem(CLE_JOURNAL_BACKOFF);
+      var o = brut ? JSON.parse(brut) : null;
+      if (o && typeof o === "object") return { jusqua: Number(o.jusqua) || 0, echecs: Number(o.echecs) || 0 };
+    } catch (error) { /* stockage indisponible */ }
+    return { jusqua: 0, echecs: 0 };
+  }
+
+  function ecrireReculJournal(stockage, etat) {
+    try {
+      if (stockage) stockage.setItem(CLE_JOURNAL_BACKOFF, JSON.stringify({ jusqua: etat.jusqua || 0, echecs: etat.echecs || 0 }));
+    } catch (error) { /* stockage indisponible */ }
+  }
+
+  /* Après une réponse : erreur 5xx ou réseau -> recul plus long ; succès -> compteur remis à zéro. */
+  function noterResultatJournal(stockage, resultat, maintenant, alea) {
+    resultat = resultat || {};
+    if (resultat.beacon) return lireReculJournal(stockage);
+    var status = typeof resultat.status === "number" ? resultat.status : 0;
+    var etat = lireReculJournal(stockage);
+    if (status >= 200 && status < 300) {
+      if (etat.echecs || etat.jusqua) ecrireReculJournal(stockage, { jusqua: 0, echecs: 0 });
+      return { jusqua: 0, echecs: 0 };
+    }
+    if (status === 0 || status >= 500) {
+      var echecs = etat.echecs + 1;
+      var suivant = { jusqua: (maintenant || Date.now()) + delaiReculJournal(echecs, alea), echecs: echecs };
+      ecrireReculJournal(stockage, suivant);
+      return suivant;
+    }
+    return etat;
+  }
+
+  function journalEnRecul(stockage, maintenant) {
+    return lireReculJournal(stockage).jusqua > (maintenant || Date.now());
+  }
+
   function planJournal(state) {
     state = state || {};
     var now = state.maintenant || 0;
@@ -283,6 +347,12 @@
     preparerLot: preparerLot,
     suiteJournal: suiteJournal,
     envoyerJournal: envoyerJournal,
+    CLE_JOURNAL_BACKOFF: CLE_JOURNAL_BACKOFF,
+    journalDistantPermis: journalDistantPermis,
+    delaiReculJournal: delaiReculJournal,
+    lireReculJournal: lireReculJournal,
+    noterResultatJournal: noterResultatJournal,
+    journalEnRecul: journalEnRecul,
     JOURNAL_ENVOI: JOURNAL_ENVOI,
     composer: composer,
     planAutoEnvoi: planAutoEnvoi,

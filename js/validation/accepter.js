@@ -296,6 +296,18 @@
     }
     avancerTour("tour");
     var award = window.Noms.awardedPoints(played);
+    /* Catégorie du mois : un nom de la catégorie compte double, après le double des mêmes initiales (jusqu'à x4). */
+    var moisApi = window.Kekun && window.Kekun.mois;
+    var bonusMois = !!(moisApi && typeof moisApi.facteur === "function" && moisApi.facteur(played, person) === 2);
+    if (bonusMois) {
+      award = {
+        total: award.total * 2,
+        base: award.base,
+        detail: award.detail,
+        doubled: award.doubled,
+        factor: (award.factor || 1) * 2
+      };
+    }
     var elapsed = J.chronoGeleMs();
     if (elapsed == null && J.chronoEtat() && window.Chrono) elapsed = window.Chrono.ecouleMs(J.chronoEtat());
     var points = window.Chrono && window.Chrono.actif(J.game.typeId)
@@ -310,6 +322,9 @@
     var bonus = window.Chrono && window.Chrono.actif(J.game.typeId) && window.Chrono.bonusRapide(elapsed);
     var messageBonusCoop = "";
     if (award.doubled) window.Noms.claimCelebration(J.game.celebrated, window.Noms.identityKey(played));
+    if (bonusMois && window.Kekun.effetsMois && typeof window.Kekun.effetsMois.celebrer === "function") {
+      try { window.Kekun.effetsMois.celebrer(); } catch (erreurMois) { debug("catégorie du mois · effet · " + (erreurMois && erreurMois.message)); }
+    }
     J.game.counts[window.Noms.identityKey(played)] = 1;
     J.game.scores[player.id] = (J.game.scores[player.id] || 0) + points;
     J.game.history.push({

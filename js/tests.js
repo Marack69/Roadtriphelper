@@ -4360,7 +4360,7 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2027-01-02-01");
+    expect("version demandée", Version.VERSION, "2027-01-02-02");
     expect("écran de la fiche chargé", pageJeu.indexOf("js/fiche.js?v=" + Version.VERSION) !== -1 && pageJeu.indexOf("js/ecrans/fiche.js?v=" + Version.VERSION) !== -1 && pageJeu.indexOf('id="panel-fiche"') !== -1 && pageJeu.indexOf('id="btn-fiche"') !== -1, true);
     expect("fiche dans le cache hors ligne", HorsLigne.fichiers().indexOf("js/fiche.js") !== -1 && HorsLigne.fichiers().indexOf("js/ecrans/fiche.js") !== -1, true);
     expect("bouton créer profil", pageJeu.indexOf('id="btn-amis-creer"') !== -1 && pageJeu.indexOf("Créer mon profil") !== -1, true);
@@ -5270,7 +5270,7 @@
       }).then(function (server) {
         var origin = "http://127.0.0.1:" + server.address().port + "/";
         var port = 9333;
-        var proc = child.spawn(chrome, ["--headless=new", "--disable-gpu", "--no-sandbox", "--remote-debugging-port=" + port, "about:blank"], { stdio: "ignore" });
+        var proc = child.spawn(chrome, ["--headless=new", "--disable-gpu", "--no-sandbox", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost", "--remote-debugging-port=" + port, "about:blank"], { stdio: "ignore" });
         function attendre() {
           return new Promise(function (resolve, reject) {
             var n = 0;
@@ -6308,7 +6308,7 @@
       }).then(function (serverC) {
         var originC = "http://127.0.0.1:" + serverC.address().port + "/";
         var portC = 9334;
-        var procC = childC.spawn(chromeC, ["--headless=new", "--disable-gpu", "--no-sandbox", "--remote-debugging-port=" + portC, "about:blank"], { stdio: "ignore" });
+        var procC = childC.spawn(chromeC, ["--headless=new", "--disable-gpu", "--no-sandbox", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost", "--remote-debugging-port=" + portC, "about:blank"], { stdio: "ignore" });
         function attendreC() {
           return new Promise(function (resolve, reject) {
             var n = 0;
@@ -6472,7 +6472,7 @@
           return Promise.resolve({ ok: false, status: 503, json: function () { return Promise.resolve({ erreur: "indisponible" }); } });
         };
       }
-      return Amis.verifierNom("Mario Lemieux", { onLine: true, timeoutMs: 500 });
+      return Amis.verifierNom("Jaromír Jágr", { onLine: true, timeoutMs: 500 });
     }).then(function (r) {
       expect("base noms 503 repli ok false", r.ok, false);
       expect("base noms 503 repli trouve false", r.trouve, false);
@@ -6481,7 +6481,7 @@
       if (typeof globalThis !== "undefined") {
         globalThis.fetch = function () { return Promise.reject(new Error("reseau coupe")); };
       }
-      return Amis.verifierNom("Mario Lemieux", { onLine: true, timeoutMs: 500 });
+      return Amis.verifierNom("Jaromír Jágr", { onLine: true, timeoutMs: 500 });
     }).then(function (r) {
       expect("base noms reseau coupe ok false", r.ok, false);
       expect("base noms reseau coupe trouve false", r.trouve, false);
@@ -6765,7 +6765,7 @@
       expect("hockey-top sans Sepp Blatter", dansTop("Sepp Blatter"), false);
       expect("hockey-top sans Petr Čech", dansTop("Petr Čech"), false);
       expect("hockey-top garde Wayne Gretzky", dansTop("Wayne Gretzky"), true);
-      expect("hockey-top garde Mario Lemieux", dansTop("Mario Lemieux"), true);
+      expect("hockey-top garde Jaromír Jágr", dansTop("Jaromír Jágr"), true);
       var impH = require("../tools/importer-wikidata.js");
       expect("filtre hockey : sport hockey seul gardé", impH.garderHockey({ sports: { Q41466: 1 }, equipes: {} }), true);
       expect("filtre hockey : Blatter (hockey + football, sans équipe) retiré", impH.garderHockey({ sports: { Q41466: 1, Q2736: 1 }, equipes: {} }), false);
@@ -6801,6 +6801,104 @@
       expect("top généré : seulement les adultes confirmés", JSON.stringify(topGenere), JSON.stringify(["Joueur AdulteA Test", "Joueur AdulteB Test", "Joueur AdulteC Test", "Joueur AdulteD Test", "Joueur AdulteE Test"]));
       expect("migration noms sans année de naissance", fsH.readFileSync(pathH.join(__dirname, "..", "amis-worker", "migration-noms.sql"), "utf8").indexOf("annee_naissance"), -1);
       expect("note de licence CC0 des données hockey", fsH.readFileSync(pathH.join(__dirname, "..", "data", "LISEZMOI-donnees.md"), "utf8").indexOf("CC0") !== -1, true);
+
+      /* Catégorie du mois : calendrier (heure de Toronto) et points doublés */
+      expect("hockey-top sans Charles M. Schulz", dansTop("Charles M. Schulz"), false);
+      expect("top : Schulz exclu", impH.excluDuTop({ qid: "Q298920" }), true);
+      var MoisT = require("./mois.js");
+      MoisT.definirListe("hockey", topH);
+      var janv = new Date("2027-01-15T17:00:00Z");
+      var courantJanv = MoisT.courant(janv);
+      expect("calendrier : janvier 2027 catégorie hockey", courantJanv && courantJanv.categorie, "hockey");
+      expect("calendrier : janvier 2027 mode Classique (chaine)", courantJanv && courantJanv.mode, "chaine");
+      expect("calendrier : libellés FR et EN", courantJanv && courantJanv.libelle.fr + "/" + courantJanv.libelle.en, "Hockey/Hockey");
+      expect("calendrier : 31 décembre 23 h 30 HNE encore décembre", MoisT.courant(new Date("2027-01-01T04:30:00Z")), null);
+      expect("calendrier : 1er janvier 0 h 30 HNE janvier", (MoisT.courant(new Date("2027-01-01T05:30:00Z")) || {}).categorie, "hockey");
+      expect("calendrier : février 2027 sans entrée", MoisT.courant(new Date("2027-02-10T17:00:00Z")), null);
+      function pointsMois(nom, quand, person) {
+        return Noms.awardedPoints(nom).total * MoisT.facteur(nom, person, quand);
+      }
+      expect("mois : Guy Lafleur compte double", pointsMois("Guy Lafleur", janv), Noms.scrabbleScore("Guy Lafleur").total * 2);
+      expect("mois : Jean Chrétien compte simple", pointsMois("Jean Chrétien", janv), Noms.scrabbleScore("Jean Chrétien").total);
+      expect("mois : alias de la liste (The Great One) double", MoisT.facteur("The Great One", null, janv), 2);
+      expect("mois : base de noms thème hockey double", MoisT.facteur("Joueur Inconnu Test", { themes: ["hockey"] }, janv), 2);
+      MoisT.noterBase("autre joueur test", ["hockey"], "Autre Joueur Test");
+      expect("mois : réponse gardée de la base double", MoisT.facteur("Autre Joueur Test", null, janv), 2);
+      expect("mois : Jaromír Jágr, mêmes initiales puis catégorie = x4", pointsMois("Jaromír Jágr", janv), Noms.scrabbleScore("Jaromír Jágr").total * 4);
+      expect("mois : Jaromír Jágr doublé par les mêmes initiales", Noms.awardedPoints("Jaromír Jágr").doubled, true);
+      expect("mois : hors mois avec catégorie, Guy Lafleur simple", pointsMois("Guy Lafleur", new Date("2027-02-10T17:00:00Z")), Noms.scrabbleScore("Guy Lafleur").total);
+      expect("mois : hors mois avec catégorie, Jaromír Jágr seulement x2", pointsMois("Jaromír Jágr", new Date("2026-12-31T17:00:00Z")), Noms.scrabbleScore("Jaromír Jágr").total * 2);
+      expect("mois : règles FR", Phrases.t("rules", null, "fr").indexOf("jusqu’à quatre fois les points") !== -1, true);
+      expect("mois : règles EN", Phrases.t("rules", null, "en").indexOf("up to four times the points") !== -1, true);
+      var accSrcM = fsH.readFileSync(pathH.join(__dirname, "validation", "accepter.js"), "utf8");
+      expect("mois : le score de la partie passe par le facteur du mois", accSrcM.indexOf("moisApi.facteur(played, person)") !== -1, true);
+      var idxSrcM = fsH.readFileSync(pathH.join(__dirname, "..", "index.html"), "utf8");
+      expect("mois : mois.js et effets-mois.js liés", idxSrcM.indexOf("js/mois.js") !== -1 && idxSrcM.indexOf("js/effets-mois.js") !== -1 && idxSrcM.indexOf("css/effets-mois.css") !== -1, true);
+
+      /* Voix du présentateur : fausses listes de voix */
+      var VoixP = require("./voix-presentateur.js");
+      function nomVoix(v) { return v ? v.name : null; }
+      var voixChrome = [
+        { name: "Google français", lang: "fr-FR" },
+        { name: "Google US English", lang: "en-US" },
+        { name: "Google UK English Male", lang: "en-GB" },
+        { name: "Google UK English Female", lang: "en-GB" }
+      ];
+      var voixApple = [
+        { name: "Amélie", lang: "fr-CA" },
+        { name: "Thomas", lang: "fr-FR" },
+        { name: "Samantha", lang: "en-US" },
+        { name: "Daniel", lang: "en-GB" },
+        { name: "Alex", lang: "en-US" }
+      ];
+      var voixWindows = [
+        { name: "Microsoft Hortense - French (France)", lang: "fr-FR" },
+        { name: "Microsoft Paul - French (France)", lang: "fr-FR" },
+        { name: "Microsoft Zira - English (United States)", lang: "en-US" },
+        { name: "Microsoft David - English (United States)", lang: "en-US" }
+      ];
+      expect("voix : sans module présentateur, Claudia par défaut", VoixP.presentateurCourant(), "claudia");
+      expect("voix : Claudia FR sur Apple, Amélie", nomVoix(VoixP.choisir(voixApple, "fr")), "Amélie");
+      expect("voix : Claudia EN sur Apple, Samantha", nomVoix(VoixP.choisir(voixApple, "en")), "Samantha");
+      expect("voix : Claudia EN sur Chrome, Google US English", nomVoix(VoixP.choisir(voixChrome, "en")), "Google US English");
+      expect("voix : Claudia FR sur Windows, Hortense", nomVoix(VoixP.choisir(voixWindows, "fr")), "Microsoft Hortense - French (France)");
+      expect("voix : Claudia EN sur Windows, Zira", nomVoix(VoixP.choisir(voixWindows, "en")), "Microsoft Zira - English (United States)");
+      expect("voix : Max FR sur Apple, Thomas", nomVoix(VoixP.choisir(voixApple, "fr", "max")), "Thomas");
+      expect("voix : Max EN sur Apple, Alex", nomVoix(VoixP.choisir(voixApple, "en", "max")), "Alex");
+      expect("voix : Max EN sur Chrome, UK English Male", nomVoix(VoixP.choisir(voixChrome, "en", "max")), "Google UK English Male");
+      expect("voix : Max FR sur Windows, Paul", nomVoix(VoixP.choisir(voixWindows, "fr", "max")), "Microsoft Paul - French (France)");
+      expect("voix : Max EN sur Windows, David", nomVoix(VoixP.choisir(voixWindows, "en", "max")), "Microsoft David - English (United States)");
+      expect("voix : Claudia EN sans voix anglaise, aucune voix française", VoixP.choisir([{ name: "Amélie", lang: "fr-CA" }], "en"), null);
+      expect("voix : Claudia FR sans voix française, aucune voix anglaise", VoixP.choisir([{ name: "Samantha", lang: "en-US" }], "fr"), null);
+      expect("voix : Claudia FR, fr-CA avant fr-FR", nomVoix(VoixP.choisir([{ name: "Google français", lang: "fr-FR" }, { name: "Caroline", lang: "fr-CA" }], "fr")), "Caroline");
+      expect("voix : genre Samantha féminin (pas « man »)", VoixP.genreDe({ name: "Samantha" }), "f");
+      expect("voix : liste vide", VoixP.choisir([], "fr"), null);
+      expect("voix : app.js passe par le choix du présentateur", fsH.readFileSync(pathH.join(__dirname, "app.js"), "utf8").indexOf("voixPresentateur.choisir(") !== -1, true);
+
+      /* Présentateurs : Claudia par défaut, Max au choix, gardé dans kekun.presentateur */
+      var PresT = require("./presentateurs.js");
+      var memoireP = {};
+      globalThis.localStorage = {
+        getItem: function (k) { return Object.prototype.hasOwnProperty.call(memoireP, k) ? memoireP[k] : null; },
+        setItem: function (k, v) { memoireP[k] = String(v); }
+      };
+      expect("présentateurs : clé de stockage", PresT.CLE, "kekun.presentateur");
+      expect("présentateurs : Claudia par défaut", PresT.courant(), "claudia");
+      expect("présentateurs : liste claudia et max", PresT.liste().map(function (p) { return p.id + "/" + p.nom; }).join(","), "claudia/Claudia,max/Max");
+      expect("présentateurs : définir max", PresT.definir("max"), "max");
+      expect("présentateurs : max gardé", memoireP["kekun.presentateur"], "max");
+      expect("présentateurs : courant max", PresT.courant(), "max");
+      expect("présentateurs : la voix suit max", VoixP.presentateurCourant(), "max");
+      expect("présentateurs : voix Max FR", nomVoix(VoixP.choisir(voixApple, "fr")), "Thomas");
+      expect("présentateurs : voix Max EN", nomVoix(VoixP.choisir(voixApple, "en")), "Alex");
+      expect("présentateurs : id inconnu revient à Claudia", PresT.definir("homme"), "claudia");
+      expect("présentateurs : la voix revient à Claudia", VoixP.presentateurCourant(), "claudia");
+      memoireP["kekun.presentateur"] = "nimporte";
+      expect("présentateurs : valeur inconnue en mémoire, Claudia", PresT.courant(), "claudia");
+      expect("présentateurs : accord Max", PresT.accorder("Claudia est prête.", "max"), "Max est prêt.");
+      expect("présentateurs : Claudia inchangée", PresT.accorder("Claudia est prête.", "claudia"), "Claudia est prête.");
+      delete globalThis.localStorage;
+      expect("présentateurs : sans stockage, Claudia", PresT.courant(), "claudia");
 
       /* peindreVersion : sans version.js, la version écrite dans la page reste */
       var appSrcV = fsH.readFileSync(pathH.join(__dirname, "app.js"), "utf8");

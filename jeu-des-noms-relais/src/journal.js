@@ -4,7 +4,7 @@
    GET /journal/sessions et GET /journal/session/:id exigent
    Authorization: Bearer <LECTURE_JOURNAL>. Sans ce secret : 401.
    Le secret n'est pas dans ce fichier. */
-import { autoriserOrigine, json } from "./ecouter.js";
+import { autoriserOrigine, entetesCors as entetesCorsJournal, json } from "./ecouter.js";
 
 var MAX_OCTETS = 60000;
 var MAX_LIGNES = 200;
@@ -98,8 +98,57 @@ async function lireCorps(request) {
   return { corps: corps, octets: texte.length };
 }
 
+
+/* Coupe-circuit D1 : après une erreur de limite/quota, plus aucun accès D1 avant 00:00 UTC (par isolat). */
+var journalD1CoupeJusqua = 0;
+
+function secondesAvantMinuitUtc(maintenant) {
+  var jour = 86400000;
+  return Math.max(1, Math.ceil((jour - (maintenant % jour)) / 1000));
+}
+
+function prochainMinuitUtc(maintenant) {
+  var jour = 86400000;
+  return (Math.floor(maintenant / jour) + 1) * jour;
+}
+
+function erreurLimiteD1(error) {
+  var message = String((error && error.message) || error || "");
+  return /limit|exceeded/i.test(message);
+}
+
+function hoteLocal(valeur) {
+  if (!valeur) return false;
+  try {
+    var h = new URL(valeur).hostname.toLowerCase();
+    return h === "localhost" || h === "127.0.0.1" || h === "[::1]" || h === "::1" || /\.localhost$/.test(h);
+  } catch (error) {
+    return false;
+  }
+}
+
+/* Requêtes de test (localhost, navigateur piloté) : ignorées sans toucher D1. */
+function requeteAutomatisee(request) {
+  if (hoteLocal(request.headers.get("Origin") || "")) return true;
+  if (hoteLocal(request.headers.get("Referer") || "")) return true;
+  var agent = request.headers.get("User-Agent") || "";
+  if (/HeadlessChrome/i.test(agent)) return true;
+  if ((request.headers.get("X-Kekun-Test") || "") !== "") return true;
+  return false;
+}
+
+function reponseQuotaJournal(origine, maintenant) {
+  var entetes = entetesCorsJournal(origine);
+  entetes["Content-Type"] = "application/json; charset=utf-8";
+  entetes["Retry-After"] = String(secondesAvantMinuitUtc(maintenant));
+  return new Response(JSON.stringify({ erreur: "journal indisponible", code: "d1_quota" }), { status: 503, headers: entetes });
+}
+
 async function gererJournal(request, env) {
   var origine = request.headers.get("Origin") || "";
+  if (requeteAutomatisee(request)) return new Response(null, { status: 204, headers: entetesCorsJournal(origine) });
+  var maintenantJournal = Date.now();
+  if (journalD1CoupeJusqua > maintenantJournal) return reponseQuotaJournal(origine, maintenantJournal);
   if (origine && !autoriserOrigine(origine)) return json({ erreur: "origine refusée" }, 403, origine);
   var quota = limiteIp(compteurs, adresseIp(request), Date.now());
   compteurs = quota.memoire;
@@ -113,6 +162,10 @@ async function gererJournal(request, env) {
   try {
     deja = await env.JOURNAL.prepare("SELECT id FROM lots WHERE session = ? AND seq = ?").bind(corps.session, corps.seq).first();
   } catch (error) {
+    if (erreurLimiteD1(error)) {
+      journalD1CoupeJusqua = prochainMinuitUtc(Date.now());
+      return reponseQuotaJournal(origine, Date.now());
+    }
     return json({ erreur: "journal indisponible" }, 500, origine);
   }
   var suite = decider({ limite: false, forme: { ok: true }, doublon: !!deja });
@@ -132,6 +185,10 @@ async function gererJournal(request, env) {
       JSON.stringify(corps.lignes)
     ).run();
   } catch (error) {
+    if (erreurLimiteD1(error)) {
+      journalD1CoupeJusqua = prochainMinuitUtc(Date.now());
+      return reponseQuotaJournal(origine, Date.now());
+    }
     return json({ erreur: "journal indisponible" }, 500, origine);
   }
   return json({ ok: true }, 200, origine);

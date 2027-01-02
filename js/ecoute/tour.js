@@ -1530,6 +1530,10 @@
     else if (id === "vrai-faux") lancer = lancerVraiFaux;
     else if (id !== "defi-ami") return;
     stopListening();
+    if (window.Kekun && window.Kekun.ecrans && window.Kekun.ecrans.accueil &&
+        typeof window.Kekun.ecrans.accueil.fermerAutresModes === "function") {
+      window.Kekun.ecrans.accueil.fermerAutresModes();
+    }
     if (window.Kekun && window.Kekun.ecrans && window.Kekun.ecrans.compte &&
         typeof window.Kekun.ecrans.compte.noterOrigine === "function") {
       window.Kekun.ecrans.compte.noterOrigine("voix");
@@ -1597,6 +1601,22 @@
         estConnu: function (nom) { return !!(window.Noms && window.Noms.knownLabel(nom)); }
       })
       : { action: "classique", id: "chaine", raison: "repli", boucle: false };
+    if (suite.action === "mode-mois") {
+      var mois = window.Themes && window.Themes.lireMoisCourant ? window.Themes.lireMoisCourant() : { mode: "classique" };
+      var idMois = window.Themes && window.Themes.modeIdJeu ? window.Themes.modeIdJeu(mois.mode) : "chaine";
+      debug("accueil · mode-mois · " + idMois + " · " + String(heard || "").slice(0, 80));
+      lancerDepuisVoix(idMois);
+      return;
+    }
+    if (suite.action === "autres-modes") {
+      debug("accueil · autres-modes · " + String(heard || "").slice(0, 80));
+      if (window.Kekun && window.Kekun.ecrans && window.Kekun.ecrans.accueil &&
+          typeof window.Kekun.ecrans.accueil.ouvrirAutresModes === "function") {
+        window.Kekun.ecrans.accueil.ouvrirAutresModes();
+      }
+      ecouterAccueil();
+      return;
+    }
     if (suite.action === "mode" && suite.id) {
       debug("accueil · mode · " + suite.id + " · " + String(heard || "").slice(0, 80));
       lancerDepuisVoix(suite.id);

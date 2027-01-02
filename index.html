@@ -2,7 +2,7 @@
 <html lang="fr-CA">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#0b0d11">
   <meta name="referrer" content="no-referrer">
@@ -13,12 +13,13 @@
   <meta property="og:url" content="https://marack69.github.io/Roadtriphelper/">
   <meta property="og:type" content="website">
   <meta name="apple-mobile-web-app-title" content="KeKun">
-  <link rel="icon" type="image/svg+xml" sizes="any" href="assets/favicon.svg?v=2027-01-02-01">
-  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2027-01-02-01">
-  <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2027-01-02-01">
-  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2027-01-02-01">
-  <link rel="manifest" href="manifest.webmanifest?v=2027-01-02-01">
-  <link rel="stylesheet" href="css/styles.css?v=2027-01-02-01">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="assets/favicon.svg?v=2027-01-02-02">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2027-01-02-02">
+  <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png?v=2027-01-02-02">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2027-01-02-02">
+  <link rel="manifest" href="manifest.webmanifest?v=2027-01-02-02">
+  <link rel="stylesheet" href="css/styles.css?v=2027-01-02-02">
+  <link rel="stylesheet" href="css/effets-mois.css?v=2027-01-02-02">
 </head>
 <body>
   <div class="lueurs" aria-hidden="true">
@@ -27,18 +28,19 @@
   </div>
   <div class="torches" aria-hidden="true">
     <div class="torche torche-gauche">
-      <img src="assets/decor/torche_gauche.png?v=2027-01-02-01" alt="">
+      <img src="assets/decor/torche_gauche.png?v=2027-01-02-02" alt="">
       <span class="flamme"></span>
     </div>
     <div class="torche torche-droite">
-      <img src="assets/decor/torche_droite.png?v=2027-01-02-01" alt="">
+      <img src="assets/decor/torche_droite.png?v=2027-01-02-02" alt="">
       <span class="flamme"></span>
     </div>
   </div>
   <div class="wrap">
     <header class="site-head">
       <div class="site-row">
-        <div>
+        <div class="site-brand">
+          <img class="site-logo" src="assets/favicon.svg?v=2027-01-02-02" alt="" width="40" height="40">
           <h1 id="site-name">KeKun</h1>
         </div>
         <button type="button" class="menu-fab" id="btn-menu" aria-label="Menu" aria-expanded="false">
@@ -48,6 +50,13 @@
           <div class="lang-switch" role="group" aria-label="Langue">
             <button type="button" class="btn secondary" id="btn-lang-fr" aria-pressed="true">FR</button>
             <button type="button" class="btn secondary" id="btn-lang-en" aria-pressed="false">EN</button>
+          </div>
+          <div class="theme-switch-bloc">
+            <p id="menu-theme-label" class="eyebrow">Thème</p>
+            <div class="theme-switch" role="group" aria-labelledby="menu-theme-label">
+              <button type="button" class="btn secondary" id="btn-theme-hockey" data-theme-choix="hockey" aria-pressed="true">Hockey</button>
+              <button type="button" class="btn secondary" id="btn-theme-classique" data-theme-choix="classique" aria-pressed="false">Classique</button>
+            </div>
           </div>
           <button type="button" class="btn secondary block" id="btn-explain">Explique-moi le jeu</button>
           <button type="button" class="btn secondary block" id="btn-explain-play">Répéter l'aide</button>
@@ -80,7 +89,7 @@
           </div>
           <button type="button" class="btn secondary block" id="btn-about">À propos</button>
           <button type="button" class="btn secondary block" id="btn-conditions">Conditions d'utilisation</button>
-          <p class="menu-version" id="menu-version">2027-01-02-01</p>
+          <p class="menu-version" id="menu-version">2027-01-02-02</p>
         </div>
       </div>
       <p id="site-lede" class="lede">Le vumètre reste dans l'appareil. Dans Chrome et Edge, la reconnaissance des noms peut envoyer la parole à un service du navigateur.</p>
@@ -107,6 +116,13 @@
         <p>Les phrases de Claudia sont écrites par Grok.</p>
         <p>Jeu non officiel. Claudia est toujours adulte, et le jeu ne dit rien d'explicite.</p>
         <p><a href="https://github.com/Marack69/Roadtriphelper">Dépôt du jeu</a></p>
+        <div class="presentateur-bloc presentateur-pref">
+          <p id="pref-presentateur-label" class="eyebrow">Présentateur</p>
+          <div class="presentateur-switch" role="group" aria-labelledby="pref-presentateur-label">
+            <button type="button" class="btn secondary" id="btn-pref-presentateur-claudia" data-presentateur-choix="claudia" aria-pressed="true">Claudia</button>
+            <button type="button" class="btn secondary" id="btn-pref-presentateur-max" data-presentateur-choix="max" aria-pressed="false">Max</button>
+          </div>
+        </div>
         <label class="switch" for="claudia-parle"><input type="checkbox" id="claudia-parle" checked> Claudia parle</label>
         <label class="switch" for="claudia-son"><input type="checkbox" id="claudia-son" checked> Carillon du portrait</label>
         <label class="switch" for="musique-fond"><input type="checkbox" id="musique-fond" checked> Musique de fond</label>
@@ -308,7 +324,7 @@
           </div>
         </div>
 
-        <p class="hint compte-liens"><a href="confidentialite.html?v=2027-01-02-01">Confidentialité</a> · <a href="suppression-donnees.html?v=2027-01-02-01">Suppression des données</a></p>
+        <p class="hint compte-liens"><a href="confidentialite.html?v=2027-01-02-02">Confidentialité</a> · <a href="suppression-donnees.html?v=2027-01-02-02">Suppression des données</a></p>
       </section>
     </div>
 
@@ -359,7 +375,7 @@
                 <button type="button" class="btn secondary" id="btn-delier-x">Délier</button>
               </div>
             </div>
-            <p class="hint amis-liaisons-liens"><a id="lien-confidentialite" href="confidentialite.html?v=2027-01-02-01">Confidentialité</a> · <a id="lien-suppression" href="suppression-donnees.html?v=2027-01-02-01">Suppression des données</a></p>
+            <p class="hint amis-liaisons-liens"><a id="lien-confidentialite" href="confidentialite.html?v=2027-01-02-02">Confidentialité</a> · <a id="lien-suppression" href="suppression-donnees.html?v=2027-01-02-02">Suppression des données</a></p>
           </div>
           <div id="amis-vue-amis" class="amis-vue">
           <div id="amis-compte-lien" class="amis-compte-lien" hidden>
@@ -441,11 +457,12 @@
           <div class="cadre">
             <div class="cadre-ouverture">
               <div id="portrait" class="portrait">
-                <video id="portrait-video" playsinline preload="metadata" poster="assets/claudia/portrait.jpg?v=2027-01-02-01"></video>
+                <video id="portrait-video" playsinline preload="metadata" poster="assets/claudia/portrait.jpg?v=2027-01-02-02"></video>
+                <img id="portrait-photo" class="portrait-photo" alt="" hidden>
                 <div class="portrait-empty" hidden></div>
               </div>
             </div>
-            <img class="cadre-png" src="assets/decor/cadre.png?v=2027-01-02-01" alt="">
+            <img class="cadre-png" src="assets/decor/cadre.png?v=2027-01-02-02" alt="">
           </div>
           <svg viewBox="0 0 220 280" class="claudia-svg">
             <defs>
@@ -508,13 +525,13 @@
               </figcaption>
             </figure>
           </div>
-          <img class="cadre-png" src="assets/decor/cadre.png?v=2027-01-02-01" alt="">
+          <img class="cadre-png" src="assets/decor/cadre.png?v=2027-01-02-02" alt="">
         </div>
         </div>
         <div class="claudia-side stack">
           <p id="claudia-presentation" class="claudia-presentation">Voici Claudia, l'animatrice de KeKun.</p>
           <p id="claudia-bubble" class="claudia-bubble">Dis un nom, ou un mode.</p>
-          <p id="heard-line" class="heard-line">J'ai entendu : …</p>
+          <p id="heard-line" class="heard-line">…</p>
           <div class="mic-wrap">
             <button type="button" class="btn block btn-mic" id="btn-mic-game" data-etat="neutre">
               <svg class="ico ico-micro" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2z"/></svg>
@@ -537,9 +554,24 @@
         <button type="button" class="btn secondary" id="btn-copy-link">Copier le lien</button>
         <a id="chrome-intent" class="btn secondary" hidden>Ouvrir dans Chrome</a>
       </p>
-      <section id="menu-modes" class="menu-modes" aria-labelledby="menu-modes-titre">
-        <h2 id="menu-modes-titre">Modes</h2>
-        <div class="menu-modes-grille">
+      <section id="menu-modes" class="menu-modes" aria-labelledby="mois-kicker">
+        <article id="tuile-mode-mois" class="tuile-mode-mois card">
+          <div class="mois-tete">
+            <p id="mois-kicker" class="eyebrow">Mode du mois</p>
+            <span id="mois-categorie-badge" class="mois-badge">Hockey</span>
+          </div>
+          <h2 id="mois-mode-nom" class="mois-mode-nom">Classique</h2>
+          <p id="mois-categorie-ligne" class="mois-ligne">Les joueurs de hockey valent double!</p>
+          <button type="button" class="btn block btn-mois-jouer" id="btn-mode-mois">Jouer</button>
+        </article>
+        <button type="button" class="btn secondary block btn-autres-modes" id="btn-autres-modes" aria-expanded="false" aria-controls="panel-autres-modes">Autres modes…</button>
+        <div id="panel-autres-modes" class="panel-autres-modes" role="dialog" aria-modal="true" aria-labelledby="menu-modes-titre" hidden>
+          <section class="card stack glass autres-modes-carte">
+            <div class="autres-modes-tete">
+              <h2 id="menu-modes-titre">Autres modes</h2>
+              <button type="button" class="btn secondary" id="btn-autres-modes-fermer">Fermer</button>
+            </div>
+            <div class="menu-modes-grille">
           <button type="button" class="mode-carte" id="btn-new-game" data-mode="chaine">
             <span class="mode-carte-nom">Classique</span>
             <span class="mode-carte-ligne">La chaîne des noms, sans chrono.</span>
@@ -580,8 +612,10 @@
             <span class="mode-carte-nom">Défi d'un ami</span>
             <span class="mode-carte-ligne">Un lien et un QR, sans serveur.</span>
           </button>
-        </div>
-        <div class="menu-modes-options">
+            </div>
+            <div class="menu-modes-options-bloc">
+              <p id="menu-options-titre" class="eyebrow">Options</p>
+              <div class="menu-modes-options">
           <div class="mode-carte mode-carte-option" id="btn-menu-sens" data-mode="sens">
             <label class="mode-option-label" for="sens-inverse">
               <input type="checkbox" id="sens-inverse">
@@ -600,6 +634,9 @@
             </label>
             <button type="button" class="btn secondary mode-carte-aide" data-fiche="vote">Comment jouer</button>
           </div>
+              </div>
+            </div>
+          </section>
         </div>
       </section>
       <div id="panel-comment" class="panel-comment" role="dialog" aria-modal="true" aria-labelledby="comment-titre" hidden>
@@ -622,6 +659,13 @@
           <p id="room-hint">Le cellulaire ouvre ce lien et entre un prénom.</p>
         </div>
         <div id="enroll-panel" class="voice-box" hidden>
+          <div id="setup-presentateur" class="presentateur-setup">
+            <span id="setup-presentateur-label" class="eyebrow">Présentateur</span>
+            <div class="presentateur-switch" role="group" aria-labelledby="setup-presentateur-label">
+              <button type="button" class="btn secondary" id="btn-setup-presentateur-claudia" data-presentateur-choix="claudia" aria-pressed="true">Claudia</button>
+              <button type="button" class="btn secondary" id="btn-setup-presentateur-max" data-presentateur-choix="max" aria-pressed="false">Max</button>
+            </div>
+          </div>
           <p id="enroll-title" class="turn">Combien de joueurs?</p>
           <p id="enroll-heard" class="enroll-heard" aria-live="polite" hidden>…</p>
           <p id="enroll-transcript" class="transcript" aria-live="polite" hidden></p>
@@ -862,83 +906,87 @@
       </div>
     </div>
 
-    <p class="studio-credit" id="studio-credit">Un jeu de Marack's Studios <span id="version-pied">2027-01-02-01</span></p>
+    <p class="studio-credit" id="studio-credit">Un jeu de Marack's Studios <span id="version-pied">2027-01-02-02</span></p>
   </div>
-  <script src="js/version.js?v=2027-01-02-01" defer></script>
-  <script src="js/config.js?v=2027-01-02-01" defer></script>
-  <script src="js/rapport.js?v=2027-01-02-01" defer></script>
-  <script src="js/phrases.js?v=2027-01-02-01" defer></script>
-  <script src="js/portrait.js?v=2027-01-02-01" defer></script>
-  <script src="js/relais.js?v=2027-01-02-01" defer></script>
-  <script src="js/claudia.js?v=2027-01-02-01" defer></script>
-  <script src="js/noms.js?v=2027-01-02-01" defer></script>
-  <script src="js/personnes.js?v=2027-01-02-01" defer></script>
-  <script src="js/ecoute.js?v=2027-01-02-01" defer></script>
-  <script src="js/enregistre.js?v=2027-01-02-01" defer></script>
-  <script src="js/voix.js?v=2027-01-02-01" defer></script>
-  <script src="js/sons.js?v=2027-01-02-01" defer></script>
-  <script src="js/locuteur.js?v=2027-01-02-01" defer></script>
-  <script src="js/salon.js?v=2027-01-02-01" defer></script>
-  <script src="js/transport.js?v=2027-01-02-01" defer></script>
-  <script src="js/memoire.js?v=2027-01-02-01" defer></script>
-  <script src="js/musique.js?v=2027-01-02-01" defer></script>
-  <script src="js/rejeu.js?v=2027-01-02-01" defer></script>
-  <script src="js/vendor/qrcode.js?v=2027-01-02-01" defer></script>
-  <script src="js/partage.js?v=2027-01-02-01" defer></script>
-  <script src="js/defi.js?v=2027-01-02-01" defer></script>
-  <script src="js/defi-ami.js?v=2027-01-02-01" defer></script>
-  <script src="js/categorie.js?v=2027-01-02-01" defer></script>
-  <script src="js/solo.js?v=2027-01-02-01" defer></script>
-  <script src="js/elimination.js?v=2027-01-02-01" defer></script>
-  <script src="js/coop.js?v=2027-01-02-01" defer></script>
-  <script src="js/equipes.js?v=2027-01-02-01" defer></script>
-  <script src="js/vote.js?v=2027-01-02-01" defer></script>
-  <script src="js/vrai-faux.js?v=2027-01-02-01" defer></script>
-  <script src="js/modes.js?v=2027-01-02-01" defer></script>
-  <script src="js/profil.js?v=2027-01-02-01" defer></script>
-  <script src="js/fiche.js?v=2027-01-02-01" defer></script>
-  <script src="js/amis.js?v=2027-01-02-01" defer></script>
-  <script src="js/chrono.js?v=2027-01-02-01" defer></script>
-  <script src="js/panne-relais.js?v=2027-01-02-01" defer></script>
-  <script src="js/stockage.js?v=2027-01-02-01" defer></script>
-  <script src="js/ecrans/pont.js?v=2027-01-02-01" defer></script>
-  <script src="js/ecrans/accueil.js?v=2027-01-02-01" defer></script>
-  <script src="js/ecrans/reglages.js?v=2027-01-02-01" defer></script>
-  <script src="js/ecrans/menus.js?v=2027-01-02-01" defer></script>
-  <script src="js/ecrans/aide.js?v=2027-01-02-01" defer></script>
-  <script src="js/ecrans/parties.js?v=2027-01-02-01" defer></script>
-  <script src="js/ecrans/fin.js?v=2027-01-02-01" defer></script>
-  <script src="js/ecrans/fiche.js?v=2027-01-02-01" defer></script>
-  <script src="js/compte-google.js?v=2027-01-02-01" defer></script>
-  <script src="js/ecrans/compte.js?v=2027-01-02-01" defer></script>
-  <script src="js/modes/pont.js?v=2027-01-02-01" defer></script>
-  <script src="js/modes/commun.js?v=2027-01-02-01" defer></script>
-  <script src="js/modes/classique.js?v=2027-01-02-01" defer></script>
-  <script src="js/modes/solo.js?v=2027-01-02-01" defer></script>
-  <script src="js/modes/elimination.js?v=2027-01-02-01" defer></script>
-  <script src="js/modes/vrai-faux.js?v=2027-01-02-01" defer></script>
-  <script src="js/modes/categorie.js?v=2027-01-02-01" defer></script>
-  <script src="js/modes/coop.js?v=2027-01-02-01" defer></script>
-  <script src="js/modes/equipes.js?v=2027-01-02-01" defer></script>
-  <script src="js/modes/defi.js?v=2027-01-02-01" defer></script>
-  <script src="js/modes/chrono.js?v=2027-01-02-01" defer></script>
-  <script src="js/reseau/pont.js?v=2027-01-02-01" defer></script>
-  <script src="js/reseau/amis-ui.js?v=2027-01-02-01" defer></script>
-  <script src="js/reseau/salles.js?v=2027-01-02-01" defer></script>
-  <script src="js/reseau/rejoindre.js?v=2027-01-02-01" defer></script>
-  <script src="js/reseau/defi-ami.js?v=2027-01-02-01" defer></script>
-  <script src="js/reseau/vote.js?v=2027-01-02-01" defer></script>
-  <script src="js/validation/pont.js?v=2027-01-02-01" defer></script>
-  <script src="js/validation/categorie.js?v=2027-01-02-01" defer></script>
-  <script src="js/validation/lettre.js?v=2027-01-02-01" defer></script>
-  <script src="js/validation/base.js?v=2027-01-02-01" defer></script>
-  <script src="js/validation/accepter.js?v=2027-01-02-01" defer></script>
-  <script src="js/ecoute/pont.js?v=2027-01-02-01" defer></script>
-  <script src="js/ecoute/parole.js?v=2027-01-02-01" defer></script>
-  <script src="js/ecoute/tesla.js?v=2027-01-02-01" defer></script>
-  <script src="js/ecoute/chrome.js?v=2027-01-02-01" defer></script>
-  <script src="js/ecoute/relances.js?v=2027-01-02-01" defer></script>
-  <script src="js/ecoute/tour.js?v=2027-01-02-01" defer></script>
-  <script src="js/app.js?v=2027-01-02-01" defer></script>
+  <script src="js/version.js?v=2027-01-02-02" defer></script>
+  <script src="js/config.js?v=2027-01-02-02" defer></script>
+  <script src="js/rapport.js?v=2027-01-02-02" defer></script>
+  <script src="js/phrases.js?v=2027-01-02-02" defer></script>
+  <script src="js/portrait.js?v=2027-01-02-02" defer></script>
+  <script src="js/relais.js?v=2027-01-02-02" defer></script>
+  <script src="js/claudia.js?v=2027-01-02-02" defer></script>
+  <script src="js/noms.js?v=2027-01-02-02" defer></script>
+  <script src="js/personnes.js?v=2027-01-02-02" defer></script>
+  <script src="js/ecoute.js?v=2027-01-02-02" defer></script>
+  <script src="js/enregistre.js?v=2027-01-02-02" defer></script>
+  <script src="js/voix.js?v=2027-01-02-02" defer></script>
+  <script src="js/sons.js?v=2027-01-02-02" defer></script>
+  <script src="js/locuteur.js?v=2027-01-02-02" defer></script>
+  <script src="js/salon.js?v=2027-01-02-02" defer></script>
+  <script src="js/transport.js?v=2027-01-02-02" defer></script>
+  <script src="js/memoire.js?v=2027-01-02-02" defer></script>
+  <script src="js/musique.js?v=2027-01-02-02" defer></script>
+  <script src="js/themes.js?v=2027-01-02-02" defer></script>
+  <script src="js/rejeu.js?v=2027-01-02-02" defer></script>
+  <script src="js/vendor/qrcode.js?v=2027-01-02-02" defer></script>
+  <script src="js/partage.js?v=2027-01-02-02" defer></script>
+  <script src="js/defi.js?v=2027-01-02-02" defer></script>
+  <script src="js/defi-ami.js?v=2027-01-02-02" defer></script>
+  <script src="js/categorie.js?v=2027-01-02-02" defer></script>
+  <script src="js/solo.js?v=2027-01-02-02" defer></script>
+  <script src="js/elimination.js?v=2027-01-02-02" defer></script>
+  <script src="js/coop.js?v=2027-01-02-02" defer></script>
+  <script src="js/equipes.js?v=2027-01-02-02" defer></script>
+  <script src="js/vote.js?v=2027-01-02-02" defer></script>
+  <script src="js/vrai-faux.js?v=2027-01-02-02" defer></script>
+  <script src="js/modes.js?v=2027-01-02-02" defer></script>
+  <script src="js/profil.js?v=2027-01-02-02" defer></script>
+  <script src="js/fiche.js?v=2027-01-02-02" defer></script>
+  <script src="js/amis.js?v=2027-01-02-02" defer></script>
+  <script src="js/mois.js?v=2027-01-02-02" defer></script><script src="js/effets-mois.js?v=2027-01-02-02" defer></script>
+  <script src="js/chrono.js?v=2027-01-02-02" defer></script>
+  <script src="js/panne-relais.js?v=2027-01-02-02" defer></script>
+  <script src="js/stockage.js?v=2027-01-02-02" defer></script>
+  <script src="js/ecrans/pont.js?v=2027-01-02-02" defer></script>
+  <script src="js/ecrans/accueil.js?v=2027-01-02-02" defer></script>
+  <script src="js/ecrans/reglages.js?v=2027-01-02-02" defer></script>
+  <script src="js/ecrans/menus.js?v=2027-01-02-02" defer></script>
+  <script src="js/ecrans/aide.js?v=2027-01-02-02" defer></script>
+  <script src="js/ecrans/parties.js?v=2027-01-02-02" defer></script>
+  <script src="js/ecrans/fin.js?v=2027-01-02-02" defer></script>
+  <script src="js/ecrans/fiche.js?v=2027-01-02-02" defer></script>
+  <script src="js/compte-google.js?v=2027-01-02-02" defer></script>
+  <script src="js/ecrans/compte.js?v=2027-01-02-02" defer></script>
+  <script src="js/modes/pont.js?v=2027-01-02-02" defer></script>
+  <script src="js/modes/commun.js?v=2027-01-02-02" defer></script>
+  <script src="js/modes/classique.js?v=2027-01-02-02" defer></script>
+  <script src="js/modes/solo.js?v=2027-01-02-02" defer></script>
+  <script src="js/modes/elimination.js?v=2027-01-02-02" defer></script>
+  <script src="js/modes/vrai-faux.js?v=2027-01-02-02" defer></script>
+  <script src="js/modes/categorie.js?v=2027-01-02-02" defer></script>
+  <script src="js/modes/coop.js?v=2027-01-02-02" defer></script>
+  <script src="js/modes/equipes.js?v=2027-01-02-02" defer></script>
+  <script src="js/modes/defi.js?v=2027-01-02-02" defer></script>
+  <script src="js/modes/chrono.js?v=2027-01-02-02" defer></script>
+  <script src="js/reseau/pont.js?v=2027-01-02-02" defer></script>
+  <script src="js/reseau/amis-ui.js?v=2027-01-02-02" defer></script>
+  <script src="js/reseau/salles.js?v=2027-01-02-02" defer></script>
+  <script src="js/reseau/rejoindre.js?v=2027-01-02-02" defer></script>
+  <script src="js/reseau/defi-ami.js?v=2027-01-02-02" defer></script>
+  <script src="js/reseau/vote.js?v=2027-01-02-02" defer></script>
+  <script src="js/validation/pont.js?v=2027-01-02-02" defer></script>
+  <script src="js/validation/categorie.js?v=2027-01-02-02" defer></script>
+  <script src="js/validation/lettre.js?v=2027-01-02-02" defer></script>
+  <script src="js/validation/base.js?v=2027-01-02-02" defer></script>
+  <script src="js/validation/accepter.js?v=2027-01-02-02" defer></script>
+  <script src="js/ecoute/pont.js?v=2027-01-02-02" defer></script>
+  <script src="js/ecoute/parole.js?v=2027-01-02-02" defer></script>
+  <script src="js/ecoute/tesla.js?v=2027-01-02-02" defer></script>
+  <script src="js/ecoute/chrome.js?v=2027-01-02-02" defer></script>
+  <script src="js/ecoute/relances.js?v=2027-01-02-02" defer></script>
+  <script src="js/ecoute/tour.js?v=2027-01-02-02" defer></script>
+  <script src="js/presentateurs.js?v=2027-01-02-02" defer></script>
+  <script src="js/voix-presentateur.js?v=2027-01-02-02" defer></script>
+  <script src="js/app.js?v=2027-01-02-02" defer></script>
 </body>
 </html>
