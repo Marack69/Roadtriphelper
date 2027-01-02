@@ -19,6 +19,7 @@
       silenceVite: 90,
       grokMs: 8000,
       wikidataMs: 1600,
+      baseNomsMs: 1500,
       paroleMin: 2500,
       paroleAttente: 2500,
       paroleBase: 2500,

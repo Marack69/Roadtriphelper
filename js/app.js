@@ -2759,9 +2759,30 @@
       return Promise.resolve(sonsIndex);
     }
     var url = window.Version && window.Version.asset ? window.Version.asset("data/celebrites.json") : "data/celebrites.json";
-    sonsChargement = window.fetch(url, { headers: { Accept: "application/json" } }).then(function (res) {
+    var urlHockey = window.Version && window.Version.asset ? window.Version.asset("data/hockey-top.json") : "data/hockey-top.json";
+    var reqCelebs = window.fetch(url, { headers: { Accept: "application/json" } }).then(function (res) {
       if (!res.ok) throw new Error("liste");
       return res.json();
+    });
+    var reqHockey = window.fetch(urlHockey, { headers: { Accept: "application/json" } }).then(function (res) {
+      return res.ok ? res.json() : [];
+    }, function () { return []; });
+    sonsChargement = Promise.all([reqCelebs, reqHockey]).then(function (listes) {
+      var data = Array.isArray(listes[0]) ? listes[0].slice() : [];
+      var hockey = Array.isArray(listes[1]) ? listes[1] : [];
+      if (hockey.length) {
+        var vus = {};
+        var ih, cleH;
+        for (ih = 0; ih < data.length; ih++) {
+          if (data[ih] && data[ih].nom) vus[window.Noms ? window.Noms.normalizeName(data[ih].nom) : data[ih].nom.toLowerCase()] = 1;
+        }
+        for (ih = 0; ih < hockey.length; ih++) {
+          if (!hockey[ih] || !hockey[ih].nom) continue;
+          cleH = window.Noms ? window.Noms.normalizeName(hockey[ih].nom) : hockey[ih].nom.toLowerCase();
+          if (!vus[cleH]) { vus[cleH] = 1; data.push(hockey[ih]); }
+        }
+      }
+      return data;
     }).then(function (data) {
       var ic, ia;
       if (window.Noms && window.Noms.rememberName && Array.isArray(data)) {

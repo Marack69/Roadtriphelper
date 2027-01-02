@@ -131,7 +131,22 @@
           stopListening();
           var depuis = Date.now();
           debug("son · candidats · " + (corps.alternatives || []).join(" | "));
-          return J.relaisClient().valider(corps, 3000).then(function (data) {
+          var delaiBaseNoms = window.Config && window.Config.DELAIS && typeof window.Config.DELAIS.baseNomsMs === "number"
+            ? window.Config.DELAIS.baseNomsMs : 1500;
+          var lettreBaseOk = !J.game.required || !window.Noms.firstNameMatches || window.Noms.firstNameMatches(demande, J.game.required);
+          var verifBase = (window.Amis && typeof window.Amis.verifierNom === "function" && lettreBaseOk)
+            ? window.Amis.verifierNom(demande, { timeoutMs: delaiBaseNoms })
+            : Promise.resolve({ ok: false, trouve: false });
+          return verifBase.then(function (repBase) {
+            if (repBase && repBase.trouve && repBase.nom &&
+                (!J.game.required || !window.Noms.firstNameMatches || window.Noms.firstNameMatches(repBase.nom, J.game.required)) &&
+                !window.Noms.alreadySaid(J.game.counts, repBase.nom)) {
+              var descBase = (repBase.themes && repBase.themes.length ? repBase.themes[0] : "") + (repBase.pays ? " · " + repBase.pays : "");
+              debug("base-noms · trouvé · " + (Date.now() - depuis) + " ms · " + repBase.nom);
+              return { ok: true, connu: true, confiance: 1, nom_officiel: repBase.nom, description: descBase };
+            }
+            return J.relaisClient().valider(corps, 3000);
+          }).then(function (data) {
             J.setGrokEchecs(0);
             noterRelaisOk();
             debug("son · pro · " + (Date.now() - depuis) + " ms · " + (data && data.nom_officiel ? data.nom_officiel : "inconnu"));

@@ -10,7 +10,8 @@ import {
   PLAFOND_IP,
   PLAFOND_DEMANDES,
   PLAFOND_DEMANDES_IP,
-  PLAFOND_SALLES_HEURE
+  PLAFOND_SALLES_HEURE,
+  PLAFOND_NOMS_IP
 } from "./src/constantes.js";
 import worker, {
   SallePartie,
@@ -18,7 +19,8 @@ import worker, {
   normaliserCodeAmi,
   handleRequest,
   jourEst,
-  nettoyerSurnom
+  nettoyerSurnom,
+  normaliserNom
 } from "./src/index.js";
 import { PRESENCE_EXPIRE_MS, creerSalleMemoire } from "./src/salle.js";
 import { fabriquerSignedRequest } from "./src/auth.js";
@@ -1478,7 +1480,87 @@ async function essaisComptes() {
 
 import crypto from "node:crypto";
 
-essaisComptes().then(function () {
+
+async function essaisNoms() {
+  var migrationNoms = fs.readFileSync(path.join(root, "migration-noms.sql"), "utf8");
+
+  /* Normalisation : accents, majuscules, traits d'union, apostrophes, ponctuation */
+  expect("norm accents et tiret", normaliserNom("Jean-Sébastien Giguère"), "jean sebastien giguere");
+  expect("norm majuscules", normaliserNom("WAYNE GRETZKY"), "wayne gretzky");
+  expect("norm apostrophe droite", normaliserNom("Patrick O'Sullivan"), "patrick o sullivan");
+  expect("norm apostrophe courbe", normaliserNom("Ryan O’Reilly"), "ryan o reilly");
+  expect("norm accents tchèques", normaliserNom("Jaromír Jágr"), "jaromir jagr");
+  expect("norm tréma et points", normaliserNom("P.K. Subban"), "p k subban");
+  expect("norm ligatures et nordiques", normaliserNom("Teemu Selänne"), "teemu selanne");
+
+  /* Binding NOMS_DB absent : réponse propre 503 */
+  var packSans = ouvrirDb();
+  var res = await jsonDe(await handleRequest(req("GET", "/noms/verifier?n=Wayne+Gretzky", { ip: "7.7.7.1" }), packSans.env));
+  expect("noms sans binding -> 503", res.status, 503);
+  expect("noms sans binding -> trouve false", res.data.trouve, false);
+
+  /* Faux D1 NOMS_DB en mémoire */
+  var pack = ouvrirDb();
+  var nomsDb = new DatabaseSync(":memory:");
+  nomsDb.exec(migrationNoms);
+  nomsDb.prepare(
+    "INSERT INTO noms (qid, nom, nom_norm, theme, popularite, annee_naissance, pays, alias) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+  ).run("Q209518", "Wayne Gretzky", normaliserNom("Wayne Gretzky"), "hockey", 115, 1961, "Canada", JSON.stringify(["The Great One"]));
+  nomsDb.prepare("INSERT INTO noms_alias (nom_norm, qid) VALUES (?, ?)").run(normaliserNom("The Great One"), "Q209518");
+  nomsDb.prepare(
+    "INSERT INTO noms (qid, nom, nom_norm, theme, popularite, annee_naissance, pays, alias) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+  ).run("Q317460", "Jean-Sébastien Giguère", normaliserNom("Jean-Sébastien Giguère"), "hockey", 32, 1977, "Canada", "[]");
+  nomsDb.prepare(
+    "INSERT INTO noms (qid, nom, nom_norm, theme, popularite, annee_naissance, pays, alias) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+  ).run("Q555001", "Ryan O'Reilly", normaliserNom("Ryan O'Reilly"), "hockey, sport", 28, 1991, "Canada", "[]");
+
+  var env = Object.assign({}, pack.env, { NOMS_DB: d1FromSqlite(nomsDb) });
+
+  /* Paramètre manquant -> 400 */
+  res = await jsonDe(await handleRequest(req("GET", "/noms/verifier", { ip: "7.7.7.2" }), env));
+  expect("noms sans n -> 400", res.status, 400);
+
+  /* Nom trouvé (majuscules, accents, tirets) */
+  res = await jsonDe(await handleRequest(req("GET", "/noms/verifier?n=" + encodeURIComponent("JEAN SEBASTIEN GIGUERE"), { ip: "7.7.7.2" }), env));
+  expect("noms trouvé -> 200", res.status, 200);
+  expect("noms trouvé -> true", res.data.trouve, true);
+  expect("noms trouvé -> qid", res.data.qid, "Q317460");
+  expect("noms trouvé -> nom", res.data.nom, "Jean-Sébastien Giguère");
+  expect("noms trouvé -> themes", JSON.stringify(res.data.themes), JSON.stringify(["hockey"]));
+  expect("noms trouvé -> popularite", res.data.popularite, 32);
+
+  /* Apostrophe et thèmes multiples */
+  res = await jsonDe(await handleRequest(req("GET", "/noms/verifier?n=" + encodeURIComponent("Ryan O’Reilly"), { ip: "7.7.7.2" }), env));
+  expect("noms apostrophe -> true", res.data.trouve, true);
+  expect("noms thèmes multiples", JSON.stringify(res.data.themes), JSON.stringify(["hockey", "sport"]));
+
+  /* Alias via noms_alias */
+  res = await jsonDe(await handleRequest(req("GET", "/noms/verifier?n=" + encodeURIComponent("the great one"), { ip: "7.7.7.2" }), env));
+  expect("noms alias -> true", res.data.trouve, true);
+  expect("noms alias -> qid Gretzky", res.data.qid, "Q209518");
+  expect("noms alias -> popularite", res.data.popularite, 115);
+
+  /* Nom absent */
+  res = await jsonDe(await handleRequest(req("GET", "/noms/verifier?n=" + encodeURIComponent("Inconnu Total"), { ip: "7.7.7.2" }), env));
+  expect("noms absent -> 200", res.status, 200);
+  expect("noms absent -> false", res.data.trouve, false);
+
+  /* SEL_IP absent -> 503 */
+  var envSansSel = Object.assign({}, env, { SEL_IP: "" });
+  res = await jsonDe(await handleRequest(req("GET", "/noms/verifier?n=Wayne+Gretzky", { ip: "7.7.7.3" }), envSansSel));
+  expect("noms sans sel -> 503", res.status, 503);
+
+  /* Plafond IP : on simule le compteur déjà au plafond */
+  var jour = jourEst();
+  var cleHash = crypto.createHash("sha256").update(env.SEL_IP + "\n" + jour + "\nnoms:7.7.7.9").digest("hex");
+  pack.db.prepare("INSERT INTO compteur_ip (ip, jour, n) VALUES (?, ?, ?)").run(cleHash, jour, PLAFOND_NOMS_IP);
+  res = await jsonDe(await handleRequest(req("GET", "/noms/verifier?n=Wayne+Gretzky", { ip: "7.7.7.9" }), env));
+  expect("noms plafond IP -> 429", res.status, 429);
+}
+
+essaisNoms().then(function () {
+  return essaisComptes();
+}).then(function () {
   return main();
 }).catch(function (error) {
   console.error(error && error.stack ? error.stack : error);
