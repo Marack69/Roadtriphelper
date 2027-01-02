@@ -2652,8 +2652,8 @@
     expect("confidentialite presence", require("fs").readFileSync(require("path").join(__dirname, "../confidentialite.html"), "utf8").indexOf("Me montrer en ligne") !== -1, true);
     expect("wrangler sqlite do", require("fs").readFileSync(require("path").join(__dirname, "../amis-worker/wrangler.toml"), "utf8").indexOf("new_sqlite_classes") !== -1, true);
     expect("pas de sdk facebook", pageJeu.indexOf("connect.facebook.net") === -1 && pageJeu.indexOf("facebook-jssdk") === -1, true);
-    expect("partage x intact", pageJeu.indexOf('id="btn-partage-x"') !== -1 && pageJeu.indexOf("Partager sur X") !== -1, true);
-    expect("partage facebook intact", pageJeu.indexOf('id="btn-partage-facebook"') !== -1 && pageJeu.indexOf("Partager sur Facebook") !== -1, true);
+    expect("partage x intact", pageJeu.indexOf('id="partage-fenetre"') !== -1 && pageJeu.indexOf('id="btn-partager"') !== -1 && pageJeu.indexOf('id="btn-partage-x"') !== -1 && pageJeu.indexOf("Partager sur X") !== -1, true);
+    expect("partage facebook intact", pageJeu.indexOf('id="partage-fenetre"') !== -1 && pageJeu.indexOf('id="btn-partager"') !== -1 && pageJeu.indexOf('id="btn-partage-facebook"') !== -1 && pageJeu.indexOf("Partager sur Facebook") !== -1, true);
     var pageConf = require("fs").readFileSync(require("path").join(__dirname, "../confidentialite.html"), "utf8");
     var pageSuppr = require("fs").readFileSync(require("path").join(__dirname, "../suppression-donnees.html"), "utf8");
     expect("confidentialite presente", pageConf.indexOf("Politique de confidentialité") !== -1 && pageConf.indexOf("À COMPLÉTER") !== -1, true);
@@ -2701,19 +2701,19 @@
     expect("série dans Mes parties", pageJeu.indexOf('id="parties-defi"') !== -1, true);
     expect("série à l'écran de fin", pageJeu.indexOf('id="ranking-serie"') !== -1 && pageJeu.indexOf('id="ranking-defi"') !== -1, true);
     expect("chrono visible dans la page", pageJeu.indexOf('id="chrono-box"') !== -1 && pageJeu.indexOf('id="chrono-reste"') !== -1, true);
-    expect("boutons de partage en fin de partie", pageJeu.indexOf('id="btn-partage-x"') !== -1 && pageJeu.indexOf('id="btn-partage-facebook"') !== -1 && pageJeu.indexOf('id="partage-qr"') !== -1 && pageJeu.indexOf("Partager sur X") !== -1 && pageJeu.indexOf("Partager sur Facebook") !== -1, true);
+    expect("boutons de partage en fin de partie", pageJeu.indexOf('id="partage-fenetre"') !== -1 && pageJeu.indexOf('id="btn-partager"') !== -1 && pageJeu.indexOf('id="btn-partage-x"') !== -1 && pageJeu.indexOf('id="btn-partage-facebook"') !== -1 && pageJeu.indexOf('id="partage-qr"') !== -1 && pageJeu.indexOf("Partager sur X") !== -1 && pageJeu.indexOf("Partager sur Facebook") !== -1, true);
     expect("bouton défier un ami", pageJeu.indexOf('id="btn-defi-ami"') !== -1 && pageJeu.indexOf("Défier un ami") !== -1, true);
     expect("surnom du défi décoché", pageJeu.indexOf('id="defi-ami-inclure-surnom"') !== -1 && !/id="defi-ami-inclure-surnom"[^>]*checked/.test(pageJeu), true);
     expect("accueil du défi", pageJeu.indexOf('id="panel-defi-ami"') !== -1 && pageJeu.indexOf('id="btn-defi-ami-relever"') !== -1 && pageJeu.indexOf("Relever le défi") !== -1, true);
     expect("option sans les prénoms", pageJeu.indexOf('id="partage-sans-prenoms"') !== -1 && /id="partage-sans-prenoms"[^>]*checked/.test(pageJeu), true);
-    expect("deux choix de QR", pageJeu.indexOf('id="btn-qr-jeu"') !== -1 && pageJeu.indexOf('id="btn-qr-resultat"') !== -1, true);
+    expect("deux choix de QR", pageJeu.indexOf('id="btn-partage-qr"') !== -1 && pageJeu.indexOf('id="btn-qr-jeu"') !== -1 && pageJeu.indexOf('id="btn-qr-resultat"') !== -1, true);
     expect("page résultat #r=", pageJeu.indexOf('id="panel-resultat"') !== -1 && pageJeu.indexOf('id="resultat-texte"') !== -1, true);
     expect("écran Mes parties", pageJeu.indexOf('id="btn-parties"') !== -1 && pageJeu.indexOf('id="panel-parties"') !== -1 && pageJeu.indexOf("Mes parties") !== -1, true);
     expect("Open Graph complet", pageJeu.indexOf('property="og:title"') !== -1 && pageJeu.indexOf('property="og:description"') !== -1 && pageJeu.indexOf('property="og:url"') !== -1 && pageJeu.indexOf('property="og:type"') !== -1, true);
     expect("intention X sur x.com", pageJeu.indexOf("https://x.com/intent/tweet") !== -1 && pageJeu.indexOf("https://twitter.com/intent/tweet") === -1, true);
     expect("résultat affiché en texte", jeu.indexOf('resultat-texte")).textContent') !== -1 || jeu.indexOf('$("resultat-texte")') !== -1 && jeu.indexOf("textContent = texte") !== -1, true);
     expect("résultat sans innerHTML", jeu.slice(jeu.indexOf("function montrerResultatPartage"), jeu.indexOf("function lirePageResultat")).indexOf("innerHTML") === -1, true);
-    expect("partage ouvre un nouvel onglet", pageJeu.indexOf('id="btn-partage-x"') !== -1 && /id="btn-partage-x"[^>]*target="_blank"/.test(pageJeu) && /id="btn-partage-facebook"[^>]*target="_blank"/.test(pageJeu), true);
+    expect("partage ouvre un nouvel onglet", pageJeu.indexOf('id="partage-fenetre"') !== -1 && pageJeu.indexOf('id="btn-partager"') !== -1 && pageJeu.indexOf('id="btn-partage-x"') !== -1 && /id="btn-partage-x"[^>]*target="_blank"/.test(pageJeu) && /id="btn-partage-facebook"[^>]*target="_blank"/.test(pageJeu), true);
     var qrVendor = require("fs").readFileSync(require("path").join(__dirname, "vendor/qrcode.js"), "utf8");
     expect("avis MIT du générateur QR", qrVendor.indexOf("Copyright (c) 2009 Kazuhiko Arase") !== -1 && qrVendor.indexOf("Licensed under the MIT license") !== -1, true);
     expect("pas de CDN pour le QR", pageJeu.indexOf("cdn.") === -1 && pageJeu.indexOf("unpkg.com") === -1 && pageJeu.indexOf("jsdelivr") === -1, true);
@@ -4279,7 +4279,7 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2027-01-01-9");
+    expect("version demandée", Version.VERSION, "2027-01-01-10");
     expect("bouton créer profil", pageJeu.indexOf('id="btn-amis-creer"') !== -1 && pageJeu.indexOf("Créer mon profil") !== -1, true);
     expect("bouton partager code", pageJeu.indexOf('id="btn-amis-partager"') !== -1, true);
     expect("entrée envoie la demande", require("fs").readFileSync(require("path").join(__dirname, "app.js"), "utf8").indexOf('event.key !== "Enter"') !== -1, true);
@@ -5312,7 +5312,7 @@
                     }).then(function () {
                       return new Promise(function (r) { setTimeout(r, 800); });
                     }).then(function () {
-                      var exprFin = "(function(){var ids=['btn-partage-x','btn-partage-facebook','btn-replay-same','btn-other','partage-qr','partage-sans-prenoms','btn-qr-jeu','btn-qr-resultat','btn-defi-ami','defi-ami-inclure-surnom'];var bad=[];var i,el,r;for(i=0;i<ids.length;i++){el=document.getElementById(ids[i]);if(!el||el.hidden){bad.push(ids[i]+'?');continue;}r=el.getBoundingClientRect();if(r.height<8||r.bottom>window.innerHeight+1||r.top<0||r.right>window.innerWidth+1)bad.push(ids[i]);}var qr=document.getElementById('partage-qr');var svg=qr&&qr.querySelector('svg');return bad.join(',')+'|'+document.documentElement.scrollHeight+'|'+document.documentElement.clientHeight+'|'+(svg?'qr':'vide')+'|'+(document.getElementById('ranking-noms')||{}).textContent;})()";
+                      var exprFin = "(function(){var $ = function(id){return document.getElementById(id);};var bad=[];function check(ids){ids.forEach(function(id){var el=$(id),r;if(!el||el.hidden){bad.push(id+'?');return;}r=el.getBoundingClientRect();if(r.height<8||r.bottom>window.innerHeight+1||r.top<0||r.left<0||r.right>window.innerWidth+1)bad.push(id);});}check(['ranking-podium','btn-replay-same','btn-other','btn-partager','btn-defi-ami','defi-ami-inclure-surnom']);$('btn-partager').click();check(['btn-partage-x','btn-partage-facebook','btn-partage-qr','partage-sans-prenoms','btn-partage-fermer']);$('btn-partage-qr').click();check(['partage-qr','btn-qr-jeu','btn-qr-resultat']);var qr=$('partage-qr');var svg=qr&&qr.querySelector('svg');var result=bad.join(',')+'|'+document.documentElement.scrollHeight+'|'+document.documentElement.clientHeight+'|'+(svg?'qr':'vide')+'|'+($('ranking-noms')||{}).textContent;$('btn-partage-fermer').click();return result;})()";
                       return send("Runtime.evaluate", { expression: exprFin, returnByValue: true }, sid);
                     }).then(function (res) {
                       var value = res.result && res.result.value ? String(res.result.value) : "erreur";
