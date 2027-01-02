@@ -633,48 +633,66 @@
     if (phone) phone.setAttribute("data-etat", etat || "neutre");
   }
 
+  var generationPortrait = 0;
+
+  function infoPresentateur() {
+    return Kekun.ecrans.accueil.lirePresentateur();
+  }
+
+  function urlPortrait(chemin) {
+    return window.Version ? window.Version.asset(chemin) : chemin;
+  }
+
+  function viderVideoPortrait(video) {
+    video.onended = null;
+    video.onerror = null;
+    try { video.pause(); } catch (error) {}
+    if (video.hasAttribute("src")) {
+      video.removeAttribute("src");
+      try { video.load(); } catch (error) {}
+    }
+  }
+
   function montrerPortraitPresentateurFixe(info) {
-    var J = Kekun.jeu;
-    var $ = J.$;
+    var $ = Kekun.jeu.$;
     var video = $("portrait-video");
     var photo = $("portrait-photo");
-    var repli = $("portrait-repli");
+    var accueil = Kekun.ecrans.accueil;
     if (video) {
-      try { video.pause(); } catch (error) {}
+      viderVideoPortrait(video);
       video.hidden = true;
+      video.removeAttribute("poster");
     }
-    if (!photo || !repli) return;
-    var src = window.Version ? window.Version.asset(info.portrait) : info.portrait;
-    photo.alt = info.nom || "Max";
-    var initEl = repli.querySelector(".portrait-repli-initiale");
-    var nomEl = repli.querySelector(".portrait-repli-nom");
-    if (initEl) initEl.textContent = (info.nom || "M").charAt(0).toUpperCase();
-    if (nomEl) nomEl.textContent = info.nom || "Max";
-    if (photo.getAttribute("data-src-tente") === src && photo.getAttribute("data-etat-img") === "err") {
-      photo.hidden = true;
-      repli.hidden = false;
-      return;
+    if (!photo) return;
+    var chemin = info.portrait;
+    if (accueil.portraitManquant(chemin)) chemin = info.base;
+    photo.alt = info.nom;
+    function charger() {
+      var src = urlPortrait(chemin);
+      photo.onload = function () {
+        if (photo.getAttribute("src") === src && (!video || video.hidden)) photo.hidden = false;
+      };
+      photo.onerror = function () {
+        if (photo.getAttribute("src") !== src) return;
+        accueil.noterPortraitManquant(chemin);
+        photo.hidden = true;
+        if (chemin !== info.base) {
+          chemin = info.base;
+          if (!accueil.portraitManquant(chemin)) { charger(); return; }
+        }
+        photo.removeAttribute("src");
+      };
+      if (accueil.portraitManquant(chemin)) {
+        photo.hidden = true;
+        photo.removeAttribute("src");
+      } else if (photo.getAttribute("src") !== src) {
+        photo.hidden = true;
+        photo.src = src;
+      } else if (photo.complete && photo.naturalWidth > 0) {
+        photo.hidden = false;
+      }
     }
-    photo.onload = function () {
-      photo.setAttribute("data-etat-img", "ok");
-      photo.hidden = false;
-      repli.hidden = true;
-    };
-    photo.onerror = function () {
-      photo.setAttribute("data-etat-img", "err");
-      photo.hidden = true;
-      repli.hidden = false;
-    };
-    if (photo.getAttribute("data-src-tente") !== src) {
-      photo.setAttribute("data-src-tente", src);
-      photo.setAttribute("data-etat-img", "charge");
-      photo.hidden = true;
-      repli.hidden = false;
-      photo.src = src;
-    } else if (photo.getAttribute("data-etat-img") === "ok") {
-      photo.hidden = false;
-      repli.hidden = true;
-    }
+    charger();
   }
 
   function playPortraitClip(clip, thenIdle, done) {
@@ -687,22 +705,21 @@
     if (frame) frame.classList.remove("is-away");
     var empty = frame ? frame.querySelector(".portrait-empty") : null;
     if (empty) empty.hidden = true;
-    var infoPres = window.Kekun && window.Kekun.ecrans && window.Kekun.ecrans.accueil && window.Kekun.ecrans.accueil.lirePresentateur
-      ? window.Kekun.ecrans.accueil.lirePresentateur()
-      : { id: "claudia", nom: "Claudia", portrait: "assets/claudia/portrait.jpg", aVideo: true };
-    if (!infoPres.aVideo) {
-      montrerPortraitPresentateurFixe(infoPres);
+    var info = infoPresentateur();
+    var generation = ++generationPortrait;
+    var disponible = info.clips.indexOf(clip) !== -1;
+    if (!disponible) {
+      montrerPortraitPresentateurFixe(info);
       if (done) done();
       return;
     }
-    if ($("portrait-photo")) $("portrait-photo").hidden = true;
-    if ($("portrait-repli")) $("portrait-repli").hidden = true;
-    video.hidden = false;
     if (mouvementReduit()) {
       montrerPortraitFixe();
       if (done) done();
       return;
     }
+    if ($("portrait-photo")) $("portrait-photo").hidden = true;
+    video.hidden = false;
     var finished = false;
     function finish() {
       if (finished) return;
@@ -712,14 +729,21 @@
     video.loop = clip === "idle";
     video.muted = J.speakingNow() || !(J.portraitSound() && window.Portrait && window.Portrait.hasChime(clip));
     video.onended = function () {
+      if (generation !== generationPortrait) return;
       video.onended = null;
       if (thenIdle && clip !== "idle") playPortraitClip("idle", false, null);
       finish();
     };
-    video.onerror = function () { finish(); };
-    var clipPath = "assets/claudia/" + clip + ".mp4";
-    video.src = window.Version ? window.Version.asset(clipPath) : clipPath;
+    video.onerror = function () {
+      if (generation !== generationPortrait) return;
+      montrerPortraitPresentateurFixe(info);
+      finish();
+    };
+    video.poster = urlPortrait(info.portrait);
+    var clipPath = info.dossier + clip + ".mp4";
+    video.src = urlPortrait(clipPath);
     function start(forceMute) {
+      if (generation !== generationPortrait) { finish(); return; }
       if (forceMute) video.muted = true;
       var pendingPlay;
       try { pendingPlay = video.play(); } catch (error) {
@@ -755,11 +779,8 @@
     var frame = $("portrait");
     if (frame) frame.classList.remove("is-away");
     if (!video) return;
-    try { video.pause(); } catch (error) {}
-    video.removeAttribute("src");
-    try { video.load(); } catch (error) {}
-    video.hidden = false;
-    video.poster = window.Version ? window.Version.asset("assets/claudia/portrait.jpg") : "assets/claudia/portrait.jpg";
+    generationPortrait += 1;
+    montrerPortraitPresentateurFixe(infoPresentateur());
   }
 
   function showPortraitAway() {

@@ -114,6 +114,7 @@
   }
 
   var CLE_PRESENTATEUR = "kekun.presentateur";
+  var portraitsManquants = Object.create(null);
 
   function lirePresentateur() {
     var brut = null;
@@ -127,19 +128,21 @@
       try { id = localStorage.getItem(CLE_PRESENTATEUR) || ""; } catch (error) { id = ""; }
     }
     id = id.toLowerCase() === "max" ? "max" : "claudia";
-    if (id === "max") {
-      return {
-        id: "max",
-        nom: (brut && brut.nom) ? String(brut.nom) : "Max",
-        portrait: (brut && brut.portrait) ? String(brut.portrait) : "assets/presentateur-max/portrait.jpg",
-        aVideo: !!(brut && brut.aVideo === true)
-      };
+    var theme = document.body ? document.body.getAttribute("data-theme") || "" : "";
+    if (!theme) {
+      try { theme = localStorage.getItem("kekun-theme") || ""; } catch (error) {}
     }
+    if (!theme && window.Themes) theme = window.Themes.themeDuMois();
+    var tenue = window.Portrait.tenue(id, theme, !!portraitsManquants["assets/" + (id === "max" ? "presentateur-max/" : "claudia/") + "hockey/portrait.jpg"]);
     return {
-      id: "claudia",
-      nom: (brut && brut.nom) ? String(brut.nom) : "Claudia",
-      portrait: (brut && brut.portrait) ? String(brut.portrait) : "assets/claudia/portrait.jpg",
-      aVideo: true
+      id: id,
+      nom: (brut && brut.nom) ? String(brut.nom) : (id === "max" ? "Max" : "Claudia"),
+      tenue: tenue.tenue,
+      dossier: tenue.dossier,
+      portrait: tenue.portrait,
+      base: window.Portrait.tenue(id, "classique").portrait,
+      clips: tenue.clips,
+      aVideo: tenue.clips.length > 0
     };
   }
 
@@ -325,6 +328,8 @@
     ouvrirAutresModes: ouvrirAutresModes,
     fermerAutresModes: fermerAutresModes,
     lirePresentateur: lirePresentateur,
+    noterPortraitManquant: function (chemin) { portraitsManquants[chemin] = true; },
+    portraitManquant: function (chemin) { return !!portraitsManquants[chemin]; },
     definirPresentateur: definirPresentateur,
     peindrePresentateur: peindrePresentateur
   };

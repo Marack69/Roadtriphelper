@@ -6958,6 +6958,16 @@
         try { localStorage.setItem(window.Themes.CLE, themeActif); } catch (error) {}
       }
       peindreSelecteurTheme();
+      if (parUtilisateur && precedent !== themeActif) {
+        var framePortrait = $("portrait");
+        var absent = !!(framePortrait && framePortrait.classList.contains("is-away"));
+        if (absent && window.Kekun.ecouteTour && window.Kekun.ecouteTour.parole) {
+          window.Kekun.ecouteTour.parole.montrerPortraitFixe();
+          framePortrait.classList.add("is-away");
+        } else {
+          playPortraitClip("idle", false, null);
+        }
+      }
       if (parUtilisateur && precedent !== themeActif && musiqueActive && (sessionMusique || setup || (game && game.started))) {
         couperMusique();
         unlockAudio();

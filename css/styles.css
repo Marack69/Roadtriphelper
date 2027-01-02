@@ -4566,6 +4566,8 @@ body[data-theme="hockey"] .cadre-png {
 }
 body[data-theme="hockey"] .cadre-ouverture {
   inset: 4px;
+  width: auto;
+  height: auto;
   border-radius: 12px;
 }
 /* Tuile Mode du mois en Hockey */
@@ -4621,45 +4623,18 @@ body[data-theme="hockey"] .studio-credit {
 }
 
 
-/* --- Choix du présentateur (Claudia / Max) et portrait fixe / espace réservé --- */
+/* --- Choix du présentateur (Claudia / Max) et portraits fixes --- */
 .portrait-photo {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center;
   display: block;
 }
-.portrait-repli {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  background: radial-gradient(circle at 50% 35%, #2a5b8c 0%, #122844 65%, #091526 100%);
-  color: #eef7ff;
-  text-align: center;
-}
-.portrait-repli-initiale {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: clamp(32px, 44%, 64px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  border: 2px solid rgba(154, 220, 255, 0.8);
-  background: rgba(255, 255, 255, 0.12);
-  font-size: clamp(1.1rem, 3.2vh, 2rem);
-  font-weight: 800;
-  line-height: 1;
-}
-.portrait-repli-nom {
-  font-size: clamp(0.68rem, 1.5vh, 0.92rem);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #cdeeff;
-}
+.portrait.is-away .portrait-photo { opacity: 0; }
+
 .presentateur-setup {
   display: flex;
   align-items: center;
@@ -4695,5 +4670,55 @@ body[data-theme="hockey"] .studio-credit {
     min-height: 36px;
     padding: 4px 10px;
     font-size: 0.9rem;
+  }
+}
+
+/* Libellé « Dernier nom trouvé » : lignes entre les mots seulement. */
+.found-frame { container-type: inline-size; }
+#found-kicker {
+  display: block;
+  max-width: 100%;
+  font-size: clamp(10px, 0.6rem, 12px);
+  line-height: 1.1;
+  letter-spacing: 0;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+  text-align: center;
+}
+@supports (container-type: inline-size) {
+  @container (max-width: 130px) {
+    .found-frame figcaption { padding: 0 2px 3px; }
+    #found-kicker { font-size: clamp(8px, 16cqw, 12px); }
+  }
+}
+@media (max-width: 700px) {
+  body.partie-en-cours .found-frame #found-kicker { display: block; }
+}
+
+/* Accueil sur grand écran : les portraits choisis profitent de la place libre. */
+@media (min-width: 701px) and (min-height: 741px) {
+  body.accueil-modes:not(.partie-en-cours):not(.partie-terminee):not(.setup-en-cours) .claudia-hero {
+    grid-template-columns: 260px minmax(0, 1fr);
+    gap: 20px;
+    margin-bottom: 16px;
+  }
+  body.accueil-modes:not(.partie-en-cours):not(.partie-terminee):not(.setup-en-cours) .frame-row {
+    width: 260px;
+    max-width: 100%;
+  }
+  body.setup-en-cours:not(.partie-en-cours):not(.partie-terminee):not(.config-equipes) .claudia-hero {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+  body.setup-en-cours:not(.partie-en-cours):not(.partie-terminee):not(.config-equipes) .frame-row {
+    width: 220px;
+    max-width: 100%;
+  }
+}
+@supports (container-type: inline-size) {
+  @container (max-width: 130px) {
+    .found-empty { top: 6%; bottom: auto; height: 24%; }
+    .found-frame figcaption { background: linear-gradient(transparent, rgba(8, 6, 5, 0.9) 25%); }
   }
 }

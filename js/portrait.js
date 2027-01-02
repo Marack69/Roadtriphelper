@@ -44,8 +44,49 @@
     };
   }
 
+  /* Tenues des présentateurs. Mettre PORTRAITS_DISPONIBLES[présentateur].hockey à false si la tenue manque :
+     la tenue de base sera utilisée sans requête vers le fichier manquant. */
+  var TENUES = {
+    claudia: { base: "assets/claudia/", hockey: "assets/claudia/hockey/" },
+    max: { base: "assets/presentateur-max/", hockey: "assets/presentateur-max/hockey/" }
+  };
+  var PORTRAITS_DISPONIBLES = {
+    claudia: { hockey: true },
+    max: { hockey: true }
+  };
+
+  /* À remplir pour chaque clip livré. Noms possibles :
+     "arrivee", "depart", "idle", "bon", "refus", "taquin".
+     Exemple : ajouter "idle" dans max > hockey pour
+     assets/presentateur-max/hockey/idle.mp4. */
+  var CLIPS_DISPONIBLES = {
+    claudia: {
+      base: ["arrivee", "depart", "idle", "bon", "refus", "taquin"],
+      hockey: []
+    },
+    max: {
+      base: [],
+      hockey: []
+    }
+  };
+
+  function tenue(id, theme, sansTheme) {
+    id = id === "max" ? "max" : "claudia";
+    var choix = theme === "hockey" && !sansTheme && PORTRAITS_DISPONIBLES[id].hockey ? "hockey" : "base";
+    var dossier = TENUES[id][choix];
+    return {
+      tenue: choix,
+      dossier: dossier,
+      portrait: dossier + "portrait.jpg",
+      clips: CLIPS_DISPONIBLES[id][choix]
+    };
+  }
+
   return {
     CLIPS: CLIPS,
+    CLIPS_DISPONIBLES: CLIPS_DISPONIBLES,
+    PORTRAITS_DISPONIBLES: PORTRAITS_DISPONIBLES,
+    tenue: tenue,
     planTurn: planTurn,
     planEvent: planEvent,
     hasChime: hasChime,
