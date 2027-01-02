@@ -5,7 +5,6 @@
   Kekun.ecrans = Kekun.ecrans || {};
 
   var URL_DEFAUT = "https://jeu-des-noms-amis.marack.workers.dev";
-  var GOOGLE_CLIENT_ID = "922092993365-n1tiuf54vbv0cnjbsevugeh8of5rur3m.apps.googleusercontent.com";
   var CLE_COMPTE = "kekun-compte-v1";
   var CLE_PASSAGERS = "kekun-passagers-v1";
   var CLE_TESLA = "kekun-dans-tesla";
@@ -17,8 +16,6 @@
   var vueTesla = false;
   var qrCourant = null;
   var timerSonde = 0;
-  var gisCharge = false;
-  var gisInit = false;
   var passagerCandidat = null;
   var amisCharges = [];
   var suppressionConfirm = false;
@@ -295,108 +292,30 @@
   function partirGoogleRedirection() {
     var G = googleApi();
     if (!G) return;
-    var depart = G.preparerDepart(sessionStorage, { retour: "./" });
+    var depart = G.preparerDepart(sessionStorage, { retour: "./", local: localStorage });
     location.href = depart.url;
   }
 
   function peindreGoogle() {
     var G = googleApi();
     var ua = uaCourant();
-    var integre = G && G.nomIntegre ? G.nomIntegre(ua) : "";
-    var tel = G && G.estTelephone ? G.estTelephone(ua) : false;
+    var consigne = G && G.consigneNavigateur ? G.consigneNavigateur(ua) : null;
     var btn = $("btn-compte-google-redir");
-    var host = $("compte-google-btn");
     var avis = $("compte-google-integre");
     var chrome = $("btn-compte-ouvrir-chrome");
-    if (btn) btn.hidden = !!integre;
+    var duo = document.querySelector(".compte-duo");
+    if (duo) duo.classList.toggle("compte-duo-tesla", !!(vueTesla || estTesla() || lireChoixTesla()));
+    if (btn) btn.hidden = !!consigne;
     if (avis) {
-      avis.hidden = !integre;
-      avis.textContent = integre
-        ? t("Ce navigateur intégré bloque la connexion Google. Ouvre KeKun dans Chrome.", "This in-app browser blocks Google sign-in. Open KeKun in Chrome.")
-        : "";
+      avis.hidden = !consigne;
+      avis.textContent = consigne ? t(consigne.texte, consigne.texte) : "";
     }
     if (chrome) {
-      chrome.hidden = !integre;
-      chrome.textContent = G && G.estAndroid(ua)
-        ? t("Ouvrir dans Chrome", "Open in Chrome")
-        : t("Ouvre cette page dans le navigateur", "Open this page in the browser");
+      chrome.hidden = !consigne;
+      chrome.textContent = consigne
+        ? t(consigne.bouton, consigne.bouton === "Ouvrir dans Safari" ? "Open in Safari" : (consigne.bouton === "Ouvrir dans Chrome" ? "Open in Chrome" : "Open this page in the browser"))
+        : "";
     }
-    if (host) host.hidden = !!(integre || tel);
-    if (!integre && !tel) chargerGoogle();
-  }
-
-  function chargerGoogle() {
-    var host = $("compte-google-btn");
-    if (!host) return;
-    if (root.google && root.google.accounts && root.google.accounts.id) {
-      initialiserGoogle();
-      return;
-    }
-    if (gisCharge) return;
-    gisCharge = true;
-    var script = document.createElement("script");
-    script.src = "https://accounts.google.com/gsi/client";
-    script.async = true;
-    script.defer = true;
-    script.onload = function () {
-      initialiserGoogle();
-    };
-    script.onerror = function () {
-      gisCharge = false;
-      var note = $("compte-google-note");
-      if (note) {
-        note.hidden = false;
-        note.textContent = t(
-          "Le bouton Google n'a pas pu charger (hors ligne ou bloqué). Tu peux utiliser le code QR.",
-          "Google sign-in could not load (offline or blocked). You can use the QR code."
-        );
-      }
-    };
-    document.head.appendChild(script);
-  }
-
-  function initialiserGoogle() {
-    var host = $("compte-google-btn");
-    if (!host || !root.google || !root.google.accounts || !root.google.accounts.id) return;
-    if (!gisInit) {
-      gisInit = true;
-      root.google.accounts.id.initialize({
-        client_id: GOOGLE_CLIENT_ID,
-        callback: surJetonGoogle
-      });
-    }
-    while (host.firstChild) host.removeChild(host.firstChild);
-    root.google.accounts.id.renderButton(host, {
-      theme: "filled_black",
-      size: "large",
-      shape: "pill",
-      text: "signin_with",
-      locale: estEn() ? "en" : "fr",
-      width: 280
-    });
-  }
-
-  function surJetonGoogle(response) {
-    if (!response || !response.credential) {
-      afficherMsg(t("Connexion Google annulée.", "Google sign-in cancelled."), "bad");
-      return;
-    }
-    afficherMsg(t("Connexion en cours…", "Signing in…"), "");
-    appelApi("/compte/google", {
-      method: "POST",
-      body: { credential: response.credential }
-    }).then(function (rep) {
-      if (!rep.ok || !rep.data || !rep.data.session) {
-        afficherMsg(t("Impossible de valider la connexion Google. Réessaie.", "Could not verify Google sign-in. Please try again."), "bad");
-        return;
-      }
-      sauverCompte({ session: rep.data.session, compte: rep.data.compte || null });
-      afficherMsg(t("Compte connecté.", "Account signed in."), "ok");
-      peindre();
-      reprendreModeSiPret();
-    }).catch(function () {
-      afficherMsg(t("Serveur injoignable. Vérifie la connexion.", "Server unreachable. Check your connection."), "bad");
-    });
   }
 
   function demarrerQrTesla() {
@@ -992,11 +911,12 @@
     if ($("btn-compte-ouvrir-chrome")) {
       $("btn-compte-ouvrir-chrome").addEventListener("click", function () {
         var G = googleApi();
-        if (G && G.estAndroid(uaCourant())) {
+        var consigne = G && G.consigneNavigateur ? G.consigneNavigateur(uaCourant()) : null;
+        if (consigne && consigne.intent && G.lienChrome) {
           location.href = G.lienChrome(location.href);
           return;
         }
-        afficherMsg(t("Ouvre cette page dans Chrome ou dans le navigateur de l'appareil.", "Open this page in Chrome or in the device browser."), "");
+        afficherMsg(consigne ? t(consigne.texte, consigne.texte) : t("Ouvre cette page dans le navigateur.", "Open this page in the browser."), "");
       });
     }
 
@@ -1063,7 +983,6 @@
   }
 
   Kekun.ecrans.compte = {
-    GOOGLE_CLIENT_ID: GOOGLE_CLIENT_ID,
     ouvrir: ouvrir,
     fermer: fermer,
     peindre: peindre,

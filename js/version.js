@@ -6,7 +6,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   "use strict";
 
-  var VERSION = "2027-01-01-13";
+  var VERSION = "2027-01-01-14";
 
   function asset(path) {
     var url = String(path || "");
@@ -35,6 +35,30 @@
     return out;
   }
 
+  var INTERVALLE_VERIF_MS = 5 * 60 * 1000;
+
+  function lireVersionSource(texte) {
+    var match = /VERSION\s*=\s*"(\d{4}-\d{2}-\d{2}-\d+)"/.exec(String(texte || ""));
+    return match ? match[1] : "";
+  }
+
+  function doitVerifierVersion(dernierMs, maintenantMs, intervalleMs) {
+    var dernier = typeof dernierMs === "number" ? dernierMs : 0;
+    var maintenant = typeof maintenantMs === "number" ? maintenantMs : 0;
+    var intervalle = typeof intervalleMs === "number" ? intervalleMs : INTERVALLE_VERIF_MS;
+    if (!dernier) return true;
+    return maintenant - dernier >= intervalle;
+  }
+
+  function planVersion(etat) {
+    etat = etat || {};
+    var chargee = String(etat.chargee || "");
+    var enLigne = String(etat.enLigne || "");
+    if (!enLigne || !chargee || enLigne === chargee) return { action: "rien", raison: "identique" };
+    if (etat.partieEnCours) return { action: "bandeau", raison: "partie" };
+    return { action: "recharger", raison: "nouvelle" };
+  }
+
   function missingVersion(html) {
     var links = localLinks(html);
     var missing = [];
@@ -50,6 +74,10 @@
     asset: asset,
     nextVersion: nextVersion,
     localLinks: localLinks,
-    missingVersion: missingVersion
+    missingVersion: missingVersion,
+    INTERVALLE_VERIF_MS: INTERVALLE_VERIF_MS,
+    lireVersionSource: lireVersionSource,
+    doitVerifierVersion: doitVerifierVersion,
+    planVersion: planVersion
   };
 });

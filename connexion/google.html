@@ -67,7 +67,7 @@
         history.replaceState(null, "", location.pathname + location.search);
       } catch (error) { /* ignore */ }
 
-      var memoire = G.lireMemoire(sessionStorage);
+      var memoire = G.lireMemoireAvecSecours(sessionStorage, localStorage);
       var verdict = G.verifierRetour(fragment, memoire);
       var suite = G.urlRetour(memoire);
       if (!verdict.ok) {
@@ -94,7 +94,7 @@
             compte: rep.data.compte || null
           }));
         } catch (error2) { /* ignore */ }
-        G.oublierMemoire(sessionStorage);
+        G.oublierMemoire(sessionStorage, localStorage);
         location.replace(suite);
       }).catch(function () {
         dire("Serveur injoignable. Vérifie la connexion.", true);

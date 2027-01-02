@@ -2661,6 +2661,52 @@
     } catch (error) { /* le jeu continue sans cache hors ligne */ }
   }
 
+  var derniereVerifVersion = 0;
+
+  function peindreVersion() {
+    var texte = window.Version && window.Version.VERSION ? window.Version.VERSION : "";
+    if ($("version-pied")) $("version-pied").textContent = texte;
+    if ($("menu-version")) $("menu-version").textContent = texte;
+  }
+
+  function montrerBandeauVersion() {
+    var bandeau = $("bandeau-version");
+    if (bandeau) bandeau.hidden = false;
+  }
+
+  function rechargerNouvelleVersion() {
+    function suite() {
+      location.reload();
+    }
+    if (!navigator.serviceWorker || !navigator.serviceWorker.getRegistration) {
+      suite();
+      return;
+    }
+    navigator.serviceWorker.getRegistration().then(function (reg) {
+      if (reg && reg.update) return reg.update();
+    }).then(suite, suite);
+  }
+
+  function verifierVersionEnLigne() {
+    var Version = window.Version;
+    if (!Version || !Version.doitVerifierVersion) return;
+    var maintenant = Date.now();
+    if (!Version.doitVerifierVersion(derniereVerifVersion, maintenant)) return;
+    derniereVerifVersion = maintenant;
+    fetch("js/version.js?t=" + maintenant, { cache: "no-store" }).then(function (res) {
+      return res.text();
+    }).then(function (texte) {
+      var enLigne = Version.lireVersionSource(texte);
+      var plan = Version.planVersion({
+        chargee: Version.VERSION,
+        enLigne: enLigne,
+        partieEnCours: !!(game && game.started)
+      });
+      if (plan.action === "bandeau") montrerBandeauVersion();
+      else if (plan.action === "recharger") rechargerNouvelleVersion();
+    }).catch(function () { /* hors ligne : on garde la version chargée */ });
+  }
+
   function textePanneRelais() {
     return window.Kekun.ecouteTour.tesla.textePanneRelais();
   }
@@ -4948,7 +4994,10 @@
     }, 1000);
     document.addEventListener("visibilitychange", function () {
       debug("page · visibilitychange · " + document.visibilityState);
-      if (document.visibilityState === "visible") debug("page · visible");
+      if (document.visibilityState === "visible") {
+        debug("page · visible");
+        verifierVersionEnLigne();
+      }
       if (document.visibilityState === "hidden") {
         pageCacheeA = Date.now();
         posterJournal(true, true);
@@ -5001,6 +5050,7 @@
     });
     window.addEventListener("pageshow", function (event) {
       log("PAGE pageshow persisted=" + (event.persisted ? "oui" : "non"));
+      verifierVersionEnLigne();
     });
   }
 
@@ -6811,6 +6861,13 @@
     bootRoom();
     planMusique("chargement");
     enregistrerHorsLigne();
+    peindreVersion();
+    if ($("bandeau-version")) {
+      $("bandeau-version").addEventListener("click", function () {
+        rechargerNouvelleVersion();
+      });
+    }
+    verifierVersionEnLigne();
     if (panneRelais) panneRelais.noterHorsLigne(navigator);
   }
 
