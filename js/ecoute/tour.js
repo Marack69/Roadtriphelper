@@ -1398,6 +1398,12 @@
       suiteSilenceInscription(listenPurpose(J.setup().phase), onSetupHeard, "");
       return;
     }
+    if (J.setup().elimination && typeof J.cancelSetup === "function" &&
+        /^(annuler|annule|annulez|j'annule|j’annule|je veux annuler|cancel)$/i.test(
+          String(heard).trim().replace(/[.!?]+$/, "").trim())) {
+      J.cancelSetup();
+      return;
+    }
     J.inscription().relances = 0;
     J.inscription().ecouteMs = 0;
     var cmd = window.Noms.commandOf(heard);
@@ -1439,7 +1445,8 @@
     var showTranscript = J.showTranscript;
 
     var done = J.setup();
-    var type = done ? window.Noms.partyType(done.typeId) : null;
+    if (!done) return;
+    var type = window.Noms.partyType(done.typeId);
     var kept = [];
     var i;
     for (i = 0; i < game.players.length; i++) {

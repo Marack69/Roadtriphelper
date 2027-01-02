@@ -4923,8 +4923,10 @@
   }
 
   function cancelSetup() {
+    var elimination = !!(setup && setup.elimination);
     setup = null;
     hush();
+    if (elimination) setBubble(texteBulleAccueil());
     showTranscript("", false);
     if ($("enroll-input")) $("enroll-input").value = "";
     renderGame();
@@ -6294,6 +6296,7 @@
     api.lancerDepuisVoix = lancerDepuisVoix;
     api.replaySame = replaySame;
     api.langUi = langUi;
+    api.cancelSetup = cancelSetup;
     api.lettreRefusee = lettreRefusee;
     api.lireEtatDefi = lireEtatDefi;
     api.lireJoueursSauves = lireJoueursSauves;
