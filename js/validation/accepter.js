@@ -206,9 +206,38 @@
     hideChoices();
     armSearch(cleaned);
     debug("recherche sans couper l'écoute · " + cleaned);
-    window.Personnes.lookup(cleaned, opts).then(finishPerson, function () {
-      finishPerson({ ok: false, source: "offline" });
-    });
+    var delaiNoms = window.Config && window.Config.DELAIS && typeof window.Config.DELAIS.baseNomsMs === "number"
+      ? window.Config.DELAIS.baseNomsMs : 1500;
+    function chercherPersonnes() {
+      if (token !== J.personToken() || !J.game.started) return;
+      window.Personnes.lookup(cleaned, opts).then(finishPerson, function () {
+        finishPerson({ ok: false, source: "offline" });
+      });
+    }
+    if (window.Amis && typeof window.Amis.verifierNom === "function") {
+      window.Amis.verifierNom(cleaned, { timeoutMs: delaiNoms }).then(function (rep) {
+        if (token !== J.personToken() || !J.game.started) return;
+        if (rep && rep.trouve && rep.nom &&
+            (!J.game.required || window.Noms.firstNameMatches(rep.nom, J.game.required)) &&
+            !window.Noms.alreadySaid(J.game.counts, rep.nom)) {
+          var desc = (rep.themes && rep.themes.length ? rep.themes[0] : "") + (rep.pays ? " · " + rep.pays : "");
+          finishPerson({
+            ok: true,
+            source: "base-noms",
+            name: rep.nom,
+            description: desc,
+            image: "",
+            sitelinks: rep.popularite || 0,
+            qid: rep.qid || "",
+            themes: rep.themes || []
+          });
+          return;
+        }
+        chercherPersonnes();
+      }, chercherPersonnes);
+    } else {
+      chercherPersonnes();
+    }
   }
 
   function acceptPlayed(played, info, person, player) {

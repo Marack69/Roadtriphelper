@@ -30,13 +30,15 @@ import {
   PLAFOND_DEMANDES,
   PLAFOND_DEMANDES_IP,
   PLAFOND_SALLES_HEURE,
+  PLAFOND_NOMS_IP,
   POINTS_MAX,
   ANIMAUX,
   COULEURS
 } from "./constantes.js";
 import { routeCompte, PLAFOND_QR_SONDE } from "./comptes.js";
+import { normaliserNom, routeVerifierNom } from "./noms.js";
 
-export { SallePartie };
+export { SallePartie, normaliserNom };
 
 export function autoriserOrigine(origin) {
   return ORIGINES.indexOf(origin) !== -1;
@@ -275,6 +277,14 @@ async function plafondCle(env, cle, jour, plafond) {
   ).bind(cle, jour).first();
   var n = row && typeof row.n === "number" ? row.n : 0;
   return n > 0 && n <= plafond;
+}
+
+async function plafondNoms(env, ip, jour) {
+  var cle;
+  if (!env || !env.DB || !selIpPresent(env)) return null;
+  await purgerCompteurs(env, jour);
+  cle = await hacherCompteur(env, jour, "noms:" + ip);
+  return plafondCle(env, cle, jour, PLAFOND_NOMS_IP);
 }
 
 async function plafondIp(env, ip, jour) {
@@ -863,6 +873,15 @@ export async function handleRequest(request, env) {
       return websocketSalle(request, env, origin, salleWs[1]);
     }
     if (path === "/v1/sante" && request.method === "GET") return json({ ok: true }, 200, origin);
+    if (path === "/noms/verifier" && request.method === "GET") {
+      return routeVerifierNom(request, env, origin, {
+        json: json,
+        jourEst: jourEst,
+        ipDe: ipDe,
+        refusSel: refusSel,
+        plafondNoms: plafondNoms
+      });
+    }
     if (path === "/compte" || path.indexOf("/compte/") === 0) {
       var reponseCompte = await routeCompte(request, env, origin, path, {
         json: json,
