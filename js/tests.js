@@ -5816,7 +5816,9 @@
     expect("VERSION du service worker", HorsLigne.VERSION, Version.VERSION);
     expect("index.html en réseau d'abord", HorsLigne.estReseauDabord("https://marack69.github.io/Roadtriphelper/index.html"), true);
     expect("version.js en réseau d'abord", HorsLigne.estReseauDabord("https://marack69.github.io/Roadtriphelper/js/version.js?v=" + Version.VERSION), true);
-    expect("app.js en cache d'abord", HorsLigne.estReseauDabord("https://marack69.github.io/Roadtriphelper/js/app.js"), false);
+    expect("app.js en réseau d'abord", HorsLigne.estReseauDabord("https://marack69.github.io/Roadtriphelper/js/app.js?v=" + Version.VERSION), true);
+    expect("styles en réseau d'abord", HorsLigne.estReseauDabord("https://kekun.ca/alpha/css/styles.css?v=" + Version.VERSION), true);
+    expect("images en cache d'abord", HorsLigne.estReseauDabord("https://kekun.ca/alpha/assets/claudia/portrait.jpg"), false);
     expect("relais jamais en cache", HorsLigne.peutMettreEnCache("https://jeu-des-noms-relais.marack.workers.dev/valider"), false);
     expect("worker amis jamais en cache", HorsLigne.peutMettreEnCache("https://jeu-des-noms-amis.marack.workers.dev/amis"), false);
     expect("auth amis jamais en cache", HorsLigne.peutMettreEnCache("https://jeu-des-noms-amis.marack.workers.dev/v1/auth/x/debut"), false);
@@ -5841,6 +5843,11 @@
     var swSrc = fsHors.readFileSync(pathHors.join(rootHors, "sw.js"), "utf8");
     expect("service worker synchronisé", swSrc.indexOf(Version.VERSION) !== -1, true);
     var pageHors = fsHors.readFileSync(pathHors.join(rootHors, "index.html"), "utf8");
+    expect("préchargement du service worker sans cache HTTP", /cache\.addAll\(FICHIERS\.map[\s\S]{0,200}cache: "reload"/.test(swSrc), true);
+    var piedHtml = /id="version-pied">([^<]*)</.exec(pageHors);
+    var menuHtml = /id="menu-version">([^<]*)</.exec(pageHors);
+    expect("version écrite dans le pied de page", piedHtml && piedHtml[1], Version.VERSION);
+    expect("version écrite dans le menu", menuHtml && menuHtml[1], Version.VERSION);
     expect("module panne chargé", pageHors.indexOf("js/panne-relais.js?v=" + Version.VERSION) !== -1, true);
     expect("bandeau de panne", pageHors.indexOf('id="relais-panne"') !== -1, true);
     var jeuHors = fsHors.readFileSync(pathHors.join(__dirname, "app.js"), "utf8");

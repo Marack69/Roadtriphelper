@@ -6649,7 +6649,18 @@
     api.setVoixRelais = function (v) { voixRelais = v; };
   }
 
+  function etapeInit(nom, etape) {
+    try {
+      return etape();
+    } catch (error) {
+      try { debug("init · erreur · " + nom + " · " + (error && error.message ? error.message : error)); } catch (e) { /* ignore */ }
+      try { console.warn("KeKun init " + nom, error); } catch (e) { /* ignore */ }
+    }
+  }
+
   function boot() {
+    /* La version s'affiche tout de suite, même si une étape plus loin échoue. */
+    etapeInit("version", peindreVersion);
     if (!window.Noms || typeof window.Noms.chainLetter !== "function" ||
         !window.Personnes || typeof window.Personnes.lookup !== "function" ||
         !window.Ecoute || typeof window.Ecoute.planListenResume !== "function" ||
@@ -6896,19 +6907,21 @@
         planMusique("interrupteur");
       });
     }
-    playPortraitClip("idle", false, null);
-    noterMilieu();
-    bootRoom();
-    planMusique("chargement");
-    enregistrerHorsLigne();
-    peindreVersion();
-    if ($("bandeau-version")) {
-      $("bandeau-version").addEventListener("click", function () {
-        rechargerNouvelleVersion(versionEnLigneVue || lireGardeRecharge());
-      });
-    }
-    verifierVersionEnLigne();
-    if (panneRelais) panneRelais.noterHorsLigne(navigator);
+    etapeInit("portrait", function () { playPortraitClip("idle", false, null); });
+    etapeInit("milieu", noterMilieu);
+    etapeInit("salon", bootRoom);
+    etapeInit("musique", function () { planMusique("chargement"); });
+    etapeInit("hors ligne", enregistrerHorsLigne);
+    etapeInit("version", peindreVersion);
+    etapeInit("bandeau de version", function () {
+      if ($("bandeau-version")) {
+        $("bandeau-version").addEventListener("click", function () {
+          rechargerNouvelleVersion(versionEnLigneVue || lireGardeRecharge());
+        });
+      }
+    });
+    etapeInit("vérification de version", verifierVersionEnLigne);
+    etapeInit("panne du relais", function () { if (panneRelais) panneRelais.noterHorsLigne(navigator); });
   }
 
   function applyLang(code, fromUser) {
