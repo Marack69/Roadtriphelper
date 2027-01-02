@@ -51,6 +51,7 @@
           <button type="button" class="btn secondary block" id="btn-invite">Inviter des amis</button>
           <button type="button" class="btn secondary block" id="btn-parties">Mes parties</button>
           <button type="button" class="btn secondary block" id="btn-fiche">Fiche KeKun</button>
+          <button type="button" class="btn secondary block" id="btn-compte">Compte KeKun</button>
           <button type="button" class="btn secondary block" id="btn-amis">Amis</button>
           <p id="invite-code" class="room-code"></p>
           <p id="menu-players" class="eyebrow">Joueurs</p>
@@ -185,6 +186,120 @@
       </section>
     </div>
 
+    <div id="panel-compte" class="panel-compte" role="dialog" aria-modal="true" aria-labelledby="compte-titre" hidden>
+      <section class="card stack glass compte-carte">
+        <div class="compte-entete">
+          <h2 id="compte-titre" tabindex="-1">Compte KeKun</h2>
+          <button type="button" class="btn secondary" id="btn-compte-fermer">Fermer</button>
+        </div>
+        <p id="compte-avis" class="compte-avis">
+          <span id="compte-avis-texte">Nouveau sur /alpha/ : l'hôte doit avoir un compte KeKun gratuit pour lancer une partie à plusieurs. Tes profils locaux, stats et amis sont conservés. Les passagers jouent en invités sans compte, et le Solo contre Claudia reste jouable sans compte.</span>
+        </p>
+        <p id="compte-msg" class="msg" role="status" hidden></p>
+
+        <div id="compte-age" class="compte-ecran" hidden>
+          <label id="compte-annee-label" for="compte-annee-choix">Année de naissance</label>
+          <p id="compte-annee-note" class="hint">Seulement l'année. Elle reste dans cet appareil et n'est jamais envoyée.</p>
+          <select id="compte-annee-choix" class="parties-annee-choix" aria-describedby="compte-annee-note"></select>
+          <button type="button" class="btn block" id="btn-compte-annee-ok">Continuer</button>
+        </div>
+
+        <div id="compte-parent" class="compte-ecran" hidden>
+          <p id="compte-parent-titre" class="amis-parent-titre">Demande à un parent</p>
+          <p id="compte-parent-texte">Pour les moins de 14 ans, un compte en ligne demande l'accord d'un parent. Sans cet accord, tu peux jouer en Solo contre Claudia ou comme invité en local.</p>
+          <label class="switch" for="compte-parent-case">
+            <input type="checkbox" id="compte-parent-case">
+            <span id="compte-parent-label">Un parent accepte la connexion en ligne</span>
+          </label>
+          <button type="button" class="btn block" id="btn-compte-parent-ok">Continuer</button>
+        </div>
+
+        <div id="compte-connexion" class="compte-ecran" hidden>
+          <div id="compte-google-zone" class="compte-bloc">
+            <h3 id="compte-google-titre">Connexion avec Google</h3>
+            <p id="compte-google-info" class="hint">Seul ton courriel vérifié est gardé pour le compte. Aucun nom Google, aucune photo, jamais affiché aux autres joueurs.</p>
+            <div id="compte-google-btn" class="compte-google-btn"></div>
+            <p id="compte-google-note" class="hint" hidden></p>
+            <button type="button" class="btn secondary block" id="btn-compte-mode-qr">Je suis dans la Tesla (code QR)</button>
+          </div>
+          <div id="compte-qr-zone" class="compte-bloc compte-qr-zone" hidden>
+            <h3 id="compte-qr-titre">Connexion Tesla par code QR</h3>
+            <p id="compte-qr-consigne" class="hint">Dans la Tesla, personne ne se connecte directement à Google. Scanne ce code QR avec ton téléphone, connecte-toi à Google sur le téléphone, puis entre le code court affiché ici.</p>
+            <div class="compte-qr-corps">
+              <div id="compte-qr-svg" class="compte-qr-svg" role="img" aria-label="Code QR de connexion"></div>
+              <div class="compte-qr-code-bloc">
+                <p id="compte-code-court-label" class="eyebrow">Code court à vérifier sur ton téléphone</p>
+                <p id="compte-code-court" class="compte-code-court">— — — —</p>
+                <p id="compte-qr-etat" class="hint" aria-live="polite"></p>
+                <button type="button" class="btn secondary" id="btn-compte-qr-nouveau">Nouveau code QR</button>
+              </div>
+            </div>
+            <button type="button" class="btn secondary block" id="btn-compte-mode-google">Utiliser Google sur cet appareil</button>
+          </div>
+          <button type="button" class="btn secondary block" id="btn-compte-solo">Jouer en Solo contre Claudia (sans compte)</button>
+        </div>
+
+        <div id="compte-connecte" class="compte-ecran" hidden>
+          <div class="compte-statut">
+            <p class="eyebrow" id="compte-connecte-label">Connecté</p>
+            <p id="compte-courriel" class="compte-courriel"></p>
+            <p id="compte-ami-etat" class="hint" hidden></p>
+          </div>
+          <div id="compte-lier-ami" class="compte-bloc" hidden>
+            <p class="hint">Tu as déjà un profil d'ami sur cet appareil. Lie-le pour garder ton code d'ami et tes amis.</p>
+            <button type="button" class="btn block" id="btn-compte-lier-ami">Lier mon profil d'ami</button>
+          </div>
+          <section class="compte-passagers">
+            <h3 id="compte-passagers-titre">Passagers dans la voiture</h3>
+            <p id="compte-invites-note" class="hint">Invités sans compte : ajoute-les simplement par leur prénom au début de la partie. Leur score reste sur cet appareil.</p>
+            <div id="compte-passager-amis" class="compte-passager-amis"></div>
+            <div class="compte-passager-saisie">
+              <label id="compte-passager-code-label" for="compte-passager-code">Ajouter un passager qui a un compte (code d'ami à 6 caractères)</label>
+              <div class="compte-passager-ligne">
+                <input id="compte-passager-code" type="search" maxlength="120" autocomplete="off" spellcheck="false" placeholder="AB3DEF">
+                <button type="button" class="btn secondary" id="btn-compte-passager-code">Proposer</button>
+              </div>
+            </div>
+            <button type="button" class="btn secondary block" id="btn-compte-passager-qr">Afficher le QR passager (Tesla)</button>
+            <div id="compte-passager-qr-box" class="compte-passager-qr-box" hidden>
+              <div id="compte-passager-qr-svg" class="compte-qr-svg" role="img" aria-label="Code QR pour ajouter un passager"></div>
+              <p class="hint">Le passager scanne ce code avec son téléphone pour confirmer.</p>
+            </div>
+            <div id="compte-passager-consent" class="compte-consent" hidden>
+              <p id="compte-consent-question"></p>
+              <label class="switch" for="compte-consent-ok">
+                <input type="checkbox" id="compte-consent-ok">
+                <span id="compte-consent-ok-label">Le passager confirme : j'accepte d'ajouter mon score à cette partie</span>
+              </label>
+              <label class="switch" for="compte-consent-mineur">
+                <input type="checkbox" id="compte-consent-mineur">
+                <span id="compte-consent-mineur-label">Moins de 14 ans sans consentement parental (jouera comme invité local)</span>
+              </label>
+              <p id="compte-consent-msg" class="msg bad" role="alert" hidden></p>
+              <div class="btn-row">
+                <button type="button" class="btn" id="btn-compte-consent-valider">Confirmer le passager</button>
+                <button type="button" class="btn secondary" id="btn-compte-consent-annuler">Annuler</button>
+              </div>
+            </div>
+            <ul id="compte-passagers-lies" class="compte-passager-liste"></ul>
+          </section>
+          <div class="btn-row compte-actions-bas">
+            <button type="button" class="btn secondary" id="btn-compte-deconnexion">Se déconnecter</button>
+            <button type="button" class="btn secondary" id="btn-compte-supprimer">Supprimer mon compte</button>
+          </div>
+          <div id="compte-suppr-confirm" class="compte-suppr-confirm" hidden>
+            <p id="compte-suppr-texte" class="hint"></p>
+            <div class="btn-row">
+              <button type="button" class="btn" id="btn-compte-suppr-oui">Oui, supprimer</button>
+              <button type="button" class="btn secondary" id="btn-compte-suppr-non">Annuler</button>
+            </div>
+          </div>
+        </div>
+
+        <p class="hint compte-liens"><a href="confidentialite.html?v=2027-01-01-11">Confidentialité</a> · <a href="suppression-donnees.html?v=2027-01-01-11">Suppression des données</a></p>
+      </section>
+    </div>
+
     <div id="panel-amis" class="panel-amis" role="region" aria-labelledby="amis-titre" hidden>
       <section class="card stack glass">
         <h2 id="amis-titre">Amis</h2>
@@ -235,6 +350,10 @@
             <p class="hint amis-liaisons-liens"><a id="lien-confidentialite" href="confidentialite.html?v=2027-01-01-11">Confidentialité</a> · <a id="lien-suppression" href="suppression-donnees.html?v=2027-01-01-11">Suppression des données</a></p>
           </div>
           <div id="amis-vue-amis" class="amis-vue">
+          <div id="amis-compte-lien" class="amis-compte-lien" hidden>
+            <p id="amis-compte-lien-texte" class="hint"></p>
+            <button type="button" class="btn secondary block" id="btn-amis-lier-compte" hidden>Lier mon profil d'ami à mon compte KeKun</button>
+          </div>
           <label class="switch" for="amis-montrer-en-ligne"><input type="checkbox" id="amis-montrer-en-ligne"> <span id="amis-montrer-label">Me montrer en ligne</span></label>
           <p id="amis-presence-note" class="hint" hidden></p>
           <div class="amis-haut">
@@ -777,6 +896,7 @@
   <script src="js/ecrans/parties.js?v=2027-01-01-11" defer></script>
   <script src="js/ecrans/fin.js?v=2027-01-01-11" defer></script>
   <script src="js/ecrans/fiche.js?v=2027-01-01-11" defer></script>
+  <script src="js/ecrans/compte.js?v=2027-01-01-11" defer></script>
   <script src="js/modes/pont.js?v=2027-01-01-11" defer></script>
   <script src="js/modes/commun.js?v=2027-01-01-11" defer></script>
   <script src="js/modes/classique.js?v=2027-01-01-11" defer></script>

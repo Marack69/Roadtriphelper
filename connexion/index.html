@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="fr-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#14110f">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Connexion — KeKun</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect fill='%23f0b429' width='16' height='16' rx='3'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      --bg: #14110f;
+      --card: #211a14;
+      --line: rgba(240, 199, 94, 0.45);
+      --gold: #f0c75e;
+      --text: #fff8e8;
+      --muted: #d7c7a9;
+      --ok: #7be0a0;
+      --bad: #ff9a8b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top, #2c2015 0%, var(--bg) 65%);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .carte {
+      width: min(460px, 100%);
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .entete { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    h1 { margin: 0; font-size: 1.5rem; color: var(--gold); }
+    p { margin: 0; line-height: 1.45; }
+    .hint { color: var(--muted); font-size: 0.94rem; }
+    .msg { padding: 10px 12px; border-radius: 12px; font-weight: 700; background: rgba(255, 255, 255, 0.08); }
+    .msg.ok { color: var(--ok); border: 1px solid rgba(123, 224, 160, 0.5); }
+    .msg.bad { color: var(--bad); border: 1px solid rgba(255, 154, 139, 0.5); }
+    .btn {
+      min-height: 48px;
+      padding: 10px 16px;
+      border-radius: 14px;
+      border: 2px solid transparent;
+      background: var(--gold);
+      color: #1c1506;
+      font-size: 1.05rem;
+      font-weight: 800;
+      cursor: pointer;
+      width: 100%;
+      text-align: center;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .btn.secondary {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      border-color: var(--line);
+    }
+    .lang-btn {
+      min-height: 44px;
+      min-width: 56px;
+      width: auto;
+      padding: 6px 12px;
+      font-size: 0.92rem;
+    }
+    .bloc { display: flex; flex-direction: column; gap: 10px; }
+    label { font-weight: 700; }
+    select, input[type="text"] {
+      width: 100%;
+      min-height: 48px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 2px solid var(--line);
+      background: #14100c;
+      color: var(--text);
+      font-size: 1.1rem;
+      font-weight: 700;
+    }
+    #code-court {
+      text-transform: uppercase;
+      letter-spacing: 0.35em;
+      text-align: center;
+      font-size: 1.65rem;
+    }
+    .check {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      min-height: 44px;
+      cursor: pointer;
+    }
+    .check input { width: 22px; height: 22px; margin-top: 2px; flex-shrink: 0; }
+    .google-wrap { display: flex; justify-content: center; min-height: 48px; }
+    .courriel { font-weight: 800; color: var(--gold); }
+    .pied {
+      margin-top: 16px;
+      text-align: center;
+      font-size: 0.88rem;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .pied a { color: var(--gold); }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main class="carte">
+    <div class="entete">
+      <h1 id="titre">Connexion KeKun</h1>
+      <button type="button" class="btn secondary lang-btn" id="btn-lang">EN</button>
+    </div>
+    <p id="sous-titre" class="hint">Connecte-toi avec Google sur ton téléphone pour activer l'écran de la Tesla.</p>
+    <p id="msg" class="msg" role="status" hidden></p>
+
+    <section id="etape-age" class="bloc" hidden>
+      <label for="annee" id="lbl-annee">Année de naissance</label>
+      <p id="note-annee" class="hint">Seulement l'année. Elle reste dans cet appareil et n'est jamais envoyée.</p>
+      <select id="annee"></select>
+      <button type="button" class="btn" id="btn-annee">Continuer</button>
+    </section>
+
+    <section id="etape-parent" class="bloc" hidden>
+      <p id="titre-parent"><strong>Demande à un parent</strong></p>
+      <p id="texte-parent" class="hint">Pour les moins de 14 ans, un compte en ligne demande l'accord d'un parent.</p>
+      <label class="check" for="case-parent">
+        <input type="checkbox" id="case-parent">
+        <span id="lbl-parent">Un parent accepte la connexion en ligne</span>
+      </label>
+      <button type="button" class="btn" id="btn-parent">Continuer</button>
+    </section>
+
+    <section id="etape-google" class="bloc" hidden>
+      <p id="note-google" class="hint">Seul ton courriel vérifié est gardé pour le compte. Aucun nom Google ni photo.</p>
+      <div id="google-btn" class="google-wrap"></div>
+    </section>
+
+    <section id="etape-qr" class="bloc" hidden>
+      <p><span id="lbl-compte">Compte :</span> <span id="courriel" class="courriel"></span></p>
+      <label for="code-court" id="lbl-code">Code court affiché dans la Tesla (4 caractères)</label>
+      <input id="code-court" type="text" maxlength="4" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" inputmode="text" placeholder="ABCD">
+      <button type="button" class="btn" id="btn-approuver">Confirmer la connexion de la Tesla</button>
+    </section>
+
+    <section id="etape-ok" class="bloc" hidden>
+      <p id="texte-ok">C'est fait ! L'écran de la Tesla est maintenant connecté à ton compte KeKun.</p>
+      <a class="btn secondary" id="btn-retour-jeu" href="../">Ouvrir KeKun sur ce téléphone</a>
+    </section>
+
+    <section id="etape-connecte" class="bloc" hidden>
+      <p><span id="lbl-compte-2">Connecté :</span> <span id="courriel-2" class="courriel"></span></p>
+      <a class="btn" id="btn-aller-jeu" href="../">Retour au jeu</a>
+      <button type="button" class="btn secondary" id="btn-deconnexion">Se déconnecter</button>
+    </section>
+  </main>
+
+  <footer class="pied">
+    <p><a href="../confidentialite.html">Confidentialité</a> · <a href="../suppression-donnees.html">Suppression des données</a></p>
+    <p>Un jeu de Marack's Studios</p>
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+      var URL_BASE = "https://jeu-des-noms-amis.marack.workers.dev";
+      var GOOGLE_CLIENT_ID = "922092993365-n1tiuf54vbv0cnjbsevugeh8of5rur3m.apps.googleusercontent.com";
+      var CLE_COMPTE = "kekun-compte-v1";
+      var CLE_AMIS = "rth-amis-v1";
+      var params = new URLSearchParams(location.search);
+      var qrCode = params.get("qr") || "";
+      var en = (localStorage.getItem("rth-langue") || navigator.language || "fr").toLowerCase().indexOf("en") === 0;
+      var approuve = false;
+      var gisCharge = false;
+
+      function $(id) { return document.getElementById(id); }
+      function t(fr, eng) { return en ? eng : fr; }
+
+      function lireAmis() {
+        try {
+          var raw = localStorage.getItem(CLE_AMIS);
+          return raw ? JSON.parse(raw) : {};
+        } catch (e) { return {}; }
+      }
+      function sauverAmis(obj) {
+        try { localStorage.setItem(CLE_AMIS, JSON.stringify(obj)); } catch (e) {}
+      }
+      function lireCompte() {
+        try {
+          var raw = localStorage.getItem(CLE_COMPTE);
+          var data = raw ? JSON.parse(raw) : null;
+          return data && data.session ? data : null;
+        } catch (e) { return null; }
+      }
+      function sauverCompte(data) {
+        try {
+          if (!data || !data.session) localStorage.removeItem(CLE_COMPTE);
+          else localStorage.setItem(CLE_COMPTE, JSON.stringify(data));
+        } catch (e) {}
+      }
+      function etatAge() {
+        var a = lireAmis();
+        var annee = typeof a.anneeNaissance === "number" ? a.anneeNaissance : null;
+        if (annee == null) return "annee";
+        var now = new Date().getFullYear();
+        if (now - annee < 15) return a.consentementParent === true ? "ok" : "parent";
+        return "ok";
+      }
+      function msg(texte, type) {
+        var el = $("msg");
+        el.textContent = texte || "";
+        el.hidden = !texte;
+        el.className = "msg" + (type ? " " + type : "");
+      }
+      function remplirAnnees() {
+        var sel = $("annee");
+        if (sel.options.length > 1) return;
+        var now = new Date().getFullYear();
+        var o0 = document.createElement("option");
+        o0.value = "";
+        o0.textContent = t("Choisir l'année", "Select year");
+        sel.appendChild(o0);
+        for (var y = now; y >= 1910; y--) {
+          var o = document.createElement("option");
+          o.value = String(y);
+          o.textContent = String(y);
+          sel.appendChild(o);
+        }
+      }
+      function traduire() {
+        $("btn-lang").textContent = en ? "FR" : "EN";
+        $("titre").textContent = t("Connexion KeKun", "KeKun Sign-in");
+        $("sous-titre").textContent = qrCode
+          ? t("Connecte-toi avec Google sur ton téléphone pour activer l'écran de la Tesla.", "Sign in with Google on your phone to activate the Tesla screen.")
+          : t("Connecte-toi avec Google pour ton compte KeKun.", "Sign in with Google for your KeKun account.");
+        $("lbl-annee").textContent = t("Année de naissance", "Birth year");
+        $("note-annee").textContent = t("Seulement l'année. Elle reste dans cet appareil et n'est jamais envoyée.", "Year only. It stays on this device and is never sent.");
+        $("btn-annee").textContent = t("Continuer", "Continue");
+        $("texte-parent").textContent = t("Pour les moins de 14 ans, un compte en ligne demande l'accord d'un parent.", "Under 14, an online account requires parental consent.");
+        $("lbl-parent").textContent = t("Un parent accepte la connexion en ligne", "A parent accepts online sign-in");
+        $("btn-parent").textContent = t("Continuer", "Continue");
+        $("note-google").textContent = t("Seul ton courriel vérifié est gardé pour le compte. Aucun nom Google ni photo.", "Only your verified email is stored for the account. No Google name or photo.");
+        $("lbl-compte").textContent = t("Compte :", "Account:");
+        $("lbl-code").textContent = t("Code court affiché dans la Tesla (4 caractères)", "Short code shown in the Tesla (4 characters)");
+        $("btn-approuver").textContent = t("Confirmer la connexion de la Tesla", "Confirm Tesla sign-in");
+        $("texte-ok").textContent = t("C'est fait ! L'écran de la Tesla est maintenant connecté à ton compte KeKun.", "Done! The Tesla screen is now signed in to your KeKun account.");
+        $("btn-retour-jeu").textContent = t("Ouvrir KeKun sur ce téléphone", "Open KeKun on this phone");
+        $("lbl-compte-2").textContent = t("Connecté :", "Signed in:");
+        $("btn-aller-jeu").textContent = t("Retour au jeu", "Back to game");
+        $("btn-deconnexion").textContent = t("Se déconnecter", "Sign out");
+      }
+      function chargerGoogle() {
+        if (window.google && window.google.accounts && window.google.accounts.id) {
+          initGoogle();
+          return;
+        }
+        if (gisCharge) return;
+        gisCharge = true;
+        var s = document.createElement("script");
+        s.src = "https://accounts.google.com/gsi/client";
+        s.async = true;
+        s.defer = true;
+        s.onload = initGoogle;
+        s.onerror = function () {
+          gisCharge = false;
+          msg(t("Impossible de charger Google (hors ligne ou bloqué).", "Could not load Google sign-in (offline or blocked)."), "bad");
+        };
+        document.head.appendChild(s);
+      }
+      function initGoogle() {
+        if (!window.google || !window.google.accounts || !window.google.accounts.id) return;
+        window.google.accounts.id.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          callback: function (res) {
+            if (!res || !res.credential) return;
+            msg(t("Connexion en cours…", "Signing in…"), "");
+            fetch(URL_BASE + "/compte/google", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ credential: res.credential })
+            }).then(function (r) {
+              return r.json().then(function (d) { return { ok: r.ok, data: d }; });
+            }).then(function (rep) {
+              if (!rep.ok || !rep.data || !rep.data.session) {
+                msg(t("Connexion Google refusée. Réessaie.", "Google sign-in failed. Try again."), "bad");
+                return;
+              }
+              sauverCompte({ session: rep.data.session, compte: rep.data.compte || null });
+              msg(t("Connecté !", "Signed in!"), "ok");
+              peindre();
+            }).catch(function () {
+              msg(t("Serveur injoignable.", "Server unreachable."), "bad");
+            });
+          }
+        });
+        var host = $("google-btn");
+        while (host.firstChild) host.removeChild(host.firstChild);
+        window.google.accounts.id.renderButton(host, {
+          theme: "filled_black",
+          size: "large",
+          shape: "pill",
+          text: "signin_with",
+          locale: en ? "en" : "fr",
+          width: 280
+        });
+      }
+      function peindre() {
+        traduire();
+        ["etape-age", "etape-parent", "etape-google", "etape-qr", "etape-ok", "etape-connecte"].forEach(function (id) {
+          $(id).hidden = true;
+        });
+        var c = lireCompte();
+        var age = etatAge();
+        if (approuve) {
+          $("etape-ok").hidden = false;
+          return;
+        }
+        if (c && c.session) {
+          var email = (c.compte && c.compte.courriel_masque) || t("Compte KeKun", "KeKun account");
+          if (qrCode) {
+            $("courriel").textContent = email;
+            $("etape-qr").hidden = false;
+          } else {
+            $("courriel-2").textContent = email;
+            $("etape-connecte").hidden = false;
+          }
+          return;
+        }
+        if (age === "annee") {
+          remplirAnnees();
+          $("etape-age").hidden = false;
+          return;
+        }
+        if (age === "parent") {
+          $("etape-parent").hidden = false;
+          return;
+        }
+        $("etape-google").hidden = false;
+        chargerGoogle();
+      }
+
+      $("btn-lang").addEventListener("click", function () {
+        en = !en;
+        peindre();
+      });
+      $("btn-annee").addEventListener("click", function () {
+        var val = $("annee").value;
+        if (!val) {
+          msg(t("Choisis ton année de naissance.", "Please select your birth year."), "bad");
+          return;
+        }
+        var a = lireAmis();
+        a.anneeNaissance = Number(val);
+        a.consentementParent = false;
+        sauverAmis(a);
+        msg("", "");
+        peindre();
+      });
+      $("btn-parent").addEventListener("click", function () {
+        if (!$("case-parent").checked) {
+          msg(t("L'accord d'un parent est requis.", "Parental consent is required."), "bad");
+          return;
+        }
+        var a = lireAmis();
+        a.consentementParent = true;
+        sauverAmis(a);
+        msg("", "");
+        peindre();
+      });
+      $("btn-approuver").addEventListener("click", function () {
+        var c = lireCompte();
+        var court = String($("code-court").value || "").replace(/\s+/g, "").toUpperCase();
+        if (!c || !c.session) { peindre(); return; }
+        if (court.length !== 4) {
+          msg(t("Entre les 4 caractères du code affiché dans la Tesla.", "Enter the 4-character code shown in the Tesla."), "bad");
+          return;
+        }
+        msg(t("Validation en cours…", "Confirming…"), "");
+        fetch(URL_BASE + "/compte/qr/" + encodeURIComponent(qrCode) + "/approuver", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + c.session
+          },
+          body: JSON.stringify({ code_court: court })
+        }).then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, data: d }; });
+        }).then(function (rep) {
+          if (rep.ok) {
+            approuve = true;
+            msg("", "");
+            peindre();
+            return;
+          }
+          if (rep.status === 401) {
+            sauverCompte(null);
+            msg(t("Ta session a expiré. Reconnecte-toi avec Google.", "Your session expired. Sign in with Google again."), "bad");
+            peindre();
+            return;
+          }
+          var err = rep.data && rep.data.erreur;
+          if (err === "code_court") msg(t("Code court incorrect. Vérifie les 4 caractères dans la Tesla.", "Wrong short code. Check the 4 characters in the Tesla."), "bad");
+          else if (err === "bloque") msg(t("Ce code QR est bloqué après 5 essais. Demande un nouveau QR dans la Tesla.", "This QR code is blocked after 5 tries. Request a new QR in the Tesla."), "bad");
+          else if (err === "expire" || rep.status === 410) msg(t("Ce code QR a expiré. Demande un nouveau QR dans la Tesla.", "This QR code expired. Request a new QR in the Tesla."), "bad");
+          else if (err === "deja_utilise") msg(t("Ce code QR a déjà été utilisé.", "This QR code was already used."), "bad");
+          else msg(t("Impossible de confirmer la connexion.", "Could not confirm sign-in."), "bad");
+        }).catch(function () {
+          msg(t("Serveur injoignable.", "Server unreachable."), "bad");
+        });
+      });
+      $("btn-deconnexion").addEventListener("click", function () {
+        var c = lireCompte();
+        if (!c) return;
+        fetch(URL_BASE + "/compte/deconnexion", {
+          method: "POST",
+          headers: { "Authorization": "Bearer " + c.session }
+        }).catch(function () {}).then(function () {
+          sauverCompte(null);
+          msg(t("Déconnecté.", "Signed out."), "ok");
+          peindre();
+        });
+      });
+
+      peindre();
+    })();
+  </script>
+</body>
+</html>

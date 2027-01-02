@@ -677,6 +677,7 @@
     remplirCodeAmiEnAttente();
     peindreVueAmis();
     peindreLiaisons();
+    peindreLiaisonCompte();
     if (J.liaisonApercu()) {
       if ($("amis-code")) $("amis-code").textContent = etat.code || "AB3DEF";
       if ($("amis-surnom")) {
@@ -839,7 +840,45 @@
     });
   }
 
+  var liaisonCompteLiee = false;
+
+  function peindreLiaisonCompte() {
+    var J = Kekun.jeu;
+    var $ = J.$;
+    var box = $("amis-compte-lien");
+    var txt = $("amis-compte-lien-texte");
+    var btn = $("btn-amis-lier-compte");
+    var compteApi = Kekun.ecrans && Kekun.ecrans.compte;
+    var store = magasinAmisLocal();
+    var etat = store ? store.lire() : null;
+    var en = J.langUi() === "en";
+    if (!box || !compteApi) return;
+    if (!liaisonCompteLiee && btn) {
+      liaisonCompteLiee = true;
+      btn.addEventListener("click", function () {
+        compteApi.lierProfilAmi();
+      });
+    }
+    var c = compteApi.lireCompte();
+    if (!c || !c.session || !etat || !etat.code || !etat.secret) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    var lie = !!(c.compte && c.compte.profil_ami_lie);
+    if (txt) {
+      txt.textContent = lie
+        ? (en ? "Friend profile linked to your KeKun account." : "Profil d'ami lié à ton compte KeKun.")
+        : (en ? "Link this friend profile to your KeKun account to keep your code and friends." : "Lie ce profil d'ami à ton compte KeKun pour garder ton code et tes amis.");
+    }
+    if (btn) {
+      btn.hidden = lie;
+      btn.textContent = en ? "Link my friend profile" : "Lier mon profil d'ami";
+    }
+  }
+
   Kekun.reseau.amisUi = {
+    peindreLiaisonCompte: peindreLiaisonCompte,
     peindreFinDefi: peindreFinDefi,
     magasinAmisLocal: magasinAmisLocal,
     texteAmis: texteAmis,
