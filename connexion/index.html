@@ -150,7 +150,10 @@
 
     <section id="etape-google" class="bloc" hidden>
       <p id="note-google" class="hint">Seul ton courriel vérifié est gardé pour le compte. Aucun nom Google ni photo.</p>
-      <div id="google-btn" class="google-wrap"></div>
+      <button type="button" class="btn" id="btn-google-redir">Continuer avec Google</button>
+      <div id="google-btn" class="google-wrap" hidden></div>
+      <p id="google-integre" class="hint" hidden></p>
+      <button type="button" class="btn secondary" id="btn-ouvrir-chrome" hidden>Ouvrir dans Chrome</button>
     </section>
 
     <section id="etape-qr" class="bloc" hidden>
@@ -177,6 +180,7 @@
     <p>Un jeu de Marack's Studios</p>
   </footer>
 
+  <script src="../js/compte-google.js"></script>
   <script>
     (function () {
       "use strict";
@@ -257,6 +261,7 @@
         $("lbl-parent").textContent = t("Un parent accepte la connexion en ligne", "A parent accepts online sign-in");
         $("btn-parent").textContent = t("Continuer", "Continue");
         $("note-google").textContent = t("Seul ton courriel vérifié est gardé pour le compte. Aucun nom Google ni photo.", "Only your verified email is stored for the account. No Google name or photo.");
+        if ($("btn-google-redir")) $("btn-google-redir").textContent = t("Continuer avec Google", "Continue with Google");
         $("lbl-compte").textContent = t("Compte :", "Account:");
         $("lbl-code").textContent = t("Code court affiché dans la Tesla (4 caractères)", "Short code shown in the Tesla (4 characters)");
         $("btn-approuver").textContent = t("Confirmer la connexion de la Tesla", "Confirm Tesla sign-in");
@@ -353,7 +358,28 @@
           return;
         }
         $("etape-google").hidden = false;
-        chargerGoogle();
+        peindreGoogle();
+      }
+      function peindreGoogle() {
+        var G = window.CompteGoogle;
+        var ua = navigator.userAgent || "";
+        var integre = G && G.nomIntegre ? G.nomIntegre(ua) : "";
+        var tel = G && G.estTelephone ? G.estTelephone(ua) : true;
+        if ($("btn-google-redir")) $("btn-google-redir").hidden = !!integre;
+        if ($("google-btn")) $("google-btn").hidden = !!(integre || tel);
+        if ($("google-integre")) {
+          $("google-integre").hidden = !integre;
+          $("google-integre").textContent = integre
+            ? t("Ce navigateur intégré bloque la connexion Google. Ouvre cette page dans Chrome.", "This in-app browser blocks Google sign-in. Open this page in Chrome.")
+            : "";
+        }
+        if ($("btn-ouvrir-chrome")) {
+          $("btn-ouvrir-chrome").hidden = !integre;
+          $("btn-ouvrir-chrome").textContent = G && G.estAndroid(ua)
+            ? t("Ouvrir dans Chrome", "Open in Chrome")
+            : t("Ouvre cette page dans le navigateur", "Open this page in the browser");
+        }
+        if (!integre && !tel) chargerGoogle();
       }
 
       $("btn-lang").addEventListener("click", function () {
@@ -425,6 +451,24 @@
           msg(t("Serveur injoignable.", "Server unreachable."), "bad");
         });
       });
+      if ($("btn-google-redir")) {
+        $("btn-google-redir").addEventListener("click", function () {
+          var G = window.CompteGoogle;
+          if (!G) return;
+          var depart = G.preparerDepart(sessionStorage, { qr: qrCode, retour: qrCode ? "./?qr=" + encodeURIComponent(qrCode) : "../" });
+          location.href = depart.url;
+        });
+      }
+      if ($("btn-ouvrir-chrome")) {
+        $("btn-ouvrir-chrome").addEventListener("click", function () {
+          var G = window.CompteGoogle;
+          if (G && G.estAndroid(navigator.userAgent || "")) {
+            location.href = G.lienChrome(location.href);
+            return;
+          }
+          msg(t("Ouvre cette page dans Chrome ou dans le navigateur de l'appareil.", "Open this page in Chrome or in the device browser."), "");
+        });
+      }
       $("btn-deconnexion").addEventListener("click", function () {
         var c = lireCompte();
         if (!c) return;

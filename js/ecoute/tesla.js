@@ -78,6 +78,19 @@
     function validerTexte(texte) {
       var propre = String(texte || "").replace(/\s+/g, " ").trim();
       if (!propre || garde.fini) return;
+      var depuisParole = J.speechEndedAt && J.speechEndedAt() ? Date.now() - J.speechEndedAt() : 99999;
+      var echoDit = (J.echoOfPrompt && J.echoOfPrompt(propre)) ||
+        (window.Claudia && window.Claudia.isEcho && window.Claudia.isEcho(J.saidLog(), propre, Date.now()));
+      var echoDebut = window.Enregistre && window.Enregistre.echoDebutPrise && window.Enregistre.echoDebutPrise({
+        texte: propre,
+        dit: J.lastSpoken ? J.lastSpoken() : "",
+        depuisFinParoleMs: depuisParole
+      });
+      if (echoDit || echoDebut) {
+        debug("enreg · écho ignoré · " + propre);
+        relancerEcoute(200);
+        return;
+      }
       garde.fini = true;
       garde.pending = "";
       tenu.texte = "";

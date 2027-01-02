@@ -1038,9 +1038,6 @@
     var lettre = options.lettre || "";
     var counts = options.counts || null;
     var candidats = trouvaille && trouvaille.candidats ? trouvaille.candidats : [];
-    if (!(conf >= 0.7) || !dit) return { action: "refuser", raison: "peu sûr", nom: "" };
-    var connu = retrouver(dit, candidats, Noms);
-    var officiel = connu ? connu.nom : dit;
     function lettreOk(nom) {
       if (!lettre || !Noms || !Noms.firstNameMatches) return true;
       return Noms.firstNameMatches(nom, lettre);
@@ -1048,6 +1045,57 @@
     function deja(nom) {
       return !!(counts && Noms && Noms.alreadySaid && Noms.alreadySaid(counts, nom));
     }
+    function graphiesLettre() {
+      var liste = [options.phrase || ""].concat(options.alternatives || []);
+      var out = [];
+      var vus = {};
+      var i, texte, cle;
+      for (i = 0; i < liste.length; i++) {
+        texte = String(liste[i] && liste[i].transcript ? liste[i].transcript : liste[i] || "").replace(/\s+/g, " ").trim();
+        if (!texte) continue;
+        if (!lettreOk(texte)) continue;
+        cle = texte.toLowerCase();
+        if (vus[cle]) continue;
+        vus[cle] = 1;
+        out.push(texte);
+      }
+      return out;
+    }
+    function reprisePeuSur() {
+      var phrase = String(options.phrase || "").replace(/\s+/g, " ").trim();
+      var graphies, unique, connuUnique, i, nomCand;
+      if (Noms && Noms.precedeDeHey && Noms.precedeDeHey(phrase)) return null;
+      if (dit && lettreOk(dit) && !deja(dit)) {
+        return { action: "accepter", raison: "lettre unique", nom: dit, description: String(data.description || "").trim(), confiance: conf };
+      }
+      graphies = graphiesLettre();
+      if (graphies.length !== 1) return null;
+      unique = graphies[0];
+      connuUnique = retrouver(unique, candidats, Noms);
+      if (connuUnique && lettreOk(connuUnique.nom) && !deja(connuUnique.nom)) {
+        return { action: "accepter", raison: "lettre unique", nom: connuUnique.nom, description: connuUnique.desc || "", confiance: conf };
+      }
+      var topCand = candidats[0];
+      nomCand = topCand && topCand.nom;
+      if (!nomCand || !lettreOk(nomCand) || deja(nomCand)) return null;
+      var famUnique = unique.toLowerCase().split(/\s+/).pop();
+      var famCand = String(nomCand).toLowerCase().split(/\s+/).pop();
+      if (simTexte(famUnique, famCand) < 0.66 && distance(famUnique, famCand) > 1) return null;
+      return {
+        action: "accepter",
+        raison: "lettre unique",
+        nom: nomCand,
+        description: topCand.desc || "",
+        confiance: conf
+      };
+    }
+    if (!(conf >= 0.7) || !dit) {
+      var reprise = reprisePeuSur();
+      if (reprise) return reprise;
+      return { action: "refuser", raison: "peu sûr", nom: "" };
+    }
+    var connu = retrouver(dit, candidats, Noms);
+    var officiel = connu ? connu.nom : dit;
     if (!lettreOk(officiel)) return { action: "refuser", raison: "lettre", nom: officiel };
     if (deja(officiel)) return { action: "refuser", raison: "deja", nom: officiel };
     if (connu) {

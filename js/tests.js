@@ -39,6 +39,7 @@
   var VraiFaux = typeof window !== "undefined" ? window.VraiFaux : require("./vrai-faux.js");
   var PanneRelais = typeof window !== "undefined" ? window.PanneRelais : require("./panne-relais.js");
   var HorsLigne = typeof window !== "undefined" ? window.HorsLigne : require("../sw.js");
+  var CompteGoogle = typeof window !== "undefined" ? window.CompteGoogle : require("./compte-google.js");
   if (typeof globalThis !== "undefined") {
     globalThis.Phrases = Phrases;
     globalThis.Chrono = Chrono;
@@ -2551,6 +2552,15 @@
     expect("confirmation sur l'écran de jeu", pageJeu.indexOf('id="fin-jeu"') > pageJeu.indexOf('id="play"') && pageJeu.indexOf('id="fin-jeu"') < pageJeu.indexOf('id="play-scores"') && pageJeu.indexOf('id="btn-fin-jeu-oui"') !== -1 && pageJeu.indexOf('id="btn-fin-jeu-non"') !== -1, true);
     expect("boutons oui non du menu entiers", decor.indexOf(".fin-confirm .btn-row") !== -1 && decor.indexOf(".fin-confirm .btn") !== -1 && decor.indexOf("min-height: 48px") !== -1, true);
     expect("relance selon la parole", jeu.indexOf("enregistrement().parle") !== -1 && jeu.indexOf("function noterVide") !== -1, true);
+    var relancesSrc = require("fs").readFileSync(require("path").join(__dirname, "ecoute/relances.js"), "utf8");
+    expect("relance lit le dernier son par le pont", relancesSrc.indexOf("dernierSonJoueur") !== -1 && relancesSrc.indexOf("maintenant - dernierSonJoueur") === -1 && relancesSrc.indexOf("Date.now() - dernierSonJoueur") === -1, true);
+    expect("contrôle unique du compte", require("fs").readFileSync(require("path").join(__dirname, "ecrans/compte.js"), "utf8").indexOf("function exigerPourPartie") !== -1 && require("fs").readFileSync(require("path").join(__dirname, "ecrans/compte.js"), "utf8").indexOf("MODES_HOTE") === -1, true);
+    var googleHtml = require("fs").readFileSync(require("path").join(__dirname, "../connexion/google.html"), "utf8");
+    expect("page Google en noindex", googleHtml.indexOf("noindex") !== -1, true);
+    expect("page Google sans innerHTML", googleHtml.indexOf("innerHTML") === -1, true);
+    expect("page Google efface le fragment", googleHtml.indexOf("replaceState") !== -1, true);
+    expect("construction copie connexion", require("fs").readFileSync(require("path").join(__dirname, "../tools/construire-kekun.sh"), "utf8").indexOf("connexion") !== -1, true);
+    expect("cache hors ligne de la page Google", HorsLigne.fichiers().indexOf("connexion/google.html") !== -1 && HorsLigne.fichiers().indexOf("js/compte-google.js") !== -1, true);
     expect("fin proche branchée", jeu.indexOf("suiteFinProche") !== -1 && jeu.indexOf("fin proche") !== -1, true);
     expect("validation en trois secondes", corpsValider.indexOf(", 3000)") !== -1, true);
     expect("terminer montre le classement", clicFinir.indexOf("endGame()") !== -1 && clicFinir.indexOf("montrerConfirmationFin") === -1, true);
@@ -2851,7 +2861,7 @@
   expect("silence des noms à 1,3 s", Enregistre.silencePour("joueur"), 1300);
   expect("silence inchangé hors des noms", Enregistre.silencePour("nombre"), 900);
   expect("seuil inchangé", Enregistre.SEUIL, 0.04);
-  expect("niveau minimum inchangé", Enregistre.NIVEAU_MIN, 0.055);
+  expect("niveau minimum aligné", Enregistre.NIVEAU_MIN, 0.04);
   expect("piste ended rouvre une fois", Enregistre.planMicro({ flux: true, ecoute: true, ended: true }).action, "rouvrir");
   expect("piste ended ne rouvre pas deux fois", Enregistre.planMicro({ flux: true, ecoute: true, ended: true, reouvert: true }).action, "laisser");
   expect("piste muette une seconde rouvre", Enregistre.planMicro({ flux: true, ecoute: true, muted: true, muetMs: 1000 }).raison, "muet");
@@ -2876,10 +2886,47 @@
   expect("pouls si la minuterie dérive", Enregistre.planPouls({ maintenant: 5000, attendu: 1000 }).journal.indexOf("dérive 4000 ms") !== -1, true);
   expect("piste journalisée", Enregistre.lignePiste({ muted: false, readyState: "live", label: "Tesla" }, { state: "running" }), "enreg · piste · unmuted · live · Tesla · running");
   expect("bruit trop court", Enregistre.priseValable({ ms: 280, niveauMax: 0.2 }).envoyer, false);
-  expect("bruit presque silencieux", Enregistre.priseValable({ ms: 900, niveauMax: 0.04 }).raison, "silencieux");
+  expect("bruit presque silencieux", Enregistre.priseValable({ ms: 900, niveauMax: 0.039 }).raison, "silencieux");
+  expect("tour de jeu à 0,04 accepté", Enregistre.priseValable({ ms: 900, niveauMax: 0.04 }).envoyer, true);
   expect("prise d'inscription à 0,045 acceptée", Enregistre.priseValable({ ms: 700, niveauMax: 0.045, inscription: true }).envoyer, true);
   expect("prise d'inscription à 0,0495 acceptée", Enregistre.priseValable({ ms: 700, niveauMax: 0.0495, inscription: true }).envoyer, true);
-  expect("tour de jeu à 0,0495 encore silencieux", Enregistre.priseValable({ ms: 700, niveauMax: 0.0495 }).raison, "silencieux");
+  expect("tour de jeu à 0,0495 accepté", Enregistre.priseValable({ ms: 700, niveauMax: 0.0495 }).envoyer, true);
+  expect("délai d'écoute Grok raccourci", Enregistre.planEcouteApresVoix({ mode: "grok" }).delai, 200);
+  expect("écho du début de prise", Enregistre.echoDebutPrise({ texte: "Un nom en L", dit: "Un nom en L, vas-y", depuisFinParoleMs: 180 }), true);
+  expect("vrai nom juste après Claudia", Enregistre.echoDebutPrise({ texte: "Lucy Liu", dit: "Un nom en L, vas-y", depuisFinParoleMs: 180 }), false);
+  function fauxJetonGoogle(nonce) {
+    function b64(obj) {
+      var brut = typeof Buffer !== "undefined"
+        ? Buffer.from(JSON.stringify(obj), "utf8").toString("base64")
+        : btoa(JSON.stringify(obj));
+      return brut.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+    }
+    return b64({ alg: "none" }) + "." + b64({ nonce: nonce, sub: "x" }) + ".sig";
+  }
+  var fragOk = CompteGoogle.lireFragment("#id_token=" + encodeURIComponent(fauxJetonGoogle("n1")) + "&state=s1");
+  expect("fragment lit id_token", !!fragOk.id_token, true);
+  expect("fragment lit state", fragOk.state, "s1");
+  expect("fragment vide", CompteGoogle.lireFragment("").id_token, "");
+  var jetonOk = fauxJetonGoogle("nonce-ok");
+  expect("nonce lu dans le jeton", CompteGoogle.lireNonceJeton(jetonOk), "nonce-ok");
+  expect("state et nonce acceptés", CompteGoogle.verifierRetour({ id_token: jetonOk, state: "abc" }, { state: "abc", nonce: "nonce-ok" }).ok, true);
+  expect("state différent refusé", CompteGoogle.verifierRetour({ id_token: jetonOk, state: "autre" }, { state: "abc", nonce: "nonce-ok" }).raison, "state");
+  expect("nonce différent refusé", CompteGoogle.verifierRetour({ id_token: jetonOk, state: "abc" }, { state: "abc", nonce: "autre" }).raison, "nonce");
+  expect("jeton absent refusé", CompteGoogle.verifierRetour({ state: "abc" }, { state: "abc", nonce: "nonce-ok" }).raison, "jeton");
+  expect("redirect_uri exact", CompteGoogle.REDIRECT_URI, "https://kekun.ca/alpha/connexion/google");
+  expect("lien Google sans barre finale", CompteGoogle.urlAuth("n", "s").indexOf("redirect_uri=" + encodeURIComponent("https://kekun.ca/alpha/connexion/google") + "&") !== -1, true);
+  expect("Instagram intégré", CompteGoogle.nomIntegre("Instagram 300.0"), "Instagram");
+  expect("Line intégré", CompteGoogle.nomIntegre("Mozilla/5.0 Line/14.0.0"), "Line");
+  expect("X intégré", CompteGoogle.nomIntegre("Mozilla/5.0 TwitterAndroid"), "X");
+  expect("Chrome ordinaire pas intégré", CompteGoogle.nomIntegre("Mozilla/5.0 Chrome/155.0.0.0"), "");
+  expect("intent Chrome Android", CompteGoogle.lienChrome("https://kekun.ca/alpha/connexion/?qr=AB").indexOf("intent://kekun.ca/alpha/connexion/?qr=AB#Intent;scheme=https;package=com.android.chrome;end"), 0);
+  expect("retour relatif slash", CompteGoogle.urlRetour({ retour: "/alpha/" }), "/alpha/");
+  expect("retour relatif point", CompteGoogle.urlRetour({ retour: "./" }), "./");
+  expect("retour protocole relatif refusé", CompteGoogle.urlRetour({ retour: "//evil.example" }), "/alpha/");
+  expect("retour antislash refusé", CompteGoogle.urlRetour({ retour: "/\\evil.example" }), "/alpha/");
+  expect("retour absolu refusé", CompteGoogle.urlRetour({ retour: "https://evil.example/" }), "/alpha/");
+  expect("retour vide vers alpha", CompteGoogle.urlRetour({}), "/alpha/");
+  expect("retour QR gardé", CompteGoogle.urlRetour({ qr: "AB12", retour: "https://evil.example/" }), "./?qr=AB12");
   expect("prise assez longue", Enregistre.priseValable({ ms: 700, niveauMax: 0.2 }).envoyer, true);
   expect("question mêmes joueurs", Noms.questionMemesJoueurs(["Éric", "Yann"]), "On rejoue avec Éric et Yann ?");
   expect("oui accepte les mêmes joueurs", Noms.spokenPolarity("oui"), "oui");
@@ -4279,7 +4326,7 @@
     appelRelais.sort();
     expect("seuls les fichiers autorisés nomment le relais", appelRelais.join(","), "app.js,config.js");
     expect("modes.js sans Grok", require("fs").readFileSync(require("path").join(__dirname, "modes.js"), "utf8").toLowerCase().indexOf("grok") === -1, true);
-    expect("version demandée", Version.VERSION, "2027-01-01-12");
+    expect("version demandée", Version.VERSION, "2027-01-01-13");
     expect("écran de la fiche chargé", pageJeu.indexOf("js/fiche.js?v=" + Version.VERSION) !== -1 && pageJeu.indexOf("js/ecrans/fiche.js?v=" + Version.VERSION) !== -1 && pageJeu.indexOf('id="panel-fiche"') !== -1 && pageJeu.indexOf('id="btn-fiche"') !== -1, true);
     expect("fiche dans le cache hors ligne", HorsLigne.fichiers().indexOf("js/fiche.js") !== -1 && HorsLigne.fichiers().indexOf("js/ecrans/fiche.js") !== -1, true);
     expect("bouton créer profil", pageJeu.indexOf('id="btn-amis-creer"') !== -1 && pageJeu.indexOf("Créer mon profil") !== -1, true);
@@ -5039,6 +5086,20 @@
                       });
                     }).then(function (church700) {
                       expect("Winston Churchill malgré inconnu en 700 ms", church700.action === "accepter" && church700.nom, "Winston Churchill");
+                      var trouveLucie = Sons.chercher(indexSons, "Lucie Lou", { lettre: "L", Noms: Noms, Voix: Voix });
+                      var peuLucie = Sons.jugerPro(
+                        { connu: "incertain", confiance: 0.4, nom_officiel: "", description: "" },
+                        trouveLucie,
+                        { lettre: "L", phrase: "Lucie Lou", Noms: Noms, Voix: Voix }
+                      );
+                      expect("Lucie Lou peu sûr devient Lucy Liu", peuLucie.action === "accepter" && peuLucie.nom, "Lucy Liu");
+                      var heyLucie = Sons.jugerPro(
+                        { connu: "incertain", confiance: 0.4, nom_officiel: "", description: "" },
+                        trouveLucie,
+                        { lettre: "L", phrase: "Hey Lucie Lou", Noms: Noms, Voix: Voix }
+                      );
+                      expect("Hey Lucie Lou reste peu sûr", heyLucie.action, "refuser");
+                      expect("Hey Loïc toujours refusé après lettre unique", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
                     });
                   });
                   });
@@ -5249,6 +5310,7 @@
                     return send("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
                       var sid = attached.sessionId;
                       var boot = "localStorage.setItem('rth-langue','fr');" +
+                        "localStorage.setItem('kekun-compte-v1', JSON.stringify({session:'essai-mise-en-page',compte:{id:'x'}}));" +
                         (saved ? "localStorage.setItem('rth-derniers-joueurs'," + JSON.stringify(JSON.stringify(saved)) + ");" : "localStorage.removeItem('rth-derniers-joueurs');") +
                         "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){};this.stop=function(){};this.abort=function(){};};" +
                         "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};}";
@@ -5898,6 +5960,231 @@
         expect("hors ligne, un message", planHors.annoncer, true);
         expect("hors ligne, validation locale", hors.validationLocale({ onLine: false }), true);
         expect("Hey Loïc toujours refusé après panne", Voix.jugerValidation({ brut: "Hey Loïc", lettre: "L", noms: Noms }).raison, "lettre");
+      });
+    });
+  }
+
+  if (typeof window === "undefined") {
+    pending = pending.then(function () {
+      var fsRel = require("fs");
+      var vmRel = require("vm");
+      var srcRel = fsRel.readFileSync(require("path").join(__dirname, "ecoute/relances.js"), "utf8");
+      function extraire(nom) {
+        var start = srcRel.indexOf("  function " + nom + "(");
+        var end = srcRel.indexOf("\n  }", start);
+        return srcRel.slice(start, end + 4);
+      }
+      var vides = 1;
+      var logsVide = [];
+      var relVide = {
+        console: console,
+        Date: Date,
+        Kekun: { jeu: {
+          debug: function (m) { logsVide.push(m); },
+          game: { started: true },
+          speechOutputBusy: function () { return false; },
+          videsSuite: function () { return vides; },
+          setVidesSuite: function (v) { vides = v; },
+          userPaused: function () { return false; },
+          enregistrement: function () { return null; },
+          transcriptionEnCours: function () { return false; },
+          speakingNow: function () { return false; },
+          dernierSonJoueur: function () { return Date.now() - 9000; }
+        } },
+        searchingNow: function () { return false; },
+        window: { Ecoute: { planRelance: function () { return { action: "relancer" }; } } },
+        clearNudges: function () {},
+        fireNudge: function () { logsVide.push("relance"); }
+      };
+      vmRel.createContext(relVide);
+      vmRel.runInContext(extraire("noterVide"), relVide);
+      var erreurVide = "";
+      try { relVide.noterVide("transcription"); } catch (e) { erreurVide = e && e.message ? e.message : String(e); }
+      expect("deuxième vide sans dernierSonJoueur libre", erreurVide, "");
+      expect("deuxième vide relance", logsVide.indexOf("relance") !== -1, true);
+
+      var timers = [];
+      var logsArm = [];
+      var jeuArm = {
+        debug: function (m) { logsArm.push(m); },
+        game: { started: true, turn: 0, history: [] },
+        speechOutputBusy: function () { return false; },
+        videsSuite: function () { return 0; },
+        userPaused: function () { return false; },
+        enregistrement: function () { return null; },
+        transcriptionEnCours: function () { return false; },
+        speakingNow: function () { return false; },
+        dernierSonJoueur: function () { return Date.now() - 9000; },
+        hesitationJusqua: function () { return 0; },
+        nudgeTimers: function () { return timers; },
+        setNudgeTimers: function (v) { timers = v; },
+        claudiaOn: function () { return true; },
+        roomRole: function () { return "solo"; },
+        guestOwnsTurn: function () { return false; }
+      };
+      var relArm = {
+        console: console,
+        Date: Date,
+        Kekun: { jeu: jeuArm },
+        window: {
+          Claudia: {},
+          Salon: { nudgeHere: function () { return true; } },
+          Config: { DELAIS: {} },
+          Noms: { delaiTour: function () { return 10; } },
+          Ecoute: { planRelance: function () { return { action: "relancer" }; } }
+        },
+        setTimeout: function (cb) { timers.push({ cb: cb }); return timers.length; },
+        clearTimeout: function () {},
+        searchingNow: function () { return false; },
+        fireNudge: function () { logsArm.push("relance"); }
+      };
+      vmRel.createContext(relArm);
+      vmRel.runInContext(extraire("clearNudges") + "\n" + extraire("armNudges"), relArm);
+      var erreurArm = "";
+      try {
+        relArm.armNudges();
+        if (timers[0] && timers[0].cb) timers[0].cb();
+      } catch (e2) { erreurArm = e2 && e2.message ? e2.message : String(e2); }
+      expect("minuteur de relance sans dernierSonJoueur libre", erreurArm, "");
+      expect("minuteur de relance parle", logsArm.indexOf("relance") !== -1, true);
+    });
+  }
+
+  if (typeof window === "undefined") {
+    pending = pending.then(function () {
+      var httpC = require("http");
+      var fsC = require("fs");
+      var pathC = require("path");
+      var childC = require("child_process");
+      var chromeC = ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"].filter(function (p) {
+        return fsC.existsSync(p);
+      })[0];
+      if (!chromeC) {
+        expect("Chrome présent pour le compte", false, true);
+        return;
+      }
+      var rootC = pathC.join(__dirname, "..");
+      var mimeC = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg" };
+      return new Promise(function (resolve) {
+        var serverC = httpC.createServer(function (req, res) {
+          var url = decodeURIComponent((req.url || "/").split("?")[0]);
+          if (url === "/") url = "/index.html";
+          fsC.readFile(pathC.join(rootC, url), function (err, data) {
+            if (err) { res.writeHead(404); res.end(); return; }
+            res.writeHead(200, { "Content-Type": mimeC[pathC.extname(url)] || "application/octet-stream" });
+            res.end(data);
+          });
+        });
+        serverC.listen(0, "127.0.0.1", function () { resolve(serverC); });
+      }).then(function (serverC) {
+        var originC = "http://127.0.0.1:" + serverC.address().port + "/";
+        var portC = 9334;
+        var procC = childC.spawn(chromeC, ["--headless=new", "--disable-gpu", "--no-sandbox", "--remote-debugging-port=" + portC, "about:blank"], { stdio: "ignore" });
+        function attendreC() {
+          return new Promise(function (resolve, reject) {
+            var n = 0;
+            (function tick() {
+              httpC.get("http://127.0.0.1:" + portC + "/json/version", function (res) {
+                var body = "";
+                res.on("data", function (c) { body += c; });
+                res.on("end", function () { resolve(JSON.parse(body).webSocketDebuggerUrl); });
+              }).on("error", function () {
+                n += 1;
+                if (n > 40) reject(new Error("chrome"));
+                else setTimeout(tick, 100);
+              });
+            })();
+          });
+        }
+        return attendreC().then(function (wsUrl) {
+          var wsC = new WebSocket(wsUrl);
+          var seqC = 0;
+          var pendingC = {};
+          wsC.addEventListener("message", function (ev) {
+            var msg = JSON.parse(ev.data);
+            if (msg.id && pendingC[msg.id]) {
+              pendingC[msg.id](msg);
+              delete pendingC[msg.id];
+            }
+          });
+          function sendC(method, params, sessionId) {
+            seqC += 1;
+            var id = seqC;
+            return new Promise(function (resolve, reject) {
+              pendingC[id] = function (msg) {
+                if (msg.error) reject(new Error(msg.error.message || "cdp"));
+                else resolve(msg.result || {});
+              };
+              var payload = { id: id, method: method, params: params || {} };
+              if (sessionId) payload.sessionId = sessionId;
+              wsC.send(JSON.stringify(payload));
+            });
+          }
+          function ouvertC() {
+            return new Promise(function (resolve) {
+              if (wsC.readyState === 1) resolve();
+              else wsC.addEventListener("open", function () { resolve(); });
+            });
+          }
+          function pauseC(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+          return ouvertC().then(function () {
+            return sendC("Target.createTarget", { url: "about:blank" }).then(function (created) {
+              return sendC("Target.attachToTarget", { targetId: created.targetId, flatten: true }).then(function (attached) {
+                var sid = attached.sessionId;
+                var bootC = "localStorage.setItem('rth-langue','fr');" +
+                  "localStorage.setItem('rth-amis-v1', JSON.stringify({anneeNaissance:1990,accepte:true}));" +
+                  "localStorage.removeItem('kekun-compte-v1');" +
+                  "window.SpeechRecognition=window.webkitSpeechRecognition=function(){this.start=function(){};this.stop=function(){};this.abort=function(){};};" +
+                  "if(window.speechSynthesis){window.speechSynthesis.speak=function(u){setTimeout(function(){if(u&&u.onend)u.onend();},20);};window.speechSynthesis.cancel=function(){};}";
+                function lireC(expr) {
+                  return sendC("Runtime.evaluate", { expression: expr, returnByValue: true }, sid).then(function (res) {
+                    return res.result ? res.result.value : undefined;
+                  });
+                }
+                return sendC("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }, sid).then(function () {
+                  return sendC("Page.enable", {}, sid);
+                }).then(function () {
+                  return sendC("Page.addScriptToEvaluateOnNewDocument", { source: bootC }, sid);
+                }).then(function () {
+                  return sendC("Page.navigate", { url: originC }, sid);
+                }).then(function () {
+                  return pauseC(800);
+                }).then(function () {
+                  return lireC("window.Kekun.jeu.lancerClassiqueDepuisAccueil('minuterie'); ({panel:!document.getElementById('panel-compte').hidden, setup:!!window.Kekun.jeu.setup(), accueil:window.Kekun.jeu.atHome()})");
+                }).then(function (minuterie) {
+                  expect("minuterie sans compte ouvre le panneau", !!(minuterie && minuterie.panel), true);
+                  expect("minuterie sans compte n'inscrit pas", !!(minuterie && minuterie.setup), false);
+                  expect("accueil sans minuteur pendant le panneau", !!(minuterie && minuterie.accueil), false);
+                  return lireC("window.Kekun.ecrans.compte.fermer(); window.Kekun.jeu.lancerDepuisVoix('chaine'); !document.getElementById('panel-compte').hidden");
+                }).then(function (voix) {
+                  expect("voix sans compte ouvre le panneau", voix, true);
+                  return lireC("window.Kekun.ecrans.compte.fermer(); window.Kekun.jeu.game.players=[{id:1,name:'Eric'},{id:2,name:'Mario'}]; window.Kekun.jeu.game.finished=true; window.Kekun.jeu.game.started=false; window.Kekun.jeu.game.typeId=''; window.Kekun.jeu.replaySame(); !document.getElementById('panel-compte').hidden && !window.Kekun.jeu.game.started");
+                }).then(function (rejouer) {
+                  expect("Rejouer sans compte ouvre le panneau", rejouer, true);
+                  return lireC("window.Kekun.ecrans.compte.fermer(); window.Kekun.jeu.game.players=[]; window.Kekun.jeu.game.finished=false; document.getElementById('btn-solo-claudia').click(); var p=document.getElementById('btn-comment-passer'); if(p) p.click(); ({panel:!document.getElementById('panel-compte').hidden, setup:!!window.Kekun.jeu.setup()})");
+                }).then(function (solo) {
+                  expect("Solo sans compte ne bloque pas", !!(solo && solo.panel), false);
+                  expect("Solo sans compte lance l'inscription", !!(solo && solo.setup), true);
+                  return lireC("window.Kekun.ecrans.compte.ouvrir(); (function(){var qr=document.getElementById('compte-qr-zone'); var g=document.getElementById('compte-google-zone'); var carte=document.querySelector('#panel-compte .compte-carte'); var rq=qr.getBoundingClientRect(); var rg=g.getBoundingClientRect(); return {qr:!qr.hidden, google:!g.hidden, qrAvant: rq.left < rg.left, tient: carte.scrollHeight <= carte.clientHeight + 2 && document.documentElement.scrollHeight <= document.documentElement.clientHeight + 2, tesla: !!document.getElementById('compte-tesla-case')};})()");
+                }).then(function (panneau) {
+                  expect("QR visible avec Google", !!(panneau && panneau.qr && panneau.google), true);
+                  expect("QR avant Google", !!(panneau && panneau.qrAvant), true);
+                  expect("panneau compte tient en 1280x800", !!(panneau && panneau.tient), true);
+                  expect("choix Tesla présent", !!(panneau && panneau.tesla), true);
+                  return sendC("Target.closeTarget", { targetId: created.targetId });
+                });
+              });
+            }).then(function () {
+              wsC.close();
+              procC.kill();
+              serverC.close();
+            });
+          });
+        }).catch(function (error) {
+          try { procC.kill(); } catch (e) {}
+          serverC.close();
+          expect("compte Tesla mesuré", error && error.message ? error.message : "erreur", "");
+        });
       });
     });
   }

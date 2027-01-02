@@ -2899,6 +2899,18 @@
 
   function replaySame() {
     if (!game.players.length) return;
+    if (window.Kekun && window.Kekun.ecrans && window.Kekun.ecrans.compte &&
+        typeof window.Kekun.ecrans.compte.noterOrigine === "function") {
+      window.Kekun.ecrans.compte.noterOrigine("rejouer");
+    }
+    if (window.Kekun && window.Kekun.ecrans && window.Kekun.ecrans.compte &&
+        typeof window.Kekun.ecrans.compte.exigerPourPartie === "function" &&
+        !window.Kekun.ecrans.compte.exigerPourPartie({
+          solo: !!(window.Solo && window.Solo.actif(game.typeId)),
+          suite: replaySame
+        })) {
+      return;
+    }
     hush();
     game.finished = false;
     startGame();
@@ -4503,6 +4515,18 @@
   }
 
   function ouvrirMode(id, lancer) {
+    if (window.Kekun && window.Kekun.ecrans && window.Kekun.ecrans.compte &&
+        typeof window.Kekun.ecrans.compte.originePartie === "function" &&
+        window.Kekun.ecrans.compte.originePartie() !== "voix") {
+      window.Kekun.ecrans.compte.noterOrigine("bouton");
+    }
+    if (id !== "solo" && window.Kekun && window.Kekun.ecrans && window.Kekun.ecrans.compte &&
+        typeof window.Kekun.ecrans.compte.exigerPourPartie === "function" &&
+        !window.Kekun.ecrans.compte.exigerPourPartie({
+          suite: function () { ouvrirMode(id, lancer); }
+        })) {
+      return;
+    }
     unlockAudio();
     montrerFiche(id, lancer);
   }
@@ -6170,6 +6194,7 @@
     api.demarrerChronoTour = demarrerChronoTour;
     api.direRefus = direRefus;
     api.echoOfPrompt = echoOfPrompt;
+    api.ecouterAccueil = ecouterAccueil;
     api.ecouterParEnregistrement = ecouterParEnregistrement;
     api.eliminationActif = eliminationActif;
     api.endGame = endGame;
@@ -6200,6 +6225,8 @@
     api.joueurHumainSolo = joueurHumainSolo;
     api.journalVoix = journalVoix;
     api.lancerClassiqueDepuisAccueil = lancerClassiqueDepuisAccueil;
+    api.lancerDepuisVoix = lancerDepuisVoix;
+    api.replaySame = replaySame;
     api.langUi = langUi;
     api.lettreRefusee = lettreRefusee;
     api.lireEtatDefi = lireEtatDefi;

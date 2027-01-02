@@ -1499,6 +1499,11 @@
     var game = J.game;
 
     if (J.roomRole() === "guest" || J.pendingJoin()) return false;
+    if (window.Kekun && window.Kekun.ecrans && window.Kekun.ecrans.compte &&
+        typeof window.Kekun.ecrans.compte.panneauOuvert === "function" &&
+        window.Kekun.ecrans.compte.panneauOuvert()) {
+      return false;
+    }
     return J.currentTab() === "jeu" && !game.started && !game.finished && !J.setup();
   }
 
@@ -1518,6 +1523,10 @@
     else if (id === "vrai-faux") lancer = lancerVraiFaux;
     else if (id !== "defi-ami") return;
     stopListening();
+    if (window.Kekun && window.Kekun.ecrans && window.Kekun.ecrans.compte &&
+        typeof window.Kekun.ecrans.compte.noterOrigine === "function") {
+      window.Kekun.ecrans.compte.noterOrigine("voix");
+    }
     ouvrirMode(id, lancer);
   }
 
@@ -1542,6 +1551,10 @@
     annulerMinuteurAccueil();
     if (!atHome()) return;
     debug("accueil · classique · " + (raison || "silence"));
+    if (window.Kekun && window.Kekun.ecrans && window.Kekun.ecrans.compte &&
+        typeof window.Kekun.ecrans.compte.noterOrigine === "function") {
+      window.Kekun.ecrans.compte.noterOrigine(raison === "minuterie" ? "minuterie" : "voix");
+    }
     stopListening();
     beginNewGame();
     if (J.setup() && J.setup().prompt) setBubble(J.setup().prompt);
@@ -1552,6 +1565,7 @@
 
     var limite = window.Ecoute && window.Ecoute.ACCUEIL_SILENCE_MS ? window.Ecoute.ACCUEIL_SILENCE_MS : 8000;
     annulerMinuteurAccueil();
+    if (!atHome()) return;
     J.setAccueilEcouteDepuis(Date.now());
     J.setAccueilMinuteur(setTimeout(function () {
       var plan;
@@ -1971,6 +1985,14 @@
     var vraiFauxActif = J.vraiFauxActif;
 
     if (game.players.length < 1) return;
+    if (window.Kekun && window.Kekun.ecrans && window.Kekun.ecrans.compte &&
+        typeof window.Kekun.ecrans.compte.exigerPourPartie === "function" &&
+        !window.Kekun.ecrans.compte.exigerPourPartie({
+          solo: !!(window.Solo && window.Solo.actif(game.typeId)),
+          suite: startGame
+        })) {
+      return;
+    }
     J.setDernierTour(null);
     if (!game.mode) game.mode = "strict";
     game.finished = false;
@@ -2785,6 +2807,11 @@
     var setSetupMsg = J.setSetupMsg;
     var speakStep = J.speakStep;
 
+    if (window.Kekun && window.Kekun.ecrans && window.Kekun.ecrans.compte &&
+        typeof window.Kekun.ecrans.compte.exigerPourPartie === "function" &&
+        !window.Kekun.ecrans.compte.exigerPourPartie({ suite: beginNewGame })) {
+      return;
+    }
     if (game.started) {
       hush();
       game.started = false;

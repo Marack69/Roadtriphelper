@@ -196,10 +196,15 @@
           return;
         }
         rate = true;
+        var planFin = window.Enregistre && window.Enregistre.planEcouteApresVoix
+          ? window.Enregistre.planEcouteApresVoix({ mode: J.modeEffectif ? J.modeEffectif() : "" })
+          : { delai: 200 };
+        var delaiEcoute = typeof planFin.delai === "number" ? planFin.delai : 200;
+        debug("écart parole→écoute " + delaiEcoute + " ms après la fin");
         setTimeout(function () {
           J.setLectureRelais(false);
           goListen("relais");
-        }, 600);
+        }, delaiEcoute);
       };
       audio.onerror = function () {
         try { URL.revokeObjectURL(url); } catch (error) {}
