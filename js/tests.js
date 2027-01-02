@@ -2426,7 +2426,7 @@
     expect("petit bouton terminer", entete.indexOf('id="btn-terminer"') !== -1 && entete.indexOf('id="btn-fin-oui"') !== -1 && entete.indexOf("Terminer la partie ?") !== -1, true);
     var champs = entete.match(/<input[^>]*type="text"[^>]*>/g) || [];
     var champNom = false;
-    for (var ci = 0; ci < champs.length; ci++) if (champs[ci].indexOf('id="guest-name"') === -1 && champs[ci].indexOf('id="defi-ami-surnom"') === -1 && champs[ci].indexOf('id="amis-code-saisie"') === -1 && champs[ci].indexOf('id="amis-surnom-saisie"') === -1 && champs[ci].indexOf('id="amis-restaurer-saisie"') === -1 && champs[ci].indexOf('id="vf-piege-nom"') === -1) champNom = true;
+    for (var ci = 0; ci < champs.length; ci++) if (champs[ci].indexOf('id="guest-name"') === -1 && champs[ci].indexOf('id="defi-ami-surnom"') === -1 && champs[ci].indexOf('id="amis-code-saisie"') === -1 && champs[ci].indexOf('id="amis-surnom-saisie"') === -1 && champs[ci].indexOf('id="amis-restaurer-saisie"') === -1 && champs[ci].indexOf('id="vf-piege-nom"') === -1 && champs[ci].indexOf(' id="compte-passager-code"') === -1) champNom = true;
     expect("plus de champ de nom sauf l'invité", champNom, false);
     expect("plus de Banc Tesla", entete.indexOf("Banc Tesla") === -1, true);
     expect("un seul bouton d'écoute", entete.indexOf('id="btn-mic-game"') !== -1 && entete.indexOf('id="btn-mic-phone"') === -1, true);
