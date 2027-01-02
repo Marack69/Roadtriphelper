@@ -89,7 +89,7 @@
   function prefixes() {
     var P = root.Phrases;
     if (!P || typeof P.t !== "function") return null;
-    return { fr: P.t("heard", { texte: "" }, "fr"), en: P.t("heard", { texte: "" }, "en") };
+    return { fr: (P.dire ? P.dire("entendu", { texte: "", langue: "fr" }) : P.t("heard", { texte: "" }, "fr")), en: (P.dire ? P.dire("entendu", { texte: "", langue: "en" }) : P.t("heard", { texte: "" }, "en")) };
   }
 
   function traduireEntendu() {
@@ -102,7 +102,7 @@
     if (texte.indexOf(p.fr) === 0) suite = texte.slice(p.fr.length).trim();
     else if (texte.indexOf(p.en) === 0) suite = texte.slice(p.en.length).trim();
     if (suite === null) return false;
-    ligne.textContent = root.Phrases.t("heard", { texte: suite || "…" }, lang);
+    ligne.textContent = (root.Phrases.dire ? root.Phrases.dire("entendu", { texte: suite || "…", langue: lang }) : root.Phrases.t("heard", { texte: suite || "…" }, lang));
     return true;
   }
 

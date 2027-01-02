@@ -6875,6 +6875,31 @@
       expect("voix : liste vide", VoixP.choisir([], "fr"), null);
       expect("voix : app.js passe par le choix du présentateur", fsH.readFileSync(pathH.join(__dirname, "app.js"), "utf8").indexOf("voixPresentateur.choisir(") !== -1, true);
 
+      /* Présentateurs : Claudia par défaut, Max au choix, gardé dans kekun.presentateur */
+      var PresT = require("./presentateurs.js");
+      var memoireP = {};
+      globalThis.localStorage = {
+        getItem: function (k) { return Object.prototype.hasOwnProperty.call(memoireP, k) ? memoireP[k] : null; },
+        setItem: function (k, v) { memoireP[k] = String(v); }
+      };
+      expect("présentateurs : clé de stockage", PresT.CLE, "kekun.presentateur");
+      expect("présentateurs : Claudia par défaut", PresT.courant(), "claudia");
+      expect("présentateurs : liste claudia et max", PresT.liste().map(function (p) { return p.id + "/" + p.nom; }).join(","), "claudia/Claudia,max/Max");
+      expect("présentateurs : définir max", PresT.definir("max"), "max");
+      expect("présentateurs : max gardé", memoireP["kekun.presentateur"], "max");
+      expect("présentateurs : courant max", PresT.courant(), "max");
+      expect("présentateurs : la voix suit max", VoixP.presentateurCourant(), "max");
+      expect("présentateurs : voix Max FR", nomVoix(VoixP.choisir(voixApple, "fr")), "Thomas");
+      expect("présentateurs : voix Max EN", nomVoix(VoixP.choisir(voixApple, "en")), "Alex");
+      expect("présentateurs : id inconnu revient à Claudia", PresT.definir("homme"), "claudia");
+      expect("présentateurs : la voix revient à Claudia", VoixP.presentateurCourant(), "claudia");
+      memoireP["kekun.presentateur"] = "nimporte";
+      expect("présentateurs : valeur inconnue en mémoire, Claudia", PresT.courant(), "claudia");
+      expect("présentateurs : accord Max", PresT.accorder("Claudia est prête.", "max"), "Max est prêt.");
+      expect("présentateurs : Claudia inchangée", PresT.accorder("Claudia est prête.", "claudia"), "Claudia est prête.");
+      delete globalThis.localStorage;
+      expect("présentateurs : sans stockage, Claudia", PresT.courant(), "claudia");
+
       /* peindreVersion : sans version.js, la version écrite dans la page reste */
       var appSrcV = fsH.readFileSync(pathH.join(__dirname, "app.js"), "utf8");
       var debutV = appSrcV.indexOf("function peindreVersion()");

@@ -793,7 +793,35 @@
     return n;
   }
 
+  /* Point d'entrée unique des répliques et textes du présentateur.
+     Aujourd'hui, il renvoie une phrase préparée ; plus tard, une autre source pourra s'y brancher.
+     Événements : "entendu" ({ texte, langue }) et "accord-presentateur" ({ texte, presentateur }). */
+  var ACCORDS_PRESENTATEUR = {
+    max: { nom: "Max", genre: "m", accords: [["prête", "prêt"], ["contente", "content"], ["heureuse", "heureux"]] }
+  };
+
+  function dire(evenement, contexte) {
+    contexte = contexte || {};
+    if (evenement === "entendu") {
+      return t("heard", { texte: contexte.texte || "…" }, contexte.langue);
+    }
+    if (evenement === "accord-presentateur") {
+      var texte = String(contexte.texte == null ? "" : contexte.texte);
+      var fiche = ACCORDS_PRESENTATEUR[contexte.presentateur];
+      if (!fiche) return texte;
+      texte = texte.replace(/\bClaudia\b/g, fiche.nom);
+      if (fiche.genre === "m") {
+        for (var i = 0; i < fiche.accords.length; i++) {
+          texte = texte.replace(new RegExp("\\b" + fiche.accords[i][0] + "\\b", "g"), fiche.accords[i][1]);
+        }
+      }
+      return texte;
+    }
+    return t(evenement, contexte, contexte.langue);
+  }
+
   return {
+    dire: dire,
     detect: detect,
     setLang: setLang,
     lang: lang,
