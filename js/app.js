@@ -3476,11 +3476,37 @@
     posterRapport([]);
   }
 
+  function stockageJournal() {
+    try { return window.localStorage || null; } catch (error) { return null; }
+  }
+
+  function journalDistantPermis() {
+    if (!window.Rapport || !window.Rapport.journalDistantPermis) return true;
+    return window.Rapport.journalDistantPermis({
+      hote: window.location ? window.location.hostname : "",
+      recherche: window.location ? window.location.search : "",
+      webdriver: typeof navigator !== "undefined" && navigator.webdriver === true,
+      agent: typeof navigator !== "undefined" ? navigator.userAgent || "" : ""
+    });
+  }
+
+  /* Recul partagé entre onglets (localStorage) : vaut pour tous les envois du journal. */
+  function journalEnRecul() {
+    var jusqua = journalBackoff;
+    if (window.Rapport && window.Rapport.lireReculJournal) {
+      jusqua = Math.max(jusqua, window.Rapport.lireReculJournal(stockageJournal()).jusqua);
+    }
+    return Date.now() < jusqua;
+  }
+
   function posterJournal(fin, beacon) {
     if (ntfyActif() || !window.Rapport || !window.Rapport.preparerLot || !window.Config) return;
+    if (!journalDistantPermis()) return;
+    if (journalEnRecul()) return;
     try {
       var lot = window.Rapport.preparerLot(debugLines, journalIndex);
-      if (!lot.lignes.length && !fin) return;
+      /* Aucun envoi vide, même en fin de session ou par beacon. */
+      if (!lot.lignes.length) return;
       var corps = {
         session: traceSession || "local",
         version: window.Version ? window.Version.VERSION : "",
@@ -3503,7 +3529,11 @@
       });
       Promise.resolve(envoi).then(function (result) {
         var suite = window.Rapport.suiteJournal(result || {});
-        if (suite.backoff) journalBackoff = Date.now() + suite.backoff;
+        var statutJ = result && typeof result.status === "number" ? result.status : 0;
+        if (window.Rapport.noterResultatJournal && (!result || !result.beacon)) {
+          window.Rapport.noterResultatJournal(stockageJournal(), result || { status: 0 }, Date.now());
+        }
+        if (suite.backoff && statutJ !== 0 && statutJ < 500) journalBackoff = Date.now() + suite.backoff;
         else if (!result || !result.beacon) journalBackoff = 0;
         if (suite.avance) {
           journalIndex = lot.prochain;
@@ -3511,24 +3541,28 @@
         }
         if (journalIndex < debugLines.length) planifierJournal();
       }, function () {
-        journalBackoff = Date.now() + 60000;
+        if (window.Rapport.noterResultatJournal) window.Rapport.noterResultatJournal(stockageJournal(), { status: 0 }, Date.now());
+        else journalBackoff = Date.now() + 60000;
       });
     } catch (error) { /* le jeu continue */ }
   }
 
   function planifierJournal() {
     if (ntfyActif() || !window.Rapport || !window.Rapport.planJournal || journalTimer) return;
+    if (!journalDistantPermis()) return;
+    var reculPartage = window.Rapport.lireReculJournal ? window.Rapport.lireReculJournal(stockageJournal()).jusqua : 0;
     var plan = window.Rapport.planJournal({
       nouvelles: journalIndex < debugLines.length,
       maintenant: Date.now(),
       dernier: dernierEnvoiTraces || 0,
-      backoffJusqua: journalBackoff,
+      backoffJusqua: Math.max(journalBackoff || 0, reculPartage || 0),
       fin: false
     });
     if (!plan.delai && !plan.envoyer) return;
     journalTimer = setTimeout(function () {
       journalTimer = 0;
       if (journalIndex >= debugLines.length) return;
+      if (journalEnRecul()) { planifierJournal(); return; }
       dernierEnvoiTraces = Date.now();
       posterJournal(false, false);
     }, plan.envoyer ? 0 : plan.delai);
