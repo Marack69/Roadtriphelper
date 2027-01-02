@@ -62,11 +62,11 @@
   var CLIPS_DISPONIBLES = {
     claudia: {
       base: ["arrivee", "depart", "idle", "bon", "refus", "taquin"],
-      hockey: []
+      hockey: ["arrivee", "depart", "idle", "bon", "refus", "taquin"]
     },
     max: {
-      base: [],
-      hockey: []
+      base: ["arrivee", "depart", "idle", "bon", "refus", "taquin"],
+      hockey: ["arrivee", "depart", "idle", "bon", "refus", "taquin"]
     }
   };
 
