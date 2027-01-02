@@ -50,13 +50,19 @@
     return maintenant - dernier >= intervalle;
   }
 
+  var CLE_RECHARGE = "kekun-recharge-version";
+
   function planVersion(etat) {
     etat = etat || {};
     var chargee = String(etat.chargee || "");
     var enLigne = String(etat.enLigne || "");
-    if (!enLigne || !chargee || enLigne === chargee) return { action: "rien", raison: "identique" };
-    if (etat.partieEnCours) return { action: "bandeau", raison: "partie" };
-    return { action: "recharger", raison: "nouvelle" };
+    var garde = String(etat.rechargeVersion || "");
+    if (!enLigne || !chargee || enLigne === chargee) {
+      return { action: "rien", raison: "identique", effacerGarde: !!(chargee && enLigne && enLigne === chargee) };
+    }
+    if (etat.partieEnCours) return { action: "bandeau", raison: "partie", effacerGarde: false };
+    if (garde && garde === enLigne) return { action: "bandeau", raison: "deja-recharge", effacerGarde: false };
+    return { action: "recharger", raison: "nouvelle", viser: enLigne, effacerGarde: false };
   }
 
   function missingVersion(html) {
@@ -78,6 +84,7 @@
     INTERVALLE_VERIF_MS: INTERVALLE_VERIF_MS,
     lireVersionSource: lireVersionSource,
     doitVerifierVersion: doitVerifierVersion,
-    planVersion: planVersion
+    planVersion: planVersion,
+    CLE_RECHARGE: CLE_RECHARGE
   };
 });

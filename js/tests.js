@@ -2930,6 +2930,10 @@
   expect("version lue dans la source", Version.lireVersionSource('var VERSION = "2027-01-01-13";'), "2027-01-01-13");
   expect("même version, rien", Version.planVersion({ chargee: "2027-01-01-13", enLigne: "2027-01-01-13" }).action, "rien");
   expect("nouvelle version hors partie, recharge", Version.planVersion({ chargee: "2027-01-01-13", enLigne: "2027-01-01-14", partieEnCours: false }).action, "recharger");
+  expect("premier écart, recharger", Version.planVersion({ chargee: "2027-01-01-13", enLigne: "2027-01-01-14", partieEnCours: false, rechargeVersion: "" }).action, "recharger");
+  expect("écart après un rechargement, bandeau", Version.planVersion({ chargee: "2027-01-01-13", enLigne: "2027-01-01-14", partieEnCours: false, rechargeVersion: "2027-01-01-14" }).action, "bandeau");
+  expect("version à jour, garde effacée", Version.planVersion({ chargee: "2027-01-01-14", enLigne: "2027-01-01-14", rechargeVersion: "2027-01-01-14" }).effacerGarde, true);
+  expect("comparaison de versions par différence", Version.planVersion({ chargee: "2027-01-01-9", enLigne: "2027-01-01-14" }).action, "recharger");
   expect("nouvelle version en partie, bandeau", Version.planVersion({ chargee: "2027-01-01-13", enLigne: "2027-01-01-14", partieEnCours: true }).action, "bandeau");
   expect("première vérif autorisée", Version.doitVerifierVersion(0, 1000), true);
   expect("vérif trop tôt refusée", Version.doitVerifierVersion(1000, 1000 + 4 * 60 * 1000), false);

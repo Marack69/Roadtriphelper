@@ -2662,6 +2662,7 @@
   }
 
   var derniereVerifVersion = 0;
+  var versionEnLigneVue = "";
 
   function peindreVersion() {
     var texte = window.Version && window.Version.VERSION ? window.Version.VERSION : "";
@@ -2674,7 +2675,19 @@
     if (bandeau) bandeau.hidden = false;
   }
 
-  function rechargerNouvelleVersion() {
+  function lireGardeRecharge() {
+    try { return sessionStorage.getItem("kekun-recharge-version") || ""; } catch (error) { return ""; }
+  }
+
+  function ecrireGardeRecharge(version) {
+    try {
+      if (version) sessionStorage.setItem("kekun-recharge-version", version);
+      else sessionStorage.removeItem("kekun-recharge-version");
+    } catch (error) { /* ignore */ }
+  }
+
+  function rechargerNouvelleVersion(versionVisee) {
+    ecrireGardeRecharge(versionVisee || "");
     function suite() {
       location.reload();
     }
@@ -2697,13 +2710,16 @@
       return res.text();
     }).then(function (texte) {
       var enLigne = Version.lireVersionSource(texte);
+      versionEnLigneVue = enLigne;
       var plan = Version.planVersion({
         chargee: Version.VERSION,
         enLigne: enLigne,
-        partieEnCours: !!(game && game.started)
+        partieEnCours: !!(game && game.started),
+        rechargeVersion: lireGardeRecharge()
       });
+      if (plan.effacerGarde) ecrireGardeRecharge("");
       if (plan.action === "bandeau") montrerBandeauVersion();
-      else if (plan.action === "recharger") rechargerNouvelleVersion();
+      else if (plan.action === "recharger") rechargerNouvelleVersion(plan.viser || enLigne);
     }).catch(function () { /* hors ligne : on garde la version chargée */ });
   }
 
@@ -6864,7 +6880,7 @@
     peindreVersion();
     if ($("bandeau-version")) {
       $("bandeau-version").addEventListener("click", function () {
-        rechargerNouvelleVersion();
+        rechargerNouvelleVersion(versionEnLigneVue || lireGardeRecharge());
       });
     }
     verifierVersionEnLigne();
