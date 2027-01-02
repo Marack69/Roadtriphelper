@@ -105,6 +105,80 @@
     jeu().peindreBoutonPartie();
   }
 
+  function anglais() {
+    return !!(window.Phrases && window.Phrases.lang() === "en");
+  }
+
+  function montrerAvisInvite(texte) {
+    var avis = jeu().$("invite-avis");
+    if (!avis) return;
+    avis.hidden = !texte;
+    avis.textContent = texte || "";
+  }
+
+  function brancherCorrectifsMenu() {
+    var $ = jeu().$;
+    ["btn-explain", "btn-explain-play"].forEach(function (id) {
+      if (!$(id)) return;
+      $(id).addEventListener("click", function () {
+        closeGameMenu();
+        if (Kekun.ecrans.aide && Kekun.ecrans.aide.montrerExplication) Kekun.ecrans.aide.montrerExplication();
+      });
+    });
+    if ($("btn-fin-oui")) $("btn-fin-oui").addEventListener("click", function () {
+      closeGameMenu();
+    });
+    if ($("btn-invite")) $("btn-invite").addEventListener("click", function () {
+      montrerAvisInvite("");
+      var essais = 0;
+      var timer = setInterval(function () {
+        essais += 1;
+        var lien = $("room-link");
+        var url = lien && (lien.href || lien.textContent || "");
+        if (url && url.indexOf("http") === 0) {
+          clearInterval(timer);
+          function copieSecours() {
+            var zone = document.createElement("textarea");
+            zone.value = url;
+            zone.setAttribute("readonly", "");
+            zone.style.position = "fixed";
+            zone.style.left = "-9999px";
+            document.body.appendChild(zone);
+            zone.select();
+            var ok = false;
+            try { ok = document.execCommand("copy"); } catch (error) { ok = false; }
+            document.body.removeChild(zone);
+            montrerAvisInvite(ok ? (anglais() ? "Link copied" : "Lien copié") : (anglais() ? "Invitation link: " + url : "Lien d'invitation : " + url));
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(function () {
+              montrerAvisInvite(anglais() ? "Link copied" : "Lien copié");
+            }, copieSecours);
+          } else {
+            copieSecours();
+          }
+          return;
+        }
+        if (essais > 40) clearInterval(timer);
+      }, 150);
+    });
+    function revenirAccueil() {
+      var propos = $("panel-propos");
+      if (!propos || propos.hidden) return;
+      if ($("btn-back-game")) $("btn-back-game").click();
+      else {
+        propos.hidden = true;
+        if ($("panel-jeu")) $("panel-jeu").hidden = false;
+      }
+      try { sessionStorage.removeItem("banc-tesla-onglet"); } catch (error) {}
+    }
+    window.addEventListener("load", function () { setTimeout(revenirAccueil, 0); });
+    window.addEventListener("pageshow", function () { setTimeout(revenirAccueil, 0); });
+  }
+
+  if (document.readyState === "complete") brancherCorrectifsMenu();
+  else window.addEventListener("load", brancherCorrectifsMenu);
+
   Kekun.ecrans.menus = {
     closeGameMenu: closeGameMenu,
     openConditions: openConditions,

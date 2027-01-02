@@ -11,7 +11,7 @@
   --line: rgba(255, 255, 255, 0.1);
   --text: #f4f6f8;
   --muted: #c5ced8;
-  --faint: #9aa6b4;
+  --faint: #c5ced8;
   --amber: #f0b429;
   --ink: #1c1506;
   --warn: #ffd78a;
@@ -1409,7 +1409,7 @@ h1 span, .title-accent { color: #D97757; }
   position: static;
 }
 .heard-line { margin: 0; color: #ffd78a; font-size: 1.15rem; }
-.ai-note { margin: 0; color: #9aa6b4; font-size: 0.85rem; }
+.ai-note { margin: 0; color: #c5ced8; font-size: 0.85rem; }
 .mic-wrap { position: relative; display: inline-block; }
 .btn-mic { min-height: 84px; font-size: 1.4rem; display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
 .btn-mic .ico { width: 28px; height: 28px; fill: currentColor; flex: 0 0 auto; }
@@ -3150,13 +3150,16 @@ body.accueil-modes #found-kicker { display: none; }
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(5, 7, 11, 0.72);
+  background: rgba(5, 7, 11, 0.92);
 }
-.comment-carte {
+.comment-carte,
+#panel-comment .comment-carte {
   width: min(720px, 100%);
   max-height: calc(100dvh - 32px);
   overflow: auto;
   padding: 18px 20px;
+  background: #18120d;
+  opacity: 1;
 }
 .comment-carte h2 {
   margin: 0;
@@ -3240,11 +3243,11 @@ body.fiche-ouverte .menu-modes { pointer-events: none; }
   body.accueil-modes .menu-modes-options { gap: 4px; }
   body.accueil-modes .mode-carte { min-height: 48px; padding: 4px 8px; }
   body.accueil-modes .mode-carte-nom { font-size: 0.92rem; }
-  body.accueil-modes .mode-carte-ligne { display: none; }
+  body.accueil-modes .mode-carte-ligne { display: block; }
   body.accueil-modes .mode-carte-aide { width: auto; font-size: 0.72rem; padding: 4px 6px; min-height: 48px; }
   body.accueil-modes .mode-option-label { grid-template-columns: auto minmax(0, 1fr); }
   body.accueil-modes .mode-option-label .mode-carte-nom { white-space: nowrap; font-size: 0.92rem; }
-  body.accueil-modes .mode-carte-option .mode-carte-ligne { display: none; }
+  body.accueil-modes .mode-carte-option .mode-carte-ligne { display: block; }
   body.accueil-modes .menu-modes h2 { font-size: 1.05rem; }
   body.partie-en-cours .wrap { padding: 6px 10px 6px; }
   body.partie-en-cours header { margin-bottom: 4px; }
@@ -4213,4 +4216,53 @@ body.page-fiche .panel-fiche {
   #panel-compte .compte-carte { padding: 10px; gap: 6px; }
   .compte-avis { font-size: 0.82rem; padding: 6px 8px; }
   #compte-google-info { display: none; }
+}
+
+/* Correctifs d'interface : descriptions, sélection, Claudia, avis */
+body.accueil-modes .mode-carte-ligne,
+body.accueil-modes .mode-carte-option .mode-carte-ligne {
+  display: block;
+}
+.mode-carte.is-selectionne,
+.mode-carte[aria-pressed="true"] {
+  border-color: #ffe08a;
+  background: rgba(240, 196, 96, 0.28);
+  box-shadow: 0 0 0 3px rgba(255, 224, 138, 0.85);
+}
+.mode-carte.is-selectionne .mode-carte-nom::after,
+.mode-carte[aria-pressed="true"] .mode-carte-nom::after {
+  content: " · choisi";
+  font-size: 0.78em;
+  font-weight: 700;
+}
+html[lang="en-CA"] .mode-carte.is-selectionne .mode-carte-nom::after,
+html[lang="en-CA"] .mode-carte[aria-pressed="true"] .mode-carte-nom::after {
+  content: " · selected";
+}
+.claudia-presentation {
+  margin: 0;
+  color: #f6ecd8;
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+body.partie-en-cours .claudia-presentation,
+body.partie-terminee .claudia-presentation,
+body.setup-en-cours .claudia-presentation {
+  display: none;
+}
+#enroll-transcript:empty {
+  display: none !important;
+}
+.invite-avis {
+  margin: 0;
+  text-align: center;
+  color: #f0d48a;
+  font-weight: 800;
+}
+.amis-liste-vide {
+  margin: 0;
+  padding: 8px 4px;
+  color: #c5ced8;
+  list-style: none;
 }
